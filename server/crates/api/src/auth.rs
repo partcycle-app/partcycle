@@ -12,20 +12,21 @@
 //! The database only stores SHA-256 hashes of codes and tokens.
 
 use axum::{
-    Json, Router,
+    Json,
     extract::{FromRequestParts, State},
     http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
     AppState, PRODUCT_NAME,
-    error::{ApiError, JsonBody},
+    error::{ApiError, JsonBody, Problem},
     mail::Email,
 };
 
@@ -40,12 +41,12 @@ pub const MAX_CODES_PER_HOUR: i64 = 5;
 /// Session lifetime; extended on use, so active devices stay logged in.
 pub const SESSION_TTL_DAYS: i32 = 30;
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/login-codes", post(create_login_code))
-        .route("/sessions", post(create_session))
-        .route("/sessions/current", delete(delete_current_session))
-        .route("/users/me", get(me))
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(create_login_code))
+        .routes(routes!(create_session))
+        .routes(routes!(delete_current_session))
+        .routes(routes!(me))
 }
 
 fn sha256(parts: &[&[u8]]) -> Vec<u8> {
@@ -77,18 +78,34 @@ fn normalize_email(raw: &str) -> Option<String> {
         .map(|_| email.to_owned())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 struct CreateLoginCode {
     email: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 struct LoginCode {
     id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     expires_at: OffsetDateTime,
 }
 
+/// Mail a one-time login code.
+///
+/// The response is the same whether or not an account exists for the address.
+#[utoipa::path(
+    post,
+    path = "/login-codes",
+    tag = "auth",
+    security(()),
+    request_body = CreateLoginCode,
+    responses(
+        (status = 201, description = "Code sent", body = LoginCode),
+        (status = 422, description = "`invalid_email`", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Too many codes for this address; see `Retry-After`", body = Problem, content_type = "application/problem+json",
+            headers(("Retry-After" = u64, description = "Seconds until a new code can be requested"))),
+    ),
+)]
 async fn create_login_code(
     State(state): State<AppState>,
     JsonBody(req): JsonBody<CreateLoginCode>,
@@ -149,19 +166,19 @@ async fn create_login_code(
     ))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 struct CreateSession {
     login_code_id: Uuid,
     code: String,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
 pub struct User {
     pub id: Uuid,
     pub email: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 struct Session {
     id: Uuid,
     user: User,
@@ -170,6 +187,22 @@ struct Session {
     expires_at: OffsetDateTime,
 }
 
+/// Log in with a login code.
+///
+/// Creates the account on first login. The token is returned in the body for
+/// apps and set as an HttpOnly cookie for the web.
+#[utoipa::path(
+    post,
+    path = "/sessions",
+    tag = "auth",
+    security(()),
+    request_body = CreateSession,
+    responses(
+        (status = 201, description = "Logged in", body = Session,
+            headers(("Set-Cookie" = String, description = "Session cookie"))),
+        (status = 401, description = "`invalid_code` or `code_expired`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
 async fn create_session(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -242,6 +275,13 @@ async fn create_session(
     Ok((StatusCode::CREATED, [(header::SET_COOKIE, cookie)], body).into_response())
 }
 
+/// Log out: delete the current session.
+#[utoipa::path(
+    delete,
+    path = "/sessions/current",
+    tag = "auth",
+    responses((status = 204, description = "Logged out, cookie cleared")),
+)]
 async fn delete_current_session(
     State(state): State<AppState>,
     auth: CurrentUser,
@@ -254,6 +294,13 @@ async fn delete_current_session(
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
+/// The logged-in user.
+#[utoipa::path(
+    get,
+    path = "/users/me",
+    tag = "auth",
+    responses((status = 200, description = "The user", body = User)),
+)]
 async fn me(State(state): State<AppState>, auth: CurrentUser) -> Result<Json<User>, ApiError> {
     let user = sqlx::query_as("SELECT id, email FROM app_user WHERE id = $1")
         .bind(auth.user_id)

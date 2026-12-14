@@ -1,0 +1,1458 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Flint API",
+    "description": "Track bike components, their usage and wear. Conventions: see docs/api.md in the repository.",
+    "license": {
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/login-codes": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Mail a one-time login code.",
+        "description": "The response is the same whether or not an account exists for the address.",
+        "operationId": "create_login_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLoginCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Code sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginCode"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_email`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many codes for this address; see `Retry-After`",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until a new code can be requested"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/v1/sessions": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log in with a login code.",
+        "description": "Creates the account on first login. The token is returned in the body for\napps and set as an HttpOnly cookie for the web.",
+        "operationId": "create_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Logged in",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Session cookie"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_code` or `code_expired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/v1/sessions/current": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log out: delete the current session.",
+        "operationId": "delete_current_session",
+        "responses": {
+          "204": {
+            "description": "Logged out, cookie cleared"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The logged-in user.",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "The user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/component-types": {
+      "get": {
+        "tags": [
+          "component-types"
+        ],
+        "summary": "List component types.",
+        "description": "A small fixed catalog, always returned on a single page.",
+        "operationId": "list_component_types",
+        "responses": {
+          "200": {
+            "description": "All component types",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ComponentType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bikes": {
+      "get": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "List bikes.",
+        "operationId": "list_bikes",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`active` (default), `retired` or `all`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which bikes to list.",
+              "enum": [
+                "active",
+                "retired",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bikes in creation order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Bike"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Create a bike.",
+        "operationId": "create_bike",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBike"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed, e.g. `invalid_name` or `invalid_price`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bikes/{id}": {
+      "get": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Get a bike with its mounted components.",
+        "operationId": "get_bike",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bike",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Delete a bike.",
+        "description": "Components mounted on it are unmounted and lose the mount history on this\nbike; its activities become unassigned. To keep the history, retire the\nbike instead (`PATCH` with `retired_at`).",
+        "operationId": "delete_bike",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Update a bike (JSON merge patch).",
+        "operationId": "update_bike",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBike"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed; `invalid_interval` if `retired_at` is before an open mount began",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Bike": {
+        "type": "object",
+        "description": "A bike with its total usage.",
+        "required": [
+          "id",
+          "name",
+          "initial_distance",
+          "initial_moving_time",
+          "created_at",
+          "is_default",
+          "usage"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Gravel"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purchased_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string, e.g. `\"2499.00\"`."
+          },
+          "initial_distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres ridden before the first recorded activity."
+          },
+          "initial_moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds ridden before the first recorded activity."
+          },
+          "retired_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "Activities without a bike are assigned to the default bike."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage",
+            "description": "Total usage including the initial values."
+          }
+        }
+      },
+      "BikeDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Bike"
+          },
+          {
+            "type": "object",
+            "required": [
+              "components"
+            ],
+            "properties": {
+              "components": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ComponentNode"
+                },
+                "description": "Components mounted directly on the bike, each with its own subtree."
+              }
+            }
+          }
+        ],
+        "description": "A bike with the tree of components currently mounted on it."
+      },
+      "Component": {
+        "type": "object",
+        "description": "A component with its current mount and usage.",
+        "required": [
+          "id",
+          "type",
+          "name",
+          "initial_distance",
+          "initial_moving_time",
+          "created_at",
+          "usage"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "description": "Component type key, see `/v1/component-types`.",
+            "example": "chain"
+          },
+          "name": {
+            "type": "string",
+            "example": "Chain A"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "catalog_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Model from the parts catalog."
+          },
+          "purchased_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string, e.g. `\"49.99\"`.",
+            "example": "49.99"
+          },
+          "initial_distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres ridden before the first recorded activity."
+          },
+          "initial_moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds ridden before the first recorded activity."
+          },
+          "retired_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage",
+            "description": "Total usage including the initial values."
+          },
+          "mount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CurrentMount",
+                "description": "`null` if the component is not mounted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ComponentNode": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Component"
+          },
+          {
+            "type": "object",
+            "required": [
+              "components"
+            ],
+            "properties": {
+              "components": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ComponentNode"
+                },
+                "description": "Components currently mounted on this one."
+              }
+            }
+          }
+        ],
+        "description": "A mounted component with everything that hangs on it."
+      },
+      "ComponentType": {
+        "type": "object",
+        "description": "A kind of component and its defaults.",
+        "required": [
+          "key",
+          "allowed_slots",
+          "counted_activity_types"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable identifier, e.g. `chain` or `tire`.",
+            "example": "tire"
+          },
+          "default_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Default wear limit in metres, `null` if the type has no distance-based limit."
+          },
+          "allowed_slots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slots a component of this type occupies on its parent. If not empty,\nmounting requires one of them.",
+            "example": [
+              "front",
+              "rear"
+            ]
+          },
+          "counted_activity_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Activity types that count towards usage."
+          }
+        }
+      },
+      "CreateBike": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NewFields"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "is_default": {
+                "type": "boolean",
+                "description": "Make this the default bike; any other default bike loses the flag."
+              }
+            }
+          }
+        ]
+      },
+      "CreateLoginCode": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateSession": {
+        "type": "object",
+        "required": [
+          "login_code_id",
+          "code"
+        ],
+        "properties": {
+          "login_code_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "CurrentMount": {
+        "type": "object",
+        "description": "The mount a component currently hangs on (open, without end).",
+        "required": [
+          "id",
+          "parent_id",
+          "mounted_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "rear"
+          },
+          "mounted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "Day": {
+        "type": "string",
+        "format": "date",
+        "examples": [
+          "2027-03-01"
+        ]
+      },
+      "FieldsPatch": {
+        "type": "object",
+        "description": "Merge patch of the shared fields: absent keeps, `null` clears.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purchased_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "49.99"
+          },
+          "initial_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "initial_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retired_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Retiring closes the open mounts of the component and of everything\nmounted on it at this time. `null` reactivates it, without remounting."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LoginCode": {
+        "type": "object",
+        "required": [
+          "id",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NewFields": {
+        "type": "object",
+        "description": "Editable fields shared by bikes and components, as sent on create.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Chain A"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purchased_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string with up to two decimals, e.g. `\"49.99\"`.",
+            "example": "49.99"
+          },
+          "initial_distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres ridden before the first recorded activity.",
+            "minimum": 0
+          },
+          "initial_moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds ridden before the first recorded activity.",
+            "minimum": 0
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Page_Bike": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A bike with its total usage.",
+              "required": [
+                "id",
+                "name",
+                "initial_distance",
+                "initial_moving_time",
+                "created_at",
+                "is_default",
+                "usage"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Gravel"
+                },
+                "brand": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "purchased_at": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Day"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "price": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Decimal string, e.g. `\"2499.00\"`."
+                },
+                "initial_distance": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Metres ridden before the first recorded activity."
+                },
+                "initial_moving_time": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Seconds ridden before the first recorded activity."
+                },
+                "retired_at": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Timestamp"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "is_default": {
+                  "type": "boolean",
+                  "description": "Activities without a bike are assigned to the default bike."
+                },
+                "usage": {
+                  "$ref": "#/components/schemas/Usage",
+                  "description": "Total usage including the initial values."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_ComponentType": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A kind of component and its defaults.",
+              "required": [
+                "key",
+                "allowed_slots",
+                "counted_activity_types"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Stable identifier, e.g. `chain` or `tire`.",
+                  "example": "tire"
+                },
+                "default_limit": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Default wear limit in metres, `null` if the type has no distance-based limit."
+                },
+                "allowed_slots": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Slots a component of this type occupies on its parent. If not empty,\nmounting requires one of them.",
+                  "example": [
+                    "front",
+                    "rear"
+                  ]
+                },
+                "counted_activity_types": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Activity types that count towards usage."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Problem details (RFC 9457), as documented in the OpenAPI description.",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Always `about:blank`.",
+            "example": "about:blank"
+          },
+          "title": {
+            "type": "string",
+            "description": "HTTP reason phrase. Not meant for branching, use `code`.",
+            "example": "Not Found"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "example": 404,
+            "minimum": 0
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable error code.",
+            "example": "not_found"
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "id",
+          "user",
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Timestamp": {
+        "type": "string",
+        "format": "date-time",
+        "examples": [
+          "2027-03-01T10:00:00Z"
+        ]
+      },
+      "UpdateBike": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FieldsPatch"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "is_default": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "`true` makes this the default bike and clears the flag on any other."
+              }
+            }
+          }
+        ]
+      },
+      "Usage": {
+        "type": "object",
+        "required": [
+          "distance",
+          "moving_time"
+        ],
+        "properties": {
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres."
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds."
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "required": [
+          "id",
+          "email"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "flint_session"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    },
+    {
+      "cookie": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "auth",
+      "description": "Login with an email code, sessions and the current user"
+    },
+    {
+      "name": "component-types",
+      "description": "Kinds of components and the slots they can occupy"
+    },
+    {
+      "name": "bikes",
+      "description": "Bikes with their mounted components and usage"
+    }
+  ]
+}

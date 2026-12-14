@@ -1,13 +1,32 @@
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde_json::{Value, json};
+use utoipa::OpenApi;
+use utoipa_axum::router::OpenApiRouter;
 
-use crate::{AppState, auth};
+use crate::{
+    AppState, auth, bikes, components,
+    openapi::{self, ApiDoc},
+};
+
+/// The versioned API with its OpenAPI description.
+pub fn api_router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::with_openapi(ApiDoc::openapi()).nest(
+        "/v1",
+        auth::router()
+            .merge(components::router())
+            .merge(bikes::router()),
+    )
+}
 
 pub fn router(state: AppState) -> Router {
+    let (api, mut spec) = api_router().split_for_parts();
+    openapi::finish(&mut spec);
+    let spec = Json(spec);
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
-        .nest("/v1", auth::router())
+        .route("/v1/openapi.json", get(move || async move { spec }))
+        .merge(api)
         .with_state(state)
 }
 

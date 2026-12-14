@@ -30,6 +30,7 @@ jobs:
           filters: |
             server:
               - 'server/**'
+              - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
 
   server:

@@ -23,6 +23,8 @@ tower-http = { version = "0.7", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
+utoipa = { version = "6", features = ["macros", "uuid", "time", "preserve_order", "preserve_path_order"] }
+utoipa-axum = "0.3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -6,12 +6,30 @@
 
 use axum::{
     Json,
-    extract::{FromRequest, Request, rejection::JsonRejection},
-    http::{HeaderValue, StatusCode, header},
+    extract::{FromRequest, FromRequestParts, Request, rejection::JsonRejection},
+    http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+/// Problem details (RFC 9457), as documented in the OpenAPI description.
+#[derive(Serialize, ToSchema)]
+pub struct Problem {
+    /// Always `about:blank`.
+    #[schema(example = "about:blank")]
+    pub r#type: String,
+    /// HTTP reason phrase. Not meant for branching, use `code`.
+    #[schema(example = "Not Found")]
+    pub title: String,
+    #[schema(example = 404)]
+    pub status: u16,
+    /// Stable machine-readable error code.
+    #[schema(example = "not_found")]
+    pub code: String,
+}
 
 #[derive(Debug)]
 pub enum ApiError {
@@ -31,6 +49,21 @@ pub enum ApiError {
 impl ApiError {
     pub fn new(status: StatusCode, code: &'static str) -> Self {
         Self::Client { status, code }
+    }
+
+    /// 404: the resource does not exist or belongs to another user.
+    pub fn not_found() -> Self {
+        Self::new(StatusCode::NOT_FOUND, "not_found")
+    }
+
+    /// 422 with the given code.
+    pub fn invalid(code: &'static str) -> Self {
+        Self::new(StatusCode::UNPROCESSABLE_ENTITY, code)
+    }
+
+    /// 409 with the given code.
+    pub fn conflict(code: &'static str) -> Self {
+        Self::new(StatusCode::CONFLICT, code)
     }
 }
 
@@ -99,5 +132,37 @@ where
                 Err(ApiError::new(rejection.status(), code))
             }
         }
+    }
+}
+
+/// Query string whose rejections are problem details (`invalid_query`, 422).
+pub struct QueryParams<T>(pub T);
+
+impl<S, T> FromRequestParts<S> for QueryParams<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+        axum::extract::Query::<T>::from_request_parts(parts, state)
+            .await
+            .map(|q| Self(q.0))
+            .map_err(|_| ApiError::invalid("invalid_query"))
+    }
+}
+
+/// The `{id}` path segment. An id that is not a UUID cannot exist, so it is a 404.
+pub struct IdPath(pub Uuid);
+
+impl<S: Send + Sync> FromRequestParts<S> for IdPath {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+        axum::extract::Path::<Uuid>::from_request_parts(parts, state)
+            .await
+            .map(|p| Self(p.0))
+            .map_err(|_| ApiError::not_found())
     }
 }

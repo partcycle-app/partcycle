@@ -223,11 +223,13 @@ async fn bike_counts_its_own_activities(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn initial_values_are_added(db: PgPool) {
     let f = setup(&db).await;
-    sqlx::query("UPDATE component SET initial_distance = 1200000, initial_hours = 2 WHERE id = $1")
-        .bind(f.chain_b)
-        .execute(&db)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE component SET initial_distance = 1200000, initial_moving_time = 7200 WHERE id = $1",
+    )
+    .bind(f.chain_b)
+    .execute(&db)
+    .await
+    .unwrap();
 
     let usage = usage::for_component(&db, f.chain_b).await.unwrap().unwrap();
     assert_eq!(
@@ -310,4 +312,23 @@ async fn slot_cannot_be_taken_twice_at_once(db: PgPool) {
 fn assert_constraint(err: sqlx::Error, name: &str) {
     let db_err = err.as_database_error().expect("database error");
     assert_eq!(db_err.constraint(), Some(name), "{db_err}");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn bulk_usage_matches_single_queries(db: PgPool) {
+    let f = setup(&db).await;
+    let user_id: Uuid = sqlx::query_scalar("SELECT user_id FROM component WHERE id = $1")
+        .bind(f.gravel)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let all = usage::for_user(&db, user_id).await.unwrap();
+    let ids = [
+        f.gravel, f.mtb, f.wheelset, f.cassette, f.tire, f.chain_a, f.chain_b,
+    ];
+    assert_eq!(all.len(), ids.len());
+    for id in ids {
+        let single = usage::for_component(&db, id).await.unwrap().unwrap();
+        assert_eq!(all[&id], single, "{id}");
+    }
 }

@@ -55,10 +55,10 @@ Errors:
 | `400` | Body is not valid JSON (`malformed_body`) |
 | `401` | Missing or invalid credentials; with `WWW-Authenticate: Bearer` |
 | `403` | Authenticated, but the action is not allowed for this user (e.g. admin-only) |
-| `404` | Resource does not exist, or belongs to another user (so existence does not leak) |
+| `404` | Resource does not exist, or belongs to another user (so existence does not leak); also for ids that are not UUIDs |
 | `409` | Conflicts with the current state, e.g. overlapping mounts |
 | `415` | Request body is not `application/json` |
-| `422` | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …) |
+| `422` | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …), or invalid query parameters (`invalid_query`, `invalid_cursor`) |
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
 
@@ -66,8 +66,12 @@ Errors:
 
 - JSON only, `snake_case` field names.
 - Timestamps are RFC 3339 strings in UTC (`2027-03-01T10:00:00Z`).
+- Calendar days without a time (e.g. a purchase date) are `YYYY-MM-DD`.
 - Units are SI as in the database: distances in metres, durations in seconds.
   Clients convert for display.
+- Money is a decimal string with up to two decimals (`"49.99"`), never a float.
+- `PATCH` bodies are JSON merge patches: a missing field stays as it is,
+  `null` clears it.
 - Errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457)
   with `Content-Type: application/problem+json` and a stable `code` for clients:
 
@@ -88,9 +92,16 @@ cursors.
 ## OpenAPI
 
 The OpenAPI 3.1 description is the contract for the web and mobile clients.
-It is generated from the server code and checked in CI, so it cannot drift
-from the implementation. (Introduced together with the first resource
-endpoints beyond login.)
+It is generated from the handler annotations in the server code
+([utoipa](https://github.com/juhaku/utoipa)) and checked in as
+[`openapi.json`](openapi.json). A test compares both, so CI fails when they
+drift. After changing an endpoint, regenerate the file in `server/` with:
+
+```sh
+UPDATE_OPENAPI=1 cargo test --test openapi
+```
+
+A running server also serves it at `GET /v1/openapi.json`.
 
 ## Authentication
 
@@ -100,3 +111,19 @@ endpoints beyond login.)
 - Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).
 - `DELETE /v1/sessions/current` logs out → `204`.
 - `GET /v1/users/me` returns the logged-in user.
+
+## Bikes and components
+
+Everything that can be mounted is a component, the bike included. Usage
+(`distance`, `moving_time`) is never stored; every response computes it from
+activities and mount intervals.
+
+- `GET /v1/component-types` lists the kinds of components and the slots
+  (`front`, `rear`) each one needs when mounted.
+- `/v1/bikes` are the components of type `bike`. `GET /v1/bikes/{id}` returns
+  the bike with the tree of components currently mounted on it, each with its
+  usage, so a bike screen needs one call. At most one bike is the default
+  (`is_default`); setting it on one bike clears it on the others.
+- Setting `retired_at` closes the open mounts of the component and of
+  everything mounted on it at that time. Prefer it over `DELETE`, which also
+  removes the mount history.
