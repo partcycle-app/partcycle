@@ -2,7 +2,7 @@
 -- Usage (distance, moving time) is never stored on a component. It is computed
 -- on read from activities and mount intervals, see crates/api/src/usage.rs.
 --
--- Requires PostgreSQL 18 or newer (uuidv7()).
+-- Requires PostgreSQL 19 or newer (checked at startup, see crates/api/src/lib.rs).
 
 -- Needed so exclusion constraints can combine uuid/text equality with range overlap.
 CREATE EXTENSION IF NOT EXISTS btree_gist;

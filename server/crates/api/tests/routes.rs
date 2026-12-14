@@ -20,3 +20,8 @@ async fn health_and_readiness(db: PgPool) {
         assert_eq!(json["status"], "ok", "{path}");
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn database_meets_minimum_version(db: PgPool) {
+    api::check_postgres_version(&db).await.unwrap();
+}

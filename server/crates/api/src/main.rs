@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use api::{AppState, MIGRATOR, config::Config, routes};
+use api::{AppState, MIGRATOR, check_postgres_version, config::Config, routes};
 use sqlx::postgres::PgPoolOptions;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
@@ -21,6 +21,8 @@ async fn main() -> anyhow::Result<()> {
         .connect(&config.database_url)
         .await
         .context("failed to connect to database")?;
+
+    check_postgres_version(&db).await?;
 
     MIGRATOR
         .run(&db)
