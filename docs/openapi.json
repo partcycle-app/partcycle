@@ -265,6 +265,374 @@
         }
       }
     },
+    "/v1/components": {
+      "get": {
+        "tags": [
+          "components"
+        ],
+        "summary": "List components (everything except bikes).",
+        "operationId": "list_components",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Only components of this type, e.g. `chain`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`active` (default), `retired` or `all`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which bikes or components to list.",
+              "enum": [
+                "active",
+                "retired",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Components in creation order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Component"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "components"
+        ],
+        "summary": "Create a component, optionally mounted right away.",
+        "operationId": "create_component",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateComponent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Component"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `invalid_slot`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}": {
+      "get": {
+        "tags": [
+          "components"
+        ],
+        "summary": "Get a component with its usage and current mount.",
+        "operationId": "get_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The component",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Component"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`, also for bikes (see `/v1/bikes/{id}`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "components"
+        ],
+        "summary": "Delete a component.",
+        "description": "Its mount history goes with it, and so do the mounts of anything that hung\non it. To keep the history, retire it instead (`PATCH` with `retired_at`).",
+        "operationId": "delete_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "components"
+        ],
+        "summary": "Update a component (JSON merge patch).",
+        "description": "The type cannot change. Setting `retired_at` closes the open mounts of the\ncomponent and of everything mounted on it.",
+        "operationId": "update_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateComponent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Component"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed, e.g. `catalog_item_mismatch` or `invalid_interval`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/bikes": {
       "get": {
         "tags": [
@@ -280,7 +648,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "Which bikes to list.",
+              "description": "Which bikes or components to list.",
               "enum": [
                 "active",
                 "retired",
@@ -612,6 +980,685 @@
           }
         }
       }
+    },
+    "/v1/mounts": {
+      "post": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Record a mount.",
+        "description": "Mainly for entering history. For the current state, the actions\n`mount`, `unmount` and `replace` on a component are simpler.",
+        "operationId": "create_mount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`mount_overlap`, `slot_occupied`, `mount_cycle` or `component_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot`, `invalid_interval` or `bike_not_mountable` (422)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/mounts/{id}": {
+      "delete": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Delete a mount, e.g. one entered by mistake.",
+        "operationId": "delete_mount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Mount id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Correct a mount (JSON merge patch).",
+        "operationId": "update_mount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Mount id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`mount_overlap`, `slot_occupied` or `component_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_slot` or `invalid_interval`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/mounts": {
+      "get": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Mount history of a component.",
+        "operationId": "list_component_mounts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mounts, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Mount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/mount": {
+      "post": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Mount a component from stock.",
+        "description": "The component must not be mounted; to put it on another bike, `unmount`\nit first (the same `at` is fine). Whatever hangs on it comes along.",
+        "operationId": "mount_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MountComponent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The mounted component",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Component"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_mounted`, `mount_overlap`, `slot_occupied`, `mount_cycle` or `component_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot`, `invalid_interval` or `bike_not_mountable` (422)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/unmount": {
+      "post": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Take a component off its parent.",
+        "operationId": "unmount_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmountComponent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The unmounted component",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Component"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_mounted`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_interval`: `at` is not after the mount began",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/replace": {
+      "post": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Replace a component with another one in the same place.",
+        "description": "Unmounts this component and mounts the replacement on the same parent and\nslot at `at`, in one transaction. Use it for swapping worn parts and for\nrotating chains.",
+        "operationId": "replace_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component to replace",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceComponent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Both components after the swap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Replacement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_mounted`, `already_mounted` (replacement), `mount_overlap`, `mount_cycle` or `component_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`unknown_replacement`, `type_mismatch` or `invalid_interval`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/disassemble": {
+      "post": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Take a component apart.",
+        "description": "Unmounts everything that hangs on it, at any depth, at `at`. The component\nitself stays where it is. Works on bikes too, e.g. to strip a frame.",
+        "operationId": "disassemble_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component or bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisassembleComponent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The parts that came off, now in stock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Component"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_interval`: `at` is not after a part was mounted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -919,6 +1966,45 @@
           }
         ]
       },
+      "CreateComponent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NewFields"
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Component type key other than `bike` (bikes have their own endpoint).",
+                "example": "chain"
+              },
+              "catalog_item_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "Model from the parts catalog; must be of the same type."
+              },
+              "mount": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/InitialMount",
+                    "description": "Mount the new component in the same step."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
       "CreateLoginCode": {
         "type": "object",
         "required": [
@@ -927,6 +2013,45 @@
         "properties": {
           "email": {
             "type": "string"
+          }
+        }
+      },
+      "CreateMount": {
+        "type": "object",
+        "required": [
+          "component_id",
+          "parent_id",
+          "mounted_at"
+        ],
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for types with slots (see `/v1/component-types`), otherwise omitted."
+          },
+          "mounted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "unmounted_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Omit for a mount that is still in place."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -981,6 +2106,18 @@
         "examples": [
           "2027-03-01"
         ]
+      },
+      "DisassembleComponent": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was taken apart."
+          }
+        }
       },
       "FieldsPatch": {
         "type": "object",
@@ -1056,6 +2193,29 @@
           }
         }
       },
+      "InitialMount": {
+        "type": "object",
+        "description": "Where to mount a new component right away.",
+        "required": [
+          "parent_id",
+          "mounted_at"
+        ],
+        "properties": {
+          "parent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mounted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
       "LoginCode": {
         "type": "object",
         "required": [
@@ -1070,6 +2230,78 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Mount": {
+        "type": "object",
+        "description": "One interval during which a component hung on a parent.",
+        "required": [
+          "id",
+          "component_id",
+          "parent_id",
+          "mounted_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "component_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The mounted component."
+          },
+          "parent_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The bike or component it hangs on."
+          },
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "rear"
+          },
+          "mounted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "unmounted_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "`null` while the component is still mounted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MountComponent": {
+        "type": "object",
+        "required": [
+          "parent_id",
+          "at"
+        ],
+        "properties": {
+          "parent_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The bike or component to hang it on."
+          },
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for types with slots (see `/v1/component-types`), otherwise omitted."
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was mounted."
           }
         }
       },
@@ -1241,6 +2473,134 @@
           }
         }
       },
+      "Page_Component": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A component with its current mount and usage.",
+              "required": [
+                "id",
+                "type",
+                "name",
+                "initial_distance",
+                "initial_moving_time",
+                "created_at",
+                "usage"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Component type key, see `/v1/component-types`.",
+                  "example": "chain"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Chain A"
+                },
+                "brand": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "catalog_item_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "Model from the parts catalog."
+                },
+                "purchased_at": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Day"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "price": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Decimal string, e.g. `\"49.99\"`.",
+                  "example": "49.99"
+                },
+                "initial_distance": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Metres ridden before the first recorded activity."
+                },
+                "initial_moving_time": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Seconds ridden before the first recorded activity."
+                },
+                "retired_at": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Timestamp"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "usage": {
+                  "$ref": "#/components/schemas/Usage",
+                  "description": "Total usage including the initial values."
+                },
+                "mount": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CurrentMount",
+                      "description": "`null` if the component is not mounted."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Page_ComponentType": {
         "type": "object",
         "required": [
@@ -1301,6 +2661,71 @@
           }
         }
       },
+      "Page_Mount": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One interval during which a component hung on a parent.",
+              "required": [
+                "id",
+                "component_id",
+                "parent_id",
+                "mounted_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "component_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The mounted component."
+                },
+                "parent_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The bike or component it hangs on."
+                },
+                "slot": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "rear"
+                },
+                "mounted_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "unmounted_at": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Timestamp",
+                      "description": "`null` while the component is still mounted."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "description": "Problem details (RFC 9457), as documented in the OpenAPI description.",
@@ -1331,6 +2756,45 @@
             "type": "string",
             "description": "Stable machine-readable error code.",
             "example": "not_found"
+          }
+        }
+      },
+      "ReplaceComponent": {
+        "type": "object",
+        "required": [
+          "replacement_id",
+          "at"
+        ],
+        "properties": {
+          "replacement_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A component of the same type from stock (not mounted) that takes the place."
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the swap happened."
+          },
+          "retire": {
+            "type": "boolean",
+            "description": "Also retire the replaced component at `at`, e.g. a worn-out chain."
+          }
+        }
+      },
+      "Replacement": {
+        "type": "object",
+        "required": [
+          "replaced",
+          "replacement"
+        ],
+        "properties": {
+          "replaced": {
+            "$ref": "#/components/schemas/Component",
+            "description": "The component that came off."
+          },
+          "replacement": {
+            "$ref": "#/components/schemas/Component",
+            "description": "The component now in its place."
           }
         }
       },
@@ -1366,6 +2830,18 @@
           "2027-03-01T10:00:00Z"
         ]
       },
+      "UnmountComponent": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it came off."
+          }
+        }
+      },
       "UpdateBike": {
         "allOf": [
           {
@@ -1384,6 +2860,57 @@
             }
           }
         ]
+      },
+      "UpdateComponent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FieldsPatch"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "catalog_item_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
+      "UpdateMount": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mounted_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unmounted_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "`null` reopens the mount."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "Usage": {
         "type": "object",
@@ -1453,6 +2980,14 @@
     {
       "name": "bikes",
       "description": "Bikes with their mounted components and usage"
+    },
+    {
+      "name": "components",
+      "description": "Parts such as chains, tyres or wheelsets, with usage"
+    },
+    {
+      "name": "mounts",
+      "description": "Which component hung where and when: history, moves and replacements"
     }
   ]
 }

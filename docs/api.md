@@ -124,6 +124,38 @@ activities and mount intervals.
   the bike with the tree of components currently mounted on it, each with its
   usage, so a bike screen needs one call. At most one bike is the default
   (`is_default`); setting it on one bike clears it on the others.
+- `/v1/components` are all other parts. `POST` can mount the new component
+  in the same call (`mount: {parent_id, slot, mounted_at}`).
 - Setting `retired_at` closes the open mounts of the component and of
   everything mounted on it at that time. Prefer it over `DELETE`, which also
   removes the mount history.
+
+### Mounts
+
+A mount says "component X hung on Y from A until B" (`unmounted_at` `null`
+while it is still there). Nesting and rotation between bikes are the same
+mechanism, and usage follows the tree: a cassette on a wheelset counts the
+rides of whichever bike the wheelset is on.
+
+An unmounted component is in stock; whatever hangs on it comes along.
+Everyday changes are actions, each in one transaction:
+
+| Endpoint | Effect |
+| --- | --- |
+| `POST /v1/components/{id}/mount {parent_id, slot, at}` | Mounts a component from stock (`already_mounted` otherwise) |
+| `POST /v1/components/{id}/unmount {at}` | Ends the current mount; the component goes to stock |
+| `POST /v1/components/{id}/replace {replacement_id, at, retire}` | Puts a component of the same type from stock in its place (chain rotation, worn part); `retire` also retires the old one |
+| `POST /v1/components/{id}/disassemble {at}` | Unmounts everything below the component (any depth, bikes too) and returns those parts |
+
+Moving a part to another bike is `unmount` then `mount`, and both may use the
+same `at`: mount intervals are half-open, so a ride starting at exactly that
+time counts once, for the new place.
+
+`/v1/mounts` (`POST`, `PATCH`, `DELETE`) records and corrects history;
+`GET /v1/components/{id}/mounts` lists it, newest first.
+
+Rules (codes in parentheses): the slot must be one the component type allows
+(`invalid_slot`); a component hangs in one place at a time (`mount_overlap`)
+and a slot holds one component at a time (`slot_occupied`); nothing hangs
+below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
+retired components are not mounted after their retirement (`component_retired`).

@@ -16,7 +16,9 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::{ComponentNode, Fields, FieldsPatch, NewFields, close_open_mounts, mounted_tree},
+    components::{
+        ComponentNode, Fields, FieldsPatch, NewFields, Status, close_open_mounts, mounted_tree,
+    },
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Day, Timestamp},
     pagination::{Page, PageParams},
@@ -149,28 +151,6 @@ async fn set_default(
     .execute(&mut *db)
     .await?;
     Ok(())
-}
-
-/// Which bikes to list.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Status {
-    /// Not retired.
-    #[default]
-    Active,
-    Retired,
-    All,
-}
-
-impl Status {
-    /// SQL condition on `c.retired_at`.
-    pub(crate) fn condition(self) -> &'static str {
-        match self {
-            Self::Active => "c.retired_at IS NULL",
-            Self::Retired => "c.retired_at IS NOT NULL",
-            Self::All => "true",
-        }
-    }
 }
 
 #[derive(Debug, Default, Deserialize, IntoParams)]
