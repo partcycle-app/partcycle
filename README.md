@@ -37,6 +37,23 @@ cargo run -p api             # runs migrations, listens on :8080
 curl localhost:8080/readyz
 ```
 
+### Login
+
+Login is passwordless: `POST /auth/login/start {"email": ...}` mails a 6-digit
+code, `POST /auth/login/verify {"login_id": ..., "code": ...}` returns a session
+token and sets it as an HttpOnly cookie. The first login creates the account.
+Send the token as `Authorization: Bearer <token>` or rely on the cookie;
+`GET /me` returns the current user, `POST /auth/logout` ends the session.
+
+Without `SMTP_URL` the server writes login codes to the log instead of mailing
+them, which is what you want locally. Settings:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SMTP_URL` | unset | e.g. `smtps://user:pass@smtp.example.com:465` |
+| `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
+| `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
+
 Tests need a Postgres the test user can create databases in; each test gets its
 own database via `#[sqlx::test]`:
 
@@ -50,7 +67,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 | Path | What |
 | --- | --- |
 | `server/` | Rust workspace for the backend |
-| `server/crates/api` | HTTP API (axum), config, usage calculation |
+| `server/crates/api` | HTTP API (axum), config, login, usage calculation |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web frontend (Svelte), not started yet |
 | `compose.yaml` | Postgres for development, base for self-hosting |

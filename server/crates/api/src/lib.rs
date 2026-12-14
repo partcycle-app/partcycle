@@ -1,4 +1,7 @@
+pub mod auth;
 pub mod config;
+pub mod error;
+pub mod mail;
 pub mod routes;
 pub mod usage;
 
@@ -27,4 +30,7 @@ pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations"
 #[derive(Clone)]
 pub struct AppState {
     pub db: sqlx::PgPool,
+    pub mailer: mail::Mailer,
+    /// Mark the session cookie `Secure`. Off only for local development over plain HTTP.
+    pub cookie_secure: bool,
 }

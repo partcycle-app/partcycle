@@ -1,0 +1,339 @@
+//! Passwordless login with a one-time code sent by email.
+//!
+//! 1. `POST /auth/login/start {email}` creates a 6-digit code, stores its hash
+//!    and mails the code. The response is the same whether or not an account
+//!    exists, so the endpoint does not reveal registered addresses.
+//! 2. `POST /auth/login/verify {login_id, code}` checks the code. On success the
+//!    account is created if needed and a session starts. The session token is
+//!    returned in the body (for apps) and as an HttpOnly cookie (for the web).
+//!
+//! Requests carry the token as `Authorization: Bearer <token>` or in the cookie.
+//! The database only stores SHA-256 hashes of codes and tokens.
+
+use axum::{
+    Json, Router,
+    extract::{FromRequestParts, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::{AppState, PRODUCT_NAME, error::ApiError, mail::Email};
+
+/// Name of the session cookie.
+pub const SESSION_COOKIE: &str = "flint_session";
+/// How long a login code is valid.
+pub const CODE_TTL_MINUTES: i32 = 10;
+/// Wrong guesses allowed per code before it is burnt.
+pub const MAX_CODE_ATTEMPTS: i32 = 5;
+/// Codes that can be requested per email address and hour.
+pub const MAX_CODES_PER_HOUR: i64 = 5;
+/// Session lifetime; extended on use, so active devices stay logged in.
+pub const SESSION_TTL_DAYS: i32 = 30;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/auth/login/start", post(start))
+        .route("/auth/login/verify", post(verify))
+        .route("/auth/logout", post(logout))
+        .route("/me", get(me))
+}
+
+fn sha256(parts: &[&[u8]]) -> Vec<u8> {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update(part);
+    }
+    hasher.finalize().to_vec()
+}
+
+/// The code hash is bound to the login id so equal codes never share a hash.
+fn code_hash(login_id: Uuid, code: &str) -> Vec<u8> {
+    sha256(&[login_id.as_bytes(), code.as_bytes()])
+}
+
+fn token_hash(token: &str) -> Vec<u8> {
+    sha256(&[token.as_bytes()])
+}
+
+/// Trims and checks the address. Returns `None` if it is not a valid mailbox.
+fn normalize_email(raw: &str) -> Option<String> {
+    let email = raw.trim();
+    if email.len() > 254 {
+        return None;
+    }
+    email
+        .parse::<lettre::Address>()
+        .ok()
+        .map(|_| email.to_owned())
+}
+
+#[derive(Deserialize)]
+struct StartRequest {
+    email: String,
+}
+
+#[derive(Serialize)]
+struct StartResponse {
+    login_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    expires_at: OffsetDateTime,
+}
+
+async fn start(
+    State(state): State<AppState>,
+    Json(req): Json<StartRequest>,
+) -> Result<(StatusCode, Json<StartResponse>), ApiError> {
+    let email = normalize_email(&req.email).ok_or(ApiError::BadRequest("invalid_email"))?;
+
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM login_code
+         WHERE lower(email) = lower($1) AND created_at > now() - interval '1 hour'",
+    )
+    .bind(&email)
+    .fetch_one(&state.db)
+    .await?;
+    if recent >= MAX_CODES_PER_HOUR {
+        return Err(ApiError::TooManyRequests);
+    }
+
+    let code = format!("{:06}", rand::random_range(0..1_000_000u32));
+    let login_id = Uuid::now_v7();
+    let expires_at: OffsetDateTime = sqlx::query_scalar(
+        "INSERT INTO login_code (id, email, code_hash, expires_at)
+         VALUES ($1, $2, $3, now() + make_interval(mins => $4))
+         RETURNING expires_at",
+    )
+    .bind(login_id)
+    .bind(&email)
+    .bind(code_hash(login_id, &code))
+    .bind(CODE_TTL_MINUTES)
+    .fetch_one(&state.db)
+    .await?;
+
+    state
+        .mailer
+        .send(Email {
+            to: email,
+            subject: format!("{PRODUCT_NAME} login code: {code}"),
+            body: format!(
+                "Your login code is {code}\n\n\
+                 It is valid for {CODE_TTL_MINUTES} minutes. If you did not try to log in, \
+                 you can ignore this email.\n"
+            ),
+        })
+        .await?;
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(StartResponse {
+            login_id,
+            expires_at,
+        }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct VerifyRequest {
+    login_id: Uuid,
+    code: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct User {
+    pub id: Uuid,
+    pub email: String,
+}
+
+#[derive(Serialize)]
+struct VerifyResponse {
+    user: User,
+    token: String,
+    #[serde(with = "time::serde::rfc3339")]
+    expires_at: OffsetDateTime,
+}
+
+async fn verify(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<VerifyRequest>,
+) -> Result<Response, ApiError> {
+    let mut tx = state.db.begin().await?;
+
+    // Count the attempt first, so parallel guesses cannot exceed the limit.
+    let row: Option<(String, Vec<u8>)> = sqlx::query_as(
+        "UPDATE login_code SET attempts = attempts + 1
+         WHERE id = $1 AND consumed_at IS NULL AND expires_at > now() AND attempts < $2
+         RETURNING email, code_hash",
+    )
+    .bind(req.login_id)
+    .bind(MAX_CODE_ATTEMPTS)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((email, expected)) = row else {
+        return Err(ApiError::BadRequest("code_expired"));
+    };
+
+    if code_hash(req.login_id, req.code.trim()) != expected {
+        // Keep the attempt count.
+        tx.commit().await?;
+        return Err(ApiError::BadRequest("invalid_code"));
+    }
+
+    sqlx::query("UPDATE login_code SET consumed_at = now() WHERE id = $1")
+        .bind(req.login_id)
+        .execute(&mut *tx)
+        .await?;
+
+    // First successful login creates the account.
+    let user: User = sqlx::query_as(
+        "INSERT INTO app_user (email) VALUES ($1)
+         ON CONFLICT ((lower(email))) DO UPDATE SET email = app_user.email
+         RETURNING id, email",
+    )
+    .bind(&email)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let token = hex::encode(rand::random::<[u8; 32]>());
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(|ua| ua.chars().take(512).collect::<String>());
+    let expires_at: OffsetDateTime = sqlx::query_scalar(
+        "INSERT INTO session (user_id, token_hash, user_agent, expires_at)
+         VALUES ($1, $2, $3, now() + make_interval(days => $4))
+         RETURNING expires_at",
+    )
+    .bind(user.id)
+    .bind(token_hash(&token))
+    .bind(user_agent)
+    .bind(SESSION_TTL_DAYS)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    let cookie = session_cookie(&token, SESSION_TTL_DAYS * 86_400, state.cookie_secure);
+    let body = Json(VerifyResponse {
+        user,
+        token,
+        expires_at,
+    });
+    Ok(([(header::SET_COOKIE, cookie)], body).into_response())
+}
+
+async fn logout(State(state): State<AppState>, auth: CurrentUser) -> Result<Response, ApiError> {
+    sqlx::query("DELETE FROM session WHERE id = $1")
+        .bind(auth.session_id)
+        .execute(&state.db)
+        .await?;
+    let cookie = session_cookie("", 0, state.cookie_secure);
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+}
+
+async fn me(State(state): State<AppState>, auth: CurrentUser) -> Result<Json<User>, ApiError> {
+    let user = sqlx::query_as("SELECT id, email FROM app_user WHERE id = $1")
+        .bind(auth.user_id)
+        .fetch_one(&state.db)
+        .await?;
+    Ok(Json(user))
+}
+
+fn session_cookie(token: &str, max_age: i32, secure: bool) -> HeaderValue {
+    let secure = if secure { "; Secure" } else { "" };
+    HeaderValue::from_str(&format!(
+        "{SESSION_COOKIE}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
+    ))
+    .expect("cookie is valid ASCII")
+}
+
+/// The logged-in user. Use as a handler argument to require a session.
+#[derive(Debug, Clone, Copy)]
+pub struct CurrentUser {
+    pub user_id: Uuid,
+    pub session_id: Uuid,
+}
+
+fn bearer_token(parts: &Parts) -> Option<&str> {
+    parts
+        .headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+        .map(str::trim)
+}
+
+fn cookie_token(parts: &Parts) -> Option<&str> {
+    parts
+        .headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, _)| *name == SESSION_COOKIE)
+        .map(|(_, value)| value)
+}
+
+impl FromRequestParts<AppState> for CurrentUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let token = bearer_token(parts)
+            .or_else(|| cookie_token(parts))
+            .filter(|t| !t.is_empty())
+            .ok_or(ApiError::Unauthorized)?;
+
+        // Sliding expiry: every use pushes the end out to a full lifetime again.
+        let row: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "UPDATE session
+             SET last_seen_at = now(),
+                 expires_at = greatest(expires_at, now() + make_interval(days => $2))
+             WHERE token_hash = $1 AND expires_at > now()
+             RETURNING id, user_id",
+        )
+        .bind(token_hash(token))
+        .bind(SESSION_TTL_DAYS)
+        .fetch_optional(&state.db)
+        .await?;
+
+        let (session_id, user_id) = row.ok_or(ApiError::Unauthorized)?;
+        Ok(Self {
+            user_id,
+            session_id,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn email_is_trimmed_and_validated() {
+        assert_eq!(
+            normalize_email("  Rider@Example.com "),
+            Some("Rider@Example.com".to_owned())
+        );
+        assert_eq!(normalize_email("not an email"), None);
+        assert_eq!(normalize_email(""), None);
+        assert_eq!(
+            normalize_email(&format!("{}@example.com", "a".repeat(250))),
+            None
+        );
+    }
+
+    #[test]
+    fn code_hash_depends_on_login() {
+        let a = Uuid::now_v7();
+        let b = Uuid::now_v7();
+        assert_ne!(code_hash(a, "123456"), code_hash(b, "123456"));
+        assert_eq!(code_hash(a, "123456"), code_hash(a, "123456"));
+    }
+}
