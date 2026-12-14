@@ -1,0 +1,310 @@
+//! Constraints of the catalog, maintenance, measurement and wear limit tables.
+
+use sqlx::PgPool;
+use time::macros::datetime;
+use uuid::Uuid;
+
+async fn user(db: &PgPool, email: &str) -> Uuid {
+    sqlx::query_scalar("INSERT INTO app_user (email) VALUES ($1) RETURNING id")
+        .bind(email)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+async fn chain(db: &PgPool, user_id: Uuid) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO component (user_id, type, name) VALUES ($1, 'chain', 'Chain') RETURNING id",
+    )
+    .bind(user_id)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+async fn catalog_id(db: &PgPool, brand: &str, model: &str) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM catalog_item WHERE brand = $1 AND model = $2")
+        .bind(brand)
+        .bind(model)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+fn assert_constraint(err: sqlx::Error, name: &str) {
+    let db_err = err.as_database_error().expect("database error");
+    assert_eq!(db_err.constraint(), Some(name), "{db_err}");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn seed_contains_chains_and_lubricants(db: PgPool) {
+    let counts: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT type, count(*) FROM catalog_item WHERE verified GROUP BY type ORDER BY type",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    let get = |t: &str| counts.iter().find(|(k, _)| k == t).map_or(0, |(_, n)| *n);
+    assert!(get("chain") >= 10, "{counts:?}");
+    assert!(get("lubricant") >= 5, "{counts:?}");
+
+    let speeds: i32 = sqlx::query_scalar(
+        "SELECT (specs->>'speeds')::int FROM catalog_item WHERE brand = 'Shimano' AND model = 'CN-M8100'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(speeds, 12);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn catalog_rejects_case_insensitive_duplicates(db: PgPool) {
+    let err = sqlx::query(
+        "INSERT INTO catalog_item (type, brand, model) VALUES ('chain', 'shimano', 'cn-m8100')",
+    )
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "catalog_item_type_brand_model_key");
+
+    // Same brand and model as a different type is fine.
+    sqlx::query(
+        "INSERT INTO catalog_item (type, brand, model) VALUES ('cassette', 'Shimano', 'CN-M8100')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn catalog_type_must_exist_and_specs_be_an_object(db: PgPool) {
+    let err =
+        sqlx::query("INSERT INTO catalog_item (type, brand, model) VALUES ('frame_bag', 'X', 'Y')")
+            .execute(&db)
+            .await
+            .unwrap_err();
+    assert_constraint(err, "catalog_item_type_fkey");
+
+    let err = sqlx::query(
+        "INSERT INTO catalog_item (type, brand, model, specs) VALUES ('chain', 'X', 'Y', '[1]')",
+    )
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "catalog_item_specs_check");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn user_suggestion_survives_user_deletion(db: PgPool) {
+    let u = user(&db, "rider@example.com").await;
+    let item: Uuid = sqlx::query_scalar(
+        "INSERT INTO catalog_item (type, brand, model, suggested_by)
+         VALUES ('lubricant', 'Homebrew', 'Paraffin + PTFE', $1) RETURNING id",
+    )
+    .bind(u)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+
+    sqlx::query("DELETE FROM app_user WHERE id = $1")
+        .bind(u)
+        .execute(&db)
+        .await
+        .unwrap();
+
+    let suggested_by: Option<Uuid> =
+        sqlx::query_scalar("SELECT suggested_by FROM catalog_item WHERE id = $1")
+            .bind(item)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(suggested_by, None);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn component_links_to_catalog(db: PgPool) {
+    let u = user(&db, "rider@example.com").await;
+    let c = chain(&db, u).await;
+    let model = catalog_id(&db, "KMC", "X12").await;
+
+    sqlx::query("UPDATE component SET catalog_item_id = $2 WHERE id = $1")
+        .bind(c)
+        .bind(model)
+        .execute(&db)
+        .await
+        .unwrap();
+
+    let speeds: i32 = sqlx::query_scalar(
+        "SELECT (ci.specs->>'speeds')::int
+         FROM component c JOIN catalog_item ci ON ci.id = c.catalog_item_id
+         WHERE c.id = $1",
+    )
+    .bind(c)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(speeds, 12);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn service_events_record_product_and_cascade(db: PgPool) {
+    let u = user(&db, "rider@example.com").await;
+    let c = chain(&db, u).await;
+    let wax = catalog_id(&db, "Silca", "Secret Chain Blend").await;
+
+    for at in [
+        datetime!(2027-03-01 18:00 UTC),
+        datetime!(2027-03-20 18:00 UTC),
+    ] {
+        sqlx::query(
+            "INSERT INTO service_event (component_id, performed_at, kind, product_id)
+             VALUES ($1, $2, 'wax', $3)",
+        )
+        .bind(c)
+        .bind(at)
+        .bind(wax)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    let err = sqlx::query(
+        "INSERT INTO service_event (component_id, performed_at, kind) VALUES ($1, now(), 'Wax it!')",
+    )
+    .bind(c)
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "service_event_kind_check");
+
+    sqlx::query("DELETE FROM component WHERE id = $1")
+        .bind(c)
+        .execute(&db)
+        .await
+        .unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM service_event")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn service_rule_needs_an_interval_and_is_unique_per_kind(db: PgPool) {
+    let u = user(&db, "rider@example.com").await;
+    let c = chain(&db, u).await;
+
+    let err = sqlx::query("INSERT INTO service_rule (component_id, kind) VALUES ($1, 'wax')")
+        .bind(c)
+        .execute(&db)
+        .await
+        .unwrap_err();
+    assert_constraint(err, "service_rule_has_interval");
+
+    // Rewax every 500 km or 30 days, whichever comes first.
+    let insert = "INSERT INTO service_rule (component_id, kind, interval_distance, interval_days)
+                  VALUES ($1, 'wax', 500000, 30)";
+    sqlx::query(insert).bind(c).execute(&db).await.unwrap();
+    let err = sqlx::query(insert).bind(c).execute(&db).await.unwrap_err();
+    assert_constraint(err, "service_rule_component_kind_key");
+
+    let err = sqlx::query(
+        "INSERT INTO service_rule (component_id, kind, interval_days) VALUES ($1, 'clean', 0)",
+    )
+    .bind(c)
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "service_rule_interval_days_check");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn measurements_keep_history(db: PgPool) {
+    let u = user(&db, "rider@example.com").await;
+    let c = chain(&db, u).await;
+
+    for (at, value) in [
+        (datetime!(2027-03-01 18:00 UTC), "0.10"),
+        (datetime!(2027-03-20 18:00 UTC), "0.25"),
+    ] {
+        sqlx::query(
+            "INSERT INTO measurement (component_id, measured_at, kind, value, unit, tool)
+             VALUES ($1, $2, 'chain_elongation', $3::numeric, 'percent', 'reference_chain')",
+        )
+        .bind(c)
+        .bind(at)
+        .bind(value)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    let latest: String = sqlx::query_scalar(
+        "SELECT value::text FROM measurement
+         WHERE component_id = $1 AND kind = 'chain_elongation'
+         ORDER BY measured_at DESC LIMIT 1",
+    )
+    .bind(c)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(latest, "0.25");
+
+    let err = sqlx::query(
+        "INSERT INTO measurement (component_id, measured_at, kind, value, unit)
+         VALUES ($1, now(), 'chain_elongation', -1, 'percent')",
+    )
+    .bind(c)
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "measurement_value_check");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn wear_limit_rules(db: PgPool) {
+    let u = user(&db, "rider@example.com").await;
+    let c = chain(&db, u).await;
+
+    let insert = |metric: &'static str, kind: Option<&'static str>, threshold: &'static str| {
+        sqlx::query(
+            "INSERT INTO wear_limit (component_id, metric, measurement_kind, threshold)
+             VALUES ($1, $2, $3, $4::numeric)",
+        )
+        .bind(c)
+        .bind(metric)
+        .bind(kind)
+        .bind(threshold)
+    };
+
+    insert("distance", None, "4000000")
+        .execute(&db)
+        .await
+        .unwrap();
+    insert("measurement", Some("chain_elongation"), "0.5")
+        .execute(&db)
+        .await
+        .unwrap();
+
+    // One limit per metric, also when measurement_kind is null.
+    let err = insert("distance", None, "5000000")
+        .execute(&db)
+        .await
+        .unwrap_err();
+    assert_constraint(err, "wear_limit_component_metric_key");
+
+    let err = insert("measurement", None, "0.75")
+        .execute(&db)
+        .await
+        .unwrap_err();
+    assert_constraint(err, "wear_limit_measurement_kind");
+
+    let err = insert("distance", Some("chain_elongation"), "1")
+        .execute(&db)
+        .await
+        .unwrap_err();
+    assert_constraint(err, "wear_limit_measurement_kind");
+
+    let err = insert("fun", None, "1").execute(&db).await.unwrap_err();
+    assert_constraint(err, "wear_limit_metric_check");
+}
