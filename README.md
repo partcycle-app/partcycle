@@ -24,6 +24,10 @@ Status: early skeleton, nothing usable yet.
 
 Requirements: Rust (stable), Docker.
 
+We track the latest stable releases: CI and `compose.yaml` run the newest
+PostgreSQL major (currently 19). The minimum supported version for
+self-hosting is **PostgreSQL 18** (the schema uses `uuidv7()`).
+
 ```sh
 docker compose up -d db
 cd server

@@ -1,12 +1,14 @@
 -- Core model: users, component types, components, bikes, mounts, activities.
 -- Usage (distance, moving time) is never stored on a component. It is computed
 -- on read from activities and mount intervals, see crates/api/src/usage.rs.
+--
+-- Requires PostgreSQL 18 or newer (uuidv7()).
 
 -- Needed so exclusion constraints can combine uuid/text equality with range overlap.
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 CREATE TABLE app_user (
-    id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          uuid        PRIMARY KEY DEFAULT uuidv7(),
     email       text        NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now()
 );
@@ -34,7 +36,7 @@ INSERT INTO component_type (key, default_limit, allowed_slots, counted_activity_
     ('pads',     NULL,      '{front,rear}',   '{ride,gravel_ride,mtb_ride}');
 
 CREATE TABLE component (
-    id                uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                uuid        PRIMARY KEY DEFAULT uuidv7(),
     user_id           uuid        NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
     type              text        NOT NULL REFERENCES component_type (key),
     name              text        NOT NULL,
@@ -66,7 +68,7 @@ CREATE TABLE bike_profile (
 -- A component hangs on another component for a time interval.
 -- unmounted_at NULL means the mount is still open.
 CREATE TABLE mount (
-    id            uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    id            uuid        PRIMARY KEY DEFAULT uuidv7(),
     child_id      uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
     parent_id     uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
     slot          text,
@@ -94,7 +96,7 @@ CREATE TABLE mount (
 CREATE INDEX mount_parent_idx ON mount (parent_id);
 
 CREATE TABLE activity (
-    id           uuid             PRIMARY KEY DEFAULT gen_random_uuid(),
+    id           uuid             PRIMARY KEY DEFAULT uuidv7(),
     user_id      uuid             NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
     -- NULL = not assigned to a bike yet (shown in an "unassigned" list).
     bike_id      uuid             REFERENCES component (id) ON DELETE SET NULL,

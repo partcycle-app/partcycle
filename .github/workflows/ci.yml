@@ -38,7 +38,7 @@ jobs:
         working-directory: server
     services:
       postgres:
-        image: postgres:17
+        image: postgres:19
         env:
           POSTGRES_PASSWORD: postgres
         ports:
