@@ -1,4 +1,4 @@
-//! Components: every part that can be mounted, including bikes and wheelsets.
+//! Components: every part that can be mounted, including bikes and wheels.
 //!
 //! This module holds what bikes and other components share: the response
 //! types, loading from the database, validation of the editable fields and the
@@ -33,19 +33,29 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 /// A kind of component and its defaults.
-#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ComponentType {
-    /// Stable identifier, e.g. `chain` or `tire`.
-    #[schema(example = "tire")]
+    /// Stable identifier, e.g. `chain` or `rear_wheel`.
+    #[schema(example = "rear_wheel")]
     pub key: String,
     /// Default wear limit in metres, `null` if the type has no distance-based limit.
     pub default_limit: Option<i64>,
-    /// Slots a component of this type occupies on its parent. If not empty,
-    /// mounting requires one of them.
-    #[schema(example = json!(["front", "rear"]))]
-    pub allowed_slots: Vec<String>,
     /// Activity types that count towards usage.
     pub counted_activity_types: Vec<String>,
+    /// Places on a component of this type where other components are
+    /// mounted, in display order. Each holds one component at a time.
+    pub slots: Vec<Slot>,
+}
+
+/// A place on a parent component that takes one component of one type.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Slot {
+    /// Unique within the parent type, e.g. `bearing_left`.
+    #[schema(example = "bearing_left")]
+    pub key: String,
+    /// The type of component that fits.
+    #[schema(example = "bearing")]
+    pub component_type: String,
 }
 
 /// List component types.
@@ -61,12 +71,34 @@ async fn list_component_types(
     State(state): State<AppState>,
     _auth: CurrentUser,
 ) -> Result<Json<Page<ComponentType>>, ApiError> {
-    let types = sqlx::query_as(
-        "SELECT key, default_limit, allowed_slots, counted_activity_types
-         FROM component_type ORDER BY key",
+    let rows: Vec<(String, Option<i64>, Vec<String>)> = sqlx::query_as(
+        "SELECT key, default_limit, counted_activity_types FROM component_type ORDER BY key",
     )
     .fetch_all(&state.db)
     .await?;
+    let slots: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT parent_type, key, child_type FROM slot ORDER BY parent_type, position",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let mut by_parent: HashMap<String, Vec<Slot>> = HashMap::new();
+    for (parent, key, component_type) in slots {
+        by_parent.entry(parent).or_default().push(Slot {
+            key,
+            component_type,
+        });
+    }
+    let types = rows
+        .into_iter()
+        .map(
+            |(key, default_limit, counted_activity_types)| ComponentType {
+                slots: by_parent.remove(&key).unwrap_or_default(),
+                key,
+                default_limit,
+                counted_activity_types,
+            },
+        )
+        .collect();
     Ok(Json(Page::single(types)))
 }
 
@@ -75,8 +107,8 @@ async fn list_component_types(
 pub struct CurrentMount {
     pub id: Uuid,
     pub parent_id: Uuid,
-    #[schema(example = "rear")]
-    pub slot: Option<String>,
+    #[schema(example = "bearing_left")]
+    pub slot: String,
     pub mounted_at: Timestamp,
 }
 
@@ -144,11 +176,16 @@ pub(crate) struct ComponentRow {
 
 impl ComponentRow {
     pub fn into_component(self, usage: Usage) -> Component {
-        let mount = match (self.mount_id, self.mount_parent_id, self.mount_mounted_at) {
-            (Some(id), Some(parent_id), Some(mounted_at)) => Some(CurrentMount {
+        let mount = match (
+            self.mount_id,
+            self.mount_parent_id,
+            self.mount_slot,
+            self.mount_mounted_at,
+        ) {
+            (Some(id), Some(parent_id), Some(slot), Some(mounted_at)) => Some(CurrentMount {
                 id,
                 parent_id,
-                slot: self.mount_slot,
+                slot,
                 mounted_at: mounted_at.into(),
             }),
             _ => None,
@@ -191,8 +228,10 @@ pub(crate) async fn mounted_tree(
 ) -> Result<Vec<ComponentNode>, ApiError> {
     let sql = format!(
         "SELECT {COMPONENT_COLUMNS} FROM {COMPONENT_FROM}
-         WHERE c.user_id = $1 AND m.id IS NOT NULL
-         ORDER BY m.slot NULLS FIRST, c.type, c.name, c.id"
+         JOIN component p ON p.id = m.parent_id
+         LEFT JOIN slot s ON s.parent_type = p.type AND s.key = m.slot
+         WHERE c.user_id = $1
+         ORDER BY s.position, c.id"
     );
     let rows: Vec<ComponentRow> = sqlx::query_as(AssertSqlSafe(sql))
         .bind(user_id)
@@ -602,8 +641,9 @@ async fn list_components(
 #[derive(Debug, Deserialize, ToSchema)]
 struct InitialMount {
     parent_id: Uuid,
-    #[serde(default)]
-    slot: Option<String>,
+    /// A slot of the parent's type that takes this component's type.
+    #[schema(example = "chain")]
+    slot: String,
     mounted_at: Timestamp,
 }
 

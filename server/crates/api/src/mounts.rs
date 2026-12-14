@@ -1,9 +1,10 @@
 //! Mounts: a component hangs on another component for a time interval.
 //!
-//! Nesting (cassette on wheelset on bike) and rotation (a wheelset moving
+//! Nesting (cassette on rear wheel on bike) and rotation (a wheel moving
 //! between bikes, chains taking turns) are the same mechanism. The database
 //! rejects overlapping mounts and double-booked slots; this module adds the
-//! checks it cannot express: ownership, slots per type, retired components and
+//! checks it cannot express: ownership, that the slot exists on the parent's
+//! type and takes the child's type (table `slot`), retired components and
 //! cycles.
 //!
 //! Besides plain CRUD on `/v1/mounts` (to record or correct history), the
@@ -49,8 +50,8 @@ pub struct Mount {
     pub component_id: Uuid,
     /// The bike or component it hangs on.
     pub parent_id: Uuid,
-    #[schema(example = "rear")]
-    pub slot: Option<String>,
+    #[schema(example = "bearing_left")]
+    pub slot: String,
     pub mounted_at: Timestamp,
     /// `null` while the component is still mounted.
     pub unmounted_at: Option<Timestamp>,
@@ -61,7 +62,7 @@ struct MountRow {
     id: Uuid,
     component_id: Uuid,
     parent_id: Uuid,
-    slot: Option<String>,
+    slot: String,
     mounted_at: OffsetDateTime,
     unmounted_at: Option<OffsetDateTime>,
 }
@@ -125,7 +126,7 @@ async fn lock_component(
 struct Planned {
     child: Uuid,
     parent: Uuid,
-    slot: Option<String>,
+    slot: String,
     from: OffsetDateTime,
     until: Option<OffsetDateTime>,
 }
@@ -139,21 +140,20 @@ async fn validate(db: &mut PgConnection, user_id: Uuid, plan: &Planned) -> Resul
     if child_type == "bike" {
         return Err(ApiError::invalid("bike_not_mountable"));
     }
-    let (_, parent_retired) = lock_component(db, user_id, plan.parent)
+    let (parent_type, parent_retired) = lock_component(db, user_id, plan.parent)
         .await?
         .ok_or(ApiError::invalid("unknown_parent"))?;
 
-    let allowed: Vec<String> =
-        sqlx::query_scalar("SELECT allowed_slots FROM component_type WHERE key = $1")
-            .bind(&child_type)
-            .fetch_one(&mut *db)
+    let fits: Option<String> =
+        sqlx::query_scalar("SELECT child_type FROM slot WHERE parent_type = $1 AND key = $2")
+            .bind(&parent_type)
+            .bind(&plan.slot)
+            .fetch_optional(&mut *db)
             .await?;
-    let slot_ok = match &plan.slot {
-        None => allowed.is_empty(),
-        Some(slot) => allowed.contains(slot),
-    };
-    if !slot_ok {
-        return Err(ApiError::invalid("invalid_slot"));
+    match fits {
+        None => return Err(ApiError::invalid("invalid_slot")),
+        Some(t) if t != child_type => return Err(ApiError::invalid("slot_type_mismatch")),
+        Some(_) => {}
     }
 
     if plan.until.is_some_and(|until| until <= plan.from) {
@@ -210,7 +210,7 @@ pub(crate) async fn mount(
     user_id: Uuid,
     child: Uuid,
     parent: Uuid,
-    slot: Option<String>,
+    slot: String,
     at: OffsetDateTime,
 ) -> Result<Mount, ApiError> {
     insert(
@@ -245,16 +245,17 @@ async fn close(db: &mut PgConnection, child: Uuid, at: OffsetDateTime) -> Result
 struct CreateMount {
     component_id: Uuid,
     parent_id: Uuid,
-    /// Required for types with slots (see `/v1/component-types`), otherwise omitted.
-    #[serde(default)]
-    slot: Option<String>,
+    /// A slot of the parent's type that takes this component's type
+    /// (see `/v1/component-types`).
+    #[schema(example = "chain")]
+    slot: String,
     mounted_at: Timestamp,
     /// Omit for a mount that is still in place.
     #[serde(default)]
     unmounted_at: Option<Timestamp>,
 }
 
-const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot`, `invalid_interval` or `bike_not_mountable` (422)";
+const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)";
 
 /// Record a mount.
 ///
@@ -299,9 +300,7 @@ async fn create_mount(
 
 #[derive(Debug, Deserialize, ToSchema)]
 struct UpdateMount {
-    #[serde(default, deserialize_with = "nullable")]
-    #[schema(value_type = Option<String>)]
-    slot: Option<Option<String>>,
+    slot: Option<String>,
     mounted_at: Option<Timestamp>,
     /// `null` reopens the mount.
     #[serde(default, deserialize_with = "nullable")]
@@ -320,7 +319,7 @@ struct UpdateMount {
         (status = 200, description = "Updated", body = Mount),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
         (status = 409, description = "`mount_overlap`, `slot_occupied` or `component_retired`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`invalid_slot` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid_slot`, `slot_type_mismatch` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn update_mount(
@@ -462,9 +461,10 @@ async fn list_component_mounts(
 struct MountComponent {
     /// The bike or component to hang it on.
     parent_id: Uuid,
-    /// Required for types with slots (see `/v1/component-types`), otherwise omitted.
-    #[serde(default)]
-    slot: Option<String>,
+    /// A slot of the parent's type that takes this component's type
+    /// (see `/v1/component-types`).
+    #[schema(example = "rear_wheel")]
+    slot: String,
     /// When it was mounted.
     at: Timestamp,
 }

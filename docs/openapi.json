@@ -1031,7 +1031,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1178,7 +1178,7 @@
             }
           },
           "422": {
-            "description": "`invalid_slot` or `invalid_interval`",
+            "description": "`invalid_slot`, `slot_type_mismatch` or `invalid_interval`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1367,7 +1367,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1913,14 +1913,14 @@
         "description": "A kind of component and its defaults.",
         "required": [
           "key",
-          "allowed_slots",
-          "counted_activity_types"
+          "counted_activity_types",
+          "slots"
         ],
         "properties": {
           "key": {
             "type": "string",
-            "description": "Stable identifier, e.g. `chain` or `tire`.",
-            "example": "tire"
+            "description": "Stable identifier, e.g. `chain` or `rear_wheel`.",
+            "example": "rear_wheel"
           },
           "default_limit": {
             "type": [
@@ -1930,23 +1930,19 @@
             "format": "int64",
             "description": "Default wear limit in metres, `null` if the type has no distance-based limit."
           },
-          "allowed_slots": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Slots a component of this type occupies on its parent. If not empty,\nmounting requires one of them.",
-            "example": [
-              "front",
-              "rear"
-            ]
-          },
           "counted_activity_types": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "Activity types that count towards usage."
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            },
+            "description": "Places on a component of this type where other components are\nmounted, in display order. Each holds one component at a time."
           }
         }
       },
@@ -2021,6 +2017,7 @@
         "required": [
           "component_id",
           "parent_id",
+          "slot",
           "mounted_at"
         ],
         "properties": {
@@ -2033,11 +2030,9 @@
             "format": "uuid"
           },
           "slot": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Required for types with slots (see `/v1/component-types`), otherwise omitted."
+            "type": "string",
+            "description": "A slot of the parent's type that takes this component's type\n(see `/v1/component-types`).",
+            "example": "chain"
           },
           "mounted_at": {
             "$ref": "#/components/schemas/Timestamp"
@@ -2077,6 +2072,7 @@
         "required": [
           "id",
           "parent_id",
+          "slot",
           "mounted_at"
         ],
         "properties": {
@@ -2089,11 +2085,8 @@
             "format": "uuid"
           },
           "slot": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "rear"
+            "type": "string",
+            "example": "bearing_left"
           },
           "mounted_at": {
             "$ref": "#/components/schemas/Timestamp"
@@ -2198,6 +2191,7 @@
         "description": "Where to mount a new component right away.",
         "required": [
           "parent_id",
+          "slot",
           "mounted_at"
         ],
         "properties": {
@@ -2206,10 +2200,9 @@
             "format": "uuid"
           },
           "slot": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string",
+            "description": "A slot of the parent's type that takes this component's type.",
+            "example": "chain"
           },
           "mounted_at": {
             "$ref": "#/components/schemas/Timestamp"
@@ -2240,6 +2233,7 @@
           "id",
           "component_id",
           "parent_id",
+          "slot",
           "mounted_at"
         ],
         "properties": {
@@ -2258,11 +2252,8 @@
             "description": "The bike or component it hangs on."
           },
           "slot": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "rear"
+            "type": "string",
+            "example": "bearing_left"
           },
           "mounted_at": {
             "$ref": "#/components/schemas/Timestamp"
@@ -2284,6 +2275,7 @@
         "type": "object",
         "required": [
           "parent_id",
+          "slot",
           "at"
         ],
         "properties": {
@@ -2293,11 +2285,9 @@
             "description": "The bike or component to hang it on."
           },
           "slot": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Required for types with slots (see `/v1/component-types`), otherwise omitted."
+            "type": "string",
+            "description": "A slot of the parent's type that takes this component's type\n(see `/v1/component-types`).",
+            "example": "rear_wheel"
           },
           "at": {
             "$ref": "#/components/schemas/Timestamp",
@@ -2614,14 +2604,14 @@
               "description": "A kind of component and its defaults.",
               "required": [
                 "key",
-                "allowed_slots",
-                "counted_activity_types"
+                "counted_activity_types",
+                "slots"
               ],
               "properties": {
                 "key": {
                   "type": "string",
-                  "description": "Stable identifier, e.g. `chain` or `tire`.",
-                  "example": "tire"
+                  "description": "Stable identifier, e.g. `chain` or `rear_wheel`.",
+                  "example": "rear_wheel"
                 },
                 "default_limit": {
                   "type": [
@@ -2631,23 +2621,19 @@
                   "format": "int64",
                   "description": "Default wear limit in metres, `null` if the type has no distance-based limit."
                 },
-                "allowed_slots": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "Slots a component of this type occupies on its parent. If not empty,\nmounting requires one of them.",
-                  "example": [
-                    "front",
-                    "rear"
-                  ]
-                },
                 "counted_activity_types": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
                   "description": "Activity types that count towards usage."
+                },
+                "slots": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Slot"
+                  },
+                  "description": "Places on a component of this type where other components are\nmounted, in display order. Each holds one component at a time."
                 }
               }
             }
@@ -2676,6 +2662,7 @@
                 "id",
                 "component_id",
                 "parent_id",
+                "slot",
                 "mounted_at"
               ],
               "properties": {
@@ -2694,11 +2681,8 @@
                   "description": "The bike or component it hangs on."
                 },
                 "slot": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "example": "rear"
+                  "type": "string",
+                  "example": "bearing_left"
                 },
                 "mounted_at": {
                   "$ref": "#/components/schemas/Timestamp"
@@ -2820,6 +2804,26 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Slot": {
+        "type": "object",
+        "description": "A place on a parent component that takes one component of one type.",
+        "required": [
+          "key",
+          "component_type"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Unique within the parent type, e.g. `bearing_left`.",
+            "example": "bearing_left"
+          },
+          "component_type": {
+            "type": "string",
+            "description": "The type of component that fits.",
+            "example": "bearing"
           }
         }
       },
@@ -2975,7 +2979,7 @@
     },
     {
       "name": "component-types",
-      "description": "Kinds of components and the slots they can occupy"
+      "description": "Kinds of components and the slots they offer"
     },
     {
       "name": "bikes",
@@ -2983,7 +2987,7 @@
     },
     {
       "name": "components",
-      "description": "Parts such as chains, tyres or wheelsets, with usage"
+      "description": "Parts such as chains, wheels, tyres or bearings, with usage"
     },
     {
       "name": "mounts",

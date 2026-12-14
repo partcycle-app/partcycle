@@ -2,7 +2,7 @@
 //!
 //! A component's usage is the sum of all activities of a bike during the time
 //! the component hung on that bike, across any number of mount levels
-//! (e.g. cassette -> wheelset -> bike), plus its initial values.
+//! (e.g. cassette -> rear wheel -> bike), plus its initial values.
 
 use std::collections::HashMap;
 

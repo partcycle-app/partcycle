@@ -34,8 +34,37 @@ async fn lists_component_types(db: PgPool) {
         .iter()
         .find(|t| t["key"] == "tire")
         .unwrap();
-    assert_eq!(tire["allowed_slots"], json!(["front", "rear"]));
     assert_eq!(tire["default_limit"], 4_000_000);
+    assert_eq!(tire["slots"], json!([]));
+
+    let rear = reply.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "rear_wheel")
+        .unwrap();
+    let slots: Vec<_> = rear["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["key"].as_str().unwrap(),
+                s["component_type"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        slots,
+        [
+            ("tire", "tire"),
+            ("cassette", "cassette"),
+            ("freehub", "freehub"),
+            ("rotor", "rotor"),
+            ("bearing_left", "bearing"),
+            ("bearing_right", "bearing"),
+        ]
+    );
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -263,31 +292,39 @@ async fn bike_detail_has_mounted_tree_with_usage(db: PgPool) {
     let bike = id(&client
         .create("/v1/bikes", json!({ "name": "Gravel" }))
         .await);
-    let wheelset = component(&db, bike, "wheelset", "Wheels").await;
+    let wheel = component(&db, bike, "rear_wheel", "Rear wheel").await;
     let tire = component(&db, bike, "tire", "Rear tyre").await;
     let old_chain = component(&db, bike, "chain", "Chain A").await;
     let chain = component(&db, bike, "chain", "Chain B").await;
 
-    mount(&db, wheelset, bike, None, "2027-03-01T00:00:00Z", None).await;
     mount(
         &db,
-        tire,
-        wheelset,
-        Some("rear"),
+        wheel,
+        bike,
+        Some("rear_wheel"),
         "2027-03-01T00:00:00Z",
         None,
     )
     .await;
+    mount(&db, tire, wheel, Some("tire"), "2027-03-01T00:00:00Z", None).await;
     mount(
         &db,
         old_chain,
         bike,
-        None,
+        Some("chain"),
         "2027-03-01T00:00:00Z",
         Some("2027-04-01T00:00:00Z"),
     )
     .await;
-    mount(&db, chain, bike, None, "2027-04-01T00:00:00Z", None).await;
+    mount(
+        &db,
+        chain,
+        bike,
+        Some("chain"),
+        "2027-04-01T00:00:00Z",
+        None,
+    )
+    .await;
     ride(&db, bike, "2027-03-10T08:00:00Z", 50).await;
     ride(&db, bike, "2027-04-10T08:00:00Z", 30).await;
 
@@ -298,19 +335,19 @@ async fn bike_detail_has_mounted_tree_with_usage(db: PgPool) {
     let names: Vec<_> = top.iter().map(|c| c["name"].as_str().unwrap()).collect();
     assert_eq!(
         names,
-        ["Chain B", "Wheels"],
-        "unmounted chain A is not in the tree"
+        ["Rear wheel", "Chain B"],
+        "slot order; unmounted chain A is not in the tree"
     );
 
-    let chain_b = &top[0];
+    let chain_b = &top[1];
     assert_eq!(chain_b["usage"]["distance"], 30_000);
     assert_eq!(chain_b["mount"]["parent_id"], bike.to_string());
     assert_eq!(chain_b["mount"]["mounted_at"], "2027-04-01T00:00:00Z");
 
-    let wheels = &top[1];
-    let tyre = &wheels["components"][0];
+    let wheel = &top[0];
+    let tyre = &wheel["components"][0];
     assert_eq!(tyre["name"], "Rear tyre");
-    assert_eq!(tyre["mount"]["slot"], "rear");
+    assert_eq!(tyre["mount"]["slot"], "tire");
     assert_eq!(tyre["usage"]["distance"], 80_000);
     assert_eq!(tyre["components"], json!([]));
 
@@ -325,7 +362,15 @@ async fn retiring_a_bike_unmounts_its_components(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
     let bike = id(&client.create("/v1/bikes", json!({ "name": "Old" })).await);
     let chain = component(&db, bike, "chain", "Chain").await;
-    mount(&db, chain, bike, None, "2027-03-01T00:00:00Z", None).await;
+    mount(
+        &db,
+        chain,
+        bike,
+        Some("chain"),
+        "2027-03-01T00:00:00Z",
+        None,
+    )
+    .await;
     let path = format!("/v1/bikes/{bike}");
 
     let too_early = client

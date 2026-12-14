@@ -119,10 +119,10 @@ Everything that can be mounted is a component, the bike included. Usage
 activities and mount intervals.
 
 - `GET /v1/component-types` lists the kinds of components and the slots
-  (`front`, `rear`) each one needs when mounted.
+  each one offers to the components mounted on it.
 - `/v1/bikes` are the components of type `bike`. `GET /v1/bikes/{id}` returns
   the bike with the tree of components currently mounted on it, each with its
-  usage, so a bike screen needs one call. At most one bike is the default
+  usage, ordered by slot, so a bike screen needs one call. At most one bike is the default
   (`is_default`); setting it on one bike clears it on the others.
 - `/v1/components` are all other parts. `POST` can mount the new component
   in the same call (`mount: {parent_id, slot, mounted_at}`).
@@ -134,8 +134,8 @@ activities and mount intervals.
 
 A mount says "component X hung on Y from A until B" (`unmounted_at` `null`
 while it is still there). Nesting and rotation between bikes are the same
-mechanism, and usage follows the tree: a cassette on a wheelset counts the
-rides of whichever bike the wheelset is on.
+mechanism, and usage follows the tree: a cassette on a rear wheel counts the
+rides of whichever bike the wheel is on.
 
 An unmounted component is in stock; whatever hangs on it comes along.
 Everyday changes are actions, each in one transaction:
@@ -154,8 +154,15 @@ time counts once, for the new place.
 `/v1/mounts` (`POST`, `PATCH`, `DELETE`) records and corrects history;
 `GET /v1/components/{id}/mounts` lists it, newest first.
 
-Rules (codes in parentheses): the slot must be one the component type allows
-(`invalid_slot`); a component hangs in one place at a time (`mount_overlap`)
+Every mount names a slot of the parent. Slots are defined per parent type
+(table `slot`, listed by `GET /v1/component-types`): a bike has `front_wheel`,
+`rear_wheel`, `chain`, `bottom_bracket`, `headset`, `pads_front`, `pads_rear`;
+a rear wheel has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`,
+`bearing_right`. Each slot takes one component of one type, so "two bearings"
+are two slots.
+
+Rules (codes in parentheses): the slot must exist on the parent's type
+(`invalid_slot`) and take the component's type (`slot_type_mismatch`); a component hangs in one place at a time (`mount_overlap`)
 and a slot holds one component at a time (`slot_occupied`); nothing hangs
 below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
