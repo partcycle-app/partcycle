@@ -987,7 +987,7 @@
           "mounts"
         ],
         "summary": "Record a mount.",
-        "description": "Mainly for entering history. For the current state, the actions\n`move`, `unmount` and `replace` on a component are simpler.",
+        "description": "Mainly for entering history. For the current state, the actions\n`mount`, `unmount` and `replace` on a component are simpler.",
         "operationId": "create_mount",
         "requestBody": {
           "content": {
@@ -1295,14 +1295,14 @@
         }
       }
     },
-    "/v1/components/{id}/move": {
+    "/v1/components/{id}/mount": {
       "post": {
         "tags": [
           "mounts"
         ],
-        "summary": "Move a component to another parent.",
-        "description": "Ends the current mount (if any) and starts a new one at `at`, in one step.\nCovers rotation between bikes, e.g. a wheelset moving with everything on it.",
-        "operationId": "move_component",
+        "summary": "Mount a component from stock.",
+        "description": "The component must not be mounted; to put it on another bike, `unmount`\nit first (the same `at` is fine). Whatever hangs on it comes along.",
+        "operationId": "mount_component",
         "parameters": [
           {
             "name": "id",
@@ -1319,7 +1319,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MoveComponent"
+                "$ref": "#/components/schemas/MountComponent"
               }
             }
           },
@@ -1327,7 +1327,7 @@
         },
         "responses": {
           "200": {
-            "description": "The component in its new place",
+            "description": "The mounted component",
             "content": {
               "application/json": {
                 "schema": {
@@ -1357,7 +1357,7 @@
             }
           },
           "409": {
-            "description": "`mount_overlap`, `slot_occupied`, `mount_cycle` or `component_retired`",
+            "description": "`already_mounted`, `mount_overlap`, `slot_occupied`, `mount_cycle` or `component_retired`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1544,7 +1544,7 @@
             }
           },
           "409": {
-            "description": "`not_mounted`, `mount_overlap`, `mount_cycle` or `component_retired`",
+            "description": "`not_mounted`, `already_mounted` (replacement), `mount_overlap`, `mount_cycle` or `component_retired`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1555,6 +1555,90 @@
           },
           "422": {
             "description": "`unknown_replacement`, `type_mismatch` or `invalid_interval`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/disassemble": {
+      "post": {
+        "tags": [
+          "mounts"
+        ],
+        "summary": "Take a component apart.",
+        "description": "Unmounts everything that hangs on it, at any depth, at `at`. The component\nitself stays where it is. Works on bikes too, e.g. to strip a frame.",
+        "operationId": "disassemble_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component or bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisassembleComponent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The parts that came off, now in stock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Component"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_interval`: `at` is not after a part was mounted",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2023,6 +2107,18 @@
           "2027-03-01"
         ]
       },
+      "DisassembleComponent": {
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was taken apart."
+          }
+        }
+      },
       "FieldsPatch": {
         "type": "object",
         "description": "Merge patch of the shared fields: absent keeps, `null` clears.",
@@ -2184,7 +2280,7 @@
           }
         }
       },
-      "MoveComponent": {
+      "MountComponent": {
         "type": "object",
         "required": [
           "parent_id",
@@ -2200,11 +2296,12 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Required for types with slots (see `/v1/component-types`), otherwise omitted."
           },
           "at": {
             "$ref": "#/components/schemas/Timestamp",
-            "description": "When the move happened; the current mount ends and the new one starts here."
+            "description": "When it was mounted."
           }
         }
       },
@@ -2672,7 +2769,7 @@
           "replacement_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The component of the same type that takes the place. If it is mounted\nelsewhere (chain rotation between bikes), that mount ends at `at`."
+            "description": "A component of the same type from stock (not mounted) that takes the place."
           },
           "at": {
             "$ref": "#/components/schemas/Timestamp",

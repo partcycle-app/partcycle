@@ -7,8 +7,11 @@
 //! cycles.
 //!
 //! Besides plain CRUD on `/v1/mounts` (to record or correct history), the
-//! actions `move`, `unmount` and `replace` on a component cover the everyday
-//! cases in one transaction each.
+//! actions `mount`, `unmount`, `replace` and `disassemble` on a component
+//! cover the everyday cases in one transaction each. An unmounted component
+//! is "in stock"; whatever hangs on it comes along. Moving a part to another
+//! bike is `unmount` and `mount`, both may use the same time: intervals are
+//! half-open, so a ride at exactly that time counts once, for the new place.
 
 use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
@@ -32,9 +35,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(create_mount))
         .routes(routes!(update_mount, delete_mount))
         .routes(routes!(list_component_mounts))
-        .routes(routes!(move_component))
+        .routes(routes!(mount_component))
         .routes(routes!(unmount_component))
         .routes(routes!(replace_component))
+        .routes(routes!(disassemble_component))
 }
 
 /// One interval during which a component hung on a parent.
@@ -255,7 +259,7 @@ const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot`, `i
 /// Record a mount.
 ///
 /// Mainly for entering history. For the current state, the actions
-/// `move`, `unmount` and `replace` on a component are simpler.
+/// `mount`, `unmount` and `replace` on a component are simpler.
 #[utoipa::path(
     post,
     path = "/mounts",
@@ -455,43 +459,46 @@ async fn list_component_mounts(
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
-struct MoveComponent {
+struct MountComponent {
     /// The bike or component to hang it on.
     parent_id: Uuid,
+    /// Required for types with slots (see `/v1/component-types`), otherwise omitted.
     #[serde(default)]
     slot: Option<String>,
-    /// When the move happened; the current mount ends and the new one starts here.
+    /// When it was mounted.
     at: Timestamp,
 }
 
-/// Move a component to another parent.
+/// Mount a component from stock.
 ///
-/// Ends the current mount (if any) and starts a new one at `at`, in one step.
-/// Covers rotation between bikes, e.g. a wheelset moving with everything on it.
+/// The component must not be mounted; to put it on another bike, `unmount`
+/// it first (the same `at` is fine). Whatever hangs on it comes along.
 #[utoipa::path(
     post,
-    path = "/components/{id}/move",
+    path = "/components/{id}/mount",
     tag = "mounts",
     params(("id" = Uuid, Path, description = "Component id")),
-    request_body = MoveComponent,
+    request_body = MountComponent,
     responses(
-        (status = 200, description = "The component in its new place", body = Component),
+        (status = 200, description = "The mounted component", body = Component),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`mount_overlap`, `slot_occupied`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`already_mounted`, `mount_overlap`, `slot_occupied`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = MOUNT_ERRORS, body = Problem, content_type = "application/problem+json"),
     ),
 )]
-async fn move_component(
+async fn mount_component(
     State(state): State<AppState>,
     auth: CurrentUser,
     IdPath(id): IdPath,
-    JsonBody(req): JsonBody<MoveComponent>,
+    JsonBody(req): JsonBody<MountComponent>,
 ) -> Result<Json<Component>, ApiError> {
     let mut tx = state.db.begin().await?;
     lock_component(&mut tx, auth.user_id, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    close(&mut tx, id, req.at.0).await?;
+    if open_mount(&mut tx, id).await?.is_some() {
+        return Err(ApiError::conflict("already_mounted"));
+    }
     mount(&mut tx, auth.user_id, id, req.parent_id, req.slot, req.at.0).await?;
     let component = load_component(&mut tx, auth.user_id, id).await?;
     tx.commit().await?;
@@ -538,8 +545,7 @@ async fn unmount_component(
 
 #[derive(Debug, Deserialize, ToSchema)]
 struct ReplaceComponent {
-    /// The component of the same type that takes the place. If it is mounted
-    /// elsewhere (chain rotation between bikes), that mount ends at `at`.
+    /// A component of the same type from stock (not mounted) that takes the place.
     replacement_id: Uuid,
     /// When the swap happened.
     at: Timestamp,
@@ -570,7 +576,7 @@ struct Replacement {
     responses(
         (status = 200, description = "Both components after the swap", body = Replacement),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`not_mounted`, `mount_overlap`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`not_mounted`, `already_mounted` (replacement), `mount_overlap`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`unknown_replacement`, `type_mismatch` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
@@ -597,9 +603,11 @@ async fn replace_component(
     let place = open_mount(&mut tx, id)
         .await?
         .ok_or(ApiError::conflict("not_mounted"))?;
+    if open_mount(&mut tx, req.replacement_id).await?.is_some() {
+        return Err(ApiError::conflict("already_mounted"));
+    }
 
     close(&mut tx, id, at).await?;
-    close(&mut tx, req.replacement_id, at).await?;
     mount(
         &mut tx,
         auth.user_id,
@@ -625,4 +633,60 @@ async fn replace_component(
         replaced,
         replacement,
     }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct DisassembleComponent {
+    /// When it was taken apart.
+    at: Timestamp,
+}
+
+/// Take a component apart.
+///
+/// Unmounts everything that hangs on it, at any depth, at `at`. The component
+/// itself stays where it is. Works on bikes too, e.g. to strip a frame.
+#[utoipa::path(
+    post,
+    path = "/components/{id}/disassemble",
+    tag = "mounts",
+    params(("id" = Uuid, Path, description = "Component or bike id")),
+    request_body = DisassembleComponent,
+    responses(
+        (status = 200, description = "The parts that came off, now in stock", body = Page<Component>),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid_interval`: `at` is not after a part was mounted", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn disassemble_component(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<DisassembleComponent>,
+) -> Result<Json<Page<Component>>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    lock_component(&mut tx, auth.user_id, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    // Everything currently mounted below the component, any depth.
+    let parts: Vec<Uuid> = sqlx::query_scalar(
+        "WITH RECURSIVE below (id) AS (
+             SELECT m.child_id FROM mount m WHERE m.parent_id = $1 AND m.unmounted_at IS NULL
+           UNION
+             SELECT m.child_id FROM mount m JOIN below b ON m.parent_id = b.id
+             WHERE m.unmounted_at IS NULL
+         )
+         SELECT id FROM below ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    for part in &parts {
+        close(&mut tx, *part, req.at.0).await?;
+    }
+    let mut components = Vec::with_capacity(parts.len());
+    for part in parts {
+        components.push(load_component(&mut tx, auth.user_id, part).await?);
+    }
+    tx.commit().await?;
+    Ok(Json(Page::single(components)))
 }

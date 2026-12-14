@@ -137,13 +137,19 @@ while it is still there). Nesting and rotation between bikes are the same
 mechanism, and usage follows the tree: a cassette on a wheelset counts the
 rides of whichever bike the wheelset is on.
 
+An unmounted component is in stock; whatever hangs on it comes along.
 Everyday changes are actions, each in one transaction:
 
 | Endpoint | Effect |
 | --- | --- |
-| `POST /v1/components/{id}/move {parent_id, slot, at}` | Ends the current mount at `at` and starts one on the new parent, e.g. a wheelset moving to another bike |
-| `POST /v1/components/{id}/unmount {at}` | Ends the current mount |
-| `POST /v1/components/{id}/replace {replacement_id, at, retire}` | Puts a component of the same type in its place (chain rotation, worn part); `retire` also retires the old one |
+| `POST /v1/components/{id}/mount {parent_id, slot, at}` | Mounts a component from stock (`already_mounted` otherwise) |
+| `POST /v1/components/{id}/unmount {at}` | Ends the current mount; the component goes to stock |
+| `POST /v1/components/{id}/replace {replacement_id, at, retire}` | Puts a component of the same type from stock in its place (chain rotation, worn part); `retire` also retires the old one |
+| `POST /v1/components/{id}/disassemble {at}` | Unmounts everything below the component (any depth, bikes too) and returns those parts |
+
+Moving a part to another bike is `unmount` then `mount`, and both may use the
+same `at`: mount intervals are half-open, so a ride starting at exactly that
+time counts once, for the new place.
 
 `/v1/mounts` (`POST`, `PATCH`, `DELETE`) records and corrects history;
 `GET /v1/components/{id}/mounts` lists it, newest first.

@@ -129,7 +129,7 @@ async fn components_are_private(db: PgPool) {
     );
     let moved = bob
         .post(
-            &format!("{path}/move"),
+            &format!("{path}/mount"),
             json!({ "parent_id": id(&bike), "at": "2027-03-01T00:00:00Z" }),
         )
         .await;
@@ -189,9 +189,23 @@ async fn checks_slots_and_cycles(db: PgPool) {
     assert_eq!(chain_with_slot.code(), "invalid_slot");
 
     // The wheelset cannot hang below its own tyre.
+    let still_mounted = client
+        .post(
+            &format!("/v1/components/{wheels}/mount"),
+            json!({ "parent_id": id(&rear), "at": "2027-04-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(still_mounted.status, StatusCode::CONFLICT);
+    assert_eq!(still_mounted.code(), "already_mounted");
+    client
+        .post(
+            &format!("/v1/components/{wheels}/unmount"),
+            json!({ "at": "2027-04-01T00:00:00Z" }),
+        )
+        .await;
     let cycle = client
         .post(
-            &format!("/v1/components/{wheels}/move"),
+            &format!("/v1/components/{wheels}/mount"),
             json!({ "parent_id": id(&rear), "at": "2027-04-01T00:00:00Z" }),
         )
         .await;
@@ -252,15 +266,32 @@ async fn rotation_and_nesting(db: PgPool) {
     );
     ride(&db, &gravel, "gravel_ride", "2027-05-01T08:00:00Z", 30).await;
 
-    // Wheelset moves to the MTB, chain A comes back on the gravel bike.
+    // Wheelset goes to stock and on to the MTB at the same instant, with a
+    // ride starting exactly then: it counts once, on the MTB.
+    let june1 = "2027-06-01T00:00:00Z";
+    let off = client
+        .post(
+            &format!("/v1/components/{wheels}/unmount"),
+            json!({ "at": june1 }),
+        )
+        .await;
+    assert_eq!(off.status, StatusCode::OK, "{:?}", off.body);
+    assert_eq!(off.body["mount"], Value::Null);
+    let in_stock = client.get(&format!("/v1/components/{cassette}")).await.body;
+    assert_eq!(
+        in_stock["mount"]["parent_id"],
+        wheels.as_str(),
+        "cassette comes along"
+    );
     let moved = client
         .post(
-            &format!("/v1/components/{wheels}/move"),
-            json!({ "parent_id": mtb, "at": "2027-06-01T00:00:00Z" }),
+            &format!("/v1/components/{wheels}/mount"),
+            json!({ "parent_id": mtb, "at": june1 }),
         )
         .await;
     assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
     assert_eq!(moved.body["mount"]["parent_id"], mtb.as_str());
+    ride(&db, &mtb, "mtb_ride", june1, 5).await;
     let back = client
         .post(
             &format!("/v1/components/{chain_b}/replace"),
@@ -283,11 +314,11 @@ async fn rotation_and_nesting(db: PgPool) {
     assert_eq!(usage(chain_b.clone()).await, 30_000);
     assert_eq!(
         usage(wheels.clone()).await,
-        50_000 + 20_000 + 30_000 + 40_000
+        50_000 + 20_000 + 30_000 + 5_000 + 40_000
     );
     assert_eq!(
         usage(cassette.clone()).await,
-        50_000 + 20_000 + 30_000 + 40_000
+        50_000 + 20_000 + 30_000 + 5_000 + 40_000
     );
 
     // The MTB shows the wheelset with the cassette still on it.
@@ -537,4 +568,107 @@ async fn retiring_a_wheelset_takes_its_tyres_off(db: PgPool) {
     let tyre_now = client.get(&format!("/v1/components/{tyre}")).await.body;
     assert_eq!(tyre_now["mount"], Value::Null);
     assert_eq!(tyre_now["retired_at"], Value::Null);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn replacement_must_come_from_stock(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let a = id(&client.create("/v1/bikes", json!({ "name": "A" })).await);
+    let b = id(&client.create("/v1/bikes", json!({ "name": "B" })).await);
+    let at = "2027-03-01T00:00:00Z";
+    let chain = |name: &str, bike: &str| json!({ "type": "chain", "name": name, "mount": { "parent_id": bike, "mounted_at": at } });
+    let on_a = id(&client.create("/v1/components", chain("On A", &a)).await);
+    let on_b = id(&client.create("/v1/components", chain("On B", &b)).await);
+
+    let reply = client
+        .post(
+            &format!("/v1/components/{on_a}/replace"),
+            json!({ "replacement_id": on_b, "at": "2027-04-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::CONFLICT);
+    assert_eq!(reply.code(), "already_mounted");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn disassembles_into_parts(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let at = "2027-03-01T00:00:00Z";
+    let on = |kind: &str, name: &str, parent: &str, slot: Value| json!({ "type": kind, "name": name, "mount": { "parent_id": parent, "slot": slot, "mounted_at": at } });
+    let wheels = id(&client
+        .create(
+            "/v1/components",
+            on("wheelset", "Wheels", &bike, Value::Null),
+        )
+        .await);
+    client
+        .create(
+            "/v1/components",
+            on("tire", "Front", &wheels, json!("front")),
+        )
+        .await;
+    client
+        .create("/v1/components", on("tire", "Rear", &wheels, json!("rear")))
+        .await;
+    client
+        .create(
+            "/v1/components",
+            on("cassette", "Cassette", &wheels, Value::Null),
+        )
+        .await;
+    client
+        .create("/v1/components", on("chain", "Chain", &bike, Value::Null))
+        .await;
+
+    let path = format!("/v1/components/{wheels}/disassemble");
+    let too_early = client
+        .post(&path, json!({ "at": "2027-02-01T00:00:00Z" }))
+        .await;
+    assert_eq!(too_early.code(), "invalid_interval");
+
+    let parts = client
+        .post(&path, json!({ "at": "2027-06-01T00:00:00Z" }))
+        .await;
+    assert_eq!(parts.status, StatusCode::OK, "{:?}", parts.body);
+    let mut names: Vec<_> = parts.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .inspect(|p| assert_eq!(p["mount"], Value::Null))
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Cassette", "Front", "Rear"]);
+
+    // The wheelset itself stays on the bike, the chain is untouched.
+    let detail = client.get(&format!("/v1/bikes/{bike}")).await.body;
+    let top: Vec<_> = detail["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["name"].as_str().unwrap(),
+                c["components"].as_array().unwrap().len(),
+            )
+        })
+        .collect();
+    assert_eq!(top, [("Chain", 0), ("Wheels", 0)]);
+
+    // Stripping the whole bike takes off the rest.
+    let rest = client
+        .post(
+            &format!("/v1/components/{bike}/disassemble"),
+            json!({ "at": "2027-07-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(rest.body["items"].as_array().unwrap().len(), 2);
+    let empty = client
+        .post(
+            &format!("/v1/components/{bike}/disassemble"),
+            json!({ "at": "2027-08-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(empty.body["items"], json!([]));
 }
