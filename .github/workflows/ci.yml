@@ -13,7 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Only on pull requests: dorny/paths-filter cannot resolve SHA-256 commit ids
+  # when it diffs pushes locally. Pushes to main always run everything.
   changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -31,7 +34,7 @@ jobs:
 
   server:
     needs: changes
-    if: needs.changes.outputs.server == 'true'
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -63,7 +66,7 @@ jobs:
 
   server-docker:
     needs: changes
-    if: needs.changes.outputs.server == 'true'
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
