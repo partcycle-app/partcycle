@@ -4,7 +4,7 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
-    AppState, auth, bikes, components,
+    AppState, auth, bikes, components, mounts,
     openapi::{self, ApiDoc},
 };
 
@@ -14,7 +14,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
         "/v1",
         auth::router()
             .merge(components::router())
-            .merge(bikes::router()),
+            .merge(bikes::router())
+            .merge(mounts::router()),
     )
 }
 

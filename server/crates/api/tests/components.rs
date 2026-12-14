@@ -1,0 +1,540 @@
+//! Components, mounts and the move/unmount/replace actions through the HTTP API.
+
+mod common;
+
+use axum::http::StatusCode;
+use common::Client;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+fn id(v: &Value) -> String {
+    v["id"].as_str().unwrap().to_owned()
+}
+
+async fn catalog_item(db: &PgPool, brand: &str, model: &str) -> String {
+    let id: uuid::Uuid =
+        sqlx::query_scalar("SELECT id FROM catalog_item WHERE brand = $1 AND model = $2")
+            .bind(brand)
+            .bind(model)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    id.to_string()
+}
+
+async fn ride(db: &PgPool, bike: &str, kind: &str, at: &str, km: i64) {
+    sqlx::query(
+        "INSERT INTO activity (user_id, bike_id, type, started_at, moving_time, distance, source)
+         SELECT user_id, id, $2, $3::timestamptz, $4, $5, 'manual'
+         FROM component WHERE id = $1::uuid",
+    )
+    .bind(bike)
+    .bind(kind)
+    .bind(at)
+    .bind(i32::try_from(km * 120).unwrap())
+    .bind(km * 1000)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn creates_reads_and_lists_components(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let hg701 = catalog_item(&db, "Shimano", "CN-HG701").await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({
+                "type": "chain",
+                "name": "Chain A",
+                "catalog_item_id": hg701,
+                "initial_distance": 500_000
+            }),
+        )
+        .await;
+    assert_eq!(chain["type"], "chain");
+    assert_eq!(chain["catalog_item_id"], hg701);
+    assert_eq!(chain["mount"], Value::Null);
+    assert_eq!(chain["usage"]["distance"], 500_000);
+
+    client
+        .create("/v1/components", json!({ "type": "tire", "name": "Tyre" }))
+        .await;
+    client.create("/v1/bikes", json!({ "name": "Bike" })).await;
+
+    let all = client.get("/v1/components").await.body;
+    assert_eq!(
+        all["items"].as_array().unwrap().len(),
+        2,
+        "bikes are not listed"
+    );
+    let chains = client.get("/v1/components?type=chain").await.body;
+    assert_eq!(chains["items"].as_array().unwrap().len(), 1);
+    assert_eq!(chains["items"][0]["name"], "Chain A");
+
+    let path = format!("/v1/components/{}", id(&chain));
+    assert_eq!(client.get(&path).await.body, chain);
+
+    let patched = client
+        .patch(&path, json!({ "catalog_item_id": null, "name": "Chain 1" }))
+        .await;
+    assert_eq!(patched.status, StatusCode::OK, "{:?}", patched.body);
+    assert_eq!(patched.body["catalog_item_id"], Value::Null);
+    assert_eq!(patched.body["name"], "Chain 1");
+
+    assert_eq!(client.delete(&path).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(client.get(&path).await.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn validates_components(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let hg701 = catalog_item(&db, "Shimano", "CN-HG701").await;
+    let cases = [
+        (json!({ "type": "bike", "name": "B" }), "unknown_type"),
+        (json!({ "type": "rocket", "name": "R" }), "unknown_type"),
+        (
+            json!({ "type": "tire", "name": "T", "catalog_item_id": hg701 }),
+            "catalog_item_mismatch",
+        ),
+        (
+            json!({ "type": "chain", "name": "C", "catalog_item_id": uuid::Uuid::now_v7() }),
+            "unknown_catalog_item",
+        ),
+        (json!({ "type": "chain", "name": "" }), "invalid_name"),
+    ];
+    for (body, code) in cases {
+        let reply = client.post("/v1/components", body.clone()).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(reply.code(), code, "{body}");
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn components_are_private(db: PgPool) {
+    let alice = Client::logged_in(db, "alice@example.com").await;
+    let bob = alice.other_user("bob@example.com").await;
+    let chain = alice
+        .create("/v1/components", json!({ "type": "chain", "name": "A" }))
+        .await;
+    let bike = alice.create("/v1/bikes", json!({ "name": "Bike" })).await;
+    let path = format!("/v1/components/{}", id(&chain));
+
+    assert_eq!(bob.get(&path).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(bob.delete(&path).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        bob.get(&format!("{path}/mounts")).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let moved = bob
+        .post(
+            &format!("{path}/move"),
+            json!({ "parent_id": id(&bike), "at": "2027-03-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(moved.status, StatusCode::NOT_FOUND);
+
+    // Bob's own chain cannot be mounted on Alice's bike.
+    let own = bob
+        .create("/v1/components", json!({ "type": "chain", "name": "B" }))
+        .await;
+    let reply = bob
+        .post(
+            "/v1/mounts",
+            json!({ "component_id": id(&own), "parent_id": id(&bike), "mounted_at": "2027-03-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(reply.code(), "unknown_parent");
+
+    // Bikes live under /v1/bikes only.
+    let as_component = alice.get(&format!("/v1/components/{}", id(&bike))).await;
+    assert_eq!(as_component.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn checks_slots_and_cycles(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let at = "2027-03-01T00:00:00Z";
+    let wheels = client
+        .create(
+            "/v1/components",
+            json!({ "type": "wheelset", "name": "Wheels", "mount": { "parent_id": bike, "mounted_at": at } }),
+        )
+        .await;
+    assert_eq!(wheels["mount"]["parent_id"], bike.as_str());
+    let wheels = id(&wheels);
+
+    let tyre = |slot: Value| json!({ "type": "tire", "name": "Tyre", "mount": { "parent_id": wheels, "slot": slot, "mounted_at": at } });
+    let missing = client.post("/v1/components", tyre(Value::Null)).await;
+    assert_eq!(missing.code(), "invalid_slot");
+    let wrong = client.post("/v1/components", tyre(json!("left"))).await;
+    assert_eq!(wrong.code(), "invalid_slot");
+    let rear = client.create("/v1/components", tyre(json!("rear"))).await;
+    assert_eq!(rear["mount"]["slot"], "rear");
+    let twice = client.post("/v1/components", tyre(json!("rear"))).await;
+    assert_eq!(twice.status, StatusCode::CONFLICT);
+    assert_eq!(twice.code(), "slot_occupied");
+    // Nothing is left behind by the failed create.
+    let tyres = client.get("/v1/components?type=tire").await.body;
+    assert_eq!(tyres["items"].as_array().unwrap().len(), 1);
+
+    let chain_with_slot = client
+        .post(
+            "/v1/components",
+            json!({ "type": "chain", "name": "C", "mount": { "parent_id": bike, "slot": "rear", "mounted_at": at } }),
+        )
+        .await;
+    assert_eq!(chain_with_slot.code(), "invalid_slot");
+
+    // The wheelset cannot hang below its own tyre.
+    let cycle = client
+        .post(
+            &format!("/v1/components/{wheels}/move"),
+            json!({ "parent_id": id(&rear), "at": "2027-04-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(cycle.status, StatusCode::CONFLICT);
+    assert_eq!(cycle.code(), "mount_cycle");
+
+    let bike_on_wheels = client
+        .post(
+            "/v1/mounts",
+            json!({ "component_id": bike, "parent_id": wheels, "mounted_at": at }),
+        )
+        .await;
+    assert_eq!(bike_on_wheels.code(), "bike_not_mountable");
+}
+
+/// The example from the data model: the wheelset moves with its cassette from
+/// the gravel bike to the MTB, two chains rotate on the gravel bike.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rotation_and_nesting(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let gravel = id(&client
+        .create("/v1/bikes", json!({ "name": "Gravel" }))
+        .await);
+    let mtb = id(&client.create("/v1/bikes", json!({ "name": "MTB" })).await);
+    let mar1 = "2027-03-01T00:00:00Z";
+    let mounted = |kind: &str, name: &str, parent: &str| json!({ "type": kind, "name": name, "mount": { "parent_id": parent, "mounted_at": mar1 } });
+    let wheels = id(&client
+        .create("/v1/components", mounted("wheelset", "Wheels", &gravel))
+        .await);
+    let cassette = id(&client
+        .create("/v1/components", mounted("cassette", "Cassette", &wheels))
+        .await);
+    let chain_a = id(&client
+        .create("/v1/components", mounted("chain", "Chain A", &gravel))
+        .await);
+    let chain_b = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "chain", "name": "Chain B" }),
+        )
+        .await);
+
+    ride(&db, &gravel, "gravel_ride", "2027-03-10T08:00:00Z", 50).await;
+
+    // Chain swap at noon on a day with a morning ride.
+    ride(&db, &gravel, "gravel_ride", "2027-04-15T08:00:00Z", 20).await;
+    let swap = client
+        .post(
+            &format!("/v1/components/{chain_a}/replace"),
+            json!({ "replacement_id": chain_b, "at": "2027-04-15T12:00:00Z" }),
+        )
+        .await;
+    assert_eq!(swap.status, StatusCode::OK, "{:?}", swap.body);
+    assert_eq!(swap.body["replaced"]["mount"], Value::Null);
+    assert_eq!(
+        swap.body["replacement"]["mount"]["parent_id"],
+        gravel.as_str()
+    );
+    ride(&db, &gravel, "gravel_ride", "2027-05-01T08:00:00Z", 30).await;
+
+    // Wheelset moves to the MTB, chain A comes back on the gravel bike.
+    let moved = client
+        .post(
+            &format!("/v1/components/{wheels}/move"),
+            json!({ "parent_id": mtb, "at": "2027-06-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+    assert_eq!(moved.body["mount"]["parent_id"], mtb.as_str());
+    let back = client
+        .post(
+            &format!("/v1/components/{chain_b}/replace"),
+            json!({ "replacement_id": chain_a, "at": "2027-06-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(back.status, StatusCode::OK, "{:?}", back.body);
+    ride(&db, &mtb, "mtb_ride", "2027-06-10T08:00:00Z", 40).await;
+    ride(&db, &gravel, "gravel_ride", "2027-06-11T08:00:00Z", 10).await;
+
+    let usage = |cid: String| {
+        let client = &client;
+        async move {
+            client.get(&format!("/v1/components/{cid}")).await.body["usage"]["distance"]
+                .as_i64()
+                .unwrap()
+        }
+    };
+    assert_eq!(usage(chain_a.clone()).await, 50_000 + 20_000 + 10_000);
+    assert_eq!(usage(chain_b.clone()).await, 30_000);
+    assert_eq!(
+        usage(wheels.clone()).await,
+        50_000 + 20_000 + 30_000 + 40_000
+    );
+    assert_eq!(
+        usage(cassette.clone()).await,
+        50_000 + 20_000 + 30_000 + 40_000
+    );
+
+    // The MTB shows the wheelset with the cassette still on it.
+    let mtb_detail = client.get(&format!("/v1/bikes/{mtb}")).await.body;
+    assert_eq!(mtb_detail["components"][0]["name"], "Wheels");
+    assert_eq!(
+        mtb_detail["components"][0]["components"][0]["name"],
+        "Cassette"
+    );
+
+    // Chain A's history: two mounts, newest first.
+    let history = client
+        .get(&format!("/v1/components/{chain_a}/mounts"))
+        .await
+        .body;
+    let starts: Vec<_> = history["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["mounted_at"].as_str().unwrap())
+        .collect();
+    assert_eq!(starts, ["2027-06-01T00:00:00Z", "2027-03-01T00:00:00Z"]);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn replace_can_retire_and_checks_types(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let old = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "chain", "name": "Old", "mount": { "parent_id": bike, "mounted_at": "2027-03-01T00:00:00Z" } }),
+        )
+        .await);
+    let tyre = id(&client
+        .create("/v1/components", json!({ "type": "tire", "name": "Tyre" }))
+        .await);
+    let new = id(&client
+        .create("/v1/components", json!({ "type": "chain", "name": "New" }))
+        .await);
+    let path = format!("/v1/components/{old}/replace");
+
+    let mismatch = client
+        .post(
+            &path,
+            json!({ "replacement_id": tyre, "at": "2027-05-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(mismatch.code(), "type_mismatch");
+    let itself = client
+        .post(
+            &path,
+            json!({ "replacement_id": old, "at": "2027-05-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(itself.code(), "unknown_replacement");
+    let too_early = client
+        .post(
+            &path,
+            json!({ "replacement_id": new, "at": "2027-02-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(too_early.code(), "invalid_interval");
+
+    let done = client
+        .post(
+            &path,
+            json!({ "replacement_id": new, "at": "2027-05-01T00:00:00Z", "retire": true }),
+        )
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(done.body["replaced"]["retired_at"], "2027-05-01T00:00:00Z");
+
+    // A retired chain cannot go back on.
+    let again = client
+        .post(
+            &format!("/v1/components/{new}/replace"),
+            json!({ "replacement_id": old, "at": "2027-06-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.code(), "component_retired");
+
+    let not_mounted = client
+        .post(
+            &format!("/v1/components/{old}/replace"),
+            json!({ "replacement_id": new, "at": "2027-06-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(not_mounted.code(), "not_mounted");
+
+    let active = client.get("/v1/components?type=chain").await.body;
+    assert_eq!(active["items"].as_array().unwrap().len(), 1);
+    let retired = client.get("/v1/components?status=retired").await.body;
+    assert_eq!(retired["items"][0]["name"], "Old");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn unmounts(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let chain = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "chain", "name": "C", "mount": { "parent_id": bike, "mounted_at": "2027-03-01T00:00:00Z" } }),
+        )
+        .await);
+    let path = format!("/v1/components/{chain}/unmount");
+
+    let too_early = client
+        .post(&path, json!({ "at": "2027-03-01T00:00:00Z" }))
+        .await;
+    assert_eq!(too_early.code(), "invalid_interval");
+    let done = client
+        .post(&path, json!({ "at": "2027-04-01T00:00:00Z" }))
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    assert_eq!(done.body["mount"], Value::Null);
+    let again = client
+        .post(&path, json!({ "at": "2027-05-01T00:00:00Z" }))
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.code(), "not_mounted");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn records_and_corrects_mount_history(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let chain = id(&client
+        .create("/v1/components", json!({ "type": "chain", "name": "C" }))
+        .await);
+    let record = |from: &str, until: Value| json!({ "component_id": chain, "parent_id": bike, "mounted_at": from, "unmounted_at": until });
+
+    let first = client
+        .create(
+            "/v1/mounts",
+            record("2027-01-01T00:00:00Z", json!("2027-02-01T00:00:00Z")),
+        )
+        .await;
+    assert_eq!(first["component_id"], chain.as_str());
+    client
+        .create(
+            "/v1/mounts",
+            record("2027-03-01T00:00:00Z", json!("2027-04-01T00:00:00Z")),
+        )
+        .await;
+    let third = client
+        .create("/v1/mounts", record("2027-05-01T00:00:00Z", Value::Null))
+        .await;
+
+    let overlap = client
+        .post(
+            "/v1/mounts",
+            record("2027-01-15T00:00:00Z", json!("2027-01-20T00:00:00Z")),
+        )
+        .await;
+    assert_eq!(overlap.status, StatusCode::CONFLICT);
+    assert_eq!(overlap.code(), "mount_overlap");
+    let backwards = client
+        .post(
+            "/v1/mounts",
+            record("2027-08-01T00:00:00Z", json!("2027-07-01T00:00:00Z")),
+        )
+        .await;
+    assert_eq!(backwards.code(), "invalid_interval");
+    let unknown = client
+        .post(
+            "/v1/mounts",
+            json!({ "component_id": uuid::Uuid::now_v7(), "parent_id": bike, "mounted_at": "2027-09-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(unknown.code(), "unknown_component");
+
+    // Page through the history, newest first.
+    let page1 = client
+        .get(&format!("/v1/components/{chain}/mounts?limit=2"))
+        .await
+        .body;
+    assert_eq!(page1["items"][0]["id"], third["id"]);
+    let cursor = page1["next_cursor"].as_str().unwrap();
+    let page2 = client
+        .get(&format!(
+            "/v1/components/{chain}/mounts?limit=2&cursor={cursor}"
+        ))
+        .await
+        .body;
+    assert_eq!(page2["items"].as_array().unwrap().len(), 1);
+    assert_eq!(page2["items"][0]["id"], first["id"]);
+    assert_eq!(page2["next_cursor"], Value::Null);
+
+    // Correct the first mount, then delete it.
+    let mount_path = format!("/v1/mounts/{}", id(&first));
+    let corrected = client
+        .patch(
+            &mount_path,
+            json!({ "unmounted_at": "2027-02-15T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(corrected.status, StatusCode::OK, "{:?}", corrected.body);
+    assert_eq!(corrected.body["unmounted_at"], "2027-02-15T00:00:00Z");
+    assert_eq!(corrected.body["mounted_at"], "2027-01-01T00:00:00Z");
+    let clash = client
+        .patch(
+            &mount_path,
+            json!({ "unmounted_at": "2027-03-15T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(clash.code(), "mount_overlap");
+
+    assert_eq!(
+        client.delete(&mount_path).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        client.delete(&mount_path).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn retiring_a_wheelset_takes_its_tyres_off(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let at = "2027-03-01T00:00:00Z";
+    let wheels = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "wheelset", "name": "W", "mount": { "parent_id": bike, "mounted_at": at } }),
+        )
+        .await);
+    let tyre = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "tire", "name": "T", "mount": { "parent_id": wheels, "slot": "front", "mounted_at": at } }),
+        )
+        .await);
+
+    let retired = client
+        .patch(
+            &format!("/v1/components/{wheels}"),
+            json!({ "retired_at": "2027-06-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(retired.status, StatusCode::OK, "{:?}", retired.body);
+    assert_eq!(retired.body["mount"], Value::Null);
+    let tyre_now = client.get(&format!("/v1/components/{tyre}")).await.body;
+    assert_eq!(tyre_now["mount"], Value::Null);
+    assert_eq!(tyre_now["retired_at"], Value::Null);
+}

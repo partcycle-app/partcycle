@@ -29,6 +29,8 @@ use crate::{auth::SESSION_COOKIE, error::Problem};
         (name = "auth", description = "Login with an email code, sessions and the current user"),
         (name = "component-types", description = "Kinds of components and the slots they can occupy"),
         (name = "bikes", description = "Bikes with their mounted components and usage"),
+        (name = "components", description = "Parts such as chains, tyres or wheelsets, with usage"),
+        (name = "mounts", description = "Which component hung where and when: history, moves and replacements"),
     ),
 )]
 pub struct ApiDoc;

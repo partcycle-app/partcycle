@@ -5,6 +5,7 @@ pub mod config;
 pub mod error;
 pub mod fields;
 pub mod mail;
+pub mod mounts;
 pub mod openapi;
 pub mod pagination;
 pub mod routes;

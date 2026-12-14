@@ -6,26 +6,30 @@
 
 use std::collections::HashMap;
 
-use axum::{Json, extract::State};
+use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
 // Dynamic SQL below only splices in constant fragments; values are bound.
 use sqlx::{AssertSqlSafe, PgConnection, PgExecutor, postgres::PgDatabaseError};
 use time::{Date, OffsetDateTime};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
     AppState,
     auth::CurrentUser,
-    error::ApiError,
+    error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, Timestamp, nullable},
-    pagination::Page,
-    usage::Usage,
+    mounts,
+    pagination::{Page, PageParams},
+    usage::{self, Usage},
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(list_component_types))
+    OpenApiRouter::new()
+        .routes(routes!(list_component_types))
+        .routes(routes!(list_components, create_component))
+        .routes(routes!(get_component, update_component, delete_component))
 }
 
 /// A kind of component and its defaults.
@@ -462,4 +466,314 @@ pub(crate) fn mount_error(err: sqlx::Error) -> ApiError {
         }
     }
     err.into()
+}
+
+/// Which bikes or components to list.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// Not retired.
+    #[default]
+    Active,
+    Retired,
+    All,
+}
+
+impl Status {
+    /// SQL condition on `c.retired_at`.
+    pub(crate) fn condition(self) -> &'static str {
+        match self {
+            Self::Active => "c.retired_at IS NULL",
+            Self::Retired => "c.retired_at IS NOT NULL",
+            Self::All => "true",
+        }
+    }
+}
+
+/// Loads a component (not a bike) of the user with usage and current mount.
+pub(crate) async fn load_component(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<Component, ApiError> {
+    let row: ComponentRow = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {COMPONENT_COLUMNS} FROM {COMPONENT_FROM}
+         WHERE c.user_id = $1 AND c.id = $2 AND c.type <> 'bike'"
+    )))
+    .bind(user_id)
+    .bind(id)
+    .fetch_optional(&mut *db)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
+    let usage = usage::for_component(&mut *db, id)
+        .await?
+        .unwrap_or_default();
+    Ok(row.into_component(usage))
+}
+
+/// Checks that a catalog entry exists and describes this component type.
+async fn check_catalog_item(
+    db: &mut PgConnection,
+    item: Option<Uuid>,
+    r#type: &str,
+) -> Result<(), ApiError> {
+    let Some(item) = item else { return Ok(()) };
+    let item_type: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT ct.component_type FROM catalog_item ci
+         JOIN catalog_type ct ON ct.key = ci.type WHERE ci.id = $1",
+    )
+    .bind(item)
+    .fetch_optional(db)
+    .await?;
+    match item_type {
+        None => Err(ApiError::invalid("unknown_catalog_item")),
+        Some(Some(t)) if t == r#type => Ok(()),
+        Some(_) => Err(ApiError::invalid("catalog_item_mismatch")),
+    }
+}
+
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ListComponentsParams {
+    /// Only components of this type, e.g. `chain`.
+    r#type: Option<String>,
+    /// `active` (default), `retired` or `all`.
+    #[serde(default)]
+    #[param(inline)]
+    status: Status,
+}
+
+/// List components (everything except bikes).
+#[utoipa::path(
+    get,
+    path = "/components",
+    tag = "components",
+    params(ListComponentsParams, PageParams),
+    responses(
+        (status = 200, description = "Components in creation order", body = Page<Component>),
+        (status = 422, description = "`invalid_query` or `invalid_cursor`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn list_components(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    QueryParams(filter): QueryParams<ListComponentsParams>,
+    QueryParams(page): QueryParams<PageParams>,
+) -> Result<Json<Page<Component>>, ApiError> {
+    let limit = page.limit()?;
+    let after = page
+        .cursor()?
+        .map(|c| {
+            c.parse::<Uuid>()
+                .map_err(|_| ApiError::invalid("invalid_cursor"))
+        })
+        .transpose()?;
+
+    let mut db = state.db.acquire().await?;
+    let rows: Vec<ComponentRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {COMPONENT_COLUMNS} FROM {COMPONENT_FROM}
+         WHERE c.user_id = $1 AND c.type <> 'bike' AND {}
+           AND ($2::text IS NULL OR c.type = $2)
+           AND ($3::uuid IS NULL OR c.id > $3)
+         ORDER BY c.id LIMIT $4",
+        filter.status.condition()
+    )))
+    .bind(auth.user_id)
+    .bind(&filter.r#type)
+    .bind(after)
+    .bind(i64::from(limit) + 1)
+    .fetch_all(&mut *db)
+    .await?;
+    let usage = usage::for_user(&mut *db, auth.user_id).await?;
+
+    let components = rows
+        .into_iter()
+        .map(|row| {
+            let u = usage.get(&row.id).copied().unwrap_or_default();
+            row.into_component(u)
+        })
+        .collect();
+    Ok(Json(Page::new(components, limit, |c: &Component| {
+        c.id.to_string()
+    })))
+}
+
+/// Where to mount a new component right away.
+#[derive(Debug, Deserialize, ToSchema)]
+struct InitialMount {
+    parent_id: Uuid,
+    #[serde(default)]
+    slot: Option<String>,
+    mounted_at: Timestamp,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct CreateComponent {
+    /// Component type key other than `bike` (bikes have their own endpoint).
+    #[schema(example = "chain")]
+    r#type: String,
+    #[serde(flatten)]
+    fields: NewFields,
+    /// Model from the parts catalog; must be of the same type.
+    #[serde(default)]
+    catalog_item_id: Option<Uuid>,
+    /// Mount the new component in the same step.
+    #[serde(default)]
+    mount: Option<InitialMount>,
+}
+
+/// Create a component, optionally mounted right away.
+#[utoipa::path(
+    post,
+    path = "/components",
+    tag = "components",
+    request_body = CreateComponent,
+    responses(
+        (status = 201, description = "Created", body = Component),
+        (status = 409, description = "Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `invalid_slot`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn create_component(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    JsonBody(req): JsonBody<CreateComponent>,
+) -> Result<(StatusCode, Json<Component>), ApiError> {
+    let fields = Fields::from_new(req.fields)?;
+    let mut tx = state.db.begin().await?;
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM component_type WHERE key = $1 AND key <> 'bike')",
+    )
+    .bind(&req.r#type)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !known {
+        return Err(ApiError::invalid("unknown_type"));
+    }
+    check_catalog_item(&mut tx, req.catalog_item_id, &req.r#type).await?;
+    let id = fields
+        .insert(&mut *tx, auth.user_id, &req.r#type, req.catalog_item_id)
+        .await?;
+    if let Some(m) = req.mount {
+        mounts::mount(
+            &mut tx,
+            auth.user_id,
+            id,
+            m.parent_id,
+            m.slot,
+            m.mounted_at.0,
+        )
+        .await?;
+    }
+    let component = load_component(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(component)))
+}
+
+/// Get a component with its usage and current mount.
+#[utoipa::path(
+    get,
+    path = "/components/{id}",
+    tag = "components",
+    params(("id" = Uuid, Path, description = "Component id")),
+    responses(
+        (status = 200, description = "The component", body = Component),
+        (status = 404, description = "`not_found`, also for bikes (see `/v1/bikes/{id}`)", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn get_component(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+) -> Result<Json<Component>, ApiError> {
+    let mut db = state.db.acquire().await?;
+    Ok(Json(load_component(&mut db, auth.user_id, id).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct UpdateComponent {
+    #[serde(flatten)]
+    fields: FieldsPatch,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<Uuid>)]
+    catalog_item_id: Option<Option<Uuid>>,
+}
+
+/// Update a component (JSON merge patch).
+///
+/// The type cannot change. Setting `retired_at` closes the open mounts of the
+/// component and of everything mounted on it.
+#[utoipa::path(
+    patch,
+    path = "/components/{id}",
+    tag = "components",
+    params(("id" = Uuid, Path, description = "Component id")),
+    request_body = UpdateComponent,
+    responses(
+        (status = 200, description = "Updated", body = Component),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `catalog_item_mismatch` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn update_component(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<UpdateComponent>,
+) -> Result<Json<Component>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    let stored = Fields::load_for_update(&mut *tx, auth.user_id, id, false).await?;
+    let was_retired = stored.retired_at.is_some();
+    let fields = stored.patched(req.fields)?;
+    fields.update(&mut *tx, id).await?;
+    if let Some(item) = req.catalog_item_id {
+        let r#type: String = sqlx::query_scalar("SELECT type FROM component WHERE id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        check_catalog_item(&mut tx, item, &r#type).await?;
+        sqlx::query("UPDATE component SET catalog_item_id = $2 WHERE id = $1")
+            .bind(id)
+            .bind(item)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let (false, Some(at)) = (was_retired, fields.retired_at) {
+        close_open_mounts(&mut *tx, id, at).await?;
+    }
+    let component = load_component(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok(Json(component))
+}
+
+/// Delete a component.
+///
+/// Its mount history goes with it, and so do the mounts of anything that hung
+/// on it. To keep the history, retire it instead (`PATCH` with `retired_at`).
+#[utoipa::path(
+    delete,
+    path = "/components/{id}",
+    tag = "components",
+    params(("id" = Uuid, Path, description = "Component id")),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn delete_component(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+) -> Result<StatusCode, ApiError> {
+    let deleted =
+        sqlx::query("DELETE FROM component WHERE id = $1 AND user_id = $2 AND type <> 'bike'")
+            .bind(id)
+            .bind(auth.user_id)
+            .execute(&state.db)
+            .await?
+            .rows_affected();
+    if deleted == 0 {
+        return Err(ApiError::not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

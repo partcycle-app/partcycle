@@ -1,0 +1,628 @@
+//! Mounts: a component hangs on another component for a time interval.
+//!
+//! Nesting (cassette on wheelset on bike) and rotation (a wheelset moving
+//! between bikes, chains taking turns) are the same mechanism. The database
+//! rejects overlapping mounts and double-booked slots; this module adds the
+//! checks it cannot express: ownership, slots per type, retired components and
+//! cycles.
+//!
+//! Besides plain CRUD on `/v1/mounts` (to record or correct history), the
+//! actions `move`, `unmount` and `replace` on a component cover the everyday
+//! cases in one transaction each.
+
+use axum::{Json, extract::State, http::StatusCode};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use time::OffsetDateTime;
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
+
+use crate::{
+    AppState,
+    auth::CurrentUser,
+    components::{Component, close_open_mounts, load_component, mount_error},
+    error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
+    fields::{Timestamp, nullable},
+    pagination::{Page, PageParams},
+};
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(create_mount))
+        .routes(routes!(update_mount, delete_mount))
+        .routes(routes!(list_component_mounts))
+        .routes(routes!(move_component))
+        .routes(routes!(unmount_component))
+        .routes(routes!(replace_component))
+}
+
+/// One interval during which a component hung on a parent.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct Mount {
+    pub id: Uuid,
+    /// The mounted component.
+    pub component_id: Uuid,
+    /// The bike or component it hangs on.
+    pub parent_id: Uuid,
+    #[schema(example = "rear")]
+    pub slot: Option<String>,
+    pub mounted_at: Timestamp,
+    /// `null` while the component is still mounted.
+    pub unmounted_at: Option<Timestamp>,
+}
+
+#[derive(sqlx::FromRow)]
+struct MountRow {
+    id: Uuid,
+    component_id: Uuid,
+    parent_id: Uuid,
+    slot: Option<String>,
+    mounted_at: OffsetDateTime,
+    unmounted_at: Option<OffsetDateTime>,
+}
+
+impl From<MountRow> for Mount {
+    fn from(row: MountRow) -> Self {
+        Self {
+            id: row.id,
+            component_id: row.component_id,
+            parent_id: row.parent_id,
+            slot: row.slot,
+            mounted_at: row.mounted_at.into(),
+            unmounted_at: row.unmounted_at.map(Timestamp),
+        }
+    }
+}
+
+const MOUNT_COLUMNS: &str =
+    "m.id, m.child_id AS component_id, m.parent_id, m.slot, m.mounted_at, m.unmounted_at";
+
+/// Loads a mount of the user's components and locks it.
+async fn load_mount(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<MountRow, ApiError> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {MOUNT_COLUMNS} FROM mount m JOIN component c ON c.id = m.child_id
+         WHERE m.id = $1 AND c.user_id = $2 FOR UPDATE OF m"
+    )))
+    .bind(id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(ApiError::not_found)
+}
+
+/// The open mount of a component, if any.
+async fn open_mount(db: &mut PgConnection, child: Uuid) -> Result<Option<MountRow>, ApiError> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {MOUNT_COLUMNS} FROM mount m WHERE m.child_id = $1 AND m.unmounted_at IS NULL"
+    )))
+    .bind(child)
+    .fetch_optional(db)
+    .await?)
+}
+
+/// Locks a component of the user and returns its type and retirement.
+/// `None` if it does not exist or belongs to someone else.
+async fn lock_component(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<Option<(String, Option<OffsetDateTime>)>, ApiError> {
+    Ok(sqlx::query_as(
+        "SELECT type, retired_at FROM component WHERE id = $1 AND user_id = $2 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?)
+}
+
+/// A planned mount, checked by [`validate`] before it is written.
+struct Planned {
+    child: Uuid,
+    parent: Uuid,
+    slot: Option<String>,
+    from: OffsetDateTime,
+    until: Option<OffsetDateTime>,
+}
+
+/// Checks everything the database cannot. The child must already be known to
+/// belong to the user (it comes from the path, so a miss is a `404`).
+async fn validate(db: &mut PgConnection, user_id: Uuid, plan: &Planned) -> Result<(), ApiError> {
+    let (child_type, child_retired) = lock_component(db, user_id, plan.child)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if child_type == "bike" {
+        return Err(ApiError::invalid("bike_not_mountable"));
+    }
+    let (_, parent_retired) = lock_component(db, user_id, plan.parent)
+        .await?
+        .ok_or(ApiError::invalid("unknown_parent"))?;
+
+    let allowed: Vec<String> =
+        sqlx::query_scalar("SELECT allowed_slots FROM component_type WHERE key = $1")
+            .bind(&child_type)
+            .fetch_one(&mut *db)
+            .await?;
+    let slot_ok = match &plan.slot {
+        None => allowed.is_empty(),
+        Some(slot) => allowed.contains(slot),
+    };
+    if !slot_ok {
+        return Err(ApiError::invalid("invalid_slot"));
+    }
+
+    if plan.until.is_some_and(|until| until <= plan.from) {
+        return Err(ApiError::invalid("invalid_interval"));
+    }
+    // A retired component can keep its history, but not hang anywhere after retirement.
+    for retired in [child_retired, parent_retired].into_iter().flatten() {
+        if plan.until.is_none_or(|until| until > retired) {
+            return Err(ApiError::conflict("component_retired"));
+        }
+    }
+
+    // No cycles: the child must not be the parent or one of its ancestors,
+    // at any time. UNION (not UNION ALL) stops on existing cycles.
+    let cycle: bool = sqlx::query_scalar(
+        "WITH RECURSIVE up (id) AS (
+             SELECT $1::uuid
+           UNION
+             SELECT m.parent_id FROM mount m JOIN up ON m.child_id = up.id
+         )
+         SELECT EXISTS (SELECT 1 FROM up WHERE id = $2)",
+    )
+    .bind(plan.parent)
+    .bind(plan.child)
+    .fetch_one(&mut *db)
+    .await?;
+    if cycle {
+        return Err(ApiError::conflict("mount_cycle"));
+    }
+    Ok(())
+}
+
+async fn insert(db: &mut PgConnection, user_id: Uuid, plan: Planned) -> Result<Mount, ApiError> {
+    validate(db, user_id, &plan).await?;
+    let row: MountRow = sqlx::query_as(
+        "INSERT INTO mount (child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at",
+    )
+    .bind(plan.child)
+    .bind(plan.parent)
+    .bind(&plan.slot)
+    .bind(plan.from)
+    .bind(plan.until)
+    .fetch_one(&mut *db)
+    .await
+    .map_err(mount_error)?;
+    Ok(row.into())
+}
+
+/// Mounts a component, for use by other modules (e.g. create with mount).
+pub(crate) async fn mount(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    child: Uuid,
+    parent: Uuid,
+    slot: Option<String>,
+    at: OffsetDateTime,
+) -> Result<Mount, ApiError> {
+    insert(
+        db,
+        user_id,
+        Planned {
+            child,
+            parent,
+            slot,
+            from: at,
+            until: None,
+        },
+    )
+    .await
+}
+
+/// Closes the open mount of a component at `at`. Returns `false` if it had none.
+async fn close(db: &mut PgConnection, child: Uuid, at: OffsetDateTime) -> Result<bool, ApiError> {
+    let closed = sqlx::query(
+        "UPDATE mount SET unmounted_at = $2 WHERE child_id = $1 AND unmounted_at IS NULL",
+    )
+    .bind(child)
+    .bind(at)
+    .execute(db)
+    .await
+    .map_err(mount_error)?
+    .rows_affected();
+    Ok(closed > 0)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct CreateMount {
+    component_id: Uuid,
+    parent_id: Uuid,
+    /// Required for types with slots (see `/v1/component-types`), otherwise omitted.
+    #[serde(default)]
+    slot: Option<String>,
+    mounted_at: Timestamp,
+    /// Omit for a mount that is still in place.
+    #[serde(default)]
+    unmounted_at: Option<Timestamp>,
+}
+
+const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot`, `invalid_interval` or `bike_not_mountable` (422)";
+
+/// Record a mount.
+///
+/// Mainly for entering history. For the current state, the actions
+/// `move`, `unmount` and `replace` on a component are simpler.
+#[utoipa::path(
+    post,
+    path = "/mounts",
+    tag = "mounts",
+    request_body = CreateMount,
+    responses(
+        (status = 201, description = "Created", body = Mount),
+        (status = 409, description = "`mount_overlap`, `slot_occupied`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = MOUNT_ERRORS, body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn create_mount(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    JsonBody(req): JsonBody<CreateMount>,
+) -> Result<(StatusCode, Json<Mount>), ApiError> {
+    let mut tx = state.db.begin().await?;
+    let plan = Planned {
+        child: req.component_id,
+        parent: req.parent_id,
+        slot: req.slot,
+        from: req.mounted_at.0,
+        until: req.unmounted_at.map(|t| t.0),
+    };
+    let mount = insert(&mut tx, auth.user_id, plan).await.map_err(|err| {
+        // The component comes from the body here, so a miss is a validation error.
+        match err {
+            ApiError::Client { status, .. } if status == StatusCode::NOT_FOUND => {
+                ApiError::invalid("unknown_component")
+            }
+            other => other,
+        }
+    })?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(mount)))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct UpdateMount {
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    slot: Option<Option<String>>,
+    mounted_at: Option<Timestamp>,
+    /// `null` reopens the mount.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<Timestamp>)]
+    unmounted_at: Option<Option<Timestamp>>,
+}
+
+/// Correct a mount (JSON merge patch).
+#[utoipa::path(
+    patch,
+    path = "/mounts/{id}",
+    tag = "mounts",
+    params(("id" = Uuid, Path, description = "Mount id")),
+    request_body = UpdateMount,
+    responses(
+        (status = 200, description = "Updated", body = Mount),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`mount_overlap`, `slot_occupied` or `component_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid_slot` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn update_mount(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<UpdateMount>,
+) -> Result<Json<Mount>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    let row = load_mount(&mut tx, auth.user_id, id).await?;
+    let plan = Planned {
+        child: row.component_id,
+        parent: row.parent_id,
+        slot: req.slot.unwrap_or(row.slot),
+        from: req.mounted_at.map_or(row.mounted_at, |t| t.0),
+        until: req
+            .unmounted_at
+            .map_or(row.unmounted_at, |t| t.map(|t| t.0)),
+    };
+    validate(&mut tx, auth.user_id, &plan).await?;
+    let row: MountRow = sqlx::query_as(
+        "UPDATE mount SET slot = $2, mounted_at = $3, unmounted_at = $4 WHERE id = $1
+         RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at",
+    )
+    .bind(id)
+    .bind(&plan.slot)
+    .bind(plan.from)
+    .bind(plan.until)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(mount_error)?;
+    tx.commit().await?;
+    Ok(Json(row.into()))
+}
+
+/// Delete a mount, e.g. one entered by mistake.
+#[utoipa::path(
+    delete,
+    path = "/mounts/{id}",
+    tag = "mounts",
+    params(("id" = Uuid, Path, description = "Mount id")),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn delete_mount(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+) -> Result<StatusCode, ApiError> {
+    let deleted = sqlx::query(
+        "DELETE FROM mount m USING component c
+         WHERE m.id = $1 AND c.id = m.child_id AND c.user_id = $2",
+    )
+    .bind(id)
+    .bind(auth.user_id)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
+    if deleted == 0 {
+        return Err(ApiError::not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Mount history of a component.
+#[utoipa::path(
+    get,
+    path = "/components/{id}/mounts",
+    tag = "mounts",
+    params(("id" = Uuid, Path, description = "Component id"), PageParams),
+    responses(
+        (status = 200, description = "Mounts, newest first", body = Page<Mount>),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid_query` or `invalid_cursor`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn list_component_mounts(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    QueryParams(page): QueryParams<PageParams>,
+) -> Result<Json<Page<Mount>>, ApiError> {
+    let limit = page.limit()?;
+    // Cursor: "<mounted_at RFC 3339>|<id>" of the last mount on the page.
+    let after = page
+        .cursor()?
+        .map(|c| {
+            c.split_once('|')
+                .and_then(|(at, id)| {
+                    let at =
+                        OffsetDateTime::parse(at, &time::format_description::well_known::Rfc3339)
+                            .ok()?;
+                    Some((at, id.parse::<Uuid>().ok()?))
+                })
+                .ok_or(ApiError::invalid("invalid_cursor"))
+        })
+        .transpose()?;
+
+    let mut db = state.db.acquire().await?;
+    let owned: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM component WHERE id = $1 AND user_id = $2)",
+    )
+    .bind(id)
+    .bind(auth.user_id)
+    .fetch_one(&mut *db)
+    .await?;
+    if !owned {
+        return Err(ApiError::not_found());
+    }
+
+    let rows: Vec<MountRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {MOUNT_COLUMNS} FROM mount m
+         WHERE m.child_id = $1
+           AND ($2::timestamptz IS NULL OR (m.mounted_at, m.id) < ($2, $3))
+         ORDER BY m.mounted_at DESC, m.id DESC
+         LIMIT $4"
+    )))
+    .bind(id)
+    .bind(after.map(|(at, _)| at))
+    .bind(after.map(|(_, id)| id))
+    .bind(i64::from(limit) + 1)
+    .fetch_all(&mut *db)
+    .await?;
+
+    let mounts: Vec<Mount> = rows.into_iter().map(Mount::from).collect();
+    Ok(Json(Page::new(mounts, limit, |m| {
+        let at = m
+            .mounted_at
+            .0
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap_or_default();
+        format!("{at}|{}", m.id)
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct MoveComponent {
+    /// The bike or component to hang it on.
+    parent_id: Uuid,
+    #[serde(default)]
+    slot: Option<String>,
+    /// When the move happened; the current mount ends and the new one starts here.
+    at: Timestamp,
+}
+
+/// Move a component to another parent.
+///
+/// Ends the current mount (if any) and starts a new one at `at`, in one step.
+/// Covers rotation between bikes, e.g. a wheelset moving with everything on it.
+#[utoipa::path(
+    post,
+    path = "/components/{id}/move",
+    tag = "mounts",
+    params(("id" = Uuid, Path, description = "Component id")),
+    request_body = MoveComponent,
+    responses(
+        (status = 200, description = "The component in its new place", body = Component),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`mount_overlap`, `slot_occupied`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = MOUNT_ERRORS, body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn move_component(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<MoveComponent>,
+) -> Result<Json<Component>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    lock_component(&mut tx, auth.user_id, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    close(&mut tx, id, req.at.0).await?;
+    mount(&mut tx, auth.user_id, id, req.parent_id, req.slot, req.at.0).await?;
+    let component = load_component(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok(Json(component))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct UnmountComponent {
+    /// When it came off.
+    at: Timestamp,
+}
+
+/// Take a component off its parent.
+#[utoipa::path(
+    post,
+    path = "/components/{id}/unmount",
+    tag = "mounts",
+    params(("id" = Uuid, Path, description = "Component id")),
+    request_body = UnmountComponent,
+    responses(
+        (status = 200, description = "The unmounted component", body = Component),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`not_mounted`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid_interval`: `at` is not after the mount began", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn unmount_component(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<UnmountComponent>,
+) -> Result<Json<Component>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    lock_component(&mut tx, auth.user_id, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if !close(&mut tx, id, req.at.0).await? {
+        return Err(ApiError::conflict("not_mounted"));
+    }
+    let component = load_component(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok(Json(component))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct ReplaceComponent {
+    /// The component of the same type that takes the place. If it is mounted
+    /// elsewhere (chain rotation between bikes), that mount ends at `at`.
+    replacement_id: Uuid,
+    /// When the swap happened.
+    at: Timestamp,
+    /// Also retire the replaced component at `at`, e.g. a worn-out chain.
+    #[serde(default)]
+    retire: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+struct Replacement {
+    /// The component that came off.
+    replaced: Component,
+    /// The component now in its place.
+    replacement: Component,
+}
+
+/// Replace a component with another one in the same place.
+///
+/// Unmounts this component and mounts the replacement on the same parent and
+/// slot at `at`, in one transaction. Use it for swapping worn parts and for
+/// rotating chains.
+#[utoipa::path(
+    post,
+    path = "/components/{id}/replace",
+    tag = "mounts",
+    params(("id" = Uuid, Path, description = "Component to replace")),
+    request_body = ReplaceComponent,
+    responses(
+        (status = 200, description = "Both components after the swap", body = Replacement),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`not_mounted`, `mount_overlap`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`unknown_replacement`, `type_mismatch` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn replace_component(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<ReplaceComponent>,
+) -> Result<Json<Replacement>, ApiError> {
+    let at = req.at.0;
+    let mut tx = state.db.begin().await?;
+    let (old_type, _) = lock_component(&mut tx, auth.user_id, id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    if req.replacement_id == id {
+        return Err(ApiError::invalid("unknown_replacement"));
+    }
+    let (new_type, _) = lock_component(&mut tx, auth.user_id, req.replacement_id)
+        .await?
+        .ok_or(ApiError::invalid("unknown_replacement"))?;
+    if old_type != new_type {
+        return Err(ApiError::invalid("type_mismatch"));
+    }
+    let place = open_mount(&mut tx, id)
+        .await?
+        .ok_or(ApiError::conflict("not_mounted"))?;
+
+    close(&mut tx, id, at).await?;
+    close(&mut tx, req.replacement_id, at).await?;
+    mount(
+        &mut tx,
+        auth.user_id,
+        req.replacement_id,
+        place.parent_id,
+        place.slot,
+        at,
+    )
+    .await?;
+    if req.retire {
+        sqlx::query("UPDATE component SET retired_at = $2 WHERE id = $1")
+            .bind(id)
+            .bind(at)
+            .execute(&mut *tx)
+            .await?;
+        close_open_mounts(&mut *tx, id, at).await?;
+    }
+
+    let replaced = load_component(&mut tx, auth.user_id, id).await?;
+    let replacement = load_component(&mut tx, auth.user_id, req.replacement_id).await?;
+    tx.commit().await?;
+    Ok(Json(Replacement {
+        replaced,
+        replacement,
+    }))
+}
