@@ -1,0 +1,30 @@
+pub mod config;
+pub mod routes;
+pub mod usage;
+
+/// Product name shown to users. This is a codename for now; keep every
+/// user-facing mention behind this constant so a rename touches one place.
+pub const PRODUCT_NAME: &str = "Flint";
+
+/// Oldest PostgreSQL major version we support (`server_version_num` / 10000).
+pub const MIN_POSTGRES_MAJOR: i32 = 19;
+
+/// Fails if the database is older than [`MIN_POSTGRES_MAJOR`].
+pub async fn check_postgres_version<'e>(db: impl sqlx::PgExecutor<'e>) -> anyhow::Result<()> {
+    let num: String = sqlx::query_scalar("SHOW server_version_num")
+        .fetch_one(db)
+        .await?;
+    let major = num.parse::<i32>()? / 10_000;
+    anyhow::ensure!(
+        major >= MIN_POSTGRES_MAJOR,
+        "PostgreSQL {major} is not supported, version {MIN_POSTGRES_MAJOR} or newer is required"
+    );
+    Ok(())
+}
+
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
+
+#[derive(Clone)]
+pub struct AppState {
+    pub db: sqlx::PgPool,
+}

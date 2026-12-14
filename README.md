@@ -24,6 +24,10 @@ Status: early skeleton, nothing usable yet.
 
 Requirements: Rust (stable), Docker.
 
+We track the latest stable releases. The minimum supported version is
+**PostgreSQL 19**; the server refuses to start on anything older. CI and
+`compose.yaml` run the newest PostgreSQL major.
+
 ```sh
 docker compose up -d db
 cd server
