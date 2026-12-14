@@ -3,9 +3,32 @@
 Every endpoint follows these rules. When a new endpoint doesn't fit them,
 change this document in the same pull request.
 
+## Pragmatic REST
+
+We apply REST pragmatically, not dogmatically.
+
+Strict, always:
+
+- Resources are plural nouns, with the right methods and status codes.
+- Errors are RFC 9457 problem details.
+- Everything is versioned under `/v1`.
+- Collections use cursor pagination (see below).
+- The OpenAPI description is the contract between server and clients.
+
+Pragmatic, where it serves clients better:
+
+- **Actions that are not a real resource** get a clear endpoint of their own
+  instead of being squeezed into CRUD, e.g. `POST /v1/components/{id}/replace`
+  (unmount the old part, mount the new one, in one transaction) or
+  `POST /v1/imports` (start a file import).
+- **Nested read responses**: a screen should need one call, not many. A bike
+  can come with its component tree and usage in a single response.
+- **No HATEOAS**: responses carry IDs, not hypermedia links.
+
 ## Resources and URLs
 
-- URLs name **resources**, never actions: `/v1/sessions`, not `/v1/login`.
+- URLs name **resources**: `/v1/sessions`, not `/v1/login`. Actions only as
+  described under *Pragmatic REST*.
 - Collections are plural nouns in kebab-case: `/v1/login-codes`, `/v1/service-rules`.
 - A single item lives below its collection: `/v1/components/{id}`. IDs are UUIDs.
 - Nesting only for true ownership and at most one level:
@@ -53,6 +76,21 @@ Errors:
   ```
 
   Clients branch on `code`, never on `title`.
+
+## Pagination
+
+Collections are paginated with an opaque cursor:
+`GET /v1/activities?limit=50&cursor=...` returns
+`{"items": [...], "next_cursor": "..."}`; `next_cursor` is `null` on the last
+page. `limit` defaults to 50 and is capped at 200. Clients never build or parse
+cursors.
+
+## OpenAPI
+
+The OpenAPI 3.1 description is the contract for the web and mobile clients.
+It is generated from the server code and checked in CI, so it cannot drift
+from the implementation. (Introduced together with the first resource
+endpoints beyond login.)
 
 ## Authentication
 
