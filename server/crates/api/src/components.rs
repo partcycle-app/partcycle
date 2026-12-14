@@ -1,0 +1,465 @@
+//! Components: every part that can be mounted, including bikes and wheelsets.
+//!
+//! This module holds what bikes and other components share: the response
+//! types, loading from the database, validation of the editable fields and the
+//! component type catalog. Usage is never stored, see [`crate::usage`].
+
+use std::collections::HashMap;
+
+use axum::{Json, extract::State};
+use serde::{Deserialize, Serialize};
+// Dynamic SQL below only splices in constant fragments; values are bound.
+use sqlx::{AssertSqlSafe, PgConnection, PgExecutor, postgres::PgDatabaseError};
+use time::{Date, OffsetDateTime};
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
+
+use crate::{
+    AppState,
+    auth::CurrentUser,
+    error::ApiError,
+    fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, Timestamp, nullable},
+    pagination::Page,
+    usage::Usage,
+};
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(list_component_types))
+}
+
+/// A kind of component and its defaults.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct ComponentType {
+    /// Stable identifier, e.g. `chain` or `tire`.
+    #[schema(example = "tire")]
+    pub key: String,
+    /// Default wear limit in metres, `null` if the type has no distance-based limit.
+    pub default_limit: Option<i64>,
+    /// Slots a component of this type occupies on its parent. If not empty,
+    /// mounting requires one of them.
+    #[schema(example = json!(["front", "rear"]))]
+    pub allowed_slots: Vec<String>,
+    /// Activity types that count towards usage.
+    pub counted_activity_types: Vec<String>,
+}
+
+/// List component types.
+///
+/// A small fixed catalog, always returned on a single page.
+#[utoipa::path(
+    get,
+    path = "/component-types",
+    tag = "component-types",
+    responses((status = 200, description = "All component types", body = Page<ComponentType>)),
+)]
+async fn list_component_types(
+    State(state): State<AppState>,
+    _auth: CurrentUser,
+) -> Result<Json<Page<ComponentType>>, ApiError> {
+    let types = sqlx::query_as(
+        "SELECT key, default_limit, allowed_slots, counted_activity_types
+         FROM component_type ORDER BY key",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(Page::single(types)))
+}
+
+/// The mount a component currently hangs on (open, without end).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CurrentMount {
+    pub id: Uuid,
+    pub parent_id: Uuid,
+    #[schema(example = "rear")]
+    pub slot: Option<String>,
+    pub mounted_at: Timestamp,
+}
+
+/// A component with its current mount and usage.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Component {
+    pub id: Uuid,
+    /// Component type key, see `/v1/component-types`.
+    #[schema(example = "chain")]
+    pub r#type: String,
+    #[schema(example = "Chain A")]
+    pub name: String,
+    pub brand: Option<String>,
+    pub model: Option<String>,
+    /// Model from the parts catalog.
+    pub catalog_item_id: Option<Uuid>,
+    pub purchased_at: Option<Day>,
+    /// Decimal string, e.g. `"49.99"`.
+    #[schema(example = "49.99")]
+    pub price: Option<String>,
+    /// Metres ridden before the first recorded activity.
+    pub initial_distance: i64,
+    /// Seconds ridden before the first recorded activity.
+    pub initial_moving_time: i64,
+    pub retired_at: Option<Timestamp>,
+    pub notes: Option<String>,
+    pub created_at: Timestamp,
+    /// Total usage including the initial values.
+    pub usage: Usage,
+    /// `null` if the component is not mounted.
+    pub mount: Option<CurrentMount>,
+}
+
+/// Columns for [`ComponentRow`], to be used with [`COMPONENT_FROM`].
+pub(crate) const COMPONENT_COLUMNS: &str = "c.id, c.type, c.name, c.brand, c.model, \
+     c.catalog_item_id, c.purchased_at, c.price::text AS price, c.initial_distance, \
+     c.initial_moving_time, c.retired_at, c.notes, c.created_at, \
+     m.id AS mount_id, m.parent_id AS mount_parent_id, m.slot AS mount_slot, \
+     m.mounted_at AS mount_mounted_at";
+
+/// Components joined with their open mount, if any.
+pub(crate) const COMPONENT_FROM: &str =
+    "component c LEFT JOIN mount m ON m.child_id = c.id AND m.unmounted_at IS NULL";
+
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct ComponentRow {
+    pub id: Uuid,
+    pub r#type: String,
+    pub name: String,
+    pub brand: Option<String>,
+    pub model: Option<String>,
+    pub catalog_item_id: Option<Uuid>,
+    pub purchased_at: Option<Date>,
+    pub price: Option<String>,
+    pub initial_distance: i64,
+    pub initial_moving_time: i64,
+    pub retired_at: Option<OffsetDateTime>,
+    pub notes: Option<String>,
+    pub created_at: OffsetDateTime,
+    pub mount_id: Option<Uuid>,
+    pub mount_parent_id: Option<Uuid>,
+    pub mount_slot: Option<String>,
+    pub mount_mounted_at: Option<OffsetDateTime>,
+}
+
+impl ComponentRow {
+    pub fn into_component(self, usage: Usage) -> Component {
+        let mount = match (self.mount_id, self.mount_parent_id, self.mount_mounted_at) {
+            (Some(id), Some(parent_id), Some(mounted_at)) => Some(CurrentMount {
+                id,
+                parent_id,
+                slot: self.mount_slot,
+                mounted_at: mounted_at.into(),
+            }),
+            _ => None,
+        };
+        Component {
+            id: self.id,
+            r#type: self.r#type,
+            name: self.name,
+            brand: self.brand,
+            model: self.model,
+            catalog_item_id: self.catalog_item_id,
+            purchased_at: self.purchased_at.map(Day),
+            price: self.price,
+            initial_distance: self.initial_distance,
+            initial_moving_time: self.initial_moving_time,
+            retired_at: self.retired_at.map(Timestamp),
+            notes: self.notes,
+            created_at: self.created_at.into(),
+            usage,
+            mount,
+        }
+    }
+}
+
+/// A mounted component with everything that hangs on it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ComponentNode {
+    #[serde(flatten)]
+    pub component: Component,
+    /// Components currently mounted on this one.
+    #[schema(no_recursion)]
+    pub components: Vec<ComponentNode>,
+}
+
+/// The tree of components currently mounted on `root`, with usage.
+pub(crate) async fn mounted_tree(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    root: Uuid,
+) -> Result<Vec<ComponentNode>, ApiError> {
+    let sql = format!(
+        "SELECT {COMPONENT_COLUMNS} FROM {COMPONENT_FROM}
+         WHERE c.user_id = $1 AND m.id IS NOT NULL
+         ORDER BY m.slot NULLS FIRST, c.type, c.name, c.id"
+    );
+    let rows: Vec<ComponentRow> = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(user_id)
+        .fetch_all(&mut *db)
+        .await?;
+    let usage = crate::usage::for_user(&mut *db, user_id).await?;
+
+    let mut by_parent: HashMap<Uuid, Vec<ComponentRow>> = HashMap::new();
+    for row in rows {
+        if let Some(parent) = row.mount_parent_id {
+            by_parent.entry(parent).or_default().push(row);
+        }
+    }
+
+    // The mount tree has no cycles (checked when mounting); the depth limit
+    // only guards against corrupt data.
+    fn build(
+        parent: Uuid,
+        by_parent: &mut HashMap<Uuid, Vec<ComponentRow>>,
+        usage: &HashMap<Uuid, Usage>,
+        depth: usize,
+    ) -> Vec<ComponentNode> {
+        if depth > 16 {
+            return Vec::new();
+        }
+        by_parent
+            .remove(&parent)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|row| {
+                let id = row.id;
+                let own = usage.get(&id).copied().unwrap_or_default();
+                ComponentNode {
+                    component: row.into_component(own),
+                    components: build(id, by_parent, usage, depth + 1),
+                }
+            })
+            .collect()
+    }
+    Ok(build(root, &mut by_parent, &usage, 0))
+}
+
+/// Editable fields shared by bikes and components, as sent on create.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewFields {
+    #[schema(example = "Chain A")]
+    pub name: String,
+    #[serde(default)]
+    pub brand: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub purchased_at: Option<Day>,
+    /// Decimal string with up to two decimals, e.g. `"49.99"`.
+    #[serde(default)]
+    #[schema(example = "49.99")]
+    pub price: Option<String>,
+    /// Metres ridden before the first recorded activity.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    pub initial_distance: i64,
+    /// Seconds ridden before the first recorded activity.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    pub initial_moving_time: i64,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+/// Merge patch of the shared fields: absent keeps, `null` clears.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct FieldsPatch {
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub brand: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub model: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<Day>)]
+    pub purchased_at: Option<Option<Day>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>, example = "49.99")]
+    pub price: Option<Option<String>>,
+    #[schema(minimum = 0)]
+    pub initial_distance: Option<i64>,
+    #[schema(minimum = 0)]
+    pub initial_moving_time: Option<i64>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub notes: Option<Option<String>>,
+    /// Retiring closes the open mounts of the component and of everything
+    /// mounted on it at this time. `null` reactivates it, without remounting.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<Timestamp>)]
+    pub retired_at: Option<Option<Timestamp>>,
+}
+
+/// Validated values of the shared fields, ready to be written.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct Fields {
+    pub name: String,
+    pub brand: Option<String>,
+    pub model: Option<String>,
+    pub purchased_at: Option<Date>,
+    pub price: Option<String>,
+    pub initial_distance: i64,
+    pub initial_moving_time: i64,
+    pub notes: Option<String>,
+    pub retired_at: Option<OffsetDateTime>,
+}
+
+impl Fields {
+    pub fn from_new(new: NewFields) -> Result<Self, ApiError> {
+        Ok(Self {
+            name: fields::name(&new.name)?,
+            brand: fields::optional_text(new.brand.as_deref(), MAX_NAME_LEN, "invalid_brand")?,
+            model: fields::optional_text(new.model.as_deref(), MAX_NAME_LEN, "invalid_model")?,
+            purchased_at: new.purchased_at.map(|d| d.0),
+            price: fields::price(new.price.as_deref())?,
+            initial_distance: fields::non_negative(
+                new.initial_distance,
+                "invalid_initial_distance",
+            )?,
+            initial_moving_time: fields::non_negative(
+                new.initial_moving_time,
+                "invalid_initial_moving_time",
+            )?,
+            notes: fields::optional_text(new.notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?,
+            retired_at: None,
+        })
+    }
+
+    /// Applies a patch on top of the stored values.
+    pub fn patched(mut self, patch: FieldsPatch) -> Result<Self, ApiError> {
+        if let Some(name) = patch.name {
+            self.name = fields::name(&name)?;
+        }
+        if let Some(brand) = patch.brand {
+            self.brand = fields::optional_text(brand.as_deref(), MAX_NAME_LEN, "invalid_brand")?;
+        }
+        if let Some(model) = patch.model {
+            self.model = fields::optional_text(model.as_deref(), MAX_NAME_LEN, "invalid_model")?;
+        }
+        if let Some(purchased_at) = patch.purchased_at {
+            self.purchased_at = purchased_at.map(|d| d.0);
+        }
+        if let Some(price) = patch.price {
+            self.price = fields::price(price.as_deref())?;
+        }
+        if let Some(distance) = patch.initial_distance {
+            self.initial_distance = fields::non_negative(distance, "invalid_initial_distance")?;
+        }
+        if let Some(time) = patch.initial_moving_time {
+            self.initial_moving_time = fields::non_negative(time, "invalid_initial_moving_time")?;
+        }
+        if let Some(notes) = patch.notes {
+            self.notes = fields::optional_text(notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
+        }
+        if let Some(retired_at) = patch.retired_at {
+            self.retired_at = retired_at.map(|t| t.0);
+        }
+        Ok(self)
+    }
+
+    /// Loads the stored fields of a component of the user and locks its row.
+    pub async fn load_for_update(
+        db: impl PgExecutor<'_>,
+        user_id: Uuid,
+        id: Uuid,
+        bike: bool,
+    ) -> Result<Self, ApiError> {
+        sqlx::query_as(
+            "SELECT name, brand, model, purchased_at, price::text AS price, initial_distance,
+                    initial_moving_time, notes, retired_at
+             FROM component
+             WHERE id = $1 AND user_id = $2 AND (type = 'bike') = $3
+             FOR UPDATE",
+        )
+        .bind(id)
+        .bind(user_id)
+        .bind(bike)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(ApiError::not_found)
+    }
+
+    /// Writes the fields to an existing component.
+    pub async fn update(&self, db: impl PgExecutor<'_>, id: Uuid) -> Result<(), ApiError> {
+        sqlx::query(
+            "UPDATE component
+             SET name = $2, brand = $3, model = $4, purchased_at = $5, price = $6::numeric,
+                 initial_distance = $7, initial_moving_time = $8, notes = $9, retired_at = $10
+             WHERE id = $1",
+        )
+        .bind(id)
+        .bind(&self.name)
+        .bind(&self.brand)
+        .bind(&self.model)
+        .bind(self.purchased_at)
+        .bind(&self.price)
+        .bind(self.initial_distance)
+        .bind(self.initial_moving_time)
+        .bind(&self.notes)
+        .bind(self.retired_at)
+        .execute(db)
+        .await?;
+        Ok(())
+    }
+
+    /// Inserts a new component and returns its id.
+    pub async fn insert(
+        &self,
+        db: impl PgExecutor<'_>,
+        user_id: Uuid,
+        r#type: &str,
+        catalog_item_id: Option<Uuid>,
+    ) -> Result<Uuid, ApiError> {
+        let id = sqlx::query_scalar(
+            "INSERT INTO component (user_id, type, name, brand, model, purchased_at, price,
+                                    initial_distance, initial_moving_time, notes, catalog_item_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::numeric, $8, $9, $10, $11)
+             RETURNING id",
+        )
+        .bind(user_id)
+        .bind(r#type)
+        .bind(&self.name)
+        .bind(&self.brand)
+        .bind(&self.model)
+        .bind(self.purchased_at)
+        .bind(&self.price)
+        .bind(self.initial_distance)
+        .bind(self.initial_moving_time)
+        .bind(&self.notes)
+        .bind(catalog_item_id)
+        .fetch_one(db)
+        .await?;
+        Ok(id)
+    }
+}
+
+/// Closes every open mount of the component, as child and as parent, at `at`.
+pub(crate) async fn close_open_mounts(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    at: OffsetDateTime,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE mount SET unmounted_at = $2
+         WHERE (child_id = $1 OR parent_id = $1) AND unmounted_at IS NULL",
+    )
+    .bind(id)
+    .bind(at)
+    .execute(db)
+    .await
+    .map_err(mount_error)?;
+    Ok(())
+}
+
+/// Maps violations of the mount constraints to client errors.
+pub(crate) fn mount_error(err: sqlx::Error) -> ApiError {
+    if let Some(db) = err.as_database_error()
+        && let Some(pg) = db.try_downcast_ref::<PgDatabaseError>()
+    {
+        match pg.constraint() {
+            Some("mount_interval_valid") => return ApiError::invalid("invalid_interval"),
+            Some("mount_child_no_overlap") => return ApiError::conflict("mount_overlap"),
+            Some("mount_slot_no_overlap") => return ApiError::conflict("slot_occupied"),
+            _ => {}
+        }
+    }
+    err.into()
+}

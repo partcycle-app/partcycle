@@ -1,0 +1,379 @@
+//! Bikes, component types and the OpenAPI route through the HTTP API.
+
+mod common;
+
+use axum::http::StatusCode;
+use common::Client;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+fn id(v: &Value) -> Uuid {
+    v["id"].as_str().unwrap().parse().unwrap()
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn requires_login(db: PgPool) {
+    let client = Client::new(db);
+    for path in ["/v1/bikes", "/v1/component-types"] {
+        let reply = client.get(path).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(reply.code(), "unauthenticated");
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn lists_component_types(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let reply = client.get("/v1/component-types").await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.body["next_cursor"], Value::Null);
+    let tire = reply.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "tire")
+        .unwrap();
+    assert_eq!(tire["allowed_slots"], json!(["front", "rear"]));
+    assert_eq!(tire["default_limit"], 4_000_000);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn creates_and_reads_a_bike(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let created = client
+        .create(
+            "/v1/bikes",
+            json!({
+                "name": "  Gravel ",
+                "brand": "Rose",
+                "model": "Backroad",
+                "purchased_at": "2026-03-01",
+                "price": "2499.00",
+                "initial_distance": 1_200_000,
+                "initial_moving_time": 7200,
+                "is_default": true
+            }),
+        )
+        .await;
+    assert_eq!(created["name"], "Gravel");
+    assert_eq!(created["purchased_at"], "2026-03-01");
+    assert_eq!(created["price"], "2499.00");
+    assert_eq!(created["is_default"], true);
+    assert_eq!(created["retired_at"], Value::Null);
+    assert_eq!(
+        created["usage"],
+        json!({ "distance": 1_200_000, "moving_time": 7200 })
+    );
+    assert_eq!(created["components"], json!([]));
+
+    let fetched = client.get(&format!("/v1/bikes/{}", id(&created))).await;
+    assert_eq!(fetched.status, StatusCode::OK);
+    assert_eq!(fetched.body, created);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn validates_bikes(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let cases = [
+        (json!({ "name": " " }), "invalid_name"),
+        (json!({ "name": "B", "price": "12,50" }), "invalid_price"),
+        (
+            json!({ "name": "B", "initial_distance": -1 }),
+            "invalid_initial_distance",
+        ),
+        (
+            json!({ "name": "B", "purchased_at": "01.03.2026" }),
+            "invalid_body",
+        ),
+        (json!({ "brand": "no name" }), "invalid_body"),
+    ];
+    for (body, code) in cases {
+        let reply = client.post("/v1/bikes", body.clone()).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(reply.code(), code, "{body}");
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn bikes_of_other_users_are_not_found(db: PgPool) {
+    let alice = Client::logged_in(db, "alice@example.com").await;
+    let bob = alice.other_user("bob@example.com").await;
+    let bike = alice.create("/v1/bikes", json!({ "name": "Gravel" })).await;
+    let path = format!("/v1/bikes/{}", id(&bike));
+
+    assert_eq!(bob.get(&path).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        bob.patch(&path, json!({ "name": "Mine" })).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(bob.delete(&path).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(bob.get("/v1/bikes").await.body["items"], json!([]));
+
+    let garbage = alice.get("/v1/bikes/not-a-uuid").await;
+    assert_eq!(garbage.status, StatusCode::NOT_FOUND);
+    assert_eq!(garbage.code(), "not_found");
+    assert_eq!(
+        garbage.content_type.as_deref(),
+        Some("application/problem+json")
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn lists_bikes_page_by_page(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    for name in ["A", "B", "C"] {
+        client.create("/v1/bikes", json!({ "name": name })).await;
+    }
+
+    let first = client.get("/v1/bikes?limit=2").await;
+    assert_eq!(first.status, StatusCode::OK);
+    let names = |r: &common::Reply| {
+        r.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&first), ["A", "B"]);
+    let cursor = first.body["next_cursor"].as_str().unwrap();
+
+    let second = client
+        .get(&format!("/v1/bikes?limit=2&cursor={cursor}"))
+        .await;
+    assert_eq!(names(&second), ["C"]);
+    assert_eq!(second.body["next_cursor"], Value::Null);
+
+    for bad in [
+        "limit=0",
+        "limit=201",
+        "limit=x",
+        "cursor=zz",
+        "status=broken",
+    ] {
+        let reply = client.get(&format!("/v1/bikes?{bad}")).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn patches_with_merge_semantics(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = client
+        .create(
+            "/v1/bikes",
+            json!({ "name": "Gravel", "brand": "Rose", "model": "Backroad", "notes": "x" }),
+        )
+        .await;
+    let path = format!("/v1/bikes/{}", id(&bike));
+
+    let patched = client
+        .patch(&path, json!({ "name": "Gravel 2", "brand": null }))
+        .await;
+    assert_eq!(patched.status, StatusCode::OK, "{:?}", patched.body);
+    assert_eq!(patched.body["name"], "Gravel 2");
+    assert_eq!(patched.body["brand"], Value::Null);
+    assert_eq!(patched.body["model"], "Backroad");
+    assert_eq!(patched.body["notes"], "x");
+
+    let invalid = client.patch(&path, json!({ "name": "" })).await;
+    assert_eq!(invalid.code(), "invalid_name");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn only_one_default_bike(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let a = client
+        .create("/v1/bikes", json!({ "name": "A", "is_default": true }))
+        .await;
+    let b = client
+        .create("/v1/bikes", json!({ "name": "B", "is_default": true }))
+        .await;
+
+    let a_now = client.get(&format!("/v1/bikes/{}", id(&a))).await;
+    assert_eq!(a_now.body["is_default"], false);
+    assert_eq!(b["is_default"], true);
+
+    client
+        .patch(
+            &format!("/v1/bikes/{}", id(&a)),
+            json!({ "is_default": true }),
+        )
+        .await;
+    let b_now = client.get(&format!("/v1/bikes/{}", id(&b))).await;
+    assert_eq!(b_now.body["is_default"], false);
+}
+
+/// Mounts are created directly in the database here; their endpoints are
+/// tested with the components.
+async fn component(db: &PgPool, user_of: Uuid, kind: &str, name: &str) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO component (user_id, type, name)
+         SELECT user_id, $2, $3 FROM component WHERE id = $1 RETURNING id",
+    )
+    .bind(user_of)
+    .bind(kind)
+    .bind(name)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+async fn mount(
+    db: &PgPool,
+    child: Uuid,
+    parent: Uuid,
+    slot: Option<&str>,
+    from: &str,
+    until: Option<&str>,
+) {
+    sqlx::query(
+        "INSERT INTO mount (child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz)",
+    )
+    .bind(child)
+    .bind(parent)
+    .bind(slot)
+    .bind(from)
+    .bind(until)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+async fn ride(db: &PgPool, bike: Uuid, at: &str, km: i64) {
+    sqlx::query(
+        "INSERT INTO activity (user_id, bike_id, type, started_at, moving_time, distance, source)
+         SELECT user_id, id, 'gravel_ride', $2::timestamptz, $3, $4, 'manual'
+         FROM component WHERE id = $1",
+    )
+    .bind(bike)
+    .bind(at)
+    .bind(i32::try_from(km * 120).unwrap())
+    .bind(km * 1000)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn bike_detail_has_mounted_tree_with_usage(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let bike = id(&client
+        .create("/v1/bikes", json!({ "name": "Gravel" }))
+        .await);
+    let wheelset = component(&db, bike, "wheelset", "Wheels").await;
+    let tire = component(&db, bike, "tire", "Rear tyre").await;
+    let old_chain = component(&db, bike, "chain", "Chain A").await;
+    let chain = component(&db, bike, "chain", "Chain B").await;
+
+    mount(&db, wheelset, bike, None, "2027-03-01T00:00:00Z", None).await;
+    mount(
+        &db,
+        tire,
+        wheelset,
+        Some("rear"),
+        "2027-03-01T00:00:00Z",
+        None,
+    )
+    .await;
+    mount(
+        &db,
+        old_chain,
+        bike,
+        None,
+        "2027-03-01T00:00:00Z",
+        Some("2027-04-01T00:00:00Z"),
+    )
+    .await;
+    mount(&db, chain, bike, None, "2027-04-01T00:00:00Z", None).await;
+    ride(&db, bike, "2027-03-10T08:00:00Z", 50).await;
+    ride(&db, bike, "2027-04-10T08:00:00Z", 30).await;
+
+    let detail = client.get(&format!("/v1/bikes/{bike}")).await.body;
+    assert_eq!(detail["usage"]["distance"], 80_000);
+
+    let top = detail["components"].as_array().unwrap();
+    let names: Vec<_> = top.iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(
+        names,
+        ["Chain B", "Wheels"],
+        "unmounted chain A is not in the tree"
+    );
+
+    let chain_b = &top[0];
+    assert_eq!(chain_b["usage"]["distance"], 30_000);
+    assert_eq!(chain_b["mount"]["parent_id"], bike.to_string());
+    assert_eq!(chain_b["mount"]["mounted_at"], "2027-04-01T00:00:00Z");
+
+    let wheels = &top[1];
+    let tyre = &wheels["components"][0];
+    assert_eq!(tyre["name"], "Rear tyre");
+    assert_eq!(tyre["mount"]["slot"], "rear");
+    assert_eq!(tyre["usage"]["distance"], 80_000);
+    assert_eq!(tyre["components"], json!([]));
+
+    // The list carries usage but not the tree.
+    let list = client.get("/v1/bikes").await.body;
+    assert_eq!(list["items"][0]["usage"]["distance"], 80_000);
+    assert!(list["items"][0].get("components").is_none());
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn retiring_a_bike_unmounts_its_components(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Old" })).await);
+    let chain = component(&db, bike, "chain", "Chain").await;
+    mount(&db, chain, bike, None, "2027-03-01T00:00:00Z", None).await;
+    let path = format!("/v1/bikes/{bike}");
+
+    let too_early = client
+        .patch(&path, json!({ "retired_at": "2027-02-01T00:00:00Z" }))
+        .await;
+    assert_eq!(too_early.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(too_early.code(), "invalid_interval");
+
+    let retired = client
+        .patch(&path, json!({ "retired_at": "2027-06-01T12:00:00+02:00" }))
+        .await;
+    assert_eq!(retired.status, StatusCode::OK, "{:?}", retired.body);
+    assert_eq!(retired.body["retired_at"], "2027-06-01T10:00:00Z");
+    assert_eq!(retired.body["components"], json!([]));
+
+    let unmounted_at: Option<time::OffsetDateTime> =
+        sqlx::query_scalar("SELECT unmounted_at FROM mount WHERE child_id = $1")
+            .bind(chain)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert!(unmounted_at.is_some());
+
+    assert_eq!(client.get("/v1/bikes").await.body["items"], json!([]));
+    let retired_list = client.get("/v1/bikes?status=retired").await.body;
+    assert_eq!(retired_list["items"][0]["name"], "Old");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn deletes_a_bike(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = client.create("/v1/bikes", json!({ "name": "Gone" })).await;
+    let path = format!("/v1/bikes/{}", id(&bike));
+
+    let deleted = client.delete(&path).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    assert_eq!(deleted.body, Value::Null);
+    assert_eq!(client.get(&path).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(client.delete(&path).await.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn serves_openapi_description(db: PgPool) {
+    let client = Client::new(db);
+    let reply = client.get("/v1/openapi.json").await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(
+        reply.body,
+        serde_json::to_value(api::openapi::spec()).unwrap()
+    );
+}
