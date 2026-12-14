@@ -36,8 +36,6 @@ INSERT INTO catalog_item (type, brand, model, specs, verified) VALUES
     ('lubricant', 'Cyclowax',     'Basic Wax',                   '{"form": "hot_wax"}',  true),
     ('lubricant', 'Cyclowax',     'Performance Wax',             '{"form": "hot_wax"}',  true),
     ('lubricant', 'Cyclowax',     'Race Wax',                    '{"form": "hot_wax"}',  true),
-    ('lubricant', 'Cyclowax',     'Pocket Wax Core',             '{"form": "drip_wax"}', true),
-    ('lubricant', 'Cyclowax',     'Pocket Wax Performance',      '{"form": "drip_wax"}', true),
     ('lubricant', 'Optimize',     'Chain Wax',                   '{"form": "drip_wax"}', true),
     ('lubricant', 'Optimize',     'Graphite Chain Wax',          '{"form": "drip_wax"}', true),
     ('lubricant', 'Optimize',     'Graphene Chain Wax',          '{"form": "drip_wax"}', true),
