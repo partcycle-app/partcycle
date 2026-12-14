@@ -37,13 +37,13 @@ cargo run -p api             # runs migrations, listens on :8080
 curl localhost:8080/readyz
 ```
 
-### Login
+### API
 
-Login is passwordless: `POST /auth/login/start {"email": ...}` mails a 6-digit
-code, `POST /auth/login/verify {"login_id": ..., "code": ...}` returns a session
-token and sets it as an HttpOnly cookie. The first login creates the account.
-Send the token as `Authorization: Bearer <token>` or rely on the cookie;
-`GET /me` returns the current user, `POST /auth/logout` ends the session.
+The HTTP API follows the conventions in [docs/api.md](docs/api.md): resources
+under `/v1`, standard methods and status codes, RFC 9457 problem details for
+errors. Login is passwordless: `POST /v1/login-codes` mails a 6-digit code,
+`POST /v1/sessions` exchanges it for a session token (also set as an HttpOnly
+cookie). The first login creates the account.
 
 Without `SMTP_URL` the server writes login codes to the log instead of mailing
 them, which is what you want locally. Settings:
@@ -70,6 +70,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 | `server/crates/api` | HTTP API (axum), config, login, usage calculation |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web frontend (Svelte), not started yet |
+| `docs/` | API conventions and other developer docs |
 | `compose.yaml` | Postgres for development, base for self-hosting |
 
 ## License

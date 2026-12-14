@@ -26,6 +26,9 @@ struct TestApp {
 struct Reply {
     status: StatusCode,
     set_cookie: Option<String>,
+    retry_after: Option<String>,
+    www_authenticate: Option<String>,
+    content_type: Option<String>,
     body: Value,
 }
 
@@ -43,10 +46,15 @@ impl TestApp {
     async fn call(&self, req: Request<Body>) -> Reply {
         let res = self.app.clone().oneshot(req).await.unwrap();
         let status = res.status();
-        let set_cookie = res
-            .headers()
-            .get(header::SET_COOKIE)
-            .map(|v| v.to_str().unwrap().to_owned());
+        let get = |name| {
+            res.headers()
+                .get(name)
+                .map(|v: &header::HeaderValue| v.to_str().unwrap().to_owned())
+        };
+        let set_cookie = get(header::SET_COOKIE);
+        let retry_after = get(header::RETRY_AFTER);
+        let www_authenticate = get(header::WWW_AUTHENTICATE);
+        let content_type = get(header::CONTENT_TYPE);
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let body = if bytes.is_empty() {
             Value::Null
@@ -56,6 +64,9 @@ impl TestApp {
         Reply {
             status,
             set_cookie,
+            retry_after,
+            www_authenticate,
+            content_type,
             body,
         }
     }
@@ -71,14 +82,14 @@ impl TestApp {
     }
 
     async fn start(&self, email: &str) -> Reply {
-        self.post("/auth/login/start", json!({ "email": email }))
+        self.post("/v1/login-codes", json!({ "email": email }))
             .await
     }
 
     async fn verify(&self, login_id: &Value, code: &str) -> Reply {
         self.post(
-            "/auth/login/verify",
-            json!({ "login_id": login_id, "code": code }),
+            "/v1/sessions",
+            json!({ "login_code_id": login_id, "code": code }),
         )
         .await
     }
@@ -97,17 +108,15 @@ impl TestApp {
     /// Full login, returns the session token.
     async fn login(&self, email: &str) -> String {
         let started = self.start(email).await;
-        assert_eq!(started.status, StatusCode::ACCEPTED, "{:?}", started.body);
-        let verified = self
-            .verify(&started.body["login_id"], &self.last_code())
-            .await;
-        assert_eq!(verified.status, StatusCode::OK, "{:?}", verified.body);
+        assert_eq!(started.status, StatusCode::CREATED, "{:?}", started.body);
+        let verified = self.verify(&started.body["id"], &self.last_code()).await;
+        assert_eq!(verified.status, StatusCode::CREATED, "{:?}", verified.body);
         verified.body["token"].as_str().unwrap().to_owned()
     }
 
     async fn me_with(&self, name: &str, value: &str) -> Reply {
         self.call(
-            Request::get("/me")
+            Request::get("/v1/users/me")
                 .header(name, value)
                 .body(Body::empty())
                 .unwrap(),
@@ -126,7 +135,7 @@ async fn login_creates_account_and_session(db: PgPool) {
     let t = TestApp::new(db.clone());
 
     let started = t.start("  Rider@Example.com ").await;
-    assert_eq!(started.status, StatusCode::ACCEPTED);
+    assert_eq!(started.status, StatusCode::CREATED);
     {
         let outbox = t.outbox.lock().unwrap();
         assert_eq!(outbox.len(), 1);
@@ -134,8 +143,9 @@ async fn login_creates_account_and_session(db: PgPool) {
         assert!(outbox[0].subject.contains("login code"));
     }
 
-    let verified = t.verify(&started.body["login_id"], &t.last_code()).await;
-    assert_eq!(verified.status, StatusCode::OK, "{:?}", verified.body);
+    let verified = t.verify(&started.body["id"], &t.last_code()).await;
+    assert_eq!(verified.status, StatusCode::CREATED, "{:?}", verified.body);
+    assert!(verified.body["id"].is_string());
     assert_eq!(verified.body["user"]["email"], "Rider@Example.com");
     let token = verified.body["token"].as_str().unwrap();
     assert_eq!(token.len(), 64);
@@ -195,12 +205,12 @@ async fn code_works_only_once(db: PgPool) {
     let code = t.last_code();
 
     assert_eq!(
-        t.verify(&started.body["login_id"], &code).await.status,
-        StatusCode::OK
+        t.verify(&started.body["id"], &code).await.status,
+        StatusCode::CREATED
     );
-    let again = t.verify(&started.body["login_id"], &code).await;
-    assert_eq!(again.status, StatusCode::BAD_REQUEST);
-    assert_eq!(again.body["error"], "code_expired");
+    let again = t.verify(&started.body["id"], &code).await;
+    assert_eq!(again.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(again.body["code"], "code_expired");
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -210,13 +220,13 @@ async fn wrong_codes_burn_the_login(db: PgPool) {
     let code = t.last_code();
 
     for _ in 0..MAX_CODE_ATTEMPTS {
-        let res = t.verify(&started.body["login_id"], &wrong(&code)).await;
-        assert_eq!(res.status, StatusCode::BAD_REQUEST);
-        assert_eq!(res.body["error"], "invalid_code");
+        let res = t.verify(&started.body["id"], &wrong(&code)).await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(res.body["code"], "invalid_code");
     }
     // Even the right code is refused now.
-    let res = t.verify(&started.body["login_id"], &code).await;
-    assert_eq!(res.body["error"], "code_expired");
+    let res = t.verify(&started.body["id"], &code).await;
+    assert_eq!(res.body["code"], "code_expired");
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -228,9 +238,9 @@ async fn expired_code_is_refused(db: PgPool) {
         .await
         .unwrap();
 
-    let res = t.verify(&started.body["login_id"], &t.last_code()).await;
-    assert_eq!(res.status, StatusCode::BAD_REQUEST);
-    assert_eq!(res.body["error"], "code_expired");
+    let res = t.verify(&started.body["id"], &t.last_code()).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(res.body["code"], "code_expired");
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -239,17 +249,19 @@ async fn code_requests_are_rate_limited_per_address(db: PgPool) {
     for _ in 0..MAX_CODES_PER_HOUR {
         assert_eq!(
             t.start("rider@example.com").await.status,
-            StatusCode::ACCEPTED
+            StatusCode::CREATED
         );
     }
     let res = t.start("Rider@Example.com").await;
     assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
+    let retry_after: u64 = res.retry_after.unwrap().parse().unwrap();
+    assert!((3500..=3600).contains(&retry_after), "{retry_after}");
     assert_eq!(t.outbox.lock().unwrap().len(), MAX_CODES_PER_HOUR as usize);
 
     // Other addresses are not affected.
     assert_eq!(
         t.start("other@example.com").await.status,
-        StatusCode::ACCEPTED
+        StatusCode::CREATED
     );
 }
 
@@ -257,8 +269,8 @@ async fn code_requests_are_rate_limited_per_address(db: PgPool) {
 async fn invalid_email_is_rejected(db: PgPool) {
     let t = TestApp::new(db);
     let res = t.start("not-an-email").await;
-    assert_eq!(res.status, StatusCode::BAD_REQUEST);
-    assert_eq!(res.body["error"], "invalid_email");
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.body["code"], "invalid_email");
     assert!(t.outbox.lock().unwrap().is_empty());
 }
 
@@ -267,9 +279,16 @@ async fn protected_routes_need_a_valid_session(db: PgPool) {
     let t = TestApp::new(db.clone());
 
     let res = t
-        .call(Request::get("/me").body(Body::empty()).unwrap())
+        .call(Request::get("/v1/users/me").body(Body::empty()).unwrap())
         .await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(res.www_authenticate.as_deref(), Some("Bearer"));
+    assert_eq!(
+        res.content_type.as_deref(),
+        Some("application/problem+json")
+    );
+    assert_eq!(res.body["status"], 401);
+    assert_eq!(res.body["code"], "unauthenticated");
 
     let res = t.me_with("authorization", "Bearer nope").await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
@@ -291,7 +310,7 @@ async fn logout_ends_only_this_session(db: PgPool) {
 
     let res = t
         .call(
-            Request::post("/auth/logout")
+            Request::delete("/v1/sessions/current")
                 .header("authorization", format!("Bearer {phone}"))
                 .body(Body::empty())
                 .unwrap(),
@@ -302,6 +321,17 @@ async fn logout_ends_only_this_session(db: PgPool) {
 
     let me = t.me_with("authorization", &format!("Bearer {phone}")).await;
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
+
+    // The logged-out session cannot be deleted again.
+    let res = t
+        .call(
+            Request::delete("/v1/sessions/current")
+                .header("authorization", format!("Bearer {phone}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
     let me = t
         .me_with("authorization", &format!("Bearer {laptop}"))
         .await;
@@ -327,4 +357,37 @@ async fn session_use_extends_expiry(db: PgPool) {
     .await
     .unwrap();
     assert!(days_left > 29.0, "{days_left}");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn malformed_bodies_are_problem_details(db: PgPool) {
+    let t = TestApp::new(db);
+
+    let res = t.post("/v1/login-codes", json!({ "mail": "x" })).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.body["code"], "invalid_body");
+
+    let res = t
+        .call(
+            Request::post("/v1/login-codes")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{"))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::BAD_REQUEST);
+    assert_eq!(res.body["code"], "malformed_body");
+
+    let res = t
+        .call(
+            Request::post("/v1/login-codes")
+                .body(Body::from(r#"{"email":"rider@example.com"}"#))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(
+        res.content_type.as_deref(),
+        Some("application/problem+json")
+    );
 }

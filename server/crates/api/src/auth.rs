@@ -1,11 +1,12 @@
 //! Passwordless login with a one-time code sent by email.
 //!
-//! 1. `POST /auth/login/start {email}` creates a 6-digit code, stores its hash
+//! 1. `POST /v1/login-codes {email}` creates a 6-digit code, stores its hash
 //!    and mails the code. The response is the same whether or not an account
 //!    exists, so the endpoint does not reveal registered addresses.
-//! 2. `POST /auth/login/verify {login_id, code}` checks the code. On success the
-//!    account is created if needed and a session starts. The session token is
-//!    returned in the body (for apps) and as an HttpOnly cookie (for the web).
+//! 2. `POST /v1/sessions {login_code_id, code}` checks the code. On success the
+//!    account is created if needed and a session is created. The session token
+//!    is returned in the body (for apps) and as an HttpOnly cookie (for the web).
+//! 3. `DELETE /v1/sessions/current` logs out, `GET /v1/users/me` returns the user.
 //!
 //! Requests carry the token as `Authorization: Bearer <token>` or in the cookie.
 //! The database only stores SHA-256 hashes of codes and tokens.
@@ -15,14 +16,18 @@ use axum::{
     extract::{FromRequestParts, State},
     http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::{AppState, PRODUCT_NAME, error::ApiError, mail::Email};
+use crate::{
+    AppState, PRODUCT_NAME,
+    error::{ApiError, JsonBody},
+    mail::Email,
+};
 
 /// Name of the session cookie.
 pub const SESSION_COOKIE: &str = "flint_session";
@@ -37,10 +42,10 @@ pub const SESSION_TTL_DAYS: i32 = 30;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/auth/login/start", post(start))
-        .route("/auth/login/verify", post(verify))
-        .route("/auth/logout", post(logout))
-        .route("/me", get(me))
+        .route("/login-codes", post(create_login_code))
+        .route("/sessions", post(create_session))
+        .route("/sessions/current", delete(delete_current_session))
+        .route("/users/me", get(me))
 }
 
 fn sha256(parts: &[&[u8]]) -> Vec<u8> {
@@ -73,32 +78,39 @@ fn normalize_email(raw: &str) -> Option<String> {
 }
 
 #[derive(Deserialize)]
-struct StartRequest {
+struct CreateLoginCode {
     email: String,
 }
 
 #[derive(Serialize)]
-struct StartResponse {
-    login_id: Uuid,
+struct LoginCode {
+    id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     expires_at: OffsetDateTime,
 }
 
-async fn start(
+async fn create_login_code(
     State(state): State<AppState>,
-    Json(req): Json<StartRequest>,
-) -> Result<(StatusCode, Json<StartResponse>), ApiError> {
-    let email = normalize_email(&req.email).ok_or(ApiError::BadRequest("invalid_email"))?;
+    JsonBody(req): JsonBody<CreateLoginCode>,
+) -> Result<(StatusCode, Json<LoginCode>), ApiError> {
+    let email = normalize_email(&req.email).ok_or(ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_email",
+    ))?;
 
-    let recent: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM login_code
+    // Seconds until the oldest code of the last hour drops out of the window.
+    let (recent, retry_after): (i64, Option<i64>) = sqlx::query_as(
+        "SELECT count(*),
+                ceil(extract(epoch FROM min(created_at) + interval '1 hour' - now()))::bigint
+         FROM login_code
          WHERE lower(email) = lower($1) AND created_at > now() - interval '1 hour'",
     )
     .bind(&email)
     .fetch_one(&state.db)
     .await?;
     if recent >= MAX_CODES_PER_HOUR {
-        return Err(ApiError::TooManyRequests);
+        let retry_after = retry_after.unwrap_or(1).max(1).unsigned_abs();
+        return Err(ApiError::TooManyRequests { retry_after });
     }
 
     let code = format!("{:06}", rand::random_range(0..1_000_000u32));
@@ -129,17 +141,17 @@ async fn start(
         .await?;
 
     Ok((
-        StatusCode::ACCEPTED,
-        Json(StartResponse {
-            login_id,
+        StatusCode::CREATED,
+        Json(LoginCode {
+            id: login_id,
             expires_at,
         }),
     ))
 }
 
 #[derive(Deserialize)]
-struct VerifyRequest {
-    login_id: Uuid,
+struct CreateSession {
+    login_code_id: Uuid,
     code: String,
 }
 
@@ -150,18 +162,20 @@ pub struct User {
 }
 
 #[derive(Serialize)]
-struct VerifyResponse {
+struct Session {
+    id: Uuid,
     user: User,
     token: String,
     #[serde(with = "time::serde::rfc3339")]
     expires_at: OffsetDateTime,
 }
 
-async fn verify(
+async fn create_session(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(req): Json<VerifyRequest>,
+    JsonBody(req): JsonBody<CreateSession>,
 ) -> Result<Response, ApiError> {
+    let login_id = req.login_code_id;
     let mut tx = state.db.begin().await?;
 
     // Count the attempt first, so parallel guesses cannot exceed the limit.
@@ -170,22 +184,22 @@ async fn verify(
          WHERE id = $1 AND consumed_at IS NULL AND expires_at > now() AND attempts < $2
          RETURNING email, code_hash",
     )
-    .bind(req.login_id)
+    .bind(login_id)
     .bind(MAX_CODE_ATTEMPTS)
     .fetch_optional(&mut *tx)
     .await?;
     let Some((email, expected)) = row else {
-        return Err(ApiError::BadRequest("code_expired"));
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "code_expired"));
     };
 
-    if code_hash(req.login_id, req.code.trim()) != expected {
+    if code_hash(login_id, req.code.trim()) != expected {
         // Keep the attempt count.
         tx.commit().await?;
-        return Err(ApiError::BadRequest("invalid_code"));
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "invalid_code"));
     }
 
     sqlx::query("UPDATE login_code SET consumed_at = now() WHERE id = $1")
-        .bind(req.login_id)
+        .bind(login_id)
         .execute(&mut *tx)
         .await?;
 
@@ -204,10 +218,10 @@ async fn verify(
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .map(|ua| ua.chars().take(512).collect::<String>());
-    let expires_at: OffsetDateTime = sqlx::query_scalar(
+    let (session_id, expires_at): (Uuid, OffsetDateTime) = sqlx::query_as(
         "INSERT INTO session (user_id, token_hash, user_agent, expires_at)
          VALUES ($1, $2, $3, now() + make_interval(days => $4))
-         RETURNING expires_at",
+         RETURNING id, expires_at",
     )
     .bind(user.id)
     .bind(token_hash(&token))
@@ -219,15 +233,19 @@ async fn verify(
     tx.commit().await?;
 
     let cookie = session_cookie(&token, SESSION_TTL_DAYS * 86_400, state.cookie_secure);
-    let body = Json(VerifyResponse {
+    let body = Json(Session {
+        id: session_id,
         user,
         token,
         expires_at,
     });
-    Ok(([(header::SET_COOKIE, cookie)], body).into_response())
+    Ok((StatusCode::CREATED, [(header::SET_COOKIE, cookie)], body).into_response())
 }
 
-async fn logout(State(state): State<AppState>, auth: CurrentUser) -> Result<Response, ApiError> {
+async fn delete_current_session(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+) -> Result<Response, ApiError> {
     sqlx::query("DELETE FROM session WHERE id = $1")
         .bind(auth.session_id)
         .execute(&state.db)
@@ -288,7 +306,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         let token = bearer_token(parts)
             .or_else(|| cookie_token(parts))
             .filter(|t| !t.is_empty())
-            .ok_or(ApiError::Unauthorized)?;
+            .ok_or(ApiError::Unauthenticated)?;
 
         // Sliding expiry: every use pushes the end out to a full lifetime again.
         let row: Option<(Uuid, Uuid)> = sqlx::query_as(
@@ -303,7 +321,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         .fetch_optional(&state.db)
         .await?;
 
-        let (session_id, user_id) = row.ok_or(ApiError::Unauthorized)?;
+        let (session_id, user_id) = row.ok_or(ApiError::Unauthenticated)?;
         Ok(Self {
             user_id,
             session_id,

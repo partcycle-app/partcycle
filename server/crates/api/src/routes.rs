@@ -7,7 +7,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
-        .merge(auth::router())
+        .nest("/v1", auth::router())
         .with_state(state)
 }
 
