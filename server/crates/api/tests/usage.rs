@@ -1,5 +1,5 @@
 //! Usage calculation against the example from the data model document:
-//! a wheelset moves with its cassette and tyre from the gravel bike to the MTB,
+//! a rear wheel moves with its cassette and tyre from the gravel bike to the MTB,
 //! two chains rotate on the gravel bike.
 
 use api::usage::{self, Usage};
@@ -10,7 +10,7 @@ use uuid::Uuid;
 struct Fixture {
     gravel: Uuid,
     mtb: Uuid,
-    wheelset: Uuid,
+    wheel: Uuid,
     cassette: Uuid,
     tire: Uuid,
     chain_a: Uuid,
@@ -79,7 +79,7 @@ async fn setup(db: &PgPool) -> Fixture {
     let f = Fixture {
         gravel: component(db, u, "bike", "Gravel").await,
         mtb: component(db, u, "bike", "MTB").await,
-        wheelset: component(db, u, "wheelset", "Wheelset L").await,
+        wheel: component(db, u, "rear_wheel", "Rear wheel L").await,
         cassette: component(db, u, "cassette", "Cassette K").await,
         tire: component(db, u, "tire", "Tire R").await,
         chain_a: component(db, u, "chain", "Chain A").await,
@@ -90,26 +90,40 @@ async fn setup(db: &PgPool) -> Fixture {
     let apr15_noon = datetime!(2027-04-15 12:00 UTC);
     let jun1 = datetime!(2027-06-01 00:00 UTC);
 
-    mount(db, f.wheelset, f.gravel, None, mar1, Some(jun1))
+    mount(db, f.wheel, f.gravel, Some("rear_wheel"), mar1, Some(jun1))
         .await
         .unwrap();
-    mount(db, f.wheelset, f.mtb, None, jun1, None)
+    mount(db, f.wheel, f.mtb, Some("rear_wheel"), jun1, None)
         .await
         .unwrap();
-    mount(db, f.cassette, f.wheelset, None, mar1, None)
+    mount(db, f.cassette, f.wheel, Some("cassette"), mar1, None)
         .await
         .unwrap();
-    mount(db, f.tire, f.wheelset, Some("front"), mar1, None)
+    mount(db, f.tire, f.wheel, Some("tire"), mar1, None)
         .await
         .unwrap();
     // Chain swap on the day of a ride: the morning ride still belongs to chain A.
-    mount(db, f.chain_a, f.gravel, None, mar1, Some(apr15_noon))
-        .await
-        .unwrap();
-    mount(db, f.chain_b, f.gravel, None, apr15_noon, Some(jun1))
-        .await
-        .unwrap();
-    mount(db, f.chain_a, f.gravel, None, jun1, None)
+    mount(
+        db,
+        f.chain_a,
+        f.gravel,
+        Some("chain"),
+        mar1,
+        Some(apr15_noon),
+    )
+    .await
+    .unwrap();
+    mount(
+        db,
+        f.chain_b,
+        f.gravel,
+        Some("chain"),
+        apr15_noon,
+        Some(jun1),
+    )
+    .await
+    .unwrap();
+    mount(db, f.chain_a, f.gravel, Some("chain"), jun1, None)
         .await
         .unwrap();
 
@@ -121,7 +135,7 @@ async fn setup(db: &PgPool) -> Fixture {
         datetime!(2027-02-01 10:00 UTC),
         100,
     )
-    .await; // before the wheelset came
+    .await; // before the wheel came
     ride(
         db,
         u,
@@ -175,7 +189,7 @@ async fn setup(db: &PgPool) -> Fixture {
         datetime!(2027-06-10 10:00 UTC),
         60,
     )
-    .await; // wheelset is on the MTB now
+    .await; // the wheel is on the MTB now
 
     f
 }
@@ -192,9 +206,10 @@ async fn km(db: &PgPool, id: Uuid) -> i64 {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn nested_component_follows_its_parent_between_bikes(db: PgPool) {
     let f = setup(&db).await;
-    // Gravel via wheelset Mar–May: 50 + 25 + 30 + 40, then MTB via wheelset from June: 20.
+    // Gravel via the wheel Mar–May: 50 + 25 + 30 + 40, then MTB via the wheel from June: 20.
     assert_eq!(km(&db, f.cassette).await, 165);
-    assert_eq!(km(&db, f.wheelset).await, 165);
+    // The wheel itself ignores indoor rides (off the bike on a direct-drive trainer).
+    assert_eq!(km(&db, f.wheel).await, 140);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -266,7 +281,7 @@ async fn component_cannot_be_mounted_twice_at_once(db: PgPool) {
         &db,
         f.chain_b,
         f.mtb,
-        None,
+        Some("chain"),
         datetime!(2027-05-01 00:00 UTC),
         None,
     )
@@ -283,30 +298,18 @@ async fn slot_cannot_be_taken_twice_at_once(db: PgPool) {
         .fetch_one(&db)
         .await
         .unwrap();
-    let second = component(&db, u, "tire", "Second front tire").await;
+    let second = component(&db, u, "tire", "Second tire").await;
     let err = mount(
         &db,
         second,
-        f.wheelset,
-        Some("front"),
+        f.wheel,
+        Some("tire"),
         datetime!(2027-07-01 00:00 UTC),
         None,
     )
     .await
     .unwrap_err();
     assert_constraint(err, "mount_slot_no_overlap");
-
-    // The rear slot is free.
-    mount(
-        &db,
-        second,
-        f.wheelset,
-        Some("rear"),
-        datetime!(2027-07-01 00:00 UTC),
-        None,
-    )
-    .await
-    .unwrap();
 }
 
 fn assert_constraint(err: sqlx::Error, name: &str) {
@@ -324,7 +327,7 @@ async fn bulk_usage_matches_single_queries(db: PgPool) {
         .unwrap();
     let all = usage::for_user(&db, user_id).await.unwrap();
     let ids = [
-        f.gravel, f.mtb, f.wheelset, f.cassette, f.tire, f.chain_a, f.chain_b,
+        f.gravel, f.mtb, f.wheel, f.cassette, f.tire, f.chain_a, f.chain_b,
     ];
     assert_eq!(all.len(), ids.len());
     for id in ids {
