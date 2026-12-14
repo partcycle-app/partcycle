@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use api::{AppState, MIGRATOR, check_postgres_version, config::Config, routes};
+use api::{AppState, MIGRATOR, check_postgres_version, config::Config, mail::Mailer, routes};
 use sqlx::postgres::PgPoolOptions;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
@@ -29,7 +29,20 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("failed to run migrations")?;
 
-    let app = routes::router(AppState { db }).layer(TraceLayer::new_for_http());
+    let mailer = match &config.smtp_url {
+        Some(url) => Mailer::smtp(url, &config.mail_from)?,
+        None => {
+            tracing::warn!("SMTP_URL is not set, emails are only logged");
+            Mailer::Log
+        }
+    };
+
+    let app = routes::router(AppState {
+        db,
+        mailer,
+        cookie_secure: config.cookie_secure,
+    })
+    .layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(config.listen_addr)
         .await

@@ -1,0 +1,102 @@
+# HTTP API conventions
+
+Every endpoint follows these rules. When a new endpoint doesn't fit them,
+change this document in the same pull request.
+
+## Pragmatic REST
+
+We apply REST pragmatically, not dogmatically.
+
+Strict, always:
+
+- Resources are plural nouns, with the right methods and status codes.
+- Errors are RFC 9457 problem details.
+- Everything is versioned under `/v1`.
+- Collections use cursor pagination (see below).
+- The OpenAPI description is the contract between server and clients.
+
+Pragmatic, where it serves clients better:
+
+- **Actions that are not a real resource** get a clear endpoint of their own
+  instead of being squeezed into CRUD, e.g. `POST /v1/components/{id}/replace`
+  (unmount the old part, mount the new one, in one transaction) or
+  `POST /v1/imports` (start a file import).
+- **Nested read responses**: a screen should need one call, not many. A bike
+  can come with its component tree and usage in a single response.
+- **No HATEOAS**: responses carry IDs, not hypermedia links.
+
+## Resources and URLs
+
+- URLs name **resources**: `/v1/sessions`, not `/v1/login`. Actions only as
+  described under *Pragmatic REST*.
+- Collections are plural nouns in kebab-case: `/v1/login-codes`, `/v1/service-rules`.
+- A single item lives below its collection: `/v1/components/{id}`. IDs are UUIDs.
+- Nesting only for true ownership and at most one level:
+  `/v1/components/{id}/measurements`.
+- `me` and `current` are aliases for the authenticated user and the current
+  session: `/v1/users/me`, `/v1/sessions/current`.
+- All API routes are versioned under `/v1`. Operational endpoints
+  (`/healthz`, `/readyz`) are not part of the API and stay unversioned.
+
+## Methods and status codes
+
+| Method | Use | Success |
+| --- | --- | --- |
+| `GET` | Read a resource or collection, no side effects | `200` |
+| `POST` | Create a resource in a collection | `201` with the created resource |
+| `PATCH` | Partial update (JSON merge patch semantics) | `200` with the updated resource |
+| `PUT` | Replace a resource completely, only where that is natural | `200` |
+| `DELETE` | Remove a resource | `204` without body |
+
+Errors:
+
+| Status | When |
+| --- | --- |
+| `400` | Body is not valid JSON (`malformed_body`) |
+| `401` | Missing or invalid credentials; with `WWW-Authenticate: Bearer` |
+| `403` | Authenticated, but the action is not allowed for this user (e.g. admin-only) |
+| `404` | Resource does not exist, or belongs to another user (so existence does not leak) |
+| `409` | Conflicts with the current state, e.g. overlapping mounts |
+| `415` | Request body is not `application/json` |
+| `422` | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …) |
+| `429` | Rate limited; with `Retry-After` in seconds |
+| `500` | Internal error; details only in the server log |
+
+## Bodies
+
+- JSON only, `snake_case` field names.
+- Timestamps are RFC 3339 strings in UTC (`2027-03-01T10:00:00Z`).
+- Units are SI as in the database: distances in metres, durations in seconds.
+  Clients convert for display.
+- Errors are [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457)
+  with `Content-Type: application/problem+json` and a stable `code` for clients:
+
+  ```json
+  {"type": "about:blank", "title": "Unauthorized", "status": 401, "code": "invalid_code"}
+  ```
+
+  Clients branch on `code`, never on `title`.
+
+## Pagination
+
+Collections are paginated with an opaque cursor:
+`GET /v1/activities?limit=50&cursor=...` returns
+`{"items": [...], "next_cursor": "..."}`; `next_cursor` is `null` on the last
+page. `limit` defaults to 50 and is capped at 200. Clients never build or parse
+cursors.
+
+## OpenAPI
+
+The OpenAPI 3.1 description is the contract for the web and mobile clients.
+It is generated from the server code and checked in CI, so it cannot drift
+from the implementation. (Introduced together with the first resource
+endpoints beyond login.)
+
+## Authentication
+
+- `POST /v1/login-codes {email}` mails a one-time code → `201 {id, expires_at}`.
+- `POST /v1/sessions {login_code_id, code}` → `201 {id, user, token, expires_at}`
+  and an HttpOnly session cookie.
+- Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).
+- `DELETE /v1/sessions/current` logs out → `204`.
+- `GET /v1/users/me` returns the logged-in user.

@@ -37,6 +37,23 @@ cargo run -p api             # runs migrations, listens on :8080
 curl localhost:8080/readyz
 ```
 
+### API
+
+The HTTP API follows the conventions in [docs/api.md](docs/api.md): resources
+under `/v1`, standard methods and status codes, RFC 9457 problem details for
+errors. Login is passwordless: `POST /v1/login-codes` mails a 6-digit code,
+`POST /v1/sessions` exchanges it for a session token (also set as an HttpOnly
+cookie). The first login creates the account.
+
+Without `SMTP_URL` the server writes login codes to the log instead of mailing
+them, which is what you want locally. Settings:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SMTP_URL` | unset | e.g. `smtps://user:pass@smtp.example.com:465` |
+| `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
+| `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
+
 Tests need a Postgres the test user can create databases in; each test gets its
 own database via `#[sqlx::test]`:
 
@@ -50,9 +67,10 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 | Path | What |
 | --- | --- |
 | `server/` | Rust workspace for the backend |
-| `server/crates/api` | HTTP API (axum), config, usage calculation |
+| `server/crates/api` | HTTP API (axum), config, login, usage calculation |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web frontend (Svelte), not started yet |
+| `docs/` | API conventions and other developer docs |
 | `compose.yaml` | Postgres for development, base for self-hosting |
 
 ## License
