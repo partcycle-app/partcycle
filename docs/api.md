@@ -342,7 +342,10 @@ Rides follow the overlap rule (duplicates skipped, overlaps parked in
 (name, numbers, type; times only if they still fit; the bike only if the gear
 changed and the ride was where the old gear put it). Rides the user deletes
 or whose conflict they drop are not brought back. Only the summary is
-stored; Intervals' list carries no start point.
+stored, plus where Intervals got the ride (`origin`, e.g. `GARMIN_CONNECT`)
+and the recording device (`device_name`): Intervals' API terms ask to keep
+that attribution, Garmin's in particular. Intervals' list carries no start
+point.
 
 Rides that Intervals got from Strava come back as empty stubs; they are only
 counted (`withheld_rides`) so the app can explain why they are missing.

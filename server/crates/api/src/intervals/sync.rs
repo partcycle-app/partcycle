@@ -382,6 +382,11 @@ async fn store(
         source: Source::Intervals,
         external_id: Some(a.id.clone()),
         source_gear_id: gear_id,
+        origin: a.source.clone(),
+        device_name: a
+            .device_name
+            .as_deref()
+            .map(|d| d.trim().chars().take(MAX_NAME_LEN).collect()),
     };
     let Ok(new) = new.validated() else {
         report.invalid += 1;
@@ -460,7 +465,7 @@ async fn update(
     sqlx::query(
         "UPDATE activity
          SET bike_id = $2, type = $3, name = $4, distance = $5, moving_time = $6,
-             elevation = $7, source_gear_id = $8,
+             elevation = $7, source_gear_id = $8, origin = $12, device_name = $13,
              started_at = CASE WHEN $9 THEN $10 ELSE started_at END,
              ended_at = CASE WHEN $9 THEN $11 ELSE ended_at END
          WHERE id = $1",
@@ -476,6 +481,8 @@ async fn update(
     .bind(times_fit)
     .bind(new.started_at)
     .bind(new.ended_at())
+    .bind(&new.origin)
+    .bind(&new.device_name)
     .execute(db)
     .await?;
     Ok(())
