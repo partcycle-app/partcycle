@@ -61,6 +61,10 @@ them, which is what you want locally. Settings:
 | `INTERVALS_ALLOW_API_KEY` | `false` | Let users link with their personal Intervals.icu API key. Intervals' API terms allow that for personal use only, so enable it on a self-hosted server, not a shared one |
 | `INTERVALS_BASE_URL` | `https://intervals.icu` | Only for tests against a fake |
 
+All outgoing TLS (Postgres, SMTP, Intervals.icu) uses rustls with the
+aws-lc-rs provider, which offers the post-quantum hybrid key exchange
+X25519MLKEM768 first; CI fails if `ring` comes back into the build.
+
 Background jobs run in the app itself on [River](https://riverqueue.com)
 (`riverqueue`): jobs live in Postgres next to the data, and River creates its
 own tables at startup.
