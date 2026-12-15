@@ -123,14 +123,16 @@ fn standard_export() -> Vec<u8> {
 }
 
 async fn upload(client: &Client, zip: &[u8]) -> Value {
+    client.start_jobs().await;
     let reply = client
         .upload("/v1/strava-imports", &[("file", Some("export.zip"), zip)])
         .await;
     assert_eq!(reply.status, StatusCode::ACCEPTED, "{:?}", reply.body);
     let id = reply.body["id"].as_str().unwrap().to_owned();
-    for _ in 0..200 {
+    for _ in 0..400 {
         let import = client.get(&format!("/v1/strava-imports/{id}")).await.body;
         if import["status"] != "processing" {
+            assert_eq!(client.spooled_files(), 0, "spooled export left behind");
             return import;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
@@ -401,4 +403,74 @@ async fn reports_unreadable_exports(db: PgPool) {
         .upload("/v1/strava-imports", &[("other", None, b"x")])
         .await;
     assert_eq!(reply.code(), "no_files");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn reads_one_export_per_user_at_a_time(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    // Jobs can be inserted but are not worked yet.
+    client.migrate_jobs().await;
+    let export = standard_export();
+    let reply = client
+        .upload(
+            "/v1/strava-imports",
+            &[("file", Some("export.zip"), &export)],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{:?}", reply.body);
+    assert_eq!(reply.body["status"], "processing");
+    assert_eq!(
+        reply.body["progress"],
+        json!({ "files_done": 0, "files_total": 0 })
+    );
+    assert_eq!(client.spooled_files(), 1);
+
+    let second = client
+        .upload(
+            "/v1/strava-imports",
+            &[("file", Some("export.zip"), &export)],
+        )
+        .await;
+    assert_eq!(second.status, StatusCode::CONFLICT);
+    assert_eq!(second.code(), "import_running");
+    assert_eq!(client.spooled_files(), 1);
+
+    // Another user is not held up.
+    let other = client.other_user("other@example.com").await;
+    let reply = other
+        .upload(
+            "/v1/strava-imports",
+            &[("file", Some("export.zip"), &export)],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
+
+    // Once the job ran, the export is read and its file gone.
+    client.start_jobs().await;
+    let id = reply.body["id"].as_str().unwrap().to_owned();
+    for _ in 0..400 {
+        let import = other.get(&format!("/v1/strava-imports/{id}")).await.body;
+        if import["status"] == "ready" && client.spooled_files() == 0 {
+            assert_eq!(import["progress"], Value::Null);
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("imports did not finish");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn refuses_exports_over_the_limit(db: PgPool) {
+    let mut client = Client::with_imports(db, |c| c.max_export_bytes = 1000);
+    client.login("rider@example.com").await;
+    client.migrate_jobs().await;
+    let reply = client
+        .upload(
+            "/v1/strava-imports",
+            &[("file", Some("export.zip"), &vec![0u8; 5000])],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(reply.code(), "payload_too_large");
+    assert_eq!(client.spooled_files(), 0);
 }

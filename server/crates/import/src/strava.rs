@@ -9,12 +9,18 @@
 
 use std::{
     collections::HashMap,
-    io::{Read, Seek},
+    fs::File,
+    io::{BufReader, Read, Seek},
+    path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
+use csv::ByteRecord;
+use rayon::prelude::*;
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time};
+use zip::ZipArchive;
 
-use crate::{MAX_FILE_BYTES, Point, RideType, type_from_text};
+use crate::{MAX_FILE_BYTES, Point, RideType, Summary, type_from_text};
 
 /// A bike as named in the export.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -77,9 +83,21 @@ impl ExportError {
     }
 }
 
-/// Reads an export archive.
-pub fn read_zip(archive: impl Read + Seek) -> Result<Export, ExportError> {
-    let mut zip = zip::ZipArchive::new(archive).map_err(|_| ExportError::NotAZip)?;
+/// How far reading an export has come: original files parsed of those to
+/// parse. Updated from the worker threads; read it from anywhere.
+#[derive(Debug, Default)]
+pub struct Progress {
+    pub total: AtomicUsize,
+    pub done: AtomicUsize,
+}
+
+/// Reads an export archive from a file. The original files of the rides are
+/// parsed on all cores, each thread with its own handle on the archive.
+pub fn read_zip(path: &Path, progress: &Progress) -> Result<Export, ExportError> {
+    let open = || -> Option<ZipArchive<BufReader<File>>> {
+        ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok()
+    };
+    let mut zip = open().ok_or(ExportError::NotAZip)?;
     // Unpacked and re-zipped exports may sit in a folder: take the
     // shallowest activities.csv and resolve everything relative to it.
     let csv_path = zip
@@ -91,20 +109,27 @@ pub fn read_zip(archive: impl Read + Seek) -> Result<Export, ExportError> {
         .ok_or(ExportError::NoActivities)?;
     let base = csv_path.strip_suffix("activities.csv").unwrap().to_owned();
 
-    let mut entry = |name: &str| -> Option<Vec<u8>> {
-        let mut file = zip.by_name(name).ok()?;
-        let mut out = Vec::new();
-        file.by_ref()
-            .take(MAX_FILE_BYTES + 1)
-            .read_to_end(&mut out)
-            .ok()?;
-        (out.len() as u64 <= MAX_FILE_BYTES).then_some(out)
-    };
-    let activities = entry(&csv_path).ok_or(ExportError::NoActivities)?;
-    let bikes = entry(&format!("{base}bikes.csv"));
-    read(&activities, bikes.as_deref(), |file| {
-        entry(&format!("{base}{file}"))
-    })
+    let activities = entry(&mut zip, &csv_path).ok_or(ExportError::NoActivities)?;
+    let bikes = entry(&mut zip, &format!("{base}bikes.csv"));
+    drop(zip);
+    read(
+        &activities,
+        bikes.as_deref(),
+        open,
+        |zip, file| entry(zip.as_mut()?, &format!("{base}{file}")),
+        progress,
+    )
+}
+
+/// One entry of the archive, if present and not too big.
+fn entry<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<Vec<u8>> {
+    let mut file = zip.by_name(name).ok()?;
+    let mut out = Vec::with_capacity(file.size().min(MAX_FILE_BYTES) as usize);
+    file.by_ref()
+        .take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut out)
+        .ok()?;
+    (out.len() as u64 <= MAX_FILE_BYTES).then_some(out)
 }
 
 /// Column positions in `activities.csv`.
@@ -278,134 +303,175 @@ fn kind(raw: &str) -> Kind {
     }
 }
 
-fn text(record: &csv::StringRecord, i: Option<usize>) -> Option<String> {
-    let t = record.get(i?)?.trim();
-    (!t.is_empty()).then(|| t.to_owned())
+/// A field as trimmed text, `None` if empty or not UTF-8.
+fn field(record: &ByteRecord, i: Option<usize>) -> Option<&str> {
+    let t = std::str::from_utf8(record.get(i?)?).ok()?.trim();
+    (!t.is_empty()).then_some(t)
+}
+
+/// What a row of `activities.csv` says, before its original file is read.
+struct Row {
+    id: String,
+    kind: Kind,
+    date: Option<OffsetDateTime>,
+    name: Option<String>,
+    gear: Option<String>,
+    gear_id: Option<String>,
+    filename: Option<String>,
+    distance: Option<f64>,
+    moving_time: Option<f64>,
+    elapsed_time: Option<f64>,
+    elevation: Option<f64>,
+}
+
+fn csv_reader(bytes: &[u8]) -> csv::Reader<&[u8]> {
+    csv::ReaderBuilder::new()
+        .flexible(true)
+        .from_reader(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
 }
 
 /// Parses the CSVs of an export. `original` returns the bytes of a file
-/// named in the `Filename` column, if the archive has it.
-pub fn read(
+/// named in the `Filename` column, if the archive has it; it runs on
+/// several threads, each with its own state from `init` (an archive handle).
+pub fn read<S>(
     activities: &[u8],
     bikes: Option<&[u8]>,
-    mut original: impl FnMut(&str) -> Option<Vec<u8>>,
+    init: impl Fn() -> S + Sync + Send,
+    original: impl Fn(&mut S, &str) -> Option<Vec<u8>> + Sync + Send,
+    progress: &Progress,
 ) -> Result<Export, ExportError> {
-    let mut reader = csv::ReaderBuilder::new().flexible(true).from_reader(
-        activities
-            .strip_prefix(b"\xef\xbb\xbf")
-            .unwrap_or(activities),
-    );
-    let header = reader
-        .headers()
-        .map_err(|_| ExportError::UnknownLayout)?
-        .clone();
-    let cols = Columns::find(&header)?;
+    let mut reader = csv_reader(activities);
+    let cols = Columns::find(reader.headers().map_err(|_| ExportError::UnknownLayout)?)?;
 
+    // 1. The rows, in one pass with one reused record.
     let mut export = Export::default();
-    let mut gear_ids: HashMap<String, String> = HashMap::new();
-    for record in reader.records() {
-        let Ok(record) = record else {
-            export.unreadable += 1;
-            continue;
-        };
-        let csv_kind = kind(record.get(cols.r#type).unwrap_or(""));
-        if matches!(csv_kind, Kind::NotARide) {
+    let mut rows = Vec::new();
+    let mut record = ByteRecord::new();
+    loop {
+        match reader.read_byte_record(&mut record) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(_) => {
+                export.unreadable += 1;
+                continue;
+            }
+        }
+        let kind = kind(field(&record, Some(cols.r#type)).unwrap_or(""));
+        if matches!(kind, Kind::NotARide) {
             export.not_rides += 1;
             continue;
         }
-        let file = text(&record, cols.filename)
-            .and_then(|name| original(&name))
-            .and_then(|bytes| crate::parse(&bytes).ok())
-            .and_then(|parsed| parsed.activities.into_iter().next());
-        let r#type = match (csv_kind, &file) {
-            (Kind::Ride(t), _) => t,
-            (_, Some(f)) => match f.r#type {
-                Some(t) => t,
-                None => {
-                    export.not_rides += 1;
-                    continue;
-                }
-            },
-            // Unknown language and no file: better left out than a run on a bike.
+        let Some(id) = field(&record, Some(cols.id)) else {
+            export.unreadable += 1;
+            continue;
+        };
+        let num = |i: Option<usize>| field(&record, i).and_then(number);
+        rows.push(Row {
+            id: id.to_owned(),
+            kind,
+            date: field(&record, Some(cols.date)).and_then(parse_date),
+            name: field(&record, cols.name).map(str::to_owned),
+            gear: field(&record, cols.gear).map(str::to_owned),
+            gear_id: num(cols.gear_id)
+                .filter(|g| *g > 0.0)
+                .map(|g| format!("{g:.0}")),
+            filename: field(&record, cols.filename).map(str::to_owned),
+            distance: num(Some(cols.distance)).map(
+                |d| {
+                    if cols.distance_km { d * 1000.0 } else { d }
+                },
+            ),
+            moving_time: num(Some(cols.moving_time)),
+            elapsed_time: num(cols.elapsed_time),
+            elevation: num(cols.elevation),
+        });
+    }
+
+    // 2. The original files, in parallel: they supply the start point and
+    //    the exact start time, and the sport where the CSV's language is
+    //    unknown. Parsing them is most of the work.
+    progress.total.store(
+        rows.iter().filter(|r| r.filename.is_some()).count(),
+        Ordering::Relaxed,
+    );
+    let files: Vec<Option<Summary>> = rows
+        .par_iter()
+        .map_init(&init, |state, row| {
+            let name = row.filename.as_deref()?;
+            let summary = original(state, name)
+                .and_then(|bytes| crate::parse(&bytes).ok())
+                .and_then(|parsed| parsed.activities.into_iter().next());
+            progress.done.fetch_add(1, Ordering::Relaxed);
+            summary
+        })
+        .collect();
+
+    // 3. Rides from both.
+    let mut gear_ids: HashMap<&str, &str> = HashMap::new();
+    for (row, file) in rows.iter().zip(files) {
+        let r#type = match (&row.kind, &file) {
+            (Kind::Ride(t), _) => *t,
+            (
+                _,
+                Some(Summary {
+                    r#type: Some(t), ..
+                }),
+            ) => *t,
+            // A file of another sport, or an unknown language and no file:
+            // better left out than a run on a bike.
             _ => {
                 export.not_rides += 1;
                 continue;
             }
         };
-
-        let started_at = file
-            .as_ref()
-            .map(|f| f.started_at)
-            .or_else(|| parse_date(record.get(cols.date)?));
-        let id = text(&record, Some(cols.id));
-        let (Some(started_at), Some(id)) = (started_at, id) else {
+        let Some(started_at) = file.as_ref().map(|f| f.started_at).or(row.date) else {
             export.unreadable += 1;
             continue;
         };
-        let distance = record
-            .get(cols.distance)
-            .and_then(number)
-            .map(|d| if cols.distance_km { d * 1000.0 } else { d })
-            .or(file.as_ref().map(|f| f.distance))
-            .unwrap_or(0.0);
-        let moving_time = record
-            .get(cols.moving_time)
-            .and_then(number)
+        let moving_time = row
+            .moving_time
             .or(file.as_ref().map(|f| f.moving_time))
             .unwrap_or(0.0);
-        let elapsed_time = cols
-            .elapsed_time
-            .and_then(|i| record.get(i))
-            .and_then(number)
-            .or(file.as_ref().map(|f| f.elapsed_time))
-            .unwrap_or(0.0)
-            .max(moving_time);
-        let elevation = cols
-            .elevation
-            .and_then(|i| record.get(i))
-            .and_then(number)
-            .or(file.as_ref().and_then(|f| f.elevation));
-
-        let gear_id = text(&record, cols.gear_id)
-            .and_then(|g| number(&g))
-            .filter(|g| *g > 0.0)
-            .map(|g| format!("{g:.0}"));
-        let gear = text(&record, cols.gear).or_else(|| gear_id.clone());
-        if let (Some(gear), Some(gear_id)) = (&gear, gear_id) {
-            gear_ids.entry(gear.clone()).or_insert(gear_id);
+        let gear = row.gear.clone().or_else(|| row.gear_id.clone());
+        if let (Some(gear), Some(gear_id)) = (row.gear.as_deref(), row.gear_id.as_deref()) {
+            gear_ids.entry(gear).or_insert(gear_id);
         }
-
         export.rides.push(ExportRide {
-            external_id: id,
+            external_id: row.id.clone(),
             gear,
             r#type,
-            name: text(&record, cols.name),
+            name: row.name.clone(),
             started_at,
-            distance,
+            distance: row
+                .distance
+                .or(file.as_ref().map(|f| f.distance))
+                .unwrap_or(0.0),
             moving_time,
-            elapsed_time,
-            elevation,
+            elapsed_time: row
+                .elapsed_time
+                .or(file.as_ref().map(|f| f.elapsed_time))
+                .unwrap_or(0.0)
+                .max(moving_time),
+            elevation: row.elevation.or(file.as_ref().and_then(|f| f.elevation)),
             start: file.and_then(|f| f.start),
         });
     }
 
     // Bikes from bikes.csv (name, brand, model), then gear only seen on rides.
     if let Some(bikes) = bikes {
-        let mut reader = csv::ReaderBuilder::new()
-            .flexible(true)
-            .from_reader(bikes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bikes));
-        for record in reader.records().flatten() {
-            let Some(key) = text(&record, Some(0)) else {
+        let mut reader = csv_reader(bikes);
+        while reader.read_byte_record(&mut record).unwrap_or(false) {
+            let Some(key) = field(&record, Some(0)) else {
                 continue;
             };
             if export.bikes.iter().any(|b| b.key == key) {
                 continue;
             }
             export.bikes.push(ExportBike {
-                gear_id: gear_ids.get(&key).cloned(),
-                brand: text(&record, Some(1)),
-                model: text(&record, Some(2)),
-                key,
+                gear_id: gear_ids.get(key).map(|g| (*g).to_owned()),
+                brand: field(&record, Some(1)).map(str::to_owned),
+                model: field(&record, Some(2)).map(str::to_owned),
+                key: key.to_owned(),
             });
         }
     }
@@ -417,7 +483,7 @@ pub fn read(
                 key: gear.clone(),
                 brand: None,
                 model: None,
-                gear_id: gear_ids.get(gear).cloned(),
+                gear_id: gear_ids.get(gear.as_str()).map(|g| (*g).to_owned()),
             });
         }
     }
@@ -494,9 +560,13 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
     fn english_export() {
         let gpx = br#"<gpx><trk><trkseg><trkpt lat="46.5" lon="11.3"><time>2024-09-10T18:00:03Z</time></trkpt></trkseg></trk></gpx>"#;
         let bikes = "Bike Name,Bike Brand,Bike Model,Bike Default Sport Types\n2021 Cannondale Synapse,Cannondale,Synapse,\nOld MTB,Cube,AMS,\nSold Bike,,,\n";
-        let export = read(EN.as_bytes(), Some(bikes.as_bytes()), |name| {
-            (name == "activities/1.gpx").then(|| gpx.to_vec())
-        })
+        let export = read(
+            EN.as_bytes(),
+            Some(bikes.as_bytes()),
+            || (),
+            |_, name| (name == "activities/1.gpx").then(|| gpx.to_vec()),
+            &Progress::default(),
+        )
         .unwrap();
 
         assert_eq!(export.not_rides, 1);
@@ -539,7 +609,14 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
 1,\"04.09.2019, 15:39:30\",Runde,Radfahrt,,4000,\"30,5\",,,false,,Renner,,,,4000.0,3800.0,30500.0,,,310.0,
 2,\"05.09.2019, 07:00:00\",Lauf,Lauf,,1000,\"5,0\",,,false,,,,,,1000.0,990.0,5000.0,,,20.0,
 ";
-        let export = read(de.as_bytes(), None, |_| None).unwrap();
+        let export = read(
+            de.as_bytes(),
+            None,
+            || (),
+            |_, _| None,
+            &Progress::default(),
+        )
+        .unwrap();
         assert_eq!(export.not_rides, 1);
         let ride = &export.rides[0];
         assert_eq!(ride.started_at, datetime!(2019-09-04 15:39:30 UTC));
@@ -555,7 +632,14 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
         let old = "Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance in Kilometers,Relative Effort,Commute,Activity Gear,Filename,Athlete Weight,Bike Weight,Moving Time,Max Speed,Average Speed,Elevation Gain
 3835484095,\"Jul 29, 2020, 9:43:11 PM\",Afternoon Ride,Ride,,1284,5.06,,FALSE,,activities/3835484095.gpx,,,1284,10.2,3.9,41.03
 ";
-        let export = read(old.as_bytes(), None, |_| None).unwrap();
+        let export = read(
+            old.as_bytes(),
+            None,
+            || (),
+            |_, _| None,
+            &Progress::default(),
+        )
+        .unwrap();
         let ride = &export.rides[0];
         assert_eq!(ride.distance, 5060.0);
         assert_eq!(ride.moving_time, 1284.0);
@@ -565,7 +649,14 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
     #[test]
     fn unknown_layout() {
         assert_eq!(
-            read(b"a,b,c\n1,2,3\n", None, |_| None).unwrap_err(),
+            read(
+                b"a,b,c\n1,2,3\n",
+                None,
+                || (),
+                |_, _| None,
+                &Progress::default()
+            )
+            .unwrap_err(),
             ExportError::UnknownLayout
         );
     }

@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use api::{
     AppState,
+    config::ImportConfig,
     mail::{Email, Mailer},
     routes,
 };
@@ -26,6 +27,16 @@ pub struct Client {
     app: Router,
     outbox: Arc<Mutex<Vec<Email>>>,
     token: Option<String>,
+    jobs: Arc<Jobs>,
+}
+
+/// Background jobs of a test app: a spool folder of its own, and the job
+/// workers once [`Client::start_jobs`] ran.
+struct Jobs {
+    db: PgPool,
+    state: AppState,
+    spool: tempfile::TempDir,
+    runner: tokio::sync::Mutex<Option<riverqueue::RunHandle>>,
 }
 
 #[derive(Debug)]
@@ -44,17 +55,48 @@ impl Reply {
 
 impl Client {
     pub fn new(db: PgPool) -> Self {
+        Self::with_imports(db, |_| {})
+    }
+
+    /// An app with changed import settings.
+    pub fn with_imports(db: PgPool, change: impl FnOnce(&mut ImportConfig)) -> Self {
         let (mailer, outbox) = Mailer::memory();
-        let app = routes::router(AppState {
-            db,
-            mailer,
-            cookie_secure: true,
-        });
+        let spool = tempfile::tempdir().unwrap();
+        let mut imports = ImportConfig::with_spool_dir(spool.path().to_owned());
+        change(&mut imports);
+        let state = AppState::new(db.clone(), mailer, true, imports).unwrap();
         Self {
-            app,
+            app: routes::router(state.clone()),
             outbox,
             token: None,
+            jobs: Arc::new(Jobs {
+                db,
+                state,
+                spool,
+                runner: tokio::sync::Mutex::new(None),
+            }),
         }
+    }
+
+    /// Creates the job tables, so jobs can be inserted.
+    pub async fn migrate_jobs(&self) {
+        api::jobs::migrate(&self.jobs.db).await.unwrap();
+    }
+
+    /// Creates the job tables and starts working jobs.
+    pub async fn start_jobs(&self) {
+        let mut runner = self.jobs.runner.lock().await;
+        if runner.is_none() {
+            self.migrate_jobs().await;
+            let mut handle = self.jobs.state.jobs.start().unwrap();
+            handle.wait_ready().await.unwrap();
+            *runner = Some(handle);
+        }
+    }
+
+    /// Files waiting in the spool folder.
+    pub fn spooled_files(&self) -> usize {
+        std::fs::read_dir(self.jobs.spool.path()).unwrap().count()
     }
 
     /// A client logged in as `email`.
@@ -71,7 +113,7 @@ impl Client {
         other
     }
 
-    async fn login(&mut self, email: &str) {
+    pub async fn login(&mut self, email: &str) {
         let started = self
             .request(
                 Method::POST,
@@ -107,6 +149,7 @@ impl Client {
             app: self.app.clone(),
             outbox: self.outbox.clone(),
             token: None,
+            jobs: self.jobs.clone(),
         }
     }
 

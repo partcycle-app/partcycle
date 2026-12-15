@@ -35,11 +35,15 @@ struct Reply {
 impl TestApp {
     fn new(db: PgPool) -> Self {
         let (mailer, outbox) = Mailer::memory();
-        let app = routes::router(AppState {
-            db,
-            mailer,
-            cookie_secure: true,
-        });
+        let app = routes::router(
+            AppState::new(
+                db,
+                mailer,
+                true,
+                api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
+            )
+            .unwrap(),
+        );
         Self { app, outbox }
     }
 

@@ -7,11 +7,15 @@ use tower::ServiceExt;
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn health_and_readiness(db: PgPool) {
     let (mailer, _) = api::mail::Mailer::memory();
-    let app = routes::router(AppState {
-        db,
-        mailer,
-        cookie_secure: true,
-    });
+    let app = routes::router(
+        AppState::new(
+            db,
+            mailer,
+            true,
+            api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
+        )
+        .unwrap(),
+    );
 
     for path in ["/healthz", "/readyz"] {
         let res = app

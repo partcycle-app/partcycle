@@ -1,8 +1,9 @@
 //! Importing a Strava bulk export in two steps.
 //!
-//! 1. `POST /v1/strava-imports` uploads the export ZIP. It is spooled to a
-//!    temporary file and parsed in the background; the parsed ride summaries
-//!    wait in `strava_import` for at most a day. The archive is never kept.
+//! 1. `POST /v1/strava-imports` uploads the export ZIP. It is spooled to the
+//!    spool folder and read by a background job ([`ReadExportWorker`]),
+//!    which deletes it afterwards; the parsed ride summaries wait in
+//!    `strava_import` for at most a day. One import per user runs at a time.
 //! 2. `GET /v1/strava-imports/{id}` shows the bikes found in the export with
 //!    their rides and a suggested app bike, and
 //!    `POST /v1/strava-imports/{id}/apply` stores the rides with the user's
@@ -12,7 +13,9 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    io::{BufReader, Seek, SeekFrom, Write},
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::Ordering},
 };
 
 use axum::{
@@ -20,6 +23,7 @@ use axum::{
     extract::{DefaultBodyLimit, Multipart, State, multipart::MultipartRejection},
     http::StatusCode,
 };
+use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json as SqlJson};
 use time::{Duration, OffsetDateTime};
@@ -32,20 +36,19 @@ use crate::{
     activities::{self, Clash, NewActivity, Source},
     auth::CurrentUser,
     components::{Fields, NewFields},
+    config::ImportConfig,
     conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
     fields::{MAX_NAME_LEN, Timestamp},
 };
 use import::strava::{self, ExportBike, ExportRide};
 
-/// Largest export we accept. Exports carry every original file, so they
-/// get big; only `activities.csv`, `bikes.csv` and the files of rides are read.
-pub const MAX_EXPORT_BYTES: usize = 4 * 1024 * 1024 * 1024;
-
 pub fn router() -> OpenApiRouter<AppState> {
+    // Exports carry every original file, so they get big. The size limit
+    // (`ImportConfig::max_export_bytes`) is checked while spooling.
     let upload = OpenApiRouter::new()
         .routes(routes!(create_import))
-        .layer(DefaultBodyLimit::max(MAX_EXPORT_BYTES));
+        .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
         .routes(routes!(get_import, delete_import))
         .routes(routes!(apply_import))
@@ -104,13 +107,25 @@ pub struct StravaSummary {
     pub bikes: Vec<StravaBike>,
 }
 
+/// How far reading the export has come.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ImportProgress {
+    /// Original activity files read so far.
+    pub files_done: i32,
+    /// Original activity files to read; 0 until the list is known.
+    pub files_total: i32,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct StravaImport {
     pub id: Uuid,
     pub status: ImportStatus,
-    /// When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`
+    /// When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,
+    /// `upload_lost` (the server restarted before reading it; upload again)
     /// or `internal`.
     pub error: Option<String>,
+    /// Present while `processing`.
+    pub progress: Option<ImportProgress>,
     pub created_at: Timestamp,
     /// Unapplied imports are dropped after this.
     pub expires_at: Timestamp,
@@ -127,6 +142,8 @@ struct ImportRow {
     rides: Option<SqlJson<Vec<ExportRide>>>,
     not_rides: Option<i32>,
     unreadable: Option<i32>,
+    files_total: Option<i32>,
+    files_done: Option<i32>,
     created_at: OffsetDateTime,
     expires_at: OffsetDateTime,
 }
@@ -142,7 +159,7 @@ impl ImportRow {
 }
 
 const IMPORT_COLUMNS: &str = "id, status, error, bikes, rides, not_rides, unreadable, \
-     created_at, expires_at";
+     files_total, files_done, created_at, expires_at";
 
 async fn load_row(
     db: &mut PgConnection,
@@ -279,6 +296,10 @@ async fn to_response(
         id: row.id,
         status,
         error: row.error,
+        progress: (status == ImportStatus::Processing).then(|| ImportProgress {
+            files_done: row.files_done.unwrap_or(0),
+            files_total: row.files_total.unwrap_or(0),
+        }),
         created_at: row.created_at.into(),
         expires_at: row.expires_at.into(),
         summary,
@@ -314,7 +335,8 @@ fn multipart_error(err: axum::extract::multipart::MultipartError) -> ApiError {
     responses(
         (status = 202, description = "Accepted, being read", body = StravaImport),
         (status = 400, description = "`malformed_body`", body = Problem, content_type = "application/problem+json"),
-        (status = 413, description = "`payload_too_large`: more than 4 GiB", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`import_running`: another export of this user is still being read", body = Problem, content_type = "application/problem+json"),
+        (status = 413, description = "`payload_too_large`: more than the server's limit (4 GiB by default)", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "`unsupported_media_type`: not `multipart/form-data`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`no_files`: no `file` part", body = Problem, content_type = "application/problem+json"),
     ),
@@ -327,14 +349,36 @@ async fn create_import(
     let mut multipart = multipart
         .map_err(|_| ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type"))?;
 
-    // Spool to an anonymous temporary file: exports are far too big for memory.
+    // Refuse early, before gigabytes go over the wire; the unique index
+    // below settles races.
+    let running: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM strava_import
+         WHERE user_id = $1 AND status = 'processing' AND expires_at > now())",
+    )
+    .bind(auth.user_id)
+    .fetch_one(&state.db)
+    .await?;
+    if running {
+        return Err(import_running());
+    }
+
+    // Spool to a temporary file in the spool folder: exports are far too
+    // big for memory. It is deleted on drop unless handed to the job.
     let mut spooled = None;
     while let Some(mut field) = multipart.next_field().await.map_err(multipart_error)? {
         if field.name() != Some("file") || spooled.is_some() {
             continue;
         }
-        let mut file = tempfile::tempfile()?;
+        let mut file = tempfile::NamedTempFile::new_in(&state.imports.spool_dir)?;
+        let mut size = 0u64;
         while let Some(chunk) = field.chunk().await.map_err(multipart_error)? {
+            size += chunk.len() as u64;
+            if size > state.imports.max_export_bytes {
+                return Err(ApiError::new(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "payload_too_large",
+                ));
+            }
             file = tokio::task::spawn_blocking(move || file.write_all(&chunk).map(|()| file))
                 .await??;
         }
@@ -342,62 +386,173 @@ async fn create_import(
     }
     let file = spooled.ok_or(ApiError::invalid("no_files"))?;
 
-    let mut db = state.db.acquire().await?;
+    let mut tx = state.db.begin().await?;
     sqlx::query("DELETE FROM strava_import WHERE expires_at <= now()")
-        .execute(&mut *db)
+        .execute(&mut *tx)
         .await?;
     let id: Uuid =
         sqlx::query_scalar("INSERT INTO strava_import (user_id) VALUES ($1) RETURNING id")
             .bind(auth.user_id)
-            .fetch_one(&mut *db)
-            .await?;
-    tokio::spawn(process(state.db.clone(), id, file));
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|err| match &err {
+                sqlx::Error::Database(e) if e.is_unique_violation() => import_running(),
+                _ => err.into(),
+            })?;
+    state
+        .jobs
+        .insert(ReadExport { import_id: id })
+        .tx(&mut tx)
+        .await
+        .map_err(|err| ApiError::Internal(anyhow::anyhow!(err)))?;
+    let path = spool_path(&state.imports.spool_dir, id);
+    file.persist(&path).map_err(|err| err.error)?;
+    if let Err(err) = tx.commit().await {
+        let _ = std::fs::remove_file(&path);
+        return Err(err.into());
+    }
 
+    let mut db = state.db.acquire().await?;
     let row = load_row(&mut db, auth.user_id, id, false).await?;
     let import = to_response(&mut db, auth.user_id, row).await?;
     Ok((StatusCode::ACCEPTED, Json(import)))
 }
 
-/// Reads the spooled export and stores the result on the import row.
-async fn process(db: PgPool, id: Uuid, mut file: std::fs::File) {
-    let read = tokio::task::spawn_blocking(move || {
-        file.seek(SeekFrom::Start(0))
-            .map_err(|_| strava::ExportError::NotAZip)?;
-        strava::read_zip(BufReader::new(file))
-    })
-    .await;
-    let result = match read {
-        Ok(Ok(export)) => {
-            sqlx::query(
-                "UPDATE strava_import
-             SET status = 'ready', bikes = $2, rides = $3, not_rides = $4, unreadable = $5
-             WHERE id = $1",
-            )
-            .bind(id)
-            .bind(SqlJson(&export.bikes))
-            .bind(SqlJson(&export.rides))
-            .bind(export.not_rides as i32)
-            .bind(export.unreadable as i32)
-            .execute(&db)
-            .await
+fn import_running() -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, "import_running")
+}
+
+fn spool_path(dir: &Path, id: Uuid) -> PathBuf {
+    dir.join(format!("strava-{id}.zip"))
+}
+
+/// Job: read the spooled export of a Strava import.
+#[derive(Debug, Clone, Serialize, Deserialize, JobArgs)]
+#[river(kind = "read_strava_export", queue = "imports", max_attempts = 3)]
+pub struct ReadExport {
+    pub import_id: Uuid,
+}
+
+/// Works [`ReadExport`] jobs: parses the export on all cores, writes the
+/// progress to the import row about once a second, stores the result and
+/// deletes the spooled file.
+pub struct ReadExportWorker {
+    pub db: PgPool,
+    pub config: Arc<ImportConfig>,
+}
+
+impl Worker<ReadExport> for ReadExportWorker {
+    type Error = sqlx::Error;
+
+    fn timeout(&self, _job: &Job<ReadExport>) -> WorkerTimeout {
+        // Generous: a big export on a small machine takes minutes.
+        WorkerTimeout::After(std::time::Duration::from_secs(30 * 60))
+    }
+
+    async fn work(
+        &self,
+        _context: WorkContext,
+        job: Job<ReadExport>,
+    ) -> Result<WorkOutcome, sqlx::Error> {
+        let id = job.args.import_id;
+        let path = spool_path(&self.config.spool_dir, id);
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM strava_import WHERE id = $1 AND status = 'processing')",
+        )
+        .bind(id)
+        .fetch_one(&self.db)
+        .await?;
+        if !exists {
+            // Discarded (or expired) meanwhile.
+            remove_spooled(&path);
+            return Ok(WorkOutcome::Complete);
         }
-        Ok(Err(err)) => fail(&db, id, err.code()).await,
-        Err(err) => {
-            tracing::error!(error = ?err, %id, "reading a Strava export panicked");
-            fail(&db, id, "internal").await
+        if !path.exists() {
+            fail(&self.db, id, "upload_lost").await?;
+            return Ok(WorkOutcome::Complete);
         }
-    };
-    if let Err(err) = result {
-        tracing::error!(error = ?err, %id, "storing a Strava import failed");
+
+        let progress = Arc::new(strava::Progress::default());
+        let mut read = tokio::task::spawn_blocking({
+            let (path, progress) = (path.clone(), progress.clone());
+            move || strava::read_zip(&path, &progress)
+        });
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
+        let read = loop {
+            tokio::select! {
+                result = &mut read => break result,
+                _ = tick.tick() => {
+                    sqlx::query(
+                        "UPDATE strava_import SET files_total = $2, files_done = $3 WHERE id = $1",
+                    )
+                    .bind(id)
+                    .bind(progress.total.load(Ordering::Relaxed) as i32)
+                    .bind(progress.done.load(Ordering::Relaxed) as i32)
+                    .execute(&self.db)
+                    .await?;
+                }
+            }
+        };
+        match read {
+            Ok(Ok(export)) => {
+                sqlx::query(
+                    "UPDATE strava_import
+                     SET status = 'ready', bikes = $2, rides = $3, not_rides = $4,
+                         unreadable = $5
+                     WHERE id = $1",
+                )
+                .bind(id)
+                .bind(SqlJson(&export.bikes))
+                .bind(SqlJson(&export.rides))
+                .bind(export.not_rides as i32)
+                .bind(export.unreadable as i32)
+                .execute(&self.db)
+                .await?;
+            }
+            Ok(Err(err)) => fail(&self.db, id, err.code()).await?,
+            Err(err) => {
+                tracing::error!(error = ?err, %id, "reading a Strava export panicked");
+                fail(&self.db, id, "internal").await?;
+            }
+        }
+        remove_spooled(&path);
+        Ok(WorkOutcome::Complete)
     }
 }
 
-async fn fail(db: &PgPool, id: Uuid, code: &str) -> sqlx::Result<sqlx::postgres::PgQueryResult> {
+fn remove_spooled(path: &Path) {
+    if let Err(err) = std::fs::remove_file(path)
+        && err.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(error = %err, path = %path.display(), "removing a spooled export failed");
+    }
+}
+
+/// Removes spooled files older than a day: left over from crashes, their
+/// imports have expired anyway.
+pub fn clean_spool(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let day = std::time::Duration::from_secs(24 * 60 * 60);
+    for entry in entries.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day));
+        if old {
+            remove_spooled(&entry.path());
+        }
+    }
+}
+
+async fn fail(db: &PgPool, id: Uuid, code: &str) -> sqlx::Result<()> {
     sqlx::query("UPDATE strava_import SET status = 'failed', error = $2 WHERE id = $1")
         .bind(id)
         .bind(code)
         .execute(db)
-        .await
+        .await?;
+    Ok(())
 }
 
 /// Get an import with the bikes found in the export.

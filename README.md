@@ -53,6 +53,13 @@ them, which is what you want locally. Settings:
 | `SMTP_URL` | unset | e.g. `smtps://user:pass@smtp.example.com:465` |
 | `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
+| `SPOOL_DIR` | `<temp dir>/flint-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
+| `STRAVA_IMPORT_MAX_BYTES` | `4294967296` | Largest Strava export accepted (4 GiB) |
+| `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |
+
+Background jobs run in the app itself on [River](https://riverqueue.com)
+(`riverqueue`): jobs live in Postgres next to the data, and River creates its
+own tables at startup.
 
 Tests need a Postgres the test user can create databases in; each test gets its
 own database via `#[sqlx::test]`:
@@ -67,7 +74,8 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 | Path | What |
 | --- | --- |
 | `server/` | Rust workspace for the backend |
-| `server/crates/api` | HTTP API (axum), config, login, usage calculation |
+| `server/crates/api` | HTTP API (axum), config, login, usage calculation, background jobs |
+| `server/crates/import` | Reading activity files (FIT, GPX, TCX) and Strava exports, without HTTP or database |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web frontend (Svelte), not started yet |
 | `docs/` | API conventions and other developer docs |

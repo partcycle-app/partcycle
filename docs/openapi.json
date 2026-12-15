@@ -2659,8 +2659,18 @@
               }
             }
           },
+          "409": {
+            "description": "`import_running`: another export of this user is still being read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "413": {
-            "description": "`payload_too_large`: more than 4 GiB",
+            "description": "`payload_too_large`: more than the server's limit (4 GiB by default)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3552,6 +3562,26 @@
               "null"
             ],
             "description": "`true` leaves the rides unassigned."
+          }
+        }
+      },
+      "ImportProgress": {
+        "type": "object",
+        "description": "How far reading the export has come.",
+        "required": [
+          "files_done",
+          "files_total"
+        ],
+        "properties": {
+          "files_done": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Original activity files read so far."
+          },
+          "files_total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Original activity files to read; 0 until the list is known."
           }
         }
       },
@@ -4655,7 +4685,18 @@
               "string",
               "null"
             ],
-            "description": "When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`\nor `internal`."
+            "description": "When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,\n`upload_lost` (the server restarted before reading it; upload again)\nor `internal`."
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportProgress",
+                "description": "Present while `processing`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"

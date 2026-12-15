@@ -251,10 +251,14 @@ account data"), imported once; the Strava API is not used. Later rides come
 from files or other services. A second export later only adds what is new.
 
 1. `POST /v1/strava-imports` with `multipart/form-data`, part `file`: the
-   export ZIP as is (up to 4 GiB). It is spooled to a temporary file and read
-   in the background; the answer is `202` with `status: processing`.
-2. `GET /v1/strava-imports/{id}` until `status` is `ready` (or `failed` with
-   `error`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`). The
+   export ZIP as is (up to 4 GiB by default, else `413 payload_too_large`).
+   It is spooled to the server's spool folder and read by a background job;
+   the answer is `202` with `status: processing`. One import per user is read
+   at a time: another upload meanwhile gets `409 import_running`.
+2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
+   `progress` (`files_done` of `files_total` original files) meanwhile, or
+   `failed` with `error`: `not_a_zip`, `no_activities_csv`,
+   `unknown_csv_layout`, `upload_lost` (upload again). The
    `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
    rides) with ride count, distance, first and last ride and a
    `suggested_bike_id` (same Strava gear id as before, or the same name), and
@@ -269,8 +273,9 @@ from files or other services. A second export later only adds what is new.
    The import is then gone; `DELETE /v1/strava-imports/{id}` drops it
    unapplied, and unapplied imports expire after a day.
 
-Only `activities.csv`, `bikes.csv` and the original files of rides are read;
-the archive and the original files are never stored. Headers and activity
+Only `activities.csv`, `bikes.csv` and the original files of rides are read,
+those in parallel; the archive is deleted once read, and nothing of the
+original files is stored. Headers and activity
 types are localised: columns are found by English or German name, otherwise
 by position in the current layout. CSV dates are UTC; where an original file
 exists it supplies the exact start time and the start point. Distance, moving

@@ -1,8 +1,10 @@
-use std::time::Duration;
-
 use anyhow::Context;
-use api::{AppState, MIGRATOR, check_postgres_version, config::Config, mail::Mailer, routes};
+use api::{
+    AppState, MIGRATOR, check_postgres_version, config::Config, jobs, mail::Mailer, routes,
+    strava_imports,
+};
 use sqlx::postgres::PgPoolOptions;
+use std::time::Duration;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -28,6 +30,14 @@ async fn main() -> anyhow::Result<()> {
         .run(&db)
         .await
         .context("failed to run migrations")?;
+    jobs::migrate(&db)
+        .await
+        .context("failed to run job queue migrations")?;
+
+    let spool_dir = &config.imports.spool_dir;
+    std::fs::create_dir_all(spool_dir)
+        .with_context(|| format!("failed to create spool dir {}", spool_dir.display()))?;
+    strava_imports::clean_spool(spool_dir);
 
     let mailer = match &config.smtp_url {
         Some(url) => Mailer::smtp(url, &config.mail_from)?,
@@ -37,12 +47,10 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let app = routes::router(AppState {
-        db,
-        mailer,
-        cookie_secure: config.cookie_secure,
-    })
-    .layer(TraceLayer::new_for_http());
+    let state = AppState::new(db, mailer, config.cookie_secure, config.imports)
+        .context("failed to set up jobs")?;
+    let mut job_runner = state.jobs.start().context("failed to start job workers")?;
+    let app = routes::router(state).layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(config.listen_addr)
         .await
@@ -52,6 +60,8 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+    // Running jobs get to finish; River retries any that do not.
+    job_runner.stop().await?;
 
     Ok(())
 }

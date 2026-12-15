@@ -27,6 +27,9 @@ services:
       # MAIL_FROM: Flint <noreply@example.com>
       # Plain HTTP on localhost; remove behind HTTPS.
       COOKIE_SECURE: "false"
+    volumes:
+      # Uploaded Strava exports until their import job has read them.
+      - spool:/var/lib/flint/spool
     ports:
       - "8080:8080"
     depends_on:
@@ -35,3 +38,4 @@ services:
 
 volumes:
   db-data:
+  spool:
