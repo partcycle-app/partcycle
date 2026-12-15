@@ -177,13 +177,8 @@ async fn import_files(
         return Err(ApiError::invalid("invalid_body"));
     }
 
-    let parsed = tokio::task::spawn_blocking(move || {
-        files
-            .into_iter()
-            .map(|(name, bytes)| (name, import::parse(&bytes)))
-            .collect::<Vec<_>>()
-    })
-    .await?;
+    // CPU-bound: off the async runtime, spread over all cores.
+    let parsed = tokio::task::spawn_blocking(move || import::parse_many(files)).await?;
 
     let mut tx = state.db.begin().await?;
     let bike_id = match (unassigned, bike_id) {

@@ -143,6 +143,23 @@ pub fn parse(bytes: &[u8]) -> Result<ParsedFile, FileError> {
     })
 }
 
+/// Parses many files on all cores, keeping their order and whatever key
+/// the caller gives each file (a name, an index).
+pub fn parse_many<K, B>(files: Vec<(K, B)>) -> Vec<(K, Result<ParsedFile, FileError>)>
+where
+    K: Send,
+    B: AsRef<[u8]> + Send,
+{
+    use rayon::prelude::*;
+    files
+        .into_par_iter()
+        .map(|(key, bytes)| {
+            let parsed = parse(bytes.as_ref());
+            (key, parsed)
+        })
+        .collect()
+}
+
 fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, FileError> {
     let mut out = Vec::new();
     flate2::read::MultiGzDecoder::new(bytes)
