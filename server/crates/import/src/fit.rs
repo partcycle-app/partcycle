@@ -281,7 +281,7 @@ fn walk_records(
                 big_endian,
                 ..Definition::default()
             };
-            for f in field_defs.chunks_exact(3) {
+            for f in field_defs.as_chunks::<3>().0 {
                 let (num, size, base) = (f[0], f[1], f[2] & 0x1F);
                 if wanted(global, num) {
                     def.fields.push(Field {
@@ -301,7 +301,9 @@ fn walk_records(
                     break;
                 };
                 def.size += dev_defs
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .map(|f| usize::from(f[1]))
                     .sum::<usize>();
                 tail = rest;
