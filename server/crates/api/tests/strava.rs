@@ -1,0 +1,379 @@
+//! Importing a Strava bulk export: upload, review the bikes, apply.
+
+mod common;
+
+use std::{
+    io::{Cursor, Write},
+    time::Duration,
+};
+
+use axum::http::StatusCode;
+use common::{
+    Client,
+    fit::{self, Ride},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+const HEADER: &str = "Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Max Heart Rate,Relative Effort,Commute,Activity Private Note,Activity Gear,Filename,Athlete Weight,Bike Weight,Elapsed Time,Moving Time,Distance,Max Speed,Average Speed,Elevation Gain,Elevation Loss,Bike,Gear";
+
+/// (id, date, type, gear, file, moving time, metres, elevation)
+type Row<'a> = (u64, &'a str, &'a str, &'a str, &'a str, u32, f64, f64);
+
+fn activities_csv(rows: &[Row<'_>]) -> String {
+    let mut csv = format!("{HEADER}\n");
+    for (id, date, kind, gear, file, moving, metres, elevation) in rows {
+        let gear_id = match *gear {
+            "Synapse" => "10734313.0",
+            "Old MTB" => "4000.0",
+            _ => "",
+        };
+        csv.push_str(&format!(
+            "{id},\"{date}\",Ride {id},{kind},,{moving},{km:.2},,,false,,{gear},{file},,,{moving}.0,{moving}.0,{metres},,,{elevation},,{gear_id},\n",
+            km = metres / 1000.0,
+        ));
+    }
+    csv
+}
+
+const BIKES_CSV: &str = "Bike Name,Bike Brand,Bike Model,Bike Default Sport Types\nSynapse,Cannondale,Synapse Carbon,\nOld MTB,Cube,AMS 100,\nNever ridden,,,\n";
+
+fn export_zip(activities: &str, extra: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = SimpleFileOptions::default();
+    // Re-zipped exports often sit in a folder.
+    for (name, content) in [
+        ("export_123/activities.csv", activities.as_bytes().to_vec()),
+        ("export_123/bikes.csv", BIKES_CSV.as_bytes().to_vec()),
+        ("export_123/profile.csv", b"x".to_vec()),
+    ]
+    .into_iter()
+    .chain(extra.iter().map(|(n, c)| (*n, c.clone())))
+    {
+        zip.start_file(name, opts).unwrap();
+        zip.write_all(&content).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+fn standard_export() -> Vec<u8> {
+    let fit = fit::encode(&[Ride {
+        start: 1_725_177_600 + 5, // 2024-09-01T08:00:05Z, file is more precise
+        ..Ride::default()
+    }]);
+    let rows: [Row<'_>; 5] = [
+        (
+            101,
+            "Sep 1, 2024, 8:00:00 AM",
+            "Gravel Ride",
+            "Synapse",
+            "activities/101.fit.gz",
+            5400,
+            42000.0,
+            650.0,
+        ),
+        (
+            102,
+            "Sep 3, 2024, 6:00:00 PM",
+            "Ride",
+            "Synapse",
+            "",
+            3600,
+            30000.0,
+            300.0,
+        ),
+        (
+            103,
+            "Mar 2, 2019, 9:00:00 AM",
+            "Mountain Bike Ride",
+            "Old MTB",
+            "",
+            7200,
+            25000.0,
+            900.0,
+        ),
+        (
+            104,
+            "Sep 4, 2024, 7:00:00 AM",
+            "Run",
+            "",
+            "",
+            1800,
+            5000.0,
+            20.0,
+        ),
+        (
+            105,
+            "Sep 5, 2024, 7:00:00 AM",
+            "Ride",
+            "",
+            "",
+            1200,
+            8000.0,
+            50.0,
+        ),
+    ];
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gz.write_all(&fit).unwrap();
+    export_zip(
+        &activities_csv(&rows),
+        &[("export_123/activities/101.fit.gz", gz.finish().unwrap())],
+    )
+}
+
+async fn upload(client: &Client, zip: &[u8]) -> Value {
+    let reply = client
+        .upload("/v1/strava-imports", &[("file", Some("export.zip"), zip)])
+        .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{:?}", reply.body);
+    let id = reply.body["id"].as_str().unwrap().to_owned();
+    for _ in 0..200 {
+        let import = client.get(&format!("/v1/strava-imports/{id}")).await.body;
+        if import["status"] != "processing" {
+            return import;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("import {id} did not finish");
+}
+
+fn bike<'a>(import: &'a Value, key: &str) -> &'a Value {
+    import["summary"]["bikes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["key"] == key)
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn creates_bikes_from_the_export(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let import = upload(&client, &standard_export()).await;
+    assert_eq!(import["status"], "ready", "{import}");
+    let summary = &import["summary"];
+    assert_eq!(summary["rides"], 4);
+    assert_eq!(summary["not_rides"], 1);
+    assert_eq!(summary["without_gear"], 1);
+    assert_eq!(summary["already_imported"], 0);
+    let synapse = bike(&import, "Synapse");
+    assert_eq!(synapse["brand"], "Cannondale");
+    assert_eq!(synapse["strava_gear_id"], "10734313");
+    assert_eq!(synapse["rides"], 2);
+    assert_eq!(synapse["distance"], 72_000);
+    assert_eq!(synapse["last_ride_at"], "2024-09-03T18:00:00Z");
+    assert_eq!(synapse["suggested_bike_id"], Value::Null);
+    assert_eq!(bike(&import, "Never ridden")["rides"], 0);
+
+    let id = import["id"].as_str().unwrap();
+    let applied = client
+        .post(
+            &format!("/v1/strava-imports/{id}/apply"),
+            json!({ "bikes": [
+                { "key": "Synapse", "action": "create" },
+                { "key": "Old MTB", "action": "create", "retired": true },
+            ]}),
+        )
+        .await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    assert_eq!(applied.body["created"], 4);
+    assert_eq!(applied.body["duplicates"], 0);
+
+    let bikes = client.get("/v1/bikes?status=all").await.body;
+    let by_name = |name: &str| {
+        bikes["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let synapse = by_name("Synapse");
+    assert_eq!(synapse["model"], "Synapse Carbon");
+    assert_eq!(synapse["is_default"], true);
+    assert_eq!(synapse["usage"]["distance"], 72_000);
+    let mtb = by_name("Old MTB");
+    assert_eq!(mtb["is_default"], false);
+    // Retired right after its last ride (start + moving time + 1 s).
+    assert_eq!(mtb["retired_at"], "2019-03-02T11:00:01Z");
+    assert_eq!(mtb["usage"]["distance"], 25_000);
+
+    // The ride with an original file got its start point and exact time.
+    let rides = client
+        .get(&format!(
+            "/v1/activities?bike_id={}",
+            synapse["id"].as_str().unwrap()
+        ))
+        .await
+        .body;
+    let gravel = &rides["items"][1];
+    assert_eq!(gravel["type"], "gravel_ride");
+    assert_eq!(gravel["source"], "strava");
+    assert_eq!(gravel["external_id"], "101");
+    assert_eq!(gravel["started_at"], "2024-09-01T08:00:05Z");
+    assert!(gravel["start"]["lat"].is_number());
+    assert_eq!(gravel["distance"], 42_000);
+    assert_eq!(rides["items"][0]["start"], Value::Null);
+
+    let unassigned = client.get("/v1/activities?unassigned=true").await.body;
+    assert_eq!(unassigned["items"].as_array().unwrap().len(), 1);
+
+    // Applied imports are gone.
+    let again = client.get(&format!("/v1/strava-imports/{id}")).await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn second_export_maps_known_bikes_and_skips_duplicates(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = client
+        .create(
+            "/v1/bikes",
+            json!({ "name": "My Gravel", "is_default": true }),
+        )
+        .await;
+    let gravel_id = gravel["id"].as_str().unwrap();
+    let mtb = client
+        .create("/v1/bikes", json!({ "name": "old mtb" }))
+        .await;
+
+    let import = upload(&client, &standard_export()).await;
+    // Same name, case aside.
+    assert_eq!(bike(&import, "Old MTB")["suggested_bike_id"], mtb["id"]);
+    assert_eq!(bike(&import, "Synapse")["suggested_bike_id"], Value::Null);
+
+    // A ride recorded by hand that Strava also has.
+    client
+        .create(
+            "/v1/activities",
+            json!({ "type": "ride", "started_at": "2024-09-03T18:01:00Z",
+                    "distance": 30_000, "moving_time": 3_600 }),
+        )
+        .await;
+
+    let id = import["id"].as_str().unwrap();
+    let applied = client
+        .post(
+            &format!("/v1/strava-imports/{id}/apply"),
+            json!({
+                "bikes": [
+                    { "key": "Synapse", "action": "assign", "bike_id": gravel_id },
+                    { "key": "Old MTB", "action": "unassigned" },
+                ],
+                "without_gear": gravel_id,
+            }),
+        )
+        .await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    assert_eq!(applied.body["created"], 3);
+    assert_eq!(applied.body["duplicates"], 1);
+
+    // Next export: everything known, the Synapse is recognised by gear id.
+    let import = upload(&client, &standard_export()).await;
+    assert_eq!(import["summary"]["already_imported"], 4);
+    assert_eq!(bike(&import, "Synapse")["suggested_bike_id"], gravel_id);
+    let id = import["id"].as_str().unwrap();
+    let applied = client
+        .post(
+            &format!("/v1/strava-imports/{id}/apply"),
+            json!({ "bikes": [
+                { "key": "Synapse", "action": "assign", "bike_id": gravel_id },
+                { "key": "Old MTB", "action": "unassigned" },
+            ]}),
+        )
+        .await;
+    assert_eq!(applied.body["created"], 0);
+    assert_eq!(applied.body["duplicates"], 4);
+    // No bike was created, the default stays.
+    let bikes = client.get("/v1/bikes").await.body;
+    assert_eq!(bikes["items"].as_array().unwrap().len(), 2);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn validates_the_mapping(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let import = upload(&client, &standard_export()).await;
+    let path = format!(
+        "/v1/strava-imports/{}/apply",
+        import["id"].as_str().unwrap()
+    );
+    let other = client.other_user("other@example.com").await;
+    let foreign = other.create("/v1/bikes", json!({ "name": "Theirs" })).await;
+
+    let cases = [
+        (
+            json!([{ "key": "Synapse", "action": "create" }]),
+            "missing_bike_mapping",
+        ),
+        (
+            json!([{ "key": "Nope", "action": "create" }, { "key": "Synapse", "action": "create" }, { "key": "Old MTB", "action": "create" }]),
+            "unknown_bike_key",
+        ),
+        (
+            json!([{ "key": "Synapse", "action": "create" }, { "key": "Synapse", "action": "unassigned" }, { "key": "Old MTB", "action": "create" }]),
+            "duplicate_bike_key",
+        ),
+        (
+            json!([{ "key": "Synapse", "action": "assign" }, { "key": "Old MTB", "action": "create" }]),
+            "invalid_body",
+        ),
+        (
+            json!([{ "key": "Synapse", "action": "assign", "bike_id": foreign["id"] }, { "key": "Old MTB", "action": "create" }]),
+            "unknown_bike",
+        ),
+    ];
+    for (bikes, code) in cases {
+        let reply = client.post(&path, json!({ "bikes": bikes })).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{code}");
+        assert_eq!(reply.code(), code);
+    }
+    // Nothing happened; the import is still there.
+    assert_eq!(client.get("/v1/bikes").await.body["items"], json!([]));
+
+    // Other users cannot see or apply it.
+    let theirs = other.post(&path, json!({ "bikes": [] })).await;
+    assert_eq!(theirs.status, StatusCode::NOT_FOUND);
+
+    let id = import["id"].as_str().unwrap();
+    assert_eq!(
+        client
+            .delete(&format!("/v1/strava-imports/{id}"))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        client.post(&path, json!({ "bikes": [] })).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn reports_unreadable_exports(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let not_zip = upload(&client, b"definitely not a zip").await;
+    assert_eq!(not_zip["status"], "failed");
+    assert_eq!(not_zip["error"], "not_a_zip");
+    assert_eq!(not_zip["summary"], Value::Null);
+
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file("profile.csv", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"x").unwrap();
+    let no_csv = upload(&client, &zip.finish().unwrap().into_inner()).await;
+    assert_eq!(no_csv["error"], "no_activities_csv");
+
+    let path = format!(
+        "/v1/strava-imports/{}/apply",
+        no_csv["id"].as_str().unwrap()
+    );
+    let reply = client.post(&path, json!({ "bikes": [] })).await;
+    assert_eq!(reply.code(), "import_not_ready");
+
+    let reply = client
+        .upload("/v1/strava-imports", &[("other", None, b"x")])
+        .await;
+    assert_eq!(reply.code(), "no_files");
+}

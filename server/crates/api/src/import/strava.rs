@@ -1,0 +1,557 @@
+//! Strava bulk export: the ZIP from "Download your account data".
+//!
+//! `activities.csv` lists every activity with its gear; `bikes.csv` the bikes;
+//! `activities/` holds the original files. Headers and activity types follow
+//! the account language, so columns are found by their English or German
+//! names and, failing that, by their position in the current layout, which is
+//! the same in every language. Dates in the CSV are UTC. Where an original
+//! file is present it supplies the start point and the exact start time.
+
+use std::{
+    collections::HashMap,
+    io::{Read, Seek},
+};
+
+use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time};
+
+use super::{MAX_FILE_BYTES, type_from_text};
+use crate::activities::{ActivityType, Point};
+
+/// A bike as named in the export.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ExportBike {
+    /// The gear name the activities refer to.
+    pub key: String,
+    pub brand: Option<String>,
+    pub model: Option<String>,
+    /// Strava's numeric gear id, if an activity carried it.
+    pub gear_id: Option<String>,
+}
+
+/// One ride of the export, ready to be stored.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ExportRide {
+    /// Strava activity id.
+    pub external_id: String,
+    /// `ExportBike::key`, `None` if the ride had no gear.
+    pub gear: Option<String>,
+    pub r#type: ActivityType,
+    pub name: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub started_at: OffsetDateTime,
+    pub distance: f64,
+    pub moving_time: f64,
+    pub elevation: Option<f64>,
+    pub start: Option<Point>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Export {
+    pub bikes: Vec<ExportBike>,
+    pub rides: Vec<ExportRide>,
+    /// Activities of other sports.
+    pub not_rides: usize,
+    /// Rows without a readable date or id.
+    pub unreadable: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportError {
+    /// Not a ZIP archive.
+    NotAZip,
+    /// The archive has no `activities.csv`.
+    NoActivities,
+    /// `activities.csv` has columns we cannot place.
+    UnknownLayout,
+}
+
+impl ExportError {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NotAZip => "not_a_zip",
+            Self::NoActivities => "no_activities_csv",
+            Self::UnknownLayout => "unknown_csv_layout",
+        }
+    }
+}
+
+/// Reads an export archive.
+pub fn read_zip(archive: impl Read + Seek) -> Result<Export, ExportError> {
+    let mut zip = zip::ZipArchive::new(archive).map_err(|_| ExportError::NotAZip)?;
+    // Unpacked and re-zipped exports may sit in a folder: take the
+    // shallowest activities.csv and resolve everything relative to it.
+    let csv_path = zip
+        .file_names()
+        .filter_map(Result::ok)
+        .filter(|n| n == "activities.csv" || n.ends_with("/activities.csv"))
+        .min_by_key(|n| n.matches('/').count())
+        .map(|n| n.into_owned())
+        .ok_or(ExportError::NoActivities)?;
+    let base = csv_path.strip_suffix("activities.csv").unwrap().to_owned();
+
+    let mut entry = |name: &str| -> Option<Vec<u8>> {
+        let mut file = zip.by_name(name).ok()?;
+        let mut out = Vec::new();
+        file.by_ref()
+            .take(MAX_FILE_BYTES + 1)
+            .read_to_end(&mut out)
+            .ok()?;
+        (out.len() as u64 <= MAX_FILE_BYTES).then_some(out)
+    };
+    let activities = entry(&csv_path).ok_or(ExportError::NoActivities)?;
+    let bikes = entry(&format!("{base}bikes.csv"));
+    read(&activities, bikes.as_deref(), |file| {
+        entry(&format!("{base}{file}"))
+    })
+}
+
+/// Column positions in `activities.csv`.
+#[derive(Debug)]
+struct Columns {
+    id: usize,
+    date: usize,
+    name: Option<usize>,
+    r#type: usize,
+    gear: Option<usize>,
+    gear_id: Option<usize>,
+    filename: Option<usize>,
+    moving_time: usize,
+    distance: usize,
+    /// Whether `distance` is in kilometres (older exports) instead of metres.
+    distance_km: bool,
+    elevation: Option<usize>,
+}
+
+/// Current layout, the same in every language.
+const LAYOUT_MIN_COLUMNS: usize = 21;
+
+impl Columns {
+    fn find(header: &csv::StringRecord) -> Result<Self, ExportError> {
+        let names: Vec<&str> = header.iter().map(str::trim).collect();
+        let all = |candidates: &[&str]| -> Vec<usize> {
+            names
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| candidates.iter().any(|c| n.eq_ignore_ascii_case(c)))
+                .map(|(i, _)| i)
+                .collect()
+        };
+        let first = |candidates: &[&str]| all(candidates).first().copied();
+        let layout = names.len() >= LAYOUT_MIN_COLUMNS;
+        let positional = |i: usize| layout.then_some(i);
+
+        // The first "Distance" is kilometres for display; the second is metres.
+        let distances = all(&["Distance", "Distanz"]);
+        let (distance, distance_km) = match distances.as_slice() {
+            [.., last] if distances.len() >= 2 => (Some(*last), false),
+            [only] => (Some(*only), true),
+            _ => match first(&["Distance in Kilometers"]) {
+                Some(i) => (Some(i), true),
+                None => (positional(17), false),
+            },
+        };
+        let moving = all(&["Moving Time", "Bewegungszeit"]);
+
+        Ok(Self {
+            id: first(&["Activity ID", "Aktivitäts-ID"])
+                .or(positional(0))
+                .ok_or(ExportError::UnknownLayout)?,
+            date: first(&["Activity Date", "Aktivitätsdatum"])
+                .or(positional(1))
+                .ok_or(ExportError::UnknownLayout)?,
+            name: first(&["Activity Name", "Name der Aktivität"]).or(positional(2)),
+            r#type: first(&["Activity Type", "Aktivitätsart"])
+                .or(positional(3))
+                .ok_or(ExportError::UnknownLayout)?,
+            gear: first(&["Activity Gear", "Aktivitätsausrüstung"]).or(positional(11)),
+            gear_id: first(&["Bike", "Fahrrad"]),
+            filename: first(&["Filename", "Dateiname"]).or(positional(12)),
+            moving_time: moving
+                .last()
+                .copied()
+                .or(positional(16))
+                .ok_or(ExportError::UnknownLayout)?,
+            distance: distance.ok_or(ExportError::UnknownLayout)?,
+            distance_km,
+            elevation: first(&["Elevation Gain", "Höhenzunahme", "Höhenmeter"]).or(positional(20)),
+        })
+    }
+}
+
+/// A number as Strava writes it: `4551.3198`, `1,000` (thousands), or a
+/// decimal comma in some locales.
+fn number(raw: &str) -> Option<f64> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let normalized = match (raw.contains('.'), raw.contains(',')) {
+        (true, true) => raw.replace(',', ""),
+        (false, true) if raw.split(',').next_back().is_some_and(|f| f.len() == 3) => {
+            raw.replace(',', "")
+        }
+        (false, true) => raw.replace(',', "."),
+        _ => raw.to_owned(),
+    };
+    normalized.parse().ok().filter(|n: &f64| n.is_finite())
+}
+
+/// `Aug 24, 2024, 10:47:26 AM` (English) or `04.09.2019, 15:39:30`
+/// (German and other day-first locales), as UTC.
+pub fn parse_date(raw: &str) -> Option<OffsetDateTime> {
+    let raw = raw.trim();
+    let (date, time) = raw.rsplit_once(", ")?;
+    let time = parse_clock(time)?;
+    let date = if let Some((day, rest)) = date.split_once('.') {
+        let (month, year) = rest.split_once('.')?;
+        Date::from_calendar_date(
+            year.trim().parse().ok()?,
+            Month::try_from(month.trim().parse::<u8>().ok()?).ok()?,
+            day.trim().parse().ok()?,
+        )
+        .ok()?
+    } else {
+        let (month_day, year) = date.split_once(", ")?;
+        let (month, day) = month_day.split_once(' ')?;
+        let month = match &month.to_ascii_lowercase()[..] {
+            "jan" => Month::January,
+            "feb" => Month::February,
+            "mar" => Month::March,
+            "apr" => Month::April,
+            "may" => Month::May,
+            "jun" => Month::June,
+            "jul" => Month::July,
+            "aug" => Month::August,
+            "sep" | "sept" => Month::September,
+            "oct" => Month::October,
+            "nov" => Month::November,
+            "dec" => Month::December,
+            _ => return None,
+        };
+        Date::from_calendar_date(year.trim().parse().ok()?, month, day.trim().parse().ok()?).ok()?
+    };
+    Some(PrimitiveDateTime::new(date, time).assume_utc())
+}
+
+/// `10:47:26 AM`, `9:05:09 PM` or `15:39:30`.
+fn parse_clock(raw: &str) -> Option<Time> {
+    let raw = raw.trim();
+    let (clock, pm) = match raw.rsplit_once(' ') {
+        Some((clock, "AM" | "am")) => (clock, Some(false)),
+        Some((clock, "PM" | "pm")) => (clock, Some(true)),
+        Some(_) => return None,
+        None => (raw, None),
+    };
+    let mut parts = clock.split(':').map(|p| p.parse::<u8>().ok());
+    let (h, m, s) = (parts.next()??, parts.next()??, parts.next()??);
+    let h = match pm {
+        Some(true) if h < 12 => h + 12,
+        Some(false) if h == 12 => 0,
+        _ => h,
+    };
+    Time::from_hms(h, m, s).ok()
+}
+
+/// What an activity type text in the export says.
+enum Kind {
+    Ride(ActivityType),
+    NotARide,
+    /// A language we do not know; the original file decides.
+    Unknown,
+}
+
+fn kind(raw: &str) -> Kind {
+    let t = raw.to_lowercase();
+    let cycling = [
+        "rad", "ride", "bike", "cycl", "velo", "gravel", "mountain", "fahrt",
+    ];
+    match type_from_text(raw) {
+        None => Kind::NotARide,
+        Some(r#type) if cycling.iter().any(|w| t.contains(w)) => Kind::Ride(r#type),
+        Some(_) => Kind::Unknown,
+    }
+}
+
+fn text(record: &csv::StringRecord, i: Option<usize>) -> Option<String> {
+    let t = record.get(i?)?.trim();
+    (!t.is_empty()).then(|| t.to_owned())
+}
+
+/// Parses the CSVs of an export. `original` returns the bytes of a file
+/// named in the `Filename` column, if the archive has it.
+pub fn read(
+    activities: &[u8],
+    bikes: Option<&[u8]>,
+    mut original: impl FnMut(&str) -> Option<Vec<u8>>,
+) -> Result<Export, ExportError> {
+    let mut reader = csv::ReaderBuilder::new().flexible(true).from_reader(
+        activities
+            .strip_prefix(b"\xef\xbb\xbf")
+            .unwrap_or(activities),
+    );
+    let header = reader
+        .headers()
+        .map_err(|_| ExportError::UnknownLayout)?
+        .clone();
+    let cols = Columns::find(&header)?;
+
+    let mut export = Export::default();
+    let mut gear_ids: HashMap<String, String> = HashMap::new();
+    for record in reader.records() {
+        let Ok(record) = record else {
+            export.unreadable += 1;
+            continue;
+        };
+        let csv_kind = kind(record.get(cols.r#type).unwrap_or(""));
+        if matches!(csv_kind, Kind::NotARide) {
+            export.not_rides += 1;
+            continue;
+        }
+        let file = text(&record, cols.filename)
+            .and_then(|name| original(&name))
+            .and_then(|bytes| super::parse(&bytes).ok())
+            .and_then(|parsed| parsed.activities.into_iter().next());
+        let r#type = match (csv_kind, &file) {
+            (Kind::Ride(t), _) => t,
+            (_, Some(f)) => match f.r#type {
+                Some(t) => t,
+                None => {
+                    export.not_rides += 1;
+                    continue;
+                }
+            },
+            // Unknown language and no file: better left out than a run on a bike.
+            _ => {
+                export.not_rides += 1;
+                continue;
+            }
+        };
+
+        let started_at = file
+            .as_ref()
+            .map(|f| f.started_at)
+            .or_else(|| parse_date(record.get(cols.date)?));
+        let id = text(&record, Some(cols.id));
+        let (Some(started_at), Some(id)) = (started_at, id) else {
+            export.unreadable += 1;
+            continue;
+        };
+        let distance = record
+            .get(cols.distance)
+            .and_then(number)
+            .map(|d| if cols.distance_km { d * 1000.0 } else { d })
+            .or(file.as_ref().map(|f| f.distance))
+            .unwrap_or(0.0);
+        let moving_time = record
+            .get(cols.moving_time)
+            .and_then(number)
+            .or(file.as_ref().map(|f| f.moving_time))
+            .unwrap_or(0.0);
+        let elevation = cols
+            .elevation
+            .and_then(|i| record.get(i))
+            .and_then(number)
+            .or(file.as_ref().and_then(|f| f.elevation));
+
+        let gear_id = text(&record, cols.gear_id)
+            .and_then(|g| number(&g))
+            .filter(|g| *g > 0.0)
+            .map(|g| format!("{g:.0}"));
+        let gear = text(&record, cols.gear).or_else(|| gear_id.clone());
+        if let (Some(gear), Some(gear_id)) = (&gear, gear_id) {
+            gear_ids.entry(gear.clone()).or_insert(gear_id);
+        }
+
+        export.rides.push(ExportRide {
+            external_id: id,
+            gear,
+            r#type,
+            name: text(&record, cols.name),
+            started_at,
+            distance,
+            moving_time,
+            elevation,
+            start: file.and_then(|f| f.start),
+        });
+    }
+
+    // Bikes from bikes.csv (name, brand, model), then gear only seen on rides.
+    if let Some(bikes) = bikes {
+        let mut reader = csv::ReaderBuilder::new()
+            .flexible(true)
+            .from_reader(bikes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bikes));
+        for record in reader.records().flatten() {
+            let Some(key) = text(&record, Some(0)) else {
+                continue;
+            };
+            if export.bikes.iter().any(|b| b.key == key) {
+                continue;
+            }
+            export.bikes.push(ExportBike {
+                gear_id: gear_ids.get(&key).cloned(),
+                brand: text(&record, Some(1)),
+                model: text(&record, Some(2)),
+                key,
+            });
+        }
+    }
+    for ride in &export.rides {
+        if let Some(gear) = &ride.gear
+            && !export.bikes.iter().any(|b| &b.key == gear)
+        {
+            export.bikes.push(ExportBike {
+                key: gear.clone(),
+                brand: None,
+                model: None,
+                gear_id: gear_ids.get(gear).cloned(),
+            });
+        }
+    }
+    Ok(export)
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::datetime;
+
+    use super::*;
+
+    #[test]
+    fn dates() {
+        assert_eq!(
+            parse_date("Aug 24, 2024, 10:47:26 AM"),
+            Some(datetime!(2024-08-24 10:47:26 UTC))
+        );
+        assert_eq!(
+            parse_date("Jul 29, 2020, 9:43:11 PM"),
+            Some(datetime!(2020-07-29 21:43:11 UTC))
+        );
+        assert_eq!(
+            parse_date("Jan 1, 2025, 12:05:00 AM"),
+            Some(datetime!(2025-01-01 00:05:00 UTC))
+        );
+        assert_eq!(
+            parse_date("04.09.2019, 15:39:30"),
+            Some(datetime!(2019-09-04 15:39:30 UTC))
+        );
+        assert_eq!(parse_date("not a date"), None);
+        assert_eq!(parse_date("Foo 1, 2020, 1:00:00 AM"), None);
+    }
+
+    #[test]
+    fn numbers() {
+        assert_eq!(number("4551.31982421875"), Some(4551.31982421875));
+        assert_eq!(number("1,000"), Some(1000.0));
+        assert_eq!(number("12,5"), Some(12.5));
+        assert_eq!(number("1,234.5"), Some(1234.5));
+        assert_eq!(number(""), None);
+    }
+
+    #[test]
+    fn kinds() {
+        assert!(matches!(kind("Ride"), Kind::Ride(ActivityType::Ride)));
+        assert!(matches!(
+            kind("Gravel Ride"),
+            Kind::Ride(ActivityType::GravelRide)
+        ));
+        assert!(matches!(
+            kind("Mountainbike-Fahrt"),
+            Kind::Ride(ActivityType::MtbRide)
+        ));
+        assert!(matches!(
+            kind("Virtuelle Radfahrt"),
+            Kind::Ride(ActivityType::VirtualRide)
+        ));
+        assert!(matches!(kind("Run"), Kind::NotARide));
+        assert!(matches!(kind("Weight Training"), Kind::NotARide));
+        assert!(matches!(kind("Cyclisme"), Kind::Ride(_)));
+        assert!(matches!(kind("Course à pied"), Kind::Unknown));
+    }
+
+    const EN: &str = "Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Max Heart Rate,Relative Effort,Commute,Activity Private Note,Activity Gear,Filename,Athlete Weight,Bike Weight,Elapsed Time,Moving Time,Distance,Max Speed,Average Speed,Elevation Gain,Elevation Loss,Bike,Gear
+12288940553,\"Aug 28, 2024, 5:54:52 AM\",Dynamo Challenge,Ride,\"Cut short,
+by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,16590.0,93131.53125,16.8,5.6,820.0,857.0,10734313.0,
+12315055573,\"Sep 9, 2024, 10:23:12 AM\",Lunch Swim,Swim,,1697,\"1,000\",158.0,55,false,,,,,,1697.0,1692.0,1000.0,0.69,0.59,0.0,0.0,,
+12315055574,\"Sep 10, 2024, 6:00:00 PM\",Trails,Mountain Bike Ride,,3600,20.5,,,false,,Old MTB,activities/1.gpx,,,3600.0,3000.0,20500.0,,,450.0,,,
+12315055575,\"Sep 11, 2024, 6:00:00 PM\",Commute,Ride,,600,3.1,,,false,,,,,,600.0,580.0,3100.0,,,10.0,,,
+";
+
+    #[test]
+    fn english_export() {
+        let gpx = br#"<gpx><trk><trkseg><trkpt lat="46.5" lon="11.3"><time>2024-09-10T18:00:03Z</time></trkpt></trkseg></trk></gpx>"#;
+        let bikes = "Bike Name,Bike Brand,Bike Model,Bike Default Sport Types\n2021 Cannondale Synapse,Cannondale,Synapse,\nOld MTB,Cube,AMS,\nSold Bike,,,\n";
+        let export = read(EN.as_bytes(), Some(bikes.as_bytes()), |name| {
+            (name == "activities/1.gpx").then(|| gpx.to_vec())
+        })
+        .unwrap();
+
+        assert_eq!(export.not_rides, 1);
+        assert_eq!(export.unreadable, 0);
+        assert_eq!(export.rides.len(), 3);
+        let road = &export.rides[0];
+        assert_eq!(road.external_id, "12288940553");
+        assert_eq!(road.started_at, datetime!(2024-08-28 05:54:52 UTC));
+        assert_eq!(road.distance, 93131.53125);
+        assert_eq!(road.moving_time, 16590.0);
+        assert_eq!(road.elevation, Some(820.0));
+        assert_eq!(road.gear.as_deref(), Some("2021 Cannondale Synapse"));
+        assert_eq!(road.start, None);
+
+        let mtb = &export.rides[1];
+        assert_eq!(mtb.r#type, ActivityType::MtbRide);
+        // The original file is more precise than the CSV and has the position.
+        assert_eq!(mtb.started_at, datetime!(2024-09-10 18:00:03 UTC));
+        assert_eq!(
+            mtb.start,
+            Some(Point {
+                lat: 46.5,
+                lon: 11.3
+            })
+        );
+        assert_eq!(mtb.distance, 20500.0);
+
+        assert_eq!(export.rides[2].gear, None);
+
+        let keys: Vec<_> = export.bikes.iter().map(|b| b.key.as_str()).collect();
+        assert_eq!(keys, ["2021 Cannondale Synapse", "Old MTB", "Sold Bike"]);
+        assert_eq!(export.bikes[0].gear_id.as_deref(), Some("10734313"));
+        assert_eq!(export.bikes[1].brand.as_deref(), Some("Cube"));
+    }
+
+    #[test]
+    fn german_export_and_positions() {
+        let de = "Aktivitäts-ID,Aktivitätsdatum,Name der Aktivität,Aktivitätsart,Aktivitätsbeschreibung,Verstrichene Zeit,Distanz,Max. Herzfrequenz,Relative Leistung,Pendeln,Hinweis zur Privatsphäre für Aktivitäten,Aktivitätsausrüstung,Dateiname,Sportlergewicht,Fahrradgewicht,Verstrichene Zeit,Bewegungszeit,Distanz,Höchstgeschw.,Durchschnittsgeschw.,X20,X21
+1,\"04.09.2019, 15:39:30\",Runde,Radfahrt,,4000,\"30,5\",,,false,,Renner,,,,4000.0,3800.0,30500.0,,,310.0,
+2,\"05.09.2019, 07:00:00\",Lauf,Lauf,,1000,\"5,0\",,,false,,,,,,1000.0,990.0,5000.0,,,20.0,
+";
+        let export = read(de.as_bytes(), None, |_| None).unwrap();
+        assert_eq!(export.not_rides, 1);
+        let ride = &export.rides[0];
+        assert_eq!(ride.started_at, datetime!(2019-09-04 15:39:30 UTC));
+        assert_eq!(ride.distance, 30500.0);
+        assert_eq!(ride.moving_time, 3800.0);
+        // Elevation gain found by position in the current layout.
+        assert_eq!(ride.elevation, Some(310.0));
+        assert_eq!(export.bikes[0].key, "Renner");
+    }
+
+    #[test]
+    fn old_layout_in_kilometres() {
+        let old = "Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance in Kilometers,Relative Effort,Commute,Activity Gear,Filename,Athlete Weight,Bike Weight,Moving Time,Max Speed,Average Speed,Elevation Gain
+3835484095,\"Jul 29, 2020, 9:43:11 PM\",Afternoon Ride,Ride,,1284,5.06,,FALSE,,activities/3835484095.gpx,,,1284,10.2,3.9,41.03
+";
+        let export = read(old.as_bytes(), None, |_| None).unwrap();
+        let ride = &export.rides[0];
+        assert_eq!(ride.distance, 5060.0);
+        assert_eq!(ride.moving_time, 1284.0);
+        assert_eq!(ride.elevation, Some(41.03));
+    }
+
+    #[test]
+    fn unknown_layout() {
+        assert_eq!(
+            read(b"a,b,c\n1,2,3\n", None, |_| None).unwrap_err(),
+            ExportError::UnknownLayout
+        );
+    }
+}

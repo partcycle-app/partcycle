@@ -11,6 +11,7 @@ pub mod mounts;
 pub mod openapi;
 pub mod pagination;
 pub mod routes;
+pub mod strava_imports;
 pub mod usage;
 
 /// Product name shown to users. This is a codename for now; keep every

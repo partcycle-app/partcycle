@@ -6,6 +6,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::{
     AppState, activities, auth, bikes, components, import, mounts,
     openapi::{self, ApiDoc},
+    strava_imports,
 };
 
 /// The versioned API with its OpenAPI description.
@@ -17,7 +18,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             .merge(bikes::router())
             .merge(mounts::router())
             .merge(activities::router())
-            .merge(import::files::router()),
+            .merge(import::files::router())
+            .merge(strava_imports::router()),
     )
 }
 

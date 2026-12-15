@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
+csv.workspace = true
 fitparser.workspace = true
 flate2.workspace = true
 hex.workspace = true
@@ -18,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
+tempfile.workspace = true
 time.workspace = true
 tokio.workspace = true
 tower-http.workspace = true
@@ -26,6 +28,7 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
