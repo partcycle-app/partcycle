@@ -794,6 +794,7 @@ async fn apply_import(
             start: ride.start.map(Into::into),
             source: Source::Strava,
             external_id: Some(ride.external_id.clone()),
+            source_gear_id: None,
         };
         // Implausible values (e.g. a GPS glitch of 10 000 km) are left out
         // rather than failing the whole import.

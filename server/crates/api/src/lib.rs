@@ -64,13 +64,14 @@ impl AppState {
         intervals: intervals::Intervals,
     ) -> Result<Self, riverqueue::Error> {
         let imports = std::sync::Arc::new(imports);
+        let intervals = std::sync::Arc::new(intervals);
         Ok(Self {
-            jobs: jobs::client(db.clone(), imports.clone())?,
+            jobs: jobs::client(db.clone(), imports.clone(), intervals.clone())?,
             db,
             mailer,
             cookie_secure,
             imports,
-            intervals: std::sync::Arc::new(intervals),
+            intervals,
         })
     }
 }

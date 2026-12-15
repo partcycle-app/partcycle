@@ -293,6 +293,9 @@ pub struct NewActivity {
     pub start: Option<Point>,
     pub source: Source,
     pub external_id: Option<String>,
+    /// The ride's gear id at its source (Intervals), kept to follow later
+    /// changes of the gear mapping.
+    pub source_gear_id: Option<String>,
 }
 
 impl NewActivity {
@@ -329,8 +332,8 @@ impl NewActivity {
         let id = sqlx::query_scalar(
             "INSERT INTO activity (user_id, bike_id, type, name, started_at, ended_at, distance,
                                    moving_time, elevation, start_lat, start_lon, source,
-                                   external_id)
-             VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12)
+                                   external_id, source_gear_id)
+             VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12, $14)
              RETURNING id",
         )
         .bind(user_id)
@@ -346,6 +349,7 @@ impl NewActivity {
         .bind(self.source.as_str())
         .bind(&self.external_id)
         .bind(self.ended_at())
+        .bind(&self.source_gear_id)
         .fetch_one(db)
         .await
         .map_err(overlap_error)?;
@@ -461,11 +465,32 @@ pub async fn delete_activities(
     user_id: Uuid,
     ids: &[Uuid],
 ) -> Result<(), ApiError> {
+    dismiss_intervals(&mut *db, user_id, ids).await?;
     sqlx::query("DELETE FROM activity WHERE user_id = $1 AND id = ANY ($2)")
         .bind(user_id)
         .bind(ids)
         .execute(db)
         .await?;
+    Ok(())
+}
+
+/// Remembers the Intervals rides among `ids` as thrown away, so the sync
+/// does not bring them back. Run before deleting them.
+pub async fn dismiss_intervals(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    ids: &[Uuid],
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "INSERT INTO intervals_dismissed (user_id, activity_id)
+         SELECT user_id, external_id FROM activity
+         WHERE user_id = $1 AND id = ANY ($2) AND source = 'intervals'
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(ids)
+    .execute(db)
+    .await?;
     Ok(())
 }
 
@@ -668,6 +693,7 @@ async fn create_activity(
         start: req.start,
         source: Source::Manual,
         external_id: None,
+        source_gear_id: None,
     }
     .validated()?;
     check_bike(&mut tx, auth.user_id, new.bike_id).await?;
@@ -773,6 +799,7 @@ async fn update_activity(
         start: req.start.unwrap_or(stored.start),
         source: stored.source,
         external_id: stored.external_id,
+        source_gear_id: None,
     }
     .validated()?;
     if req.bike_id.is_some() {
@@ -830,15 +857,18 @@ async fn delete_activity(
     auth: CurrentUser,
     IdPath(id): IdPath,
 ) -> Result<StatusCode, ApiError> {
+    let mut tx = state.db.begin().await?;
+    dismiss_intervals(&mut tx, auth.user_id, &[id]).await?;
     let deleted = sqlx::query("DELETE FROM activity WHERE id = $1 AND user_id = $2")
         .bind(id)
         .bind(auth.user_id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
     if deleted == 0 {
         return Err(ApiError::not_found());
     }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

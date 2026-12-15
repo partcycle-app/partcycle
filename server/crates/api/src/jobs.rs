@@ -5,10 +5,18 @@
 
 use std::sync::Arc;
 
-use riverqueue::{Client, QueueConfig, Workers, migrate::PostgresMigrator};
+use riverqueue::{
+    Client, QueueConfig, Workers,
+    migrate::PostgresMigrator,
+    periodic::{IntervalSchedule, PeriodicJob, PeriodicJobOpts},
+};
 use sqlx::PgPool;
 
-use crate::{config::ImportConfig, strava_imports};
+use crate::{
+    config::ImportConfig,
+    intervals::{Intervals, sync},
+    strava_imports,
+};
 
 /// Queue of the import jobs. Its worker count caps how many imports run at
 /// once on one machine.
@@ -23,14 +31,31 @@ pub async fn migrate(db: &PgPool) -> Result<(), riverqueue::migrate::Error> {
 
 /// The job client with every worker. Insert jobs through it; call
 /// [`Client::start`] to also work them.
-pub fn client(db: PgPool, imports: Arc<ImportConfig>) -> Result<Client, riverqueue::Error> {
+pub fn client(
+    db: PgPool,
+    imports: Arc<ImportConfig>,
+    intervals: Arc<Intervals>,
+) -> Result<Client, riverqueue::Error> {
     let mut workers = Workers::new();
     workers.add(strava_imports::ReadExportWorker {
         db: db.clone(),
         config: imports.clone(),
     })?;
+    workers.add(sync::SyncWorker {
+        db: db.clone(),
+        intervals,
+    })?;
+    workers.add(sync::SyncDueWorker { db: db.clone() })?;
     Client::builder(db)
         .workers(workers)
         .queue(IMPORT_QUEUE, QueueConfig::new(imports.workers))
+        .queue(sync::QUEUE, QueueConfig::new(4))
+        .periodic_job(PeriodicJob::with_options(
+            IntervalSchedule::new(std::time::Duration::from_secs(60 * 60))?,
+            || sync::SyncDue {},
+            PeriodicJobOpts::new()
+                .with_id("intervals_sync_due")
+                .with_run_on_start(true),
+        ))
         .build()
 }

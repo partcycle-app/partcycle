@@ -311,7 +311,43 @@ instead (`409 api_key_not_allowed` otherwise). A server without Intervals
 settings answers `409 intervals_not_configured`, one without an OAuth app
 `409 oauth_not_configured`.
 
-`GET /v1/intervals-connection` shows the linked athlete (`404` if none).
+`GET /v1/intervals-connection` shows the linked athlete (`404` if none),
+the sync state and the athlete's bikes in Intervals (`gear`, read when
+linking and at every sync; components, shoes and other gear are left out).
+
+**Setup and sync.** A new connection is in `status: setup`: nothing is
+imported until the user maps the bikes with
+`POST /v1/intervals-connection/setup` → `202`:
+
+```json
+{"bikes": [{"gear_id": "b1", "action": "assign", "bike_id": "..."},
+           {"gear_id": "b2", "action": "create", "retired": true},
+           {"gear_id": "b3", "action": "unassigned"}],
+ "without_gear": "<bike id or null>", "history_from": "2025-01-01"}
+```
+
+Each bike shows a `suggested_bike_id` (same name) while unmapped. The
+connection turns `active` and a full sync from `history_from` (`null`:
+everything) runs in the background. Mapping again later, e.g. for a new bike,
+moves the rides that sit where the old mapping put them or nowhere; rides
+moved by hand stay. A ride's bike: mapped gear → that bike, no gear →
+`without_gear`, unmapped gear → none (the bike's `unassigned_rides` counts
+them). Codes: `unknown_gear`, `duplicate_gear`, `unknown_bike`.
+
+Active connections sync every six hours; `POST /v1/intervals-connection/sync`
+→ `202` asks for one now (`409 setup_required` before the setup). A sync
+rereads a few days before the last one, so late uploads and edits arrive.
+Rides follow the overlap rule (duplicates skipped, overlaps parked in
+`/v1/activity-conflicts`); rides already imported are updated in place
+(name, numbers, type; times only if they still fit; the bike only if the gear
+changed and the ride was where the old gear put it). Rides the user deletes
+or whose conflict they drop are not brought back. Only the summary is
+stored; Intervals' list carries no start point.
+
+Rides that Intervals got from Strava come back as empty stubs; they are only
+counted (`withheld_rides`) so the app can explain why they are missing.
+If Intervals revokes access, syncing stops with `sync_error: unauthorized`
+until the user links again.
 `DELETE /v1/intervals-connection` unlinks and revokes our app's access at
 Intervals; imported rides stay. Tokens and keys are stored encrypted
 (XChaCha20-Poly1305, bound to the user).
