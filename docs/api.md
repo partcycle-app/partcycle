@@ -166,3 +166,31 @@ Rules (codes in parentheses): the slot must exist on the parent's type
 and a slot holds one component at a time (`slot_occupied`); nothing hangs
 below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
+
+## Activities
+
+An activity is one ride as a slim summary: `started_at`, `distance`,
+`moving_time`, `elevation`, `type`, `bike_id`, an optional `name`, the
+`start` point (for the weather later) and its `source` with `external_id`.
+Tracks, streams and imported files are never stored; files are parsed and
+discarded. Usage of bikes and components is computed from these rows.
+
+- `type` is one of `ride`, `gravel_ride`, `mtb_ride`, `e_bike_ride`,
+  `e_mtb_ride`, `virtual_ride`. Component types decide which types they count
+  (`counted_activity_types`), e.g. tyres ignore `virtual_ride`.
+- `GET /v1/activities` lists newest first. Filters: `bike_id`,
+  `unassigned=true`, `from` (inclusive) and `to` (exclusive) on `started_at`.
+- `POST /v1/activities` records a ride by hand (`source: manual`). Without
+  `bike_id` it goes to the default bike, if there is one; `bike_id: null`
+  leaves it unassigned.
+- `PATCH /v1/activities/{id}` assigns it to another bike (`bike_id`, `null`
+  unassigns) or corrects fields. Imported activities keep `source` and
+  `external_id`.
+- `DELETE /v1/activities/{id}` removes it.
+
+**Duplicates.** One person rides one bike at a time, so two activities of a
+user that start at most two minutes apart are the same ride, whatever their
+source. Creating or moving an activity onto another one fails with
+`409 duplicate_activity`; imports skip such rides and report them. Imports
+also match on `source` and `external_id`, so importing the same file or export
+again adds nothing.

@@ -1659,10 +1659,495 @@
           }
         }
       }
+    },
+    "/v1/activities": {
+      "get": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "List activities, newest first.",
+        "operationId": "list_activities",
+        "parameters": [
+          {
+            "name": "bike_id",
+            "in": "query",
+            "description": "Only activities of this bike.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unassigned",
+            "in": "query",
+            "description": "`true`: only activities without a bike.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only activities that started at or after this time.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only activities that started before this time.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Timestamp"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Activities, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Activity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Record an activity by hand.",
+        "operationId": "create_activity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateActivity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`duplicate_activity`: another activity starts within two minutes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed, e.g. `unknown_bike` or `invalid_distance`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/activities/{id}": {
+      "get": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Get an activity.",
+        "operationId": "get_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Activity id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Delete an activity.",
+        "description": "Deleting an imported activity does not block importing it again.",
+        "operationId": "delete_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Activity id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Update an activity (JSON merge patch), e.g. assign it to another bike.",
+        "description": "Imported activities can be corrected too; they keep their source and\nexternal id, so importing the same file again still finds them.",
+        "operationId": "update_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Activity id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateActivity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`duplicate_activity`: the new start time is within two minutes of another activity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed, e.g. `unknown_bike`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Activity": {
+        "type": "object",
+        "description": "One ride as a summary.",
+        "required": [
+          "id",
+          "type",
+          "started_at",
+          "distance",
+          "moving_time",
+          "source",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The bike it was ridden on; `null` while unassigned."
+          },
+          "type": {
+            "$ref": "#/components/schemas/ActivityType"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Feierabendrunde"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres."
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds in motion."
+          },
+          "elevation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres climbed."
+          },
+          "start": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Point",
+                "description": "First recorded position, used for the weather at the ride."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "external_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id of the activity at its source, e.g. the Strava activity id;\n`null` for manual entries."
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "ActivityType": {
+        "type": "string",
+        "description": "Kind of ride. Decides which components count it, e.g. tyres ignore\n`virtual_ride` (see `counted_activity_types` of the component types).",
+        "enum": [
+          "ride",
+          "gravel_ride",
+          "mtb_ride",
+          "e_bike_ride",
+          "e_mtb_ride",
+          "virtual_ride"
+        ]
+      },
       "Bike": {
         "type": "object",
         "description": "A bike with its total usage.",
@@ -1744,7 +2229,7 @@
           },
           "is_default": {
             "type": "boolean",
-            "description": "Activities without a bike are assigned to the default bike."
+            "description": "New activities go to the default bike unless the client picks a bike\nor leaves them unassigned."
           },
           "usage": {
             "$ref": "#/components/schemas/Usage",
@@ -1943,6 +2428,68 @@
               "$ref": "#/components/schemas/Slot"
             },
             "description": "Places on a component of this type where other components are\nmounted, in display order. Each holds one component at a time."
+          }
+        }
+      },
+      "CreateActivity": {
+        "type": "object",
+        "required": [
+          "type",
+          "started_at",
+          "distance",
+          "moving_time"
+        ],
+        "properties": {
+          "bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Omitted: the default bike, if there is one. `null`: unassigned."
+          },
+          "type": {
+            "$ref": "#/components/schemas/ActivityType"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres.",
+            "minimum": 0
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds.",
+            "minimum": 0
+          },
+          "elevation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres climbed.",
+            "minimum": 0
+          },
+          "start": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Point"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -2356,6 +2903,106 @@
           }
         }
       },
+      "Page_Activity": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One ride as a summary.",
+              "required": [
+                "id",
+                "type",
+                "started_at",
+                "distance",
+                "moving_time",
+                "source",
+                "created_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "bike_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The bike it was ridden on; `null` while unassigned."
+                },
+                "type": {
+                  "$ref": "#/components/schemas/ActivityType"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "Feierabendrunde"
+                },
+                "started_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "distance": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Metres."
+                },
+                "moving_time": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Seconds in motion."
+                },
+                "elevation": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Metres climbed."
+                },
+                "start": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Point",
+                      "description": "First recorded position, used for the weather at the ride."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "$ref": "#/components/schemas/Source"
+                },
+                "external_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id of the activity at its source, e.g. the Strava activity id;\n`null` for manual entries."
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Page_Bike": {
         "type": "object",
         "required": [
@@ -2445,7 +3092,7 @@
                 },
                 "is_default": {
                   "type": "boolean",
-                  "description": "Activities without a bike are assigned to the default bike."
+                  "description": "New activities go to the default bike unless the client picks a bike\nor leaves them unassigned."
                 },
                 "usage": {
                   "$ref": "#/components/schemas/Usage",
@@ -2710,6 +3357,30 @@
           }
         }
       },
+      "Point": {
+        "type": "object",
+        "description": "A position in WGS 84 degrees.",
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "properties": {
+          "lat": {
+            "type": "number",
+            "format": "double",
+            "example": 47.99,
+            "maximum": 90,
+            "minimum": -90
+          },
+          "lon": {
+            "type": "number",
+            "format": "double",
+            "example": 7.85,
+            "maximum": 180,
+            "minimum": -180
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "description": "Problem details (RFC 9457), as documented in the OpenAPI description.",
@@ -2827,6 +3498,18 @@
           }
         }
       },
+      "Source": {
+        "type": "string",
+        "description": "Where an activity came from.",
+        "enum": [
+          "manual",
+          "fit",
+          "gpx",
+          "tcx",
+          "strava",
+          "intervals"
+        ]
+      },
       "Timestamp": {
         "type": "string",
         "format": "date-time",
@@ -2843,6 +3526,80 @@
           "at": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When it came off."
+          }
+        }
+      },
+      "UpdateActivity": {
+        "type": "object",
+        "description": "Merge patch of an activity: absent keeps, `null` clears.",
+        "properties": {
+          "bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Another bike, or `null` to unassign."
+          },
+          "type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "elevation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "start": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Point"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -2992,6 +3749,10 @@
     {
       "name": "mounts",
       "description": "Which component hung where and when: history, moves and replacements"
+    },
+    {
+      "name": "activities",
+      "description": "Rides as slim summaries: entered by hand or imported, assigned to a bike"
     }
   ]
 }

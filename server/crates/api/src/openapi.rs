@@ -31,6 +31,7 @@ use crate::{auth::SESSION_COOKIE, error::Problem};
         (name = "bikes", description = "Bikes with their mounted components and usage"),
         (name = "components", description = "Parts such as chains, wheels, tyres or bearings, with usage"),
         (name = "mounts", description = "Which component hung where and when: history, moves and replacements"),
+        (name = "activities", description = "Rides as slim summaries: entered by hand or imported, assigned to a bike"),
     ),
 )]
 pub struct ApiDoc;
