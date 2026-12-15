@@ -2712,36 +2712,29 @@
         }
       }
     },
-    "/v1/intervals-authorizations": {
-      "post": {
+    "/v1/integrations": {
+      "get": {
         "tags": [
-          "intervals"
+          "integrations"
         ],
-        "summary": "Start linking an Intervals.icu account (OAuth).",
-        "operationId": "create_authorization",
+        "summary": "All providers, with the user's links.",
+        "operationId": "list_integrations",
         "responses": {
-          "201": {
-            "description": "Started; valid for ten minutes",
+          "200": {
+            "description": "Every provider, linked or not",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Authorization"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Integration"
+                  }
                 }
               }
             }
           },
           "401": {
             "description": "Missing or invalid session",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "`oauth_not_configured`: this server has no Intervals.icu app",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2763,20 +2756,31 @@
         }
       }
     },
-    "/v1/intervals-connection": {
-      "get": {
+    "/v1/integrations/{provider}/authorizations": {
+      "post": {
         "tags": [
-          "intervals"
+          "integrations"
         ],
-        "summary": "The linked Intervals.icu account.",
-        "operationId": "get_connection",
+        "summary": "Start linking an account (OAuth).",
+        "operationId": "create_authorization",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
         "responses": {
-          "200": {
-            "description": "Linked",
+          "201": {
+            "description": "Started; valid for ten minutes",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IntervalsConnection"
+                  "$ref": "#/components/schemas/Authorization"
                 }
               }
             }
@@ -2792,7 +2796,79 @@
             }
           },
           "404": {
-            "description": "`not_found`: no account linked",
+            "description": "`not_found`: unknown provider",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`integrations_not_configured`, or `oauth_not_configured`: this server has no OAuth app for the provider",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/{provider}": {
+      "get": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "The linked account at a provider.",
+        "operationId": "get_integration",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: unknown provider or no account linked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2815,10 +2891,21 @@
       },
       "put": {
         "tags": [
-          "intervals"
+          "integrations"
         ],
-        "summary": "Link an Intervals.icu account, or replace the linked one.",
-        "operationId": "put_connection",
+        "summary": "Link an account, or replace the linked one.",
+        "operationId": "put_integration",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2835,7 +2922,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IntervalsConnection"
+                  "$ref": "#/components/schemas/Connection"
                 }
               }
             }
@@ -2850,8 +2937,18 @@
               }
             }
           },
+          "404": {
+            "description": "`not_found`: unknown provider",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
-            "description": "`oauth_not_configured`, `api_key_not_allowed`, `intervals_not_configured`, or `athlete_already_linked` (linked to another user)",
+            "description": "`integrations_not_configured`, `oauth_not_configured`, `api_key_not_allowed`, or `account_already_linked` (linked to another user)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2861,7 +2958,7 @@
             }
           },
           "422": {
-            "description": "`invalid_state` (unknown, expired or someone else's), `intervals_rejected` (code or key refused), or `invalid_body`",
+            "description": "`invalid_state` (unknown, expired or someone else's), `provider_rejected` (code or key refused), or `invalid_body`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2871,7 +2968,7 @@
             }
           },
           "502": {
-            "description": "`intervals_unavailable`: Intervals.icu did not answer properly; try again",
+            "description": "`provider_unavailable`: the provider did not answer properly; try again",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2894,10 +2991,21 @@
       },
       "delete": {
         "tags": [
-          "intervals"
+          "integrations"
         ],
-        "summary": "Unlink the Intervals.icu account. Rides already imported stay.",
-        "operationId": "delete_connection",
+        "summary": "Unlink an account. Rides already imported stay.",
+        "operationId": "delete_integration",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Unlinked"
@@ -2913,7 +3021,7 @@
             }
           },
           "404": {
-            "description": "`not_found`: no account linked",
+            "description": "`not_found`: unknown provider or no account linked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2935,19 +3043,30 @@
         }
       }
     },
-    "/v1/intervals-connection/setup": {
+    "/v1/integrations/{provider}/setup": {
       "post": {
         "tags": [
-          "intervals"
+          "integrations"
         ],
-        "summary": "Map the Intervals bikes and start importing.",
-        "description": "Can be sent again any time, e.g. for a new bike: rides from Intervals\nthat sit where the old mapping put them (or nowhere) move along; rides\nmoved by hand stay. Each call queues a full sync from `history_from`.",
-        "operationId": "setup_connection",
+        "summary": "Map the provider's bikes and start importing.",
+        "description": "Can be sent again any time, e.g. for a new bike: rides from the provider\nthat sit where the old mapping put them (or nowhere) move along; rides\nmoved by hand stay. Each call queues a full sync from `history_from`.",
+        "operationId": "setup_integration",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetupIntervals"
+                "$ref": "#/components/schemas/Setup"
               }
             }
           },
@@ -2959,7 +3078,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IntervalsConnection"
+                  "$ref": "#/components/schemas/Connection"
                 }
               }
             }
@@ -2975,7 +3094,7 @@
             }
           },
           "404": {
-            "description": "`not_found`: no account linked",
+            "description": "`not_found`: unknown provider or no account linked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3007,13 +3126,24 @@
         }
       }
     },
-    "/v1/intervals-connection/sync": {
+    "/v1/integrations/{provider}/sync": {
       "post": {
         "tags": [
-          "intervals"
+          "integrations"
         ],
         "summary": "Sync now, e.g. after recording a ride. Reads the last few days.",
         "operationId": "request_sync",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
         "responses": {
           "202": {
             "description": "Queued (or already waiting)"
@@ -3029,7 +3159,7 @@
             }
           },
           "404": {
-            "description": "`not_found`: no account linked",
+            "description": "`not_found`: unknown provider or no account linked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3243,7 +3373,7 @@
         "properties": {
           "authorize_url": {
             "type": "string",
-            "description": "Open this in the browser. Intervals sends the user back to the\nconfigured redirect URI with `code` and `state`."
+            "description": "Open this in the browser. The provider sends the user back to the\nconfigured redirect URI with `code` and `state`."
           },
           "state": {
             "type": "string",
@@ -3562,6 +3692,101 @@
               "$ref": "#/components/schemas/Slot"
             },
             "description": "Places on a component of this type where other components are\nmounted, in display order. Each holds one component at a time."
+          }
+        }
+      },
+      "Connection": {
+        "type": "object",
+        "description": "A linked account.",
+        "required": [
+          "provider",
+          "account_id",
+          "method",
+          "connected_at",
+          "status",
+          "withheld_rides",
+          "gear"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "account_id": {
+            "type": "string",
+            "description": "The account at the provider, e.g. Intervals' athlete id.",
+            "example": "i12345"
+          },
+          "account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Granted OAuth scopes; `null` for API keys.",
+            "example": "ACTIVITY:READ"
+          },
+          "connected_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectionStatus"
+          },
+          "history_from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Day",
+                "description": "First day imported; `null`: everything."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "without_gear_bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Bike for rides without gear at the provider; `null`: unassigned."
+          },
+          "synced_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When the last sync that went through started."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sync_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why syncing stopped: `unauthorized` (access revoked at the provider,\nlink again). `null` while all is well."
+          },
+          "withheld_rides": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rides the provider has but does not pass on. Intervals: those it got\nfrom Strava; connect the device to Intervals directly, and import\nolder ones from the Strava export."
+          },
+          "gear": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderBike"
+            },
+            "description": "The account's bikes at the provider, for the mapping."
           }
         }
       },
@@ -4150,148 +4375,34 @@
           }
         }
       },
-      "IntervalsBike": {
+      "Integration": {
         "type": "object",
-        "description": "A bike as Intervals knows it.",
+        "description": "A provider and whether the user linked it.",
         "required": [
-          "id",
-          "retired",
-          "unassigned_rides"
+          "provider",
+          "methods"
         ],
         "properties": {
-          "id": {
-            "type": "string",
-            "description": "Intervals' gear id, e.g. `b12345`.",
-            "example": "b12345"
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
           },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "retired": {
-            "type": "boolean"
-          },
-          "distance": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Metres, as Intervals counts them."
-          },
-          "bike_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The app bike its rides go to; `null`: not mapped (rides unassigned)."
-          },
-          "suggested_bike_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "When not mapped: an app bike with the same name."
-          },
-          "unassigned_rides": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Rides from Intervals with this gear that have no bike, e.g. because\nthe gear was new. Mapping it moves them."
-          }
-        }
-      },
-      "IntervalsConnection": {
-        "type": "object",
-        "description": "The linked Intervals.icu account.",
-        "required": [
-          "athlete_id",
-          "method",
-          "connected_at",
-          "status",
-          "withheld_rides",
-          "gear"
-        ],
-        "properties": {
-          "athlete_id": {
-            "type": "string",
-            "description": "Intervals' athlete id, e.g. `i12345`.",
-            "example": "i12345"
-          },
-          "athlete_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "method": {
-            "$ref": "#/components/schemas/Method"
-          },
-          "scope": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Granted OAuth scopes; `null` for API keys.",
-            "example": "ACTIVITY:READ"
-          },
-          "connected_at": {
-            "$ref": "#/components/schemas/Timestamp"
-          },
-          "status": {
-            "$ref": "#/components/schemas/ConnectionStatus"
-          },
-          "history_from": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Day",
-                "description": "First day imported; `null`: everything."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "without_gear_bike_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "Bike for rides without gear in Intervals; `null`: unassigned."
-          },
-          "synced_at": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp",
-                "description": "When the last sync that went through started."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "sync_error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why syncing stopped: `unauthorized` (access revoked at Intervals,\nlink again). `null` while all is well."
-          },
-          "withheld_rides": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Rides Intervals has but does not pass on: those it got from Strava.\nConnect the device to Intervals directly; import older ones from the\nStrava export."
-          },
-          "gear": {
+          "methods": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/IntervalsBike"
+              "$ref": "#/components/schemas/Method"
             },
-            "description": "The athlete's bikes in Intervals, for the mapping."
+            "description": "How users can link it on this server; empty: not offered here."
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Connection",
+                "description": "The linked account; `null`: not linked."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -4299,7 +4410,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "The `code` and `state` Intervals redirected the user back with.",
+            "description": "The `code` and `state` the provider redirected the user back with.",
             "required": [
               "state",
               "code",
@@ -4322,7 +4433,7 @@
           },
           {
             "type": "object",
-            "description": "The key from Intervals' settings (\"Developer Settings\"). Only where\nthe server allows it.",
+            "description": "A personal API key (Intervals: \"Developer Settings\"). Only where\nthe server allows it.",
             "required": [
               "api_key",
               "method"
@@ -5131,6 +5242,67 @@
           }
         }
       },
+      "Provider": {
+        "type": "string",
+        "description": "A service rides come from.",
+        "enum": [
+          "intervals"
+        ]
+      },
+      "ProviderBike": {
+        "type": "object",
+        "description": "A bike as the provider knows it.",
+        "required": [
+          "id",
+          "retired",
+          "unassigned_rides"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The provider's gear id, e.g. Intervals' `b12345`.",
+            "example": "b12345"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retired": {
+            "type": "boolean"
+          },
+          "distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres, as the provider counts them."
+          },
+          "bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The app bike its rides go to; `null`: not mapped (rides unassigned)."
+          },
+          "suggested_bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "When not mapped: an app bike with the same name."
+          },
+          "unassigned_rides": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rides with this gear that have no bike, e.g. because the gear was\nnew. Mapping it moves them."
+          }
+        }
+      },
       "ReplaceComponent": {
         "type": "object",
         "required": [
@@ -5195,7 +5367,7 @@
           }
         }
       },
-      "SetupIntervals": {
+      "Setup": {
         "type": "object",
         "required": [
           "bikes"
@@ -5206,7 +5378,7 @@
             "items": {
               "$ref": "#/components/schemas/GearMapping"
             },
-            "description": "Intervals bikes not listed keep their current mapping (none at first:\ntheir rides stay unassigned)."
+            "description": "The provider's bikes not listed keep their current mapping (none at\nfirst: their rides stay unassigned)."
           },
           "without_gear": {
             "type": [
@@ -5214,13 +5386,13 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Bike for rides without gear in Intervals; `null`: unassigned."
+            "description": "Bike for rides without gear at the provider; `null`: unassigned."
           },
           "history_from": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Day",
-                "description": "First day to import; absent or `null`: everything Intervals has."
+                "description": "First day to import; absent or `null`: everything the provider has."
               },
               {
                 "type": "null"
@@ -5743,8 +5915,8 @@
       "description": "One-off import of a Strava bulk export, with bike mapping"
     },
     {
-      "name": "intervals",
-      "description": "Linking an Intervals.icu account, the automatic source of rides"
+      "name": "integrations",
+      "description": "Linking accounts at other services (Intervals.icu) that rides come from automatically"
     }
   ]
 }

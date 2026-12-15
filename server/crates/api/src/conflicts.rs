@@ -19,6 +19,7 @@ use crate::{
     auth::CurrentUser,
     error::{ApiError, IdPath, Problem, QueryParams},
     fields::Timestamp,
+    integrations::Provider,
     pagination::{Page, PageParams},
 };
 
@@ -337,14 +338,14 @@ async fn drop_conflict(
     let Some((source, external_id)) = dropped else {
         return Err(ApiError::not_found());
     };
-    // The Intervals sync reads overlapping windows; it must not bring the
-    // ride back.
-    if source == "intervals" {
+    // A sync reads overlapping windows; it must not bring the ride back.
+    if let Some(provider) = Provider::from_source(&source) {
         sqlx::query(
-            "INSERT INTO intervals_dismissed (user_id, activity_id) VALUES ($1, $2)
-             ON CONFLICT DO NOTHING",
+            "INSERT INTO integration_dismissed (user_id, provider, external_id)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
         )
         .bind(auth.user_id)
+        .bind(provider.as_str())
         .bind(external_id)
         .execute(&state.db)
         .await?;

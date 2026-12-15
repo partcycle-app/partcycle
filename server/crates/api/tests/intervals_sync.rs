@@ -5,7 +5,10 @@ mod common;
 
 use std::time::Duration;
 
-use api::intervals::sync::{self, Report};
+use api::integrations::{
+    Provider,
+    sync::{self, Report},
+};
 use axum::http::StatusCode;
 use common::{Client, intervals::FakeIntervals};
 use serde_json::{Value, json};
@@ -35,7 +38,7 @@ impl Setup {
                 ],
             );
         }
-        let mut client = Client::with_intervals(db.clone(), fake.config());
+        let mut client = Client::with_integrations(db.clone(), fake.config());
         client.login("rider@example.com").await;
         client.migrate_jobs().await;
         let user_id = client.get("/v1/users/me").await.body["id"]
@@ -45,7 +48,7 @@ impl Setup {
             .unwrap();
         let linked = client
             .put(
-                "/v1/intervals-connection",
+                "/v1/integrations/intervals",
                 json!({ "method": "api_key", "api_key": "key-1" }),
             )
             .await;
@@ -68,10 +71,16 @@ impl Setup {
     }
 
     async fn sync(&self, full: bool) -> Report {
-        sync::sync(&self.db, &self.fake.config(), self.user_id, full)
-            .await
-            .unwrap()
-            .unwrap()
+        sync::sync(
+            &self.db,
+            &self.fake.config(),
+            Provider::Intervals,
+            self.user_id,
+            full,
+        )
+        .await
+        .unwrap()
+        .unwrap()
     }
 
     async fn bike(&self, name: &str) -> Uuid {
@@ -86,7 +95,7 @@ impl Setup {
 
     async fn setup(&self, body: Value) -> common::Reply {
         self.client
-            .post("/v1/intervals-connection/setup", body)
+            .post("/v1/integrations/intervals/setup", body)
             .await
     }
 
@@ -123,7 +132,7 @@ fn strava_stub(id: &str, start_local: &str) -> Value {
 async fn linking_reads_the_bikes_for_the_mapping(db: PgPool) {
     let s = Setup::new(db).await;
     let gravel = s.bike("gravel").await;
-    let got = s.client.get("/v1/intervals-connection").await.body;
+    let got = s.client.get("/v1/integrations/intervals").await.body;
     assert_eq!(got["status"], "setup");
     let gear = got["gear"].as_array().unwrap();
     // Only bikes: no components, no shoes.
@@ -147,7 +156,7 @@ async fn linking_reads_the_bikes_for_the_mapping(db: PgPool) {
     assert!(s.activities().await.is_empty());
     let early = s
         .client
-        .post("/v1/intervals-connection/sync", json!({}))
+        .post("/v1/integrations/intervals/sync", json!({}))
         .await;
     assert_eq!(early.status, StatusCode::CONFLICT);
     assert_eq!(early.code(), "setup_required");
@@ -230,7 +239,7 @@ async fn sync_stores_rides_by_the_mapping(db: PgPool) {
     assert_eq!(created["name"], "Old MTB");
     assert!(created["retired_at"].is_string());
 
-    let got = s.client.get("/v1/intervals-connection").await.body;
+    let got = s.client.get("/v1/integrations/intervals").await.body;
     assert_eq!(got["withheld_rides"], 2);
     assert!(got["synced_at"].is_string());
 
@@ -240,7 +249,7 @@ async fn sync_stores_rides_by_the_mapping(db: PgPool) {
     assert_eq!(again.updated, 4);
     assert_eq!(s.activities().await.len(), 4);
     assert_eq!(
-        s.client.get("/v1/intervals-connection").await.body["withheld_rides"],
+        s.client.get("/v1/integrations/intervals").await.body["withheld_rides"],
         2
     );
 }
@@ -308,7 +317,7 @@ async fn new_gear_waits_unassigned_until_mapped(db: PgPool) {
     )]);
     s.sync(true).await;
     assert_eq!(s.activities().await[0]["bike_id"], json!(null));
-    let got = s.client.get("/v1/intervals-connection").await.body;
+    let got = s.client.get("/v1/integrations/intervals").await.body;
     let b3 = got["gear"]
         .as_array()
         .unwrap()
@@ -414,14 +423,14 @@ async fn revoked_access_stops_syncing(db: PgPool) {
     s.client.start_jobs().await;
     assert_eq!(
         s.client
-            .post("/v1/intervals-connection/sync", json!({}))
+            .post("/v1/integrations/intervals/sync", json!({}))
             .await
             .status,
         StatusCode::ACCEPTED
     );
     let mut got = Value::Null;
     for _ in 0..200 {
-        got = s.client.get("/v1/intervals-connection").await.body;
+        got = s.client.get("/v1/integrations/intervals").await.body;
         if got["sync_error"] == "unauthorized" {
             break;
         }

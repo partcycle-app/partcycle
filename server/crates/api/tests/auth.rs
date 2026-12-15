@@ -41,7 +41,7 @@ impl TestApp {
                 mailer,
                 true,
                 api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
-                api::intervals::Intervals::disabled(),
+                api::integrations::Integrations::disabled(),
             )
             .unwrap(),
         );

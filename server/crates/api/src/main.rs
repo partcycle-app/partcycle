@@ -52,7 +52,7 @@ async fn main() -> anyhow::Result<()> {
         mailer,
         config.cookie_secure,
         config.imports,
-        config.intervals,
+        config.integrations,
     )
     .context("failed to set up jobs")?;
     let mut job_runner = state.jobs.start().context("failed to start job workers")?;
