@@ -62,6 +62,10 @@ them, which is what you want locally. Settings:
 | `INTERVALS_WEBHOOK_SECRET` | unset | The webhook secret from your Intervals.icu app page; set the app's webhook URL to `https://<server>/v1/intervals-webhooks`. Without it, rides arrive with the six-hourly sync or when the user asks |
 | `INTERVALS_BASE_URL` | `https://intervals.icu` | Only for tests against a fake |
 
+All outgoing TLS (Postgres, SMTP, Intervals.icu) uses rustls with the
+aws-lc-rs provider, which offers the post-quantum hybrid key exchange
+X25519MLKEM768 first; CI fails if `ring` comes back into the build.
+
 Background jobs run in the app itself on [River](https://riverqueue.com)
 (`riverqueue`): jobs live in Postgres next to the data, and River creates its
 own tables at startup.
