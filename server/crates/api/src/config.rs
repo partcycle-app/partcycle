@@ -4,7 +4,10 @@ use anyhow::Context;
 
 use crate::{
     crypto::Cipher,
-    intervals::{self, Intervals, client::OAuthApp},
+    integrations::{
+        Integrations,
+        intervals::{self, Intervals, client::OAuthApp},
+    },
 };
 
 #[derive(Debug, Clone)]
@@ -17,7 +20,7 @@ pub struct Config {
     pub mail_from: String,
     pub cookie_secure: bool,
     pub imports: ImportConfig,
-    pub intervals: Intervals,
+    pub integrations: Integrations,
 }
 
 /// Limits and storage for imports that run as background jobs.
@@ -91,7 +94,7 @@ impl Config {
             mail_from,
             cookie_secure,
             imports: ImportConfig::from_env()?,
-            intervals: intervals_from_env()?,
+            integrations: integrations_from_env()?,
         })
     }
 }
@@ -100,8 +103,21 @@ fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
 }
 
-/// Intervals.icu linking: `TOKEN_ENCRYPTION_KEY` (64 hex digits) is needed
-/// for any of it. OAuth needs `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`
+/// Linking accounts: `TOKEN_ENCRYPTION_KEY` (64 hex digits) is needed for
+/// any of it. Then each provider's settings.
+fn integrations_from_env() -> anyhow::Result<Integrations> {
+    let cipher = env("TOKEN_ENCRYPTION_KEY")
+        .map(|key| Cipher::from_hex(&key))
+        .transpose()
+        .context("TOKEN_ENCRYPTION_KEY")?;
+    let intervals = intervals_from_env()?;
+    if cipher.is_none() && (intervals.oauth.is_some() || intervals.allow_api_key) {
+        anyhow::bail!("Intervals.icu linking needs TOKEN_ENCRYPTION_KEY (32 bytes as hex)");
+    }
+    Ok(Integrations { cipher, intervals })
+}
+
+/// Intervals.icu: OAuth needs `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`
 /// and `INTERVALS_REDIRECT_URI`; `INTERVALS_ALLOW_API_KEY=true` lets users
 /// link with a personal API key (self-hosting only). `INTERVALS_BASE_URL`
 /// overrides `https://intervals.icu`.
@@ -133,17 +149,9 @@ fn intervals_from_env() -> anyhow::Result<Intervals> {
             anyhow::bail!("INTERVALS_ALLOW_API_KEY must be true or false, got {other:?}")
         }
     };
-    let cipher = env("TOKEN_ENCRYPTION_KEY")
-        .map(|key| Cipher::from_hex(&key))
-        .transpose()
-        .context("TOKEN_ENCRYPTION_KEY")?;
-    if cipher.is_none() && (oauth.is_some() || allow_api_key) {
-        anyhow::bail!("Intervals.icu linking needs TOKEN_ENCRYPTION_KEY (32 bytes as hex)");
-    }
     Ok(Intervals {
         client,
         oauth,
         allow_api_key,
-        cipher,
     })
 }

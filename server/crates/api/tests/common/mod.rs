@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use api::{
     AppState,
     config::ImportConfig,
-    intervals::Intervals,
+    integrations::Integrations,
     mail::{Email, Mailer},
     routes,
 };
@@ -62,20 +62,24 @@ impl Client {
 
     /// An app with changed import settings.
     pub fn with_imports(db: PgPool, change: impl FnOnce(&mut ImportConfig)) -> Self {
-        Self::build(db, change, Intervals::disabled())
+        Self::build(db, change, Integrations::disabled())
     }
 
-    /// An app that talks to Intervals.icu as configured.
-    pub fn with_intervals(db: PgPool, intervals: Intervals) -> Self {
-        Self::build(db, |_| {}, intervals)
+    /// An app that talks to the providers as configured.
+    pub fn with_integrations(db: PgPool, integrations: Integrations) -> Self {
+        Self::build(db, |_| {}, integrations)
     }
 
-    fn build(db: PgPool, change: impl FnOnce(&mut ImportConfig), intervals: Intervals) -> Self {
+    fn build(
+        db: PgPool,
+        change: impl FnOnce(&mut ImportConfig),
+        integrations: Integrations,
+    ) -> Self {
         let (mailer, outbox) = Mailer::memory();
         let spool = tempfile::tempdir().unwrap();
         let mut imports = ImportConfig::with_spool_dir(spool.path().to_owned());
         change(&mut imports);
-        let state = AppState::new(db.clone(), mailer, true, imports, intervals).unwrap();
+        let state = AppState::new(db.clone(), mailer, true, imports, integrations).unwrap();
         Self {
             app: routes::router(state.clone()),
             outbox,

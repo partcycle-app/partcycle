@@ -10,54 +10,7 @@ use std::{sync::Arc, time::Duration};
 use reqwest::{StatusCode, Url, header};
 use serde::Deserialize;
 
-/// How we authenticate as an athlete.
-#[derive(Clone)]
-pub enum Credentials {
-    /// Access token from the OAuth flow (`Authorization: Bearer`).
-    Token(String),
-    /// The athlete's personal API key (basic auth, user `API_KEY`).
-    ApiKey(String),
-}
-
-impl std::fmt::Debug for Credentials {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Token(_) => "Token(..)",
-            Self::ApiKey(_) => "ApiKey(..)",
-        })
-    }
-}
-
-#[derive(Debug)]
-pub enum Error {
-    /// 401/403: the token or key no longer works (revoked, deleted app).
-    Unauthorized,
-    /// 404 for the athlete or a resource.
-    NotFound,
-    /// 429: retry after this many seconds.
-    RateLimited(u64),
-    /// Anything else: network trouble, 5xx, a body we can't read.
-    Other(anyhow::Error),
-}
-
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Unauthorized => f.write_str("Intervals.icu rejected the credentials"),
-            Self::NotFound => f.write_str("not found on Intervals.icu"),
-            Self::RateLimited(s) => write!(f, "rate limited by Intervals.icu, retry in {s} s"),
-            Self::Other(err) => write!(f, "Intervals.icu request failed: {err:#}"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
-impl From<reqwest::Error> for Error {
-    fn from(err: reqwest::Error) -> Self {
-        Self::Other(err.into())
-    }
-}
+pub use crate::integrations::{Credentials, UpstreamError as Error};
 
 /// The athlete behind a token or key.
 #[derive(Debug, Clone, Deserialize)]

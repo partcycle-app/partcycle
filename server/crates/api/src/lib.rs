@@ -8,7 +8,7 @@ pub mod crypto;
 pub mod error;
 pub mod fields;
 pub mod file_import;
-pub mod intervals;
+pub mod integrations;
 pub mod jobs;
 pub mod mail;
 pub mod mounts;
@@ -49,8 +49,8 @@ pub struct AppState {
     /// Inserts background jobs.
     pub jobs: riverqueue::Client,
     pub imports: std::sync::Arc<config::ImportConfig>,
-    /// Linking Intervals.icu accounts and reading rides from there.
-    pub intervals: std::sync::Arc<intervals::Intervals>,
+    /// Linking accounts at providers (Intervals.icu) and reading rides from there.
+    pub integrations: std::sync::Arc<integrations::Integrations>,
 }
 
 impl AppState {
@@ -61,7 +61,7 @@ impl AppState {
         mailer: mail::Mailer,
         cookie_secure: bool,
         imports: config::ImportConfig,
-        intervals: intervals::Intervals,
+        integrations: integrations::Integrations,
     ) -> Result<Self, riverqueue::Error> {
         let imports = std::sync::Arc::new(imports);
         Ok(Self {
@@ -70,7 +70,7 @@ impl AppState {
             mailer,
             cookie_secure,
             imports,
-            intervals: std::sync::Arc::new(intervals),
+            integrations: std::sync::Arc::new(integrations),
         })
     }
 }
