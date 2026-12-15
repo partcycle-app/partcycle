@@ -334,7 +334,12 @@ moved by hand stay. A ride's bike: mapped gear → that bike, no gear →
 `without_gear`, unmapped gear → none (the bike's `unassigned_rides` counts
 them). Codes: `unknown_gear`, `duplicate_gear`, `unknown_bike`.
 
-Active connections sync every six hours; `POST /v1/intervals-connection/sync`
+New rides arrive by webhook: Intervals posts `{"secret", "events": [{"athlete_id",
+"type", "timestamp"}]}` to `POST /v1/intervals-webhooks` (public, checked by
+the shared secret: `403 invalid_webhook_secret`; `404` where the server has
+no secret). Every `ACTIVITY_*` event queues a sync of that athlete's last days;
+bursts within a minute fold into one. Other events are ignored. Besides that,
+active connections sync every six hours; `POST /v1/intervals-connection/sync`
 → `202` asks for one now (`409 setup_required` before the setup). A sync
 rereads a few days before the last one, so late uploads and edits arrive.
 Rides follow the overlap rule (duplicates skipped, overlaps parked in

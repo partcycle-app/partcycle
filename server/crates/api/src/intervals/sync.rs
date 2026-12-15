@@ -46,7 +46,13 @@ const OVERLAP: Duration = Duration::days(3);
     kind = "intervals_sync",
     queue = "intervals",
     max_attempts = 5,
-    unique(by_args, by_state(available, pending, retryable, running, scheduled))
+    // One waiting per user and minute: bursts of webhooks fold into one
+    // sync, while an event during a running sync still gets one of its own.
+    unique(
+        by_args,
+        by_period = "1m",
+        by_state(available, pending, retryable, running, scheduled)
+    )
 )]
 pub struct IntervalsSync {
     pub user_id: Uuid,

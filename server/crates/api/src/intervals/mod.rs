@@ -15,6 +15,7 @@
 
 pub mod client;
 pub mod sync;
+mod webhooks;
 
 use std::collections::{HashMap, HashSet};
 
@@ -46,6 +47,9 @@ pub struct Intervals {
     pub allow_api_key: bool,
     /// Seals tokens and keys. Without it, linking is off altogether.
     pub cipher: Option<Cipher>,
+    /// Shared secret of the webhooks from our OAuth app; `None`: webhooks
+    /// off, syncing only on schedule.
+    pub webhook_secret: Option<String>,
 }
 
 impl Intervals {
@@ -57,6 +61,7 @@ impl Intervals {
             oauth: None,
             allow_api_key: false,
             cipher: None,
+            webhook_secret: None,
         }
     }
 
@@ -75,6 +80,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_connection, put_connection, delete_connection))
         .routes(routes!(setup_connection))
         .routes(routes!(request_sync))
+        .routes(routes!(webhooks::receive_webhook))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
