@@ -87,9 +87,14 @@ pub fn base64url(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    /// A fresh random key: test keys are not hard-coded secrets.
+    fn cipher() -> Cipher {
+        Cipher::new(&rand::random())
+    }
+
     #[test]
     fn round_trip() {
-        let cipher = Cipher::new(&[7; 32]);
+        let cipher = cipher();
         let sealed = cipher.seal(b"secret token", b"user-1");
         assert_ne!(&sealed[NONCE_LEN..NONCE_LEN + 12], b"secret token");
         assert_eq!(cipher.open(&sealed, b"user-1").unwrap(), b"secret token");
@@ -97,22 +102,22 @@ mod tests {
 
     #[test]
     fn wrong_aad_or_key_fails() {
-        let cipher = Cipher::new(&[7; 32]);
+        let cipher = cipher();
         let sealed = cipher.seal(b"secret token", b"user-1");
         assert!(cipher.open(&sealed, b"user-2").is_err());
-        assert!(Cipher::new(&[8; 32]).open(&sealed, b"user-1").is_err());
+        assert!(super::tests::cipher().open(&sealed, b"user-1").is_err());
         assert!(cipher.open(&sealed[..5], b"user-1").is_err());
     }
 
     #[test]
     fn nonces_differ() {
-        let cipher = Cipher::new(&[7; 32]);
+        let cipher = cipher();
         assert_ne!(cipher.seal(b"x", b""), cipher.seal(b"x", b""));
     }
 
     #[test]
     fn hex_key() {
-        assert!(Cipher::from_hex(&"ab".repeat(32)).is_ok());
+        assert!(Cipher::from_hex(&hex::encode(rand::random::<[u8; 32]>())).is_ok());
         assert!(Cipher::from_hex("abcd").is_err());
         assert!(Cipher::from_hex(&"zz".repeat(32)).is_err());
     }

@@ -48,6 +48,8 @@ pub struct Data {
 pub struct FakeIntervals {
     pub data: Arc<Mutex<Data>>,
     pub base: String,
+    /// The server's key, random per test.
+    cipher: Cipher,
 }
 
 impl FakeIntervals {
@@ -63,7 +65,11 @@ impl FakeIntervals {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        Self { data, base }
+        Self {
+            data,
+            base,
+            cipher: Cipher::new(&rand::random()),
+        }
     }
 
     /// Server settings pointing at this fake, with OAuth and API keys on.
@@ -76,7 +82,7 @@ impl FakeIntervals {
                 redirect_uri: REDIRECT_URI.to_owned(),
             }),
             allow_api_key: true,
-            cipher: Some(Cipher::new(&[42; 32])),
+            cipher: Some(self.cipher.clone()),
         }
     }
 
