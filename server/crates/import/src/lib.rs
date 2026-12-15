@@ -1,20 +1,46 @@
-//! Importing activities from files.
+//! Reading rides from activity files: FIT, GPX and TCX, plain or gzipped.
 //!
-//! A file is parsed into one summary per ride and then discarded: neither the
-//! file nor its track is stored. Parsing is pure and synchronous; the HTTP
-//! handlers run it on the blocking thread pool.
+//! A file becomes one summary per ride; nothing of the track is kept. Parsing
+//! is pure, synchronous and independent of the HTTP layer, so callers decide
+//! where it runs (blocking pool, worker threads, a job).
 
-pub mod files;
 pub mod fit;
 pub mod strava;
 pub mod track;
 
 use std::io::Read;
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 
-use crate::activities::{ActivityType, Point, Source};
+/// Kind of ride, as far as a file or export tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RideType {
+    Ride,
+    GravelRide,
+    MtbRide,
+    EBikeRide,
+    EMtbRide,
+    /// Indoor on a trainer.
+    VirtualRide,
+}
+
+/// A position in WGS 84 degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Point {
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// File format, detected from the content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Fit,
+    Gpx,
+    Tcx,
+}
 
 /// Largest file we parse after decompression. Long multi-day FIT files stay
 /// well below this; it guards against gzip bombs.
@@ -34,7 +60,7 @@ pub struct Summary {
     pub elevation: Option<f64>,
     pub start: Option<Point>,
     /// `None` if the activity is not a ride (a run, a swim, ...).
-    pub r#type: Option<ActivityType>,
+    pub r#type: Option<RideType>,
     pub name: Option<String>,
 }
 
@@ -42,7 +68,7 @@ pub struct Summary {
 /// rides in it (usually one).
 #[derive(Debug)]
 pub struct ParsedFile {
-    pub source: Source,
+    pub format: Format,
     /// SHA-256 of the (decompressed) content, hex.
     pub content_hash: String,
     pub activities: Vec<Summary>,
@@ -97,14 +123,14 @@ pub fn parse(bytes: &[u8]) -> Result<ParsedFile, FileError> {
     };
     let content_hash = hex::encode(Sha256::digest(bytes));
 
-    let (source, activities) = if fit::is_fit(bytes) {
-        (Source::Fit, fit::parse(bytes)?)
+    let (format, activities) = if fit::is_fit(bytes) {
+        (Format::Fit, fit::parse(bytes)?)
     } else {
         let text = std::str::from_utf8(bytes).map_err(|_| FileError::Unsupported)?;
         let text = text.trim_start_matches('\u{feff}');
         match track::detect(text) {
-            Some(track::Format::Gpx) => (Source::Gpx, vec![track::parse_gpx(text)?]),
-            Some(track::Format::Tcx) => (Source::Tcx, track::parse_tcx(text)?),
+            Some(track::Format::Gpx) => (Format::Gpx, vec![track::parse_gpx(text)?]),
+            Some(track::Format::Tcx) => (Format::Tcx, track::parse_tcx(text)?),
             None => return Err(FileError::Unsupported),
         }
     };
@@ -112,10 +138,27 @@ pub fn parse(bytes: &[u8]) -> Result<ParsedFile, FileError> {
         return Err(FileError::Invalid);
     }
     Ok(ParsedFile {
-        source,
+        format,
         content_hash,
         activities,
     })
+}
+
+/// Parses many files on all cores, keeping their order and whatever key
+/// the caller gives each file (a name, an index).
+pub fn parse_many<K, B>(files: Vec<(K, B)>) -> Vec<(K, Result<ParsedFile, FileError>)>
+where
+    K: Send,
+    B: AsRef<[u8]> + Send,
+{
+    use rayon::prelude::*;
+    files
+        .into_par_iter()
+        .map(|(key, bytes)| {
+            let parsed = parse(bytes.as_ref());
+            (key, parsed)
+        })
+        .collect()
 }
 
 fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, FileError> {
@@ -133,7 +176,7 @@ fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, FileError> {
 /// Maps a free-text sport (GPX `<type>`, TCX `Sport`, Strava activity type)
 /// to an activity type. Unknown texts count as a ride, since the user chose
 /// to import them for a bike; known non-cycling sports give `None`.
-pub fn type_from_text(raw: &str) -> Option<ActivityType> {
+pub fn type_from_text(raw: &str) -> Option<RideType> {
     let t = raw.trim().to_lowercase().replace(['-', ' '], "_");
     let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
     // Checked first, so "Virtual Run" or "Crosstrainer" are not taken for rides.
@@ -168,21 +211,21 @@ pub fn type_from_text(raw: &str) -> Option<ActivityType> {
     let mountain = has(&["mountain", "mtb", "downhill", "enduro"]);
     if ebike {
         return Some(if mountain {
-            ActivityType::EMtbRide
+            RideType::EMtbRide
         } else {
-            ActivityType::EBikeRide
+            RideType::EBikeRide
         });
     }
     if has(&["virtual", "indoor", "trainer", "spin", "zwift", "virtuell"]) {
-        return Some(ActivityType::VirtualRide);
+        return Some(RideType::VirtualRide);
     }
     if mountain {
-        return Some(ActivityType::MtbRide);
+        return Some(RideType::MtbRide);
     }
     if t.contains("gravel") {
-        return Some(ActivityType::GravelRide);
+        return Some(RideType::GravelRide);
     }
-    Some(ActivityType::Ride)
+    Some(RideType::Ride)
 }
 
 /// Great-circle distance in metres.
@@ -202,19 +245,19 @@ mod tests {
     #[test]
     fn sport_texts() {
         let cases = [
-            ("cycling", Some(ActivityType::Ride)),
-            ("Ride", Some(ActivityType::Ride)),
-            ("Biking", Some(ActivityType::Ride)),
-            ("Radfahrt", Some(ActivityType::Ride)),
-            ("gravel_cycling", Some(ActivityType::GravelRide)),
-            ("Gravel Ride", Some(ActivityType::GravelRide)),
-            ("mountain_biking", Some(ActivityType::MtbRide)),
-            ("Mountain Bike Ride", Some(ActivityType::MtbRide)),
-            ("E-Bike Ride", Some(ActivityType::EBikeRide)),
-            ("E-Mountain Bike Ride", Some(ActivityType::EMtbRide)),
-            ("Virtual Ride", Some(ActivityType::VirtualRide)),
-            ("Virtuelle Radfahrt", Some(ActivityType::VirtualRide)),
-            ("indoor_cycling", Some(ActivityType::VirtualRide)),
+            ("cycling", Some(RideType::Ride)),
+            ("Ride", Some(RideType::Ride)),
+            ("Biking", Some(RideType::Ride)),
+            ("Radfahrt", Some(RideType::Ride)),
+            ("gravel_cycling", Some(RideType::GravelRide)),
+            ("Gravel Ride", Some(RideType::GravelRide)),
+            ("mountain_biking", Some(RideType::MtbRide)),
+            ("Mountain Bike Ride", Some(RideType::MtbRide)),
+            ("E-Bike Ride", Some(RideType::EBikeRide)),
+            ("E-Mountain Bike Ride", Some(RideType::EMtbRide)),
+            ("Virtual Ride", Some(RideType::VirtualRide)),
+            ("Virtuelle Radfahrt", Some(RideType::VirtualRide)),
+            ("indoor_cycling", Some(RideType::VirtualRide)),
             ("running", None),
             ("Run", None),
             ("Wanderung", None),
@@ -222,8 +265,8 @@ mod tests {
             ("Crosstrainer", None),
             ("Spaziergang", None),
             ("Virtual Run", None),
-            ("", Some(ActivityType::Ride)),
-            ("Other", Some(ActivityType::Ride)),
+            ("", Some(RideType::Ride)),
+            ("Other", Some(RideType::Ride)),
         ];
         for (raw, expected) in cases {
             assert_eq!(type_from_text(raw), expected, "{raw}");

@@ -237,8 +237,7 @@ async fn reports_skipped_and_failed_files(db: PgPool) {
         },
     ]);
     let mut broken = fit::encode(&[Ride::default()]);
-    let n = broken.len();
-    broken[n - 1] ^= 0xff; // bad CRC
+    broken[14] = 0x0f; // first record: data of an undefined message type
     let reply = client
         .upload(
             IMPORT,

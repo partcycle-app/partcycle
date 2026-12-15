@@ -14,8 +14,7 @@ use std::{
 
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time};
 
-use super::{MAX_FILE_BYTES, type_from_text};
-use crate::activities::{ActivityType, Point};
+use crate::{MAX_FILE_BYTES, Point, RideType, type_from_text};
 
 /// A bike as named in the export.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -35,7 +34,7 @@ pub struct ExportRide {
     pub external_id: String,
     /// `ExportBike::key`, `None` if the ride had no gear.
     pub gear: Option<String>,
-    pub r#type: ActivityType,
+    pub r#type: RideType,
     pub name: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub started_at: OffsetDateTime,
@@ -261,7 +260,7 @@ fn parse_clock(raw: &str) -> Option<Time> {
 
 /// What an activity type text in the export says.
 enum Kind {
-    Ride(ActivityType),
+    Ride(RideType),
     NotARide,
     /// A language we do not know; the original file decides.
     Unknown,
@@ -316,7 +315,7 @@ pub fn read(
         }
         let file = text(&record, cols.filename)
             .and_then(|name| original(&name))
-            .and_then(|bytes| super::parse(&bytes).ok())
+            .and_then(|bytes| crate::parse(&bytes).ok())
             .and_then(|parsed| parsed.activities.into_iter().next());
         let r#type = match (csv_kind, &file) {
             (Kind::Ride(t), _) => t,
@@ -464,18 +463,18 @@ mod tests {
 
     #[test]
     fn kinds() {
-        assert!(matches!(kind("Ride"), Kind::Ride(ActivityType::Ride)));
+        assert!(matches!(kind("Ride"), Kind::Ride(RideType::Ride)));
         assert!(matches!(
             kind("Gravel Ride"),
-            Kind::Ride(ActivityType::GravelRide)
+            Kind::Ride(RideType::GravelRide)
         ));
         assert!(matches!(
             kind("Mountainbike-Fahrt"),
-            Kind::Ride(ActivityType::MtbRide)
+            Kind::Ride(RideType::MtbRide)
         ));
         assert!(matches!(
             kind("Virtuelle Radfahrt"),
-            Kind::Ride(ActivityType::VirtualRide)
+            Kind::Ride(RideType::VirtualRide)
         ));
         assert!(matches!(kind("Run"), Kind::NotARide));
         assert!(matches!(kind("Weight Training"), Kind::NotARide));
@@ -514,7 +513,7 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
         assert_eq!(road.start, None);
 
         let mtb = &export.rides[1];
-        assert_eq!(mtb.r#type, ActivityType::MtbRide);
+        assert_eq!(mtb.r#type, RideType::MtbRide);
         // The original file is more precise than the CSV and has the position.
         assert_eq!(mtb.started_at, datetime!(2024-09-10 18:00:03 UTC));
         assert_eq!(

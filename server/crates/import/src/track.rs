@@ -7,8 +7,8 @@ use quick_xml::{
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{FileError, Summary, haversine, type_from_text};
-use crate::activities::Point;
+use crate::Point;
+use crate::{FileError, Summary, haversine, type_from_text};
 
 /// Slower than this between two points counts as standing (m/s, 3.6 km/h).
 const MIN_MOVING_SPEED: f64 = 1.0;
@@ -446,7 +446,7 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
-    use crate::activities::ActivityType;
+    use crate::RideType;
 
     /// Points 0.001° of latitude (about 111 m) apart, 20 s each, with a
     /// two-minute stop in the middle and some elevation noise.
@@ -488,7 +488,7 @@ mod tests {
         let s = parse_gpx(&gpx()).unwrap();
         assert_eq!(s.started_at, datetime!(2027-03-01 10:00:20 UTC));
         assert_eq!(s.name.as_deref(), Some("Schauinsland & zurück"));
-        assert_eq!(s.r#type, Some(ActivityType::GravelRide));
+        assert_eq!(s.r#type, Some(RideType::GravelRide));
         assert!((s.distance - 6.0 * 111.2).abs() < 2.0, "{}", s.distance);
         // Six moving legs of 20 s; the stop does not count.
         assert_eq!(s.moving_time, 120.0);
@@ -558,7 +558,7 @@ mod tests {
                 lon: 7.85
             })
         );
-        assert_eq!(ride.r#type, Some(ActivityType::Ride));
+        assert_eq!(ride.r#type, Some(RideType::Ride));
         // No track points: the start comes from <Id>.
         assert_eq!(all[1].started_at, datetime!(2027-03-02 10:00:00 UTC));
         assert_eq!(all[1].r#type, None);

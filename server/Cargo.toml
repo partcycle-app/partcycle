@@ -14,8 +14,10 @@ csv = "1"
 fitparser = "0.12"
 flate2 = "1"
 hex = "0.4"
+import = { path = "crates/import" }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls-tls"] }
 quick-xml = "0.42"
+rayon = "1"
 rand = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -35,8 +35,8 @@ use crate::{
     conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
     fields::{MAX_NAME_LEN, Timestamp},
-    import::strava::{self, ExportBike, ExportRide},
 };
+use import::strava::{self, ExportBike, ExportRide};
 
 /// Largest export we accept. Exports carry every original file, so they
 /// get big; only `activities.csv`, `bikes.csv` and the files of rides are read.
@@ -626,7 +626,7 @@ async fn apply_import(
         };
         let new = NewActivity {
             bike_id,
-            r#type: ride.r#type,
+            r#type: ride.r#type.into(),
             name: ride
                 .name
                 .as_deref()
@@ -636,7 +636,7 @@ async fn apply_import(
             moving_time: ride.moving_time.round() as i64,
             elapsed_time: ride.elapsed_time.max(ride.moving_time).round() as i64,
             elevation: ride.elevation.map(|e| e.round() as i64),
-            start: ride.start,
+            start: ride.start.map(Into::into),
             source: Source::Strava,
             external_id: Some(ride.external_id.clone()),
         };
