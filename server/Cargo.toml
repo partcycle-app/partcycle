@@ -13,6 +13,7 @@ axum = { version = "0.8", features = ["multipart"] }
 fitparser = "0.12"
 flate2 = "1"
 hex = "0.4"
+import = { path = "crates/import" }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls-tls"] }
 quick-xml = "0.42"
 rand = "0.10"

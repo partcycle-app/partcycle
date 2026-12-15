@@ -4,8 +4,8 @@
 use fitparser::{FitDataRecord, Value, profile::MesgNum};
 use time::OffsetDateTime;
 
-use super::{FileError, Summary};
-use crate::activities::{ActivityType, Point};
+use crate::{FileError, Summary};
+use crate::{Point, RideType};
 
 /// A FIT file has `.FIT` at bytes 8..12 of its header.
 pub fn is_fit(bytes: &[u8]) -> bool {
@@ -53,24 +53,24 @@ fn point(lat: Option<f64>, lon: Option<f64>) -> Option<Point> {
 
 /// Maps FIT `sport` and `sub_sport` names to an activity type, `None` for
 /// anything that is not ridden on a bike.
-pub fn activity_type(sport: Option<&str>, sub_sport: Option<&str>) -> Option<ActivityType> {
+pub fn activity_type(sport: Option<&str>, sub_sport: Option<&str>) -> Option<RideType> {
     let sub = sub_sport.unwrap_or("");
     let indoor = matches!(sub, "indoor_cycling" | "virtual_activity" | "spin");
     match sport {
-        None => Some(ActivityType::Ride),
+        None => Some(RideType::Ride),
         Some("cycling") => Some(match sub {
-            "mountain" | "downhill" => ActivityType::MtbRide,
-            "gravel_cycling" | "cyclocross" => ActivityType::GravelRide,
-            "e_bike_mountain" | "e_bike_enduro" => ActivityType::EMtbRide,
-            "e_bike_fitness" => ActivityType::EBikeRide,
-            _ if indoor => ActivityType::VirtualRide,
-            _ => ActivityType::Ride,
+            "mountain" | "downhill" => RideType::MtbRide,
+            "gravel_cycling" | "cyclocross" => RideType::GravelRide,
+            "e_bike_mountain" | "e_bike_enduro" => RideType::EMtbRide,
+            "e_bike_fitness" => RideType::EBikeRide,
+            _ if indoor => RideType::VirtualRide,
+            _ => RideType::Ride,
         }),
         Some("e_biking") => Some(match sub {
-            "e_bike_mountain" | "e_bike_enduro" | "mountain" => ActivityType::EMtbRide,
-            _ => ActivityType::EBikeRide,
+            "e_bike_mountain" | "e_bike_enduro" | "mountain" => RideType::EMtbRide,
+            _ => RideType::EBikeRide,
         }),
-        Some("training" | "fitness_equipment") if indoor => Some(ActivityType::VirtualRide),
+        Some("training" | "fitness_equipment") if indoor => Some(RideType::VirtualRide),
         Some(_) => None,
     }
 }
@@ -177,32 +177,32 @@ mod tests {
     #[test]
     fn sports() {
         let t = |sport, sub| activity_type(sport, sub);
-        assert_eq!(t(Some("cycling"), Some("road")), Some(ActivityType::Ride));
-        assert_eq!(t(Some("cycling"), None), Some(ActivityType::Ride));
+        assert_eq!(t(Some("cycling"), Some("road")), Some(RideType::Ride));
+        assert_eq!(t(Some("cycling"), None), Some(RideType::Ride));
         assert_eq!(
             t(Some("cycling"), Some("gravel_cycling")),
-            Some(ActivityType::GravelRide)
+            Some(RideType::GravelRide)
         );
         assert_eq!(
             t(Some("cycling"), Some("mountain")),
-            Some(ActivityType::MtbRide)
+            Some(RideType::MtbRide)
         );
         assert_eq!(
             t(Some("cycling"), Some("virtual_activity")),
-            Some(ActivityType::VirtualRide)
+            Some(RideType::VirtualRide)
         );
         assert_eq!(
             t(Some("training"), Some("indoor_cycling")),
-            Some(ActivityType::VirtualRide)
+            Some(RideType::VirtualRide)
         );
         assert_eq!(
             t(Some("e_biking"), Some("e_bike_mountain")),
-            Some(ActivityType::EMtbRide)
+            Some(RideType::EMtbRide)
         );
-        assert_eq!(t(Some("e_biking"), None), Some(ActivityType::EBikeRide));
+        assert_eq!(t(Some("e_biking"), None), Some(RideType::EBikeRide));
         assert_eq!(t(Some("running"), Some("trail")), None);
         assert_eq!(t(Some("training"), Some("strength_training")), None);
-        assert_eq!(t(None, None), Some(ActivityType::Ride));
+        assert_eq!(t(None, None), Some(RideType::Ride));
     }
 
     #[test]

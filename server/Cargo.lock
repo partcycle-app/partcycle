@@ -44,12 +44,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
- "fitparser",
  "flate2",
  "hex",
  "http-body-util",
+ "import",
  "lettre",
- "quick-xml",
  "rand",
  "serde",
  "serde_json",
@@ -888,6 +887,19 @@ checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
+]
+
+[[package]]
+name = "import"
+version = "0.1.0"
+dependencies = [
+ "fitparser",
+ "flate2",
+ "hex",
+ "quick-xml",
+ "serde",
+ "sha2",
+ "time",
 ]
 
 [[package]]

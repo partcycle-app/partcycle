@@ -12,15 +12,15 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
-use super::ParsedFile;
 use crate::{
     AppState,
-    activities::{self, Clash, NewActivity},
+    activities::{self, ActivityType, Clash, NewActivity, Point},
     auth::CurrentUser,
     conflicts,
     error::{ApiError, Problem},
     fields::MAX_NAME_LEN,
 };
+use import::ParsedFile;
 
 /// Largest upload in one request, all files together.
 pub const MAX_UPLOAD_BYTES: usize = 100 * 1024 * 1024;
@@ -180,7 +180,7 @@ async fn import_files(
     let parsed = tokio::task::spawn_blocking(move || {
         files
             .into_iter()
-            .map(|(name, bytes)| (name, super::parse(&bytes)))
+            .map(|(name, bytes)| (name, import::parse(&bytes)))
             .collect::<Vec<_>>()
     })
     .await?;
@@ -232,7 +232,7 @@ async fn store(
             conflict_id: None,
             code: code.map(str::to_owned),
         };
-        let Some(r#type) = summary.r#type else {
+        let Some(r#type) = summary.r#type.map(ActivityType::from) else {
             results.push(result(Outcome::Skipped, None, Some("not_a_ride")));
             continue;
         };
@@ -249,8 +249,8 @@ async fn store(
             moving_time: summary.moving_time.round() as i64,
             elapsed_time: summary.elapsed_time.max(summary.moving_time).round() as i64,
             elevation: summary.elevation.map(|e| e.round() as i64),
-            start: summary.start,
-            source: parsed.source,
+            start: summary.start.map(Point::from),
+            source: parsed.format.into(),
             external_id: Some(external_id.clone()),
         }
         .validated();

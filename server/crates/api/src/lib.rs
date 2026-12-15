@@ -6,7 +6,7 @@ pub mod config;
 pub mod conflicts;
 pub mod error;
 pub mod fields;
-pub mod import;
+pub mod file_import;
 pub mod mail;
 pub mod mounts;
 pub mod openapi;
