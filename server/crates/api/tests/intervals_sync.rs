@@ -215,6 +215,8 @@ async fn sync_stores_rides_by_the_mapping(db: PgPool) {
     assert_eq!(list[0]["elapsed_time"], 3700);
     assert_eq!(list[0]["elevation"], 321);
     assert_eq!(list[0]["started_at"], "2026-11-01T08:00:00Z");
+    assert_eq!(list[0]["origin"], "GARMIN_CONNECT");
+    assert_eq!(list[0]["device_name"], "Edge 1050");
     assert_eq!(list[1]["type"], "mtb_ride");
     assert_eq!(list[1]["bike_id"], created_bike);
     assert_eq!(list[2]["bike_id"], json!(commuter));

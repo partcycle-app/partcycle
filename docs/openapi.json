@@ -3205,6 +3205,22 @@
             ],
             "description": "Id of the activity at its source, e.g. the Strava activity id;\n`null` for manual entries."
           },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the source got it, for rides from Intervals.icu: e.g.\n`GARMIN_CONNECT`, `WAHOO`, `UPLOAD`. Show it as the ride's origin;\nIntervals' terms ask to keep this attribution (Garmin's in particular).",
+            "example": "GARMIN_CONNECT"
+          },
+          "device_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Recording device as the source names it, e.g. `Edge 1050`.",
+            "example": "Edge 1050"
+          },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
           }
@@ -4672,6 +4688,22 @@
                     "null"
                   ],
                   "description": "Id of the activity at its source, e.g. the Strava activity id;\n`null` for manual entries."
+                },
+                "origin": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where the source got it, for rides from Intervals.icu: e.g.\n`GARMIN_CONNECT`, `WAHOO`, `UPLOAD`. Show it as the ride's origin;\nIntervals' terms ask to keep this attribution (Garmin's in particular).",
+                  "example": "GARMIN_CONNECT"
+                },
+                "device_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Recording device as the source names it, e.g. `Edge 1050`.",
+                  "example": "Edge 1050"
                 },
                 "created_at": {
                   "$ref": "#/components/schemas/Timestamp"

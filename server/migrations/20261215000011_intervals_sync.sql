@@ -22,6 +22,12 @@ ALTER TABLE intervals_connection
 ALTER TABLE activity ADD COLUMN source_gear_id text;
 ALTER TABLE activity_conflict ADD COLUMN source_gear_id text;
 
+-- Where the source got the ride and the recording device, e.g.
+-- 'GARMIN_CONNECT' and 'Edge 1050'. Intervals' API terms ask to keep this
+-- attribution (Garmin's in particular).
+ALTER TABLE activity ADD COLUMN origin text, ADD COLUMN device_name text;
+ALTER TABLE activity_conflict ADD COLUMN origin text, ADD COLUMN device_name text;
+
 CREATE INDEX activity_source_gear_idx ON activity (user_id, source, source_gear_id)
     WHERE source_gear_id IS NOT NULL;
 
