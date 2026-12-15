@@ -1,0 +1,36 @@
+//! Background jobs, on River (`riverqueue`): jobs live in Postgres, are
+//! inserted in the same transaction as the data they belong to and survive
+//! restarts. Every app machine works the queues; there is no separate
+//! worker service.
+
+use std::sync::Arc;
+
+use riverqueue::{Client, QueueConfig, Workers, migrate::PostgresMigrator};
+use sqlx::PgPool;
+
+use crate::{config::ImportConfig, strava_imports};
+
+/// Queue of the import jobs. Its worker count caps how many imports run at
+/// once on one machine.
+pub const IMPORT_QUEUE: &str = "imports";
+
+/// Creates or updates River's own tables (`river_job`, ...). River tracks
+/// its schema version itself, apart from our migrations.
+pub async fn migrate(db: &PgPool) -> Result<(), riverqueue::migrate::Error> {
+    PostgresMigrator::new(db.clone()).migrate_up().await?;
+    Ok(())
+}
+
+/// The job client with every worker. Insert jobs through it; call
+/// [`Client::start`] to also work them.
+pub fn client(db: PgPool, imports: Arc<ImportConfig>) -> Result<Client, riverqueue::Error> {
+    let mut workers = Workers::new();
+    workers.add(strava_imports::ReadExportWorker {
+        db: db.clone(),
+        config: imports.clone(),
+    })?;
+    Client::builder(db)
+        .workers(workers)
+        .queue(IMPORT_QUEUE, QueueConfig::new(imports.workers))
+        .build()
+}

@@ -7,11 +7,13 @@ pub mod conflicts;
 pub mod error;
 pub mod fields;
 pub mod file_import;
+pub mod jobs;
 pub mod mail;
 pub mod mounts;
 pub mod openapi;
 pub mod pagination;
 pub mod routes;
+pub mod strava_imports;
 pub mod usage;
 
 /// Product name shown to users. This is a codename for now; keep every
@@ -42,4 +44,27 @@ pub struct AppState {
     pub mailer: mail::Mailer,
     /// Mark the session cookie `Secure`. Off only for local development over plain HTTP.
     pub cookie_secure: bool,
+    /// Inserts background jobs.
+    pub jobs: riverqueue::Client,
+    pub imports: std::sync::Arc<config::ImportConfig>,
+}
+
+impl AppState {
+    /// The state with a job client for `imports` (not started: call
+    /// `jobs.start()` to also work jobs on this machine).
+    pub fn new(
+        db: sqlx::PgPool,
+        mailer: mail::Mailer,
+        cookie_secure: bool,
+        imports: config::ImportConfig,
+    ) -> Result<Self, riverqueue::Error> {
+        let imports = std::sync::Arc::new(imports);
+        Ok(Self {
+            jobs: jobs::client(db.clone(), imports.clone())?,
+            db,
+            mailer,
+            cookie_secure,
+            imports,
+        })
+    }
 }

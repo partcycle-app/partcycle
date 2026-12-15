@@ -5,6 +5,7 @@
 //! where it runs (blocking pool, worker threads, a job).
 
 pub mod fit;
+pub mod strava;
 pub mod track;
 
 use std::io::Read;
@@ -201,6 +202,8 @@ pub fn type_from_text(raw: &str) -> Option<RideType> {
         "skat",
         "elliptical",
         "crosstrainer",
+        "weight",
+        "strength",
     ]) {
         return None;
     }

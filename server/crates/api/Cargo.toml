@@ -12,10 +12,12 @@ hex.workspace = true
 import.workspace = true
 lettre.workspace = true
 rand.workspace = true
+riverqueue.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
+tempfile.workspace = true
 time.workspace = true
 tokio.workspace = true
 tower-http.workspace = true
@@ -27,6 +29,7 @@ utoipa-axum.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
+zip.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 

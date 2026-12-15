@@ -243,3 +243,42 @@ resolve" list) until the user decides; one import never asks per ride.
 Importing the same ride again while its conflict is open updates that entry
 instead of adding another. Merging two recordings into one is not supported
 yet.
+
+### Strava bulk export
+
+History from Strava comes from the user's own data export ("Download your
+account data"), imported once; the Strava API is not used. Later rides come
+from files or other services. A second export later only adds what is new.
+
+1. `POST /v1/strava-imports` with `multipart/form-data`, part `file`: the
+   export ZIP as is (up to 4 GiB by default, else `413 payload_too_large`).
+   It is spooled to the server's spool folder and read by a background job;
+   the answer is `202` with `status: processing`. One import per user is read
+   at a time: another upload meanwhile gets `409 import_running`.
+2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
+   `progress` (`files_done` of `files_total` original files) meanwhile, or
+   `failed` with `error`: `not_a_zip`, `no_activities_csv`,
+   `unknown_csv_layout`, `upload_lost` (upload again). The
+   `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
+   rides) with ride count, distance, first and last ride and a
+   `suggested_bike_id` (same Strava gear id as before, or the same name), and
+   counts rides, `already_imported`, `conflicts`, `without_gear`, `not_rides`.
+3. `POST /v1/strava-imports/{id}/apply` with one mapping per Strava bike that
+   has rides: `{"key", "action": "assign", "bike_id"}`, `{"key", "action":
+   "create", "retired": false}` or `{"key", "action": "unassigned"}`, plus
+   `without_gear` (a bike id or `null`). Rides are stored by the overlap rule:
+   duplicates skipped, conflicts parked in `/v1/activity-conflicts`. Mapped and
+   created bikes remember the Strava gear id. If the user has no default bike,
+   the created, not retired bike with the latest ride becomes the default.
+   The import is then gone; `DELETE /v1/strava-imports/{id}` drops it
+   unapplied, and unapplied imports expire after a day.
+
+Only `activities.csv`, `bikes.csv` and the original files of rides are read,
+those in parallel; the archive is deleted once read, and nothing of the
+original files is stored. Headers and activity
+types are localised: columns are found by English or German name, otherwise
+by position in the current layout. CSV dates are UTC; where an original file
+exists it supplies the exact start time and the start point. Distance, moving
+and elapsed time and elevation come from the CSV's raw columns (metres,
+seconds). Activity types in an unknown language fall back to the original
+file; without one, such rows are left out rather than risk a run on a bike.

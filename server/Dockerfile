@@ -12,9 +12,12 @@ FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 app
+    && useradd --system --uid 10001 app \
+    && mkdir -p /var/lib/flint/spool \
+    && chown app /var/lib/flint/spool
 COPY --from=build /api /usr/local/bin/api
 USER app
-ENV LISTEN_ADDR=0.0.0.0:8080
+ENV LISTEN_ADDR=0.0.0.0:8080 \
+    SPOOL_DIR=/var/lib/flint/spool
 EXPOSE 8080
 CMD ["api"]
