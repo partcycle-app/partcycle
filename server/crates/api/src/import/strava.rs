@@ -41,6 +41,9 @@ pub struct ExportRide {
     pub started_at: OffsetDateTime,
     pub distance: f64,
     pub moving_time: f64,
+    /// Seconds, pauses included.
+    #[serde(default)]
+    pub elapsed_time: f64,
     pub elevation: Option<f64>,
     pub start: Option<Point>,
 }
@@ -116,6 +119,7 @@ struct Columns {
     gear_id: Option<usize>,
     filename: Option<usize>,
     moving_time: usize,
+    elapsed_time: Option<usize>,
     distance: usize,
     /// Whether `distance` is in kilometres (older exports) instead of metres.
     distance_km: bool,
@@ -151,6 +155,8 @@ impl Columns {
             },
         };
         let moving = all(&["Moving Time", "Bewegungszeit"]);
+        // The second "Elapsed Time" is the raw one; both are seconds.
+        let elapsed = all(&["Elapsed Time", "Verstrichene Zeit"]);
 
         Ok(Self {
             id: first(&["Activity ID", "Aktivitäts-ID"])
@@ -171,6 +177,7 @@ impl Columns {
                 .copied()
                 .or(positional(16))
                 .ok_or(ExportError::UnknownLayout)?,
+            elapsed_time: elapsed.last().copied().or(positional(15)),
             distance: distance.ok_or(ExportError::UnknownLayout)?,
             distance_km,
             elevation: first(&["Elevation Gain", "Höhenzunahme", "Höhenmeter"]).or(positional(20)),
@@ -347,6 +354,13 @@ pub fn read(
             .and_then(number)
             .or(file.as_ref().map(|f| f.moving_time))
             .unwrap_or(0.0);
+        let elapsed_time = cols
+            .elapsed_time
+            .and_then(|i| record.get(i))
+            .and_then(number)
+            .or(file.as_ref().map(|f| f.elapsed_time))
+            .unwrap_or(0.0)
+            .max(moving_time);
         let elevation = cols
             .elevation
             .and_then(|i| record.get(i))
@@ -370,6 +384,7 @@ pub fn read(
             started_at,
             distance,
             moving_time,
+            elapsed_time,
             elevation,
             start: file.and_then(|f| f.start),
         });
@@ -493,6 +508,7 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
         assert_eq!(road.started_at, datetime!(2024-08-28 05:54:52 UTC));
         assert_eq!(road.distance, 93131.53125);
         assert_eq!(road.moving_time, 16590.0);
+        assert_eq!(road.elapsed_time, 23198.0);
         assert_eq!(road.elevation, Some(820.0));
         assert_eq!(road.gear.as_deref(), Some("2021 Cannondale Synapse"));
         assert_eq!(road.start, None);

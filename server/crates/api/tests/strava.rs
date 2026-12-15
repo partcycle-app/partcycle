@@ -196,7 +196,7 @@ async fn creates_bikes_from_the_export(db: PgPool) {
     assert_eq!(synapse["usage"]["distance"], 72_000);
     let mtb = by_name("Old MTB");
     assert_eq!(mtb["is_default"], false);
-    // Retired right after its last ride (start + moving time + 1 s).
+    // Retired right after its last ride (start + elapsed time + 1 s).
     assert_eq!(mtb["retired_at"], "2019-03-02T11:00:01Z");
     assert_eq!(mtb["usage"]["distance"], 25_000);
 
@@ -244,7 +244,7 @@ async fn second_export_maps_known_bikes_and_skips_duplicates(db: PgPool) {
     assert_eq!(bike(&import, "Old MTB")["suggested_bike_id"], mtb["id"]);
     assert_eq!(bike(&import, "Synapse")["suggested_bike_id"], Value::Null);
 
-    // A ride recorded by hand that Strava also has.
+    // A ride recorded by hand that Strava also has ...
     client
         .create(
             "/v1/activities",
@@ -252,6 +252,23 @@ async fn second_export_maps_known_bikes_and_skips_duplicates(db: PgPool) {
                     "distance": 30_000, "moving_time": 3_600 }),
         )
         .await;
+    // ... and one that overlaps ride 105 (07:00-07:20) but is something else.
+    client
+        .create(
+            "/v1/activities",
+            json!({ "type": "ride", "started_at": "2024-09-05T07:10:00Z",
+                    "distance": 2_000, "moving_time": 600 }),
+        )
+        .await;
+    let preview = client
+        .get(&format!(
+            "/v1/strava-imports/{}",
+            import["id"].as_str().unwrap()
+        ))
+        .await
+        .body;
+    assert_eq!(preview["summary"]["already_imported"], 1);
+    assert_eq!(preview["summary"]["conflicts"], 1);
 
     let id = import["id"].as_str().unwrap();
     let applied = client
@@ -267,12 +284,16 @@ async fn second_export_maps_known_bikes_and_skips_duplicates(db: PgPool) {
         )
         .await;
     assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
-    assert_eq!(applied.body["created"], 3);
+    assert_eq!(applied.body["created"], 2);
     assert_eq!(applied.body["duplicates"], 1);
+    assert_eq!(applied.body["conflicts"], 1);
+    let to_resolve = client.get("/v1/activity-conflicts").await.body;
+    assert_eq!(to_resolve["items"][0]["incoming"]["external_id"], "105");
 
     // Next export: everything known, the Synapse is recognised by gear id.
     let import = upload(&client, &standard_export()).await;
-    assert_eq!(import["summary"]["already_imported"], 4);
+    assert_eq!(import["summary"]["already_imported"], 3);
+    assert_eq!(import["summary"]["conflicts"], 1);
     assert_eq!(bike(&import, "Synapse")["suggested_bike_id"], gravel_id);
     let id = import["id"].as_str().unwrap();
     let applied = client
@@ -285,7 +306,11 @@ async fn second_export_maps_known_bikes_and_skips_duplicates(db: PgPool) {
         )
         .await;
     assert_eq!(applied.body["created"], 0);
-    assert_eq!(applied.body["duplicates"], 4);
+    assert_eq!(applied.body["duplicates"], 3);
+    assert_eq!(applied.body["conflicts"], 1);
+    // Still one entry: re-importing refreshes it.
+    let to_resolve = client.get("/v1/activity-conflicts").await.body;
+    assert_eq!(to_resolve["items"].as_array().unwrap().len(), 1);
     // No bike was created, the default stays.
     let bikes = client.get("/v1/bikes").await.body;
     assert_eq!(bikes["items"].as_array().unwrap().len(), 2);

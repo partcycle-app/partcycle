@@ -56,6 +56,7 @@ async fn creates_reads_and_counts_towards_the_bike(db: PgPool) {
     assert_eq!(created["source"], "manual");
     assert_eq!(created["external_id"], Value::Null);
     assert_eq!(created["start"], json!({ "lat": 47.99, "lon": 7.85 }));
+    assert_eq!(created["elapsed_time"], 6_000);
 
     let read = client
         .get(&format!("/v1/activities/{}", id(&created)))
@@ -133,29 +134,65 @@ async fn reassigns_and_unassigns(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
-async fn rejects_duplicates_within_two_minutes(db: PgPool) {
+async fn activities_never_overlap(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
-    client
-        .create("/v1/activities", ride("2027-03-01T10:00:00Z", 10))
-        .await;
+    // 10:00 to 11:00, 20 km.
+    let mut first = ride("2027-03-01T10:00:00Z", 20);
+    first["moving_time"] = json!(3_300);
+    first["elapsed_time"] = json!(3_600);
+    let first = id(&client.create("/v1/activities", first).await);
 
-    let dup = client
-        .post("/v1/activities", ride("2027-03-01T10:01:30Z", 12))
-        .await;
+    // Nearly the same ride (another device): a duplicate.
+    let mut same = ride("2027-03-01T10:01:00Z", 20);
+    same["distance"] = json!(20_400);
+    same["moving_time"] = json!(3_500);
+    let dup = client.post("/v1/activities", same).await;
     assert_eq!(dup.status, StatusCode::CONFLICT);
     assert_eq!(dup.code(), "duplicate_activity");
+    assert_eq!(dup.body["conflicts"], json!([first]));
 
-    let later = client
-        .create("/v1/activities", ride("2027-03-01T10:02:01Z", 1))
-        .await;
-    // Moving it onto the first one is a duplicate too; editing other fields is not.
-    let path = format!("/v1/activities/{}", id(&later));
+    // Overlapping but clearly different: a conflict.
+    let mut other = ride("2027-03-01T10:45:00Z", 30);
+    other["moving_time"] = json!(3_600);
+    let overlap = client.post("/v1/activities", other.clone()).await;
+    assert_eq!(overlap.code(), "activity_overlap");
+    assert_eq!(overlap.body["conflicts"], json!([first]));
+
+    // Back to back is fine: intervals are half-open.
+    let mut next = ride("2027-03-01T11:00:00Z", 5);
+    next["moving_time"] = json!(600);
+    let next = id(&client.create("/v1/activities", next).await);
+
+    // Keeping the new one replaces what it overlaps.
+    other["replace_overlapping"] = json!(true);
+    let kept = client.create("/v1/activities", other).await;
+    let all = client.get("/v1/activities").await.body;
+    let ids: Vec<_> = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids, [id(&kept)]);
+    assert_eq!(
+        client.get(&format!("/v1/activities/{next}")).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // Moving an activity onto another one is refused too.
+    let later = id(&client
+        .create("/v1/activities", ride("2027-03-02T10:00:00Z", 10))
+        .await);
+    let path = format!("/v1/activities/{later}");
     let moved = client
-        .patch(&path, json!({ "started_at": "2027-03-01T10:00:30Z" }))
+        .patch(&path, json!({ "started_at": "2027-03-01T11:00:00Z" }))
         .await;
-    assert_eq!(moved.code(), "duplicate_activity");
+    assert_eq!(moved.code(), "activity_overlap");
     let renamed = client.patch(&path, json!({ "name": "Short" })).await;
     assert_eq!(renamed.status, StatusCode::OK);
+    // Growing moving time grows elapsed time along.
+    let longer = client.patch(&path, json!({ "moving_time": 2_000 })).await;
+    assert_eq!(longer.body["elapsed_time"], 2_000);
 
     // Other users are independent.
     let other = client.other_user("other@example.com").await;
@@ -181,6 +218,7 @@ async fn validates_fields(db: PgPool) {
     let cases = [
         (json!({ "distance": -1 }), "invalid_distance"),
         (json!({ "moving_time": -1 }), "invalid_moving_time"),
+        (json!({ "elapsed_time": 10 }), "invalid_elapsed_time"),
         (json!({ "elevation": -5 }), "invalid_elevation"),
         (
             json!({ "start": { "lat": 91.0, "lon": 0.0 } }),

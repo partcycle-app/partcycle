@@ -184,17 +184,27 @@ discarded. Usage of bikes and components is computed from these rows.
 - `POST /v1/activities` records a ride by hand (`source: manual`). Without
   `bike_id` it goes to the default bike, if there is one; `bike_id: null`
   leaves it unassigned.
+- `elapsed_time` (seconds, pauses included) defaults to `moving_time` and is
+  never shorter.
 - `PATCH /v1/activities/{id}` assigns it to another bike (`bike_id`, `null`
   unassigns) or corrects fields. Imported activities keep `source` and
   `external_id`.
 - `DELETE /v1/activities/{id}` removes it.
 
-**Duplicates.** One person rides one bike at a time, so two activities of a
-user that start at most two minutes apart are the same ride, whatever their
-source. Creating or moving an activity onto another one fails with
-`409 duplicate_activity`; imports skip such rides and report them. Imports
-also match on `source` and `external_id`, so importing the same file or export
-again adds nothing.
+**No overlaps.** One person rides one bike at a time, so a user's activities
+never overlap in time, whatever their source or bike. An activity occupies
+`[started_at, started_at + elapsed_time)`; back to back is fine. A database
+exclusion constraint backs this up. When a new or moved activity overlaps
+others:
+
+- **Same ride** (duplicate): the same `source` and `external_id`, or a single
+  overlapping activity whose interval shares at least 90 % (intersection over
+  union) and whose distance differs by at most 5 % or 200 m. Imports skip it
+  silently and report it; `POST`/`PATCH` answer `409 duplicate_activity`.
+- **Otherwise** a conflict the user decides: `POST`/`PATCH` answer
+  `409 activity_overlap`. Both 409s list the clashing ids in `conflicts`.
+  `POST` with `replace_overlapping: true` keeps the new activity and deletes
+  the ones it overlaps.
 
 ### Importing files
 
@@ -212,7 +222,58 @@ totals and TCX lap totals are taken as recorded. Non-cycling sports are
 skipped. `external_id` is the SHA-256 of the decompressed file.
 
 The response is `200` with counts and one result per ride or unreadable file:
-`created`, `duplicate` (with the existing `activity_id`), `skipped`
-(`not_a_ride`) or `failed` (`unsupported_file`, `invalid_file`,
-`no_timestamps`, `file_too_large`, `invalid_values`). Uploading the same files
-again only reports duplicates.
+`created`, `duplicate` (with the existing `activity_id`), `conflict` (with a
+`conflict_id`, see below), `skipped` (`not_a_ride`) or `failed`
+(`unsupported_file`, `invalid_file`, `no_timestamps`, `file_too_large`,
+`invalid_values`). Uploading the same files again only reports duplicates.
+
+### Conflicts to resolve
+
+An imported ride that overlaps other activities without being the same ride
+is not stored as an activity. It waits in `/v1/activity-conflicts` (the "to
+resolve" list) until the user decides; one import never asks per ride.
+
+- `GET /v1/activity-conflicts` lists them, oldest first, each with the
+  `incoming` ride and the `existing` activities it overlaps right now.
+- `POST /v1/activity-conflicts/{id}/accept` keeps the incoming ride: it
+  deletes the overlapping activities and stores the ride (`201`, the activity).
+- `DELETE /v1/activity-conflicts/{id}` keeps the existing activities and drops
+  the incoming ride.
+
+Importing the same ride again while its conflict is open updates that entry
+instead of adding another. Merging two recordings into one is not supported
+yet.
+
+### Strava bulk export
+
+History from Strava comes from the user's own data export ("Download your
+account data"), imported once; the Strava API is not used. Later rides come
+from files or other services. A second export later only adds what is new.
+
+1. `POST /v1/strava-imports` with `multipart/form-data`, part `file`: the
+   export ZIP as is (up to 4 GiB). It is spooled to a temporary file and read
+   in the background; the answer is `202` with `status: processing`.
+2. `GET /v1/strava-imports/{id}` until `status` is `ready` (or `failed` with
+   `error`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`). The
+   `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
+   rides) with ride count, distance, first and last ride and a
+   `suggested_bike_id` (same Strava gear id as before, or the same name), and
+   counts rides, `already_imported`, `conflicts`, `without_gear`, `not_rides`.
+3. `POST /v1/strava-imports/{id}/apply` with one mapping per Strava bike that
+   has rides: `{"key", "action": "assign", "bike_id"}`, `{"key", "action":
+   "create", "retired": false}` or `{"key", "action": "unassigned"}`, plus
+   `without_gear` (a bike id or `null`). Rides are stored by the overlap rule:
+   duplicates skipped, conflicts parked in `/v1/activity-conflicts`. Mapped and
+   created bikes remember the Strava gear id. If the user has no default bike,
+   the created, not retired bike with the latest ride becomes the default.
+   The import is then gone; `DELETE /v1/strava-imports/{id}` drops it
+   unapplied, and unapplied imports expire after a day.
+
+Only `activities.csv`, `bikes.csv` and the original files of rides are read;
+the archive and the original files are never stored. Headers and activity
+types are localised: columns are found by English or German name, otherwise
+by position in the current layout. CSV dates are UTC; where an original file
+exists it supplies the exact start time and the start point. Distance, moving
+and elapsed time and elevation come from the CSV's raw columns (metres,
+seconds). Activity types in an unknown language fall back to the original
+file; without one, such rows are left out rather than risk a run on a bike.

@@ -29,9 +29,10 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    activities::{self, NewActivity, Source},
+    activities::{self, Clash, NewActivity, Source},
     auth::CurrentUser,
     components::{Fields, NewFields},
+    conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
     fields::{MAX_NAME_LEN, Timestamp},
     import::strava::{self, ExportBike, ExportRide},
@@ -91,6 +92,9 @@ pub struct StravaSummary {
     /// Of those, already in the app (imported before, or the same ride from
     /// another source). Applying skips them.
     pub already_imported: usize,
+    /// Of those, overlapping other activities without being the same ride.
+    /// Applying puts them in the "to resolve" list (`/v1/activity-conflicts`).
+    pub conflicts: usize,
     /// Rides without a bike in Strava.
     pub without_gear: usize,
     /// Activities of other sports, not imported.
@@ -158,31 +162,52 @@ async fn load_row(
     .ok_or_else(ApiError::not_found)
 }
 
-/// Rides of the export that are already in the app (same Strava id, or a
-/// start within the duplicate window).
-async fn count_existing(
+/// How many rides of the export are already in the app (`.0`) and how many
+/// overlap other activities without being the same ride (`.1`), by the rule
+/// of [`activities::find_clash`]. Computed in memory: an export has
+/// thousands of rides, so one query per ride is too slow for a preview.
+async fn classify(
     db: &mut PgConnection,
     user_id: Uuid,
     rides: &[ExportRide],
-) -> Result<usize, ApiError> {
-    let starts: Vec<OffsetDateTime> = rides.iter().map(|r| r.started_at).collect();
-    let ids: Vec<&str> = rides.iter().map(|r| r.external_id.as_str()).collect();
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM unnest($2::timestamptz[], $3::text[]) AS r (started_at, external_id)
-         WHERE EXISTS (
-             SELECT 1 FROM activity a
-             WHERE a.user_id = $1
-               AND ((a.source = 'strava' AND a.external_id = r.external_id)
-                    OR a.started_at BETWEEN r.started_at - make_interval(secs => $4)
-                                        AND r.started_at + make_interval(secs => $4)))",
-    )
-    .bind(user_id)
-    .bind(&starts)
-    .bind(&ids)
-    .bind(activities::DUPLICATE_WINDOW_SECS as f64)
-    .fetch_one(db)
-    .await?;
-    Ok(count as usize)
+) -> Result<(usize, usize), ApiError> {
+    let existing: Vec<(OffsetDateTime, OffsetDateTime, i64, String, Option<String>)> =
+        sqlx::query_as(
+            "SELECT started_at, ended_at, distance, source, external_id FROM activity
+             WHERE user_id = $1 ORDER BY started_at",
+        )
+        .bind(user_id)
+        .fetch_all(db)
+        .await?;
+    let strava_ids: HashSet<&str> = existing
+        .iter()
+        .filter(|e| e.3 == "strava")
+        .filter_map(|e| e.4.as_deref())
+        .collect();
+    let (mut duplicates, mut conflicts) = (0, 0);
+    for ride in rides {
+        if strava_ids.contains(ride.external_id.as_str()) {
+            duplicates += 1;
+            continue;
+        }
+        let start = ride.started_at;
+        let end = start + Duration::seconds(ride.elapsed_time.max(ride.moving_time).round() as i64);
+        let distance = ride.distance.round() as i64;
+        // Sorted by start: everything after `end` cannot overlap.
+        let upto = existing.partition_point(|e| e.0 < end || (e.0 == end && start == end));
+        let overlapping: Vec<_> = existing[..upto]
+            .iter()
+            .filter(|e| e.1 > start && e.0 < e.1)
+            .collect();
+        match overlapping.as_slice() {
+            [] => {}
+            [e] if activities::same_ride((e.0, e.1, e.2), (start, end, distance)) => {
+                duplicates += 1;
+            }
+            _ => conflicts += 1,
+        }
+    }
+    Ok((duplicates, conflicts))
 }
 
 async fn to_response(
@@ -237,9 +262,11 @@ async fn to_response(
                     }
                 })
                 .collect();
+            let (already_imported, conflicts) = classify(db, user_id, &rides).await?;
             Some(StravaSummary {
                 rides: rides.len(),
-                already_imported: count_existing(db, user_id, &rides).await?,
+                already_imported,
+                conflicts,
                 without_gear: rides.iter().filter(|r| r.gear.is_none()).count(),
                 not_rides: row.not_rides.unwrap_or(0),
                 unreadable: row.unreadable.unwrap_or(0),
@@ -473,6 +500,8 @@ struct StravaImportResult {
     created: usize,
     /// Rides skipped because they were already there.
     duplicates: usize,
+    /// Rides that overlap other activities, now in `/v1/activity-conflicts`.
+    conflicts: usize,
     bikes: Vec<MappedBike>,
 }
 
@@ -552,7 +581,9 @@ async fn apply_import(
             MappingAction::Assign => m.bike_id,
             MappingAction::Create => {
                 let end_of_last_ride = mine
-                    .map(|r| r.started_at + Duration::seconds_f64(r.moving_time.max(0.0)))
+                    .map(|r| {
+                        r.started_at + Duration::seconds_f64(r.elapsed_time.max(r.moving_time))
+                    })
                     .max();
                 let retired_at = m.retired.then(|| {
                     end_of_last_ride.unwrap_or_else(OffsetDateTime::now_utc) + Duration::SECOND
@@ -583,9 +614,9 @@ async fn apply_import(
         });
     }
 
-    // Rides, oldest first, skipping what is already there.
+    // Rides, oldest first: duplicates are skipped, overlaps parked as conflicts.
     activities::lock_user(&mut tx, user_id).await?;
-    let (mut created, mut duplicates) = (0, 0);
+    let (mut created, mut duplicates, mut parked) = (0, 0, 0);
     let mut ordered: Vec<&ExportRide> = rides.iter().collect();
     ordered.sort_by_key(|r| r.started_at);
     for ride in ordered {
@@ -603,6 +634,7 @@ async fn apply_import(
             started_at: ride.started_at,
             distance: ride.distance.round() as i64,
             moving_time: ride.moving_time.round() as i64,
+            elapsed_time: ride.elapsed_time.max(ride.moving_time).round() as i64,
             elevation: ride.elevation.map(|e| e.round() as i64),
             start: ride.start,
             source: Source::Strava,
@@ -611,21 +643,18 @@ async fn apply_import(
         // Implausible values (e.g. a GPS glitch of 10 000 km) are left out
         // rather than failing the whole import.
         let Ok(new) = new.validated() else { continue };
-        if activities::find_duplicate(
-            &mut tx,
-            user_id,
-            new.started_at,
-            Some((Source::Strava, &ride.external_id)),
-            None,
-        )
-        .await?
-        .is_some()
-        {
-            duplicates += 1;
-            continue;
+        match activities::find_clash(&mut tx, user_id, &new, None).await? {
+            Clash::Duplicate(_) => duplicates += 1,
+            Clash::Overlap(_) => {
+                conflicts::park(&mut tx, user_id, &new).await?;
+                parked += 1;
+            }
+            Clash::None => {
+                new.insert(&mut tx, user_id).await?;
+                conflicts::forget(&mut tx, user_id, &new).await?;
+                created += 1;
+            }
         }
-        new.insert(&mut tx, user_id).await?;
-        created += 1;
     }
 
     if activities::default_bike(&mut tx, user_id).await?.is_none()
@@ -645,6 +674,7 @@ async fn apply_import(
     Ok(Json(StravaImportResult {
         created,
         duplicates,
+        conflicts: parked,
         bikes: mapped,
     }))
 }

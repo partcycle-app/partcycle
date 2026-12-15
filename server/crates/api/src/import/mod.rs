@@ -28,6 +28,8 @@ pub struct Summary {
     pub distance: f64,
     /// Seconds in motion.
     pub moving_time: f64,
+    /// Seconds from start to end, pauses included.
+    pub elapsed_time: f64,
     /// Metres climbed, if the file has elevation data.
     pub elevation: Option<f64>,
     pub start: Option<Point>,

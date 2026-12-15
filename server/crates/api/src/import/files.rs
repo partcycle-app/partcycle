@@ -15,8 +15,9 @@ use uuid::Uuid;
 use super::ParsedFile;
 use crate::{
     AppState,
-    activities::{self, NewActivity},
+    activities::{self, Clash, NewActivity},
     auth::CurrentUser,
+    conflicts,
     error::{ApiError, Problem},
     fields::MAX_NAME_LEN,
 };
@@ -51,9 +52,12 @@ struct ImportFiles {
 pub enum Outcome {
     /// Stored as a new activity.
     Created,
-    /// The ride is already there (same file, or another activity starting
-    /// within two minutes); nothing was changed.
+    /// The same ride is already there (same file, or a nearly identical
+    /// activity from another source); nothing was changed.
     Duplicate,
+    /// Overlaps other activities without being the same ride. Not stored
+    /// yet: it waits under `/v1/activity-conflicts/{conflict_id}`.
+    Conflict,
     /// Not a ride (e.g. a run); not imported.
     Skipped,
     /// The file could not be read; see `code`.
@@ -68,6 +72,8 @@ pub struct FileResult {
     pub outcome: Outcome,
     /// The new activity (`created`) or the one it duplicates (`duplicate`).
     pub activity_id: Option<Uuid>,
+    /// The entry in the "to resolve" list (`conflict`).
+    pub conflict_id: Option<Uuid>,
     /// Why it failed or was skipped: `unsupported_file`, `invalid_file`,
     /// `no_timestamps`, `file_too_large`, `invalid_values`, `not_a_ride`.
     pub code: Option<String>,
@@ -78,6 +84,7 @@ pub struct FileResult {
 pub struct ImportReport {
     pub created: usize,
     pub duplicates: usize,
+    pub conflicts: usize,
     pub skipped: usize,
     pub failed: usize,
     pub results: Vec<FileResult>,
@@ -89,6 +96,7 @@ impl ImportReport {
         Self {
             created: count(Outcome::Created),
             duplicates: count(Outcome::Duplicate),
+            conflicts: count(Outcome::Conflict),
             skipped: count(Outcome::Skipped),
             failed: count(Outcome::Failed),
             results,
@@ -106,10 +114,11 @@ fn multipart_error(err: axum::extract::multipart::MultipartError) -> ApiError {
 
 /// Import activities from files.
 ///
-/// Rides that already exist (same file content, or another activity of the
-/// user starting within two minutes) are reported as duplicates and left
-/// alone, so uploading the same files again is harmless. Files are parsed
-/// and discarded; only the summaries are stored.
+/// Rides that are already there (same file, or a nearly identical activity)
+/// are reported as duplicates and left alone, so uploading the same files
+/// again is harmless. Rides that overlap other activities otherwise go to the
+/// "to resolve" list (`/v1/activity-conflicts`). Files are parsed and
+/// discarded; only the summaries are stored.
 #[utoipa::path(
     post,
     path = "/activities/import",
@@ -197,6 +206,7 @@ async fn import_files(
                 file,
                 outcome: Outcome::Failed,
                 activity_id: None,
+                conflict_id: None,
                 code: Some(err.code().to_owned()),
             }),
         }
@@ -219,6 +229,7 @@ async fn store(
             file: file.to_owned(),
             outcome,
             activity_id,
+            conflict_id: None,
             code: code.map(str::to_owned),
         };
         let Some(r#type) = summary.r#type else {
@@ -236,6 +247,7 @@ async fn store(
             started_at: summary.started_at,
             distance: summary.distance.round() as i64,
             moving_time: summary.moving_time.round() as i64,
+            elapsed_time: summary.elapsed_time.max(summary.moving_time).round() as i64,
             elevation: summary.elevation.map(|e| e.round() as i64),
             start: summary.start,
             source: parsed.source,
@@ -249,20 +261,23 @@ async fn store(
                 continue;
             }
         };
-        let duplicate = activities::find_duplicate(
-            db,
-            user_id,
-            new.started_at,
-            Some((new.source, &external_id)),
-            None,
-        )
-        .await?;
-        if let Some(existing) = duplicate {
-            results.push(result(Outcome::Duplicate, Some(existing), None));
-            continue;
+        match activities::find_clash(db, user_id, &new, None).await? {
+            Clash::Duplicate(existing) => {
+                results.push(result(Outcome::Duplicate, Some(existing), None));
+            }
+            Clash::Overlap(_) => {
+                let conflict = conflicts::park(db, user_id, &new).await?;
+                results.push(FileResult {
+                    conflict_id: Some(conflict),
+                    ..result(Outcome::Conflict, None, None)
+                });
+            }
+            Clash::None => {
+                let id = new.insert(db, user_id).await?;
+                conflicts::forget(db, user_id, &new).await?;
+                results.push(result(Outcome::Created, Some(id), None));
+            }
         }
-        let id = new.insert(db, user_id).await?;
-        results.push(result(Outcome::Created, Some(id), None));
     }
     Ok(())
 }
