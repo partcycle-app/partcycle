@@ -75,5 +75,5 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 
 ## License
 
-[AGPL-3.0-only](LICENSE). Contributions will require signing a CLA; details
-follow before the first external contribution is accepted.
+[AGPL-3.0-only](LICENSE). Contributions need a signed
+[Contributor License Agreement](CLA.md); see [CONTRIBUTING.md](CONTRIBUTING.md).
