@@ -273,8 +273,10 @@ async fn mount(
 
 async fn ride(db: &PgPool, bike: Uuid, at: &str, km: i64) {
     sqlx::query(
-        "INSERT INTO activity (user_id, bike_id, type, started_at, moving_time, distance, source)
-         SELECT user_id, id, 'gravel_ride', $2::timestamptz, $3, $4, 'manual'
+        "INSERT INTO activity (user_id, bike_id, type, started_at, ended_at, moving_time,
+                               distance, source)
+         SELECT user_id, id, 'gravel_ride', $2::timestamptz,
+                $2::timestamptz + make_interval(secs => $3), $3, $4, 'manual'
          FROM component WHERE id = $1",
     )
     .bind(bike)

@@ -183,14 +183,24 @@ discarded. Usage of bikes and components is computed from these rows.
 - `POST /v1/activities` records a ride by hand (`source: manual`). Without
   `bike_id` it goes to the default bike, if there is one; `bike_id: null`
   leaves it unassigned.
+- `elapsed_time` (seconds, pauses included) defaults to `moving_time` and is
+  never shorter.
 - `PATCH /v1/activities/{id}` assigns it to another bike (`bike_id`, `null`
   unassigns) or corrects fields. Imported activities keep `source` and
   `external_id`.
 - `DELETE /v1/activities/{id}` removes it.
 
-**Duplicates.** One person rides one bike at a time, so two activities of a
-user that start at most two minutes apart are the same ride, whatever their
-source. Creating or moving an activity onto another one fails with
-`409 duplicate_activity`; imports skip such rides and report them. Imports
-also match on `source` and `external_id`, so importing the same file or export
-again adds nothing.
+**No overlaps.** One person rides one bike at a time, so a user's activities
+never overlap in time, whatever their source or bike. An activity occupies
+`[started_at, started_at + elapsed_time)`; back to back is fine. A database
+exclusion constraint backs this up. When a new or moved activity overlaps
+others:
+
+- **Same ride** (duplicate): the same `source` and `external_id`, or a single
+  overlapping activity whose interval shares at least 90 % (intersection over
+  union) and whose distance differs by at most 5 % or 200 m. Imports skip it
+  silently and report it; `POST`/`PATCH` answer `409 duplicate_activity`.
+- **Otherwise** a conflict the user decides: `POST`/`PATCH` answer
+  `409 activity_overlap`. Both 409s list the clashing ids in `conflicts`.
+  `POST` with `replace_overlapping: true` keeps the new activity and deletes
+  the ones it overlaps.

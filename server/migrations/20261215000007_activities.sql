@@ -2,7 +2,11 @@
 -- An imported file is parsed and discarded; only what usage and later wear
 -- weighting need stays here.
 
-ALTER TABLE activity ADD COLUMN name text;
+ALTER TABLE activity
+    ADD COLUMN name text,
+    -- Start plus elapsed time (pauses included). Stored rather than computed,
+    -- since the overlap constraint below needs a plain column.
+    ADD COLUMN ended_at timestamptz NOT NULL;
 
 -- E-bikes wear chains, cassettes and tyres like any other ride.
 UPDATE component_type
@@ -30,6 +34,14 @@ ALTER TABLE activity
         (start_lat IS NULL) = (start_lon IS NULL)
         AND start_lat BETWEEN -90 AND 90
         AND start_lon BETWEEN -180 AND 180
+    ),
+    ADD CONSTRAINT activity_interval_valid CHECK (ended_at >= started_at),
+    -- One person rides one bike at a time: a user's activities never overlap.
+    -- The application resolves clashes first (duplicate or conflict); this
+    -- is the safety net.
+    ADD CONSTRAINT activity_no_overlap EXCLUDE USING gist (
+        user_id WITH =,
+        tstzrange(started_at, ended_at) WITH &&
     );
 
 -- Listing newest first and finding duplicates by start time.

@@ -24,8 +24,10 @@ async fn catalog_item(db: &PgPool, brand: &str, model: &str) -> String {
 
 async fn ride(db: &PgPool, bike: &str, kind: &str, at: &str, km: i64) {
     sqlx::query(
-        "INSERT INTO activity (user_id, bike_id, type, started_at, moving_time, distance, source)
-         SELECT user_id, id, $2, $3::timestamptz, $4, $5, 'manual'
+        "INSERT INTO activity (user_id, bike_id, type, started_at, ended_at, moving_time,
+                               distance, source)
+         SELECT user_id, id, $2, $3::timestamptz, $3::timestamptz + make_interval(secs => $4),
+                $4, $5, 'manual'
          FROM component WHERE id = $1::uuid",
     )
     .bind(bike)

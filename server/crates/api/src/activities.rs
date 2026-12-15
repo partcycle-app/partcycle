@@ -4,6 +4,11 @@
 //! moving time, elevation gain, type, bike, start point and where the ride came
 //! from. Tracks, streams and source files are never kept. Usage of bikes and
 //! components is computed from these rows on read (see [`crate::usage`]).
+//!
+//! A user's activities never overlap in time: one person rides one bike at a
+//! time. A new activity that overlaps another is either the same ride
+//! recorded twice ([`Clash::Duplicate`], nearly identical) or a conflict the
+//! user has to resolve ([`Clash::Overlap`]).
 
 use std::str::FromStr;
 
@@ -30,9 +35,13 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_activity, update_activity, delete_activity))
 }
 
-/// Two activities of one user that start at most this far apart are the
-/// same ride, recorded or imported twice.
-pub const DUPLICATE_WINDOW_SECS: i64 = 120;
+/// Two overlapping activities are the same ride if their time intervals
+/// share at least this fraction (intersection over union) ...
+pub const SAME_RIDE_MIN_OVERLAP: f64 = 0.9;
+/// ... and their distances differ by at most this fraction ...
+pub const SAME_RIDE_MAX_DISTANCE_DIFF: f64 = 0.05;
+/// ... or by at most this many metres (short rides, GPS noise).
+pub const SAME_RIDE_MAX_DISTANCE_DIFF_M: i64 = 200;
 
 /// Longest plausible single activity: 1000 hours, 100 000 km.
 const MAX_MOVING_TIME: i64 = 3_600_000;
@@ -158,6 +167,9 @@ pub struct Activity {
     pub distance: i64,
     /// Seconds in motion.
     pub moving_time: i64,
+    /// Seconds from start to end, pauses included. The activity occupies
+    /// `[started_at, started_at + elapsed_time)`.
+    pub elapsed_time: i64,
     /// Metres climbed.
     pub elevation: Option<i64>,
     /// First recorded position, used for the weather at the ride.
@@ -176,6 +188,7 @@ struct ActivityRow {
     r#type: String,
     name: Option<String>,
     started_at: OffsetDateTime,
+    ended_at: OffsetDateTime,
     distance: i64,
     moving_time: i32,
     elevation: Option<i32>,
@@ -198,6 +211,7 @@ impl ActivityRow {
             started_at: self.started_at.into(),
             distance: self.distance,
             moving_time: self.moving_time.into(),
+            elapsed_time: (self.ended_at - self.started_at).whole_seconds(),
             elevation: self.elevation.map(i64::from),
             start: self
                 .start_lat
@@ -213,7 +227,7 @@ impl ActivityRow {
     }
 }
 
-const ACTIVITY_COLUMNS: &str = "a.id, a.bike_id, a.type, a.name, a.started_at, a.distance, \
+const ACTIVITY_COLUMNS: &str = "a.id, a.bike_id, a.type, a.name, a.started_at, a.ended_at, a.distance, \
      a.moving_time, a.elevation, a.start_lat, a.start_lon, a.source, a.external_id, a.created_at";
 
 async fn load_activity(
@@ -241,6 +255,7 @@ pub struct NewActivity {
     pub started_at: OffsetDateTime,
     pub distance: i64,
     pub moving_time: i64,
+    pub elapsed_time: i64,
     pub elevation: Option<i64>,
     pub start: Option<Point>,
     pub source: Source,
@@ -258,6 +273,9 @@ impl NewActivity {
         if !(0..=MAX_MOVING_TIME).contains(&self.moving_time) {
             return Err(ApiError::invalid("invalid_moving_time"));
         }
+        if !(self.moving_time..=MAX_MOVING_TIME).contains(&self.elapsed_time) {
+            return Err(ApiError::invalid("invalid_elapsed_time"));
+        }
         if self
             .elevation
             .is_some_and(|e| !(0..=MAX_ELEVATION).contains(&e))
@@ -268,14 +286,18 @@ impl NewActivity {
         Ok(self)
     }
 
+    pub fn ended_at(&self) -> OffsetDateTime {
+        self.started_at + time::Duration::seconds(self.elapsed_time)
+    }
+
     /// Inserts the activity and returns its id. Run [`lock_user`] and
-    /// [`find_duplicate`] in the same transaction first.
+    /// [`find_clash`] in the same transaction first.
     pub async fn insert(&self, db: &mut PgConnection, user_id: Uuid) -> Result<Uuid, ApiError> {
         let id = sqlx::query_scalar(
-            "INSERT INTO activity (user_id, bike_id, type, name, started_at, distance,
+            "INSERT INTO activity (user_id, bike_id, type, name, started_at, ended_at, distance,
                                    moving_time, elevation, start_lat, start_lon, source,
                                    external_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12)
              RETURNING id",
         )
         .bind(user_id)
@@ -290,9 +312,22 @@ impl NewActivity {
         .bind(self.start.map(|p| p.lon))
         .bind(self.source.as_str())
         .bind(&self.external_id)
+        .bind(self.ended_at())
         .fetch_one(db)
-        .await?;
+        .await
+        .map_err(overlap_error)?;
         Ok(id)
+    }
+}
+
+/// The exclusion constraint fired although [`find_clash`] found nothing:
+/// only possible without [`lock_user`].
+fn overlap_error(err: sqlx::Error) -> ApiError {
+    match &err {
+        sqlx::Error::Database(db) if db.constraint() == Some("activity_no_overlap") => {
+            ApiError::conflict("activity_overlap")
+        }
+        _ => err.into(),
     }
 }
 
@@ -306,35 +341,118 @@ pub async fn lock_user(db: &mut PgConnection, user_id: Uuid) -> Result<(), ApiEr
     Ok(())
 }
 
-/// The activity of the user that is the same ride: the same source and
-/// external id, or a start within [`DUPLICATE_WINDOW_SECS`]. `except` leaves
-/// out the activity being edited.
-pub async fn find_duplicate(
+/// How a new or changed activity relates to the user's other activities.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Clash {
+    /// Nothing overlaps.
+    None,
+    /// The same ride is already there: the same source and external id, or
+    /// the only overlapping activity is nearly identical.
+    Duplicate(Uuid),
+    /// Overlaps these activities without being the same ride.
+    Overlap(Vec<Uuid>),
+}
+
+/// Whether two rides are the same one, recorded twice: their intervals
+/// share at least [`SAME_RIDE_MIN_OVERLAP`] and their distances are close.
+pub fn same_ride(
+    a: (OffsetDateTime, OffsetDateTime, i64),
+    b: (OffsetDateTime, OffsetDateTime, i64),
+) -> bool {
+    let intersection = (a.1.min(b.1) - a.0.max(b.0)).as_seconds_f64();
+    let union = (a.1.max(b.1) - a.0.min(b.0)).as_seconds_f64();
+    let time_ok = union <= 0.0 || intersection / union >= SAME_RIDE_MIN_OVERLAP;
+    let diff = (a.2 - b.2).abs();
+    let allowed = ((a.2.max(b.2) as f64 * SAME_RIDE_MAX_DISTANCE_DIFF) as i64)
+        .max(SAME_RIDE_MAX_DISTANCE_DIFF_M);
+    time_ok && diff <= allowed
+}
+
+/// Finds what `new` clashes with. `except` leaves out the activity being
+/// edited. Run [`lock_user`] first so the answer holds until the insert.
+pub async fn find_clash(
     db: &mut PgConnection,
     user_id: Uuid,
-    started_at: OffsetDateTime,
-    external: Option<(Source, &str)>,
+    new: &NewActivity,
     except: Option<Uuid>,
-) -> Result<Option<Uuid>, ApiError> {
-    let id = sqlx::query_scalar(
-        "SELECT id FROM activity
-         WHERE user_id = $1 AND ($5::uuid IS NULL OR id <> $5)
-           AND ((source = $3 AND external_id = $4)
-                OR started_at BETWEEN $2 - make_interval(secs => $6)
-                                  AND $2 + make_interval(secs => $6))
-         ORDER BY (source = $3 AND external_id = $4) DESC NULLS LAST,
-                  abs(extract(epoch FROM started_at - $2))
-         LIMIT 1",
+) -> Result<Clash, ApiError> {
+    if let Some(external_id) = &new.external_id {
+        let same: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM activity
+             WHERE user_id = $1 AND source = $2 AND external_id = $3
+               AND ($4::uuid IS NULL OR id <> $4)",
+        )
+        .bind(user_id)
+        .bind(new.source.as_str())
+        .bind(external_id)
+        .bind(except)
+        .fetch_optional(&mut *db)
+        .await?;
+        if let Some(id) = same {
+            return Ok(Clash::Duplicate(id));
+        }
+    }
+    let end = new.ended_at();
+    // A ride without duration still must not sit inside another one.
+    let overlapping: Vec<(Uuid, OffsetDateTime, OffsetDateTime, i64)> = sqlx::query_as(
+        "SELECT id, started_at, ended_at, distance FROM activity
+         WHERE user_id = $1 AND ($4::uuid IS NULL OR id <> $4)
+           AND tstzrange(started_at, ended_at) && tstzrange($2, $3, '[]')
+           AND NOT (ended_at = $2 AND started_at < $2)
+           AND NOT (started_at = $3 AND $2 < $3)
+         ORDER BY started_at",
     )
     .bind(user_id)
-    .bind(started_at)
-    .bind(external.map(|(s, _)| s.as_str()))
-    .bind(external.map(|(_, id)| id))
+    .bind(new.started_at)
+    .bind(end)
     .bind(except)
-    .bind(DUPLICATE_WINDOW_SECS as f64)
-    .fetch_optional(db)
+    .fetch_all(&mut *db)
     .await?;
-    Ok(id)
+    Ok(match overlapping.as_slice() {
+        [] => Clash::None,
+        [(id, start, stop, distance)]
+            if same_ride(
+                (*start, *stop, *distance),
+                (new.started_at, end, new.distance),
+            ) =>
+        {
+            Clash::Duplicate(*id)
+        }
+        all => Clash::Overlap(all.iter().map(|(id, ..)| *id).collect()),
+    })
+}
+
+/// Deletes activities of the user, e.g. those a new one replaces.
+pub async fn delete_activities(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    ids: &[Uuid],
+) -> Result<(), ApiError> {
+    sqlx::query("DELETE FROM activity WHERE user_id = $1 AND id = ANY ($2)")
+        .bind(user_id)
+        .bind(ids)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+impl Clash {
+    /// The `409` for a clash of a single activity, naming what it clashes with.
+    fn into_error(self) -> Option<ApiError> {
+        match self {
+            Self::None => None,
+            Self::Duplicate(id) => Some(ApiError::conflicting("duplicate_activity", vec![id])),
+            Self::Overlap(ids) => Some(ApiError::conflicting("activity_overlap", ids)),
+        }
+    }
+
+    fn ids(&self) -> Vec<Uuid> {
+        match self {
+            Self::None => Vec::new(),
+            Self::Duplicate(id) => vec![*id],
+            Self::Overlap(ids) => ids.clone(),
+        }
+    }
 }
 
 /// Checks that `bike_id` is one of the user's bikes (`unknown_bike` otherwise).
@@ -466,12 +584,21 @@ struct CreateActivity {
     /// Seconds.
     #[schema(minimum = 0)]
     moving_time: i64,
+    /// Seconds from start to end, pauses included; at least `moving_time`,
+    /// which is also the default.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    elapsed_time: Option<i64>,
     /// Metres climbed.
     #[serde(default)]
     #[schema(minimum = 0)]
     elevation: Option<i64>,
     #[serde(default)]
     start: Option<Point>,
+    /// `true` deletes the activities this one overlaps instead of failing
+    /// with `409`: the user chose to keep the new one.
+    #[serde(default)]
+    replace_overlapping: bool,
 }
 
 /// Record an activity by hand.
@@ -482,8 +609,8 @@ struct CreateActivity {
     request_body = CreateActivity,
     responses(
         (status = 201, description = "Created", body = Activity),
-        (status = 409, description = "`duplicate_activity`: another activity starts within two minutes", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed, e.g. `unknown_bike` or `invalid_distance`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`duplicate_activity` (the same ride is already there) or `activity_overlap` (overlaps other activities); `conflicts` names them. Retry with `replace_overlapping` to keep the new one.", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_bike`, `invalid_distance` or `invalid_elapsed_time`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_activity(
@@ -503,6 +630,7 @@ async fn create_activity(
         started_at: req.started_at.0,
         distance: req.distance,
         moving_time: req.moving_time,
+        elapsed_time: req.elapsed_time.unwrap_or(req.moving_time),
         elevation: req.elevation,
         start: req.start,
         source: Source::Manual,
@@ -511,11 +639,11 @@ async fn create_activity(
     .validated()?;
     check_bike(&mut tx, auth.user_id, new.bike_id).await?;
     lock_user(&mut tx, auth.user_id).await?;
-    if find_duplicate(&mut tx, auth.user_id, new.started_at, None, None)
-        .await?
-        .is_some()
-    {
-        return Err(ApiError::conflict("duplicate_activity"));
+    let clash = find_clash(&mut tx, auth.user_id, &new, None).await?;
+    if req.replace_overlapping {
+        delete_activities(&mut tx, auth.user_id, &clash.ids()).await?;
+    } else if let Some(err) = clash.into_error() {
+        return Err(err);
     }
     let id = new.insert(&mut tx, auth.user_id).await?;
     let activity = load_activity(&mut tx, auth.user_id, id).await?;
@@ -559,6 +687,9 @@ struct UpdateActivity {
     distance: Option<i64>,
     #[schema(minimum = 0)]
     moving_time: Option<i64>,
+    /// If only `moving_time` grows past it, `elapsed_time` grows along.
+    #[schema(minimum = 0)]
+    elapsed_time: Option<i64>,
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<i64>, minimum = 0)]
     elevation: Option<Option<i64>>,
@@ -580,7 +711,7 @@ struct UpdateActivity {
     responses(
         (status = 200, description = "Updated", body = Activity),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`duplicate_activity`: the new start time is within two minutes of another activity", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`duplicate_activity` or `activity_overlap`: the new time overlaps other activities, named in `conflicts`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "Validation failed, e.g. `unknown_bike`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
@@ -600,6 +731,11 @@ async fn update_activity(
         started_at: req.started_at.unwrap_or(stored.started_at).0,
         distance: req.distance.unwrap_or(stored.distance),
         moving_time: req.moving_time.unwrap_or(stored.moving_time),
+        elapsed_time: req.elapsed_time.unwrap_or_else(|| {
+            stored
+                .elapsed_time
+                .max(req.moving_time.unwrap_or(stored.moving_time))
+        }),
         elevation: req.elevation.unwrap_or(stored.elevation),
         start: req.start.unwrap_or(stored.start),
         source: stored.source,
@@ -609,17 +745,19 @@ async fn update_activity(
     if req.bike_id.is_some() {
         check_bike(&mut tx, auth.user_id, new.bike_id).await?;
     }
-    if new.started_at != stored.started_at.0
-        && find_duplicate(&mut tx, auth.user_id, new.started_at, None, Some(id))
+    let times_changed =
+        new.started_at != stored.started_at.0 || new.elapsed_time != stored.elapsed_time;
+    if times_changed
+        && let Some(err) = find_clash(&mut tx, auth.user_id, &new, Some(id))
             .await?
-            .is_some()
+            .into_error()
     {
-        return Err(ApiError::conflict("duplicate_activity"));
+        return Err(err);
     }
     sqlx::query(
         "UPDATE activity
          SET bike_id = $2, type = $3, name = $4, started_at = $5, distance = $6,
-             moving_time = $7, elevation = $8, start_lat = $9, start_lon = $10
+             moving_time = $7, elevation = $8, start_lat = $9, start_lon = $10, ended_at = $11
          WHERE id = $1",
     )
     .bind(id)
@@ -632,8 +770,10 @@ async fn update_activity(
     .bind(new.elevation.map(|e| e as i32))
     .bind(new.start.map(|p| p.lat))
     .bind(new.start.map(|p| p.lon))
+    .bind(new.ended_at())
     .execute(&mut *tx)
-    .await?;
+    .await
+    .map_err(overlap_error)?;
     let activity = load_activity(&mut tx, auth.user_id, id).await?;
     tx.commit().await?;
     Ok(Json(activity))
@@ -681,6 +821,23 @@ mod tests {
         assert_eq!(parse_cursor(&raw).unwrap(), (at, id));
         assert!(parse_cursor("nope").is_err());
         assert!(parse_cursor("12|nope").is_err());
+    }
+
+    #[test]
+    fn same_ride_needs_close_times_and_distances() {
+        use time::{Duration, macros::datetime};
+        let t = datetime!(2027-03-01 10:00 UTC);
+        let ride = |start_min: i64, minutes: i64, metres| {
+            let start = t + Duration::minutes(start_min);
+            (start, start + Duration::minutes(minutes), metres)
+        };
+        assert!(same_ride(ride(0, 60, 20_000), ride(1, 60, 20_400)));
+        assert!(same_ride(ride(0, 60, 20_000), ride(0, 58, 19_500)));
+        // Too far apart in time or distance.
+        assert!(!same_ride(ride(0, 60, 20_000), ride(10, 60, 20_000)));
+        assert!(!same_ride(ride(0, 60, 20_000), ride(0, 60, 25_000)));
+        // Short rides: 200 m slack.
+        assert!(same_ride(ride(0, 10, 1_000), ride(0, 10, 1_150)));
     }
 
     #[test]

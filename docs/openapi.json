@@ -1809,7 +1809,7 @@
             }
           },
           "409": {
-            "description": "`duplicate_activity`: another activity starts within two minutes",
+            "description": "`duplicate_activity` (the same ride is already there) or `activity_overlap` (overlaps other activities); `conflicts` names them. Retry with `replace_overlapping` to keep the new one.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1819,7 +1819,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_bike` or `invalid_distance`",
+            "description": "Validation failed, e.g. `unknown_bike`, `invalid_distance` or `invalid_elapsed_time`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2019,7 +2019,7 @@
             }
           },
           "409": {
-            "description": "`duplicate_activity`: the new start time is within two minutes of another activity",
+            "description": "`duplicate_activity` or `activity_overlap`: the new time overlaps other activities, named in `conflicts`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2063,6 +2063,7 @@
           "started_at",
           "distance",
           "moving_time",
+          "elapsed_time",
           "source",
           "created_at"
         ],
@@ -2101,6 +2102,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Seconds in motion."
+          },
+          "elapsed_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds from start to end, pauses included. The activity occupies\n`[started_at, started_at + elapsed_time)`."
           },
           "elevation": {
             "type": [
@@ -2472,6 +2478,15 @@
             "description": "Seconds.",
             "minimum": 0
           },
+          "elapsed_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds from start to end, pauses included; at least `moving_time`,\nwhich is also the default.",
+            "minimum": 0
+          },
           "elevation": {
             "type": [
               "integer",
@@ -2490,6 +2505,10 @@
                 "type": "null"
               }
             ]
+          },
+          "replace_overlapping": {
+            "type": "boolean",
+            "description": "`true` deletes the activities this one overlaps instead of failing\nwith `409`: the user chose to keep the new one."
           }
         }
       },
@@ -2920,6 +2939,7 @@
                 "started_at",
                 "distance",
                 "moving_time",
+                "elapsed_time",
                 "source",
                 "created_at"
               ],
@@ -2958,6 +2978,11 @@
                   "type": "integer",
                   "format": "int64",
                   "description": "Seconds in motion."
+                },
+                "elapsed_time": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Seconds from start to end, pauses included. The activity occupies\n`[started_at, started_at + elapsed_time)`."
                 },
                 "elevation": {
                   "type": [
@@ -3411,6 +3436,17 @@
             "type": "string",
             "description": "Stable machine-readable error code.",
             "example": "not_found"
+          },
+          "conflicts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "With `duplicate_activity` and `activity_overlap`: the activities the\nrequest clashes with."
           }
         }
       },
@@ -3581,6 +3617,15 @@
               "null"
             ],
             "format": "int64",
+            "minimum": 0
+          },
+          "elapsed_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "If only `moving_time` grows past it, `elapsed_time` grows along.",
             "minimum": 0
           },
           "elevation": {
