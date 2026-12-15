@@ -62,6 +62,14 @@ jobs:
         with:
           workspaces: server
       - run: cargo fmt --all --check
+      # Every TLS connection uses aws-lc-rs with post-quantum key exchange;
+      # ring (no post-quantum support) must not come back through a feature.
+      - name: No ring in the build
+        run: |
+          if cargo tree --locked -e normal,build --target all -i ring 2>/dev/null | grep -q .; then
+            cargo tree --locked -e normal,build --target all -i ring
+            exit 1
+          fi
       - run: cargo clippy --all-targets --locked
       - run: cargo test --locked
 
