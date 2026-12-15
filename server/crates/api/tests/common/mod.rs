@@ -3,6 +3,8 @@
 
 #![allow(dead_code)]
 
+pub mod fit;
+
 use std::sync::{Arc, Mutex};
 
 use api::{
@@ -120,6 +122,10 @@ impl Client {
             None => req.body(Body::empty()),
         }
         .unwrap();
+        self.send(req).await
+    }
+
+    async fn send(&self, req: Request<Body>) -> Reply {
         let res = self.app.clone().oneshot(req).await.unwrap();
         let status = res.status();
         let content_type = res
@@ -137,6 +143,31 @@ impl Client {
             content_type,
             body,
         }
+    }
+
+    /// A `multipart/form-data` POST. Parts are (name, file name, content).
+    pub async fn upload(&self, path: &str, parts: &[(&str, Option<&str>, &[u8])]) -> Reply {
+        const BOUNDARY: &str = "test-boundary-7d1f";
+        let mut body = Vec::new();
+        for (name, file_name, content) in parts {
+            body.extend(format!("--{BOUNDARY}\r\n").bytes());
+            let disposition = match file_name {
+                Some(f) => format!("form-data; name=\"{name}\"; filename=\"{f}\""),
+                None => format!("form-data; name=\"{name}\""),
+            };
+            body.extend(format!("Content-Disposition: {disposition}\r\n\r\n").bytes());
+            body.extend(*content);
+            body.extend(b"\r\n");
+        }
+        body.extend(format!("--{BOUNDARY}--\r\n").bytes());
+        let mut req = Request::builder().method(Method::POST).uri(path).header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={BOUNDARY}"),
+        );
+        if let Some(token) = &self.token {
+            req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        self.send(req.body(Body::from(body)).unwrap()).await
     }
 
     pub async fn get(&self, path: &str) -> Reply {

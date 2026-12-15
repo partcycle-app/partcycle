@@ -2050,6 +2050,354 @@
           }
         }
       }
+    },
+    "/v1/activities/import": {
+      "post": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Import activities from files.",
+        "description": "Rides that are already there (same file, or a nearly identical activity)\nare reported as duplicates and left alone, so uploading the same files\nagain is harmless. Rides that overlap other activities otherwise go to the\n\"to resolve\" list (`/v1/activity-conflicts`). Files are parsed and\ndiscarded; only the summaries are stored.",
+        "operationId": "import_files",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What happened to each ride and file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`malformed_body`: not a readable multipart body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`: more than 100 MiB in one upload",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type`: not `multipart/form-data`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`no_files`, `unknown_bike` or `invalid_body` (bad `bike_id`/`unassigned`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/activity-conflicts": {
+      "get": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "List the conflicts to resolve, oldest first.",
+        "operationId": "list_conflicts",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conflicts, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ActivityConflict"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/activity-conflicts/{id}": {
+      "get": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Get a conflict with the activities it overlaps.",
+        "operationId": "get_conflict",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Conflict id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityConflict"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Keep the existing activities and drop the incoming ride.",
+        "operationId": "drop_conflict",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Conflict id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dropped"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/activity-conflicts/{id}/accept": {
+      "post": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Keep the incoming ride.",
+        "description": "Deletes the activities it overlaps and stores it as an activity.",
+        "operationId": "accept_conflict",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Conflict id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Stored; the conflict is gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2139,6 +2487,35 @@
           },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "ActivityConflict": {
+        "type": "object",
+        "description": "An imported ride and the activities it overlaps.",
+        "required": [
+          "id",
+          "created_at",
+          "incoming",
+          "existing"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "incoming": {
+            "$ref": "#/components/schemas/IncomingActivity"
+          },
+          "existing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "description": "The activities it overlaps now; empty if they were deleted meanwhile."
           }
         }
       },
@@ -2752,6 +3129,190 @@
           }
         }
       },
+      "FileResult": {
+        "type": "object",
+        "required": [
+          "file",
+          "outcome"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "File name as uploaded.",
+            "example": "2027-03-01-morning.fit"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "activity_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The new activity (`created`) or the one it duplicates (`duplicate`)."
+          },
+          "conflict_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The entry in the \"to resolve\" list (`conflict`)."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed or was skipped: `unsupported_file`, `invalid_file`,\n`no_timestamps`, `file_too_large`, `invalid_values`, `not_a_ride`."
+          }
+        }
+      },
+      "ImportFiles": {
+        "type": "object",
+        "description": "Multipart form of an upload.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "One part per file: FIT, GPX or TCX, optionally gzipped (`.fit.gz`).\nThe format is detected from the content."
+          },
+          "bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Bike for every ride in the upload. Without it (and without\n`unassigned`) the rides go to the default bike."
+          },
+          "unassigned": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` leaves the rides unassigned."
+          }
+        }
+      },
+      "ImportReport": {
+        "type": "object",
+        "description": "Counts per outcome and one entry per ride or unreadable file.",
+        "required": [
+          "created",
+          "duplicates",
+          "conflicts",
+          "skipped",
+          "failed",
+          "results"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duplicates": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileResult"
+            }
+          }
+        }
+      },
+      "IncomingActivity": {
+        "type": "object",
+        "description": "The ride waiting to be stored, as the import read it.",
+        "required": [
+          "type",
+          "started_at",
+          "distance",
+          "moving_time",
+          "elapsed_time",
+          "source",
+          "external_id"
+        ],
+        "properties": {
+          "bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ActivityType"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres."
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds."
+          },
+          "elapsed_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds."
+          },
+          "elevation": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "start": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Point"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "external_id": {
+            "type": "string"
+          }
+        }
+      },
       "InitialMount": {
         "type": "object",
         "description": "Where to mount a new component right away.",
@@ -2922,6 +3483,17 @@
           }
         }
       },
+      "Outcome": {
+        "type": "string",
+        "description": "What happened to one ride (or one file that could not be read).",
+        "enum": [
+          "created",
+          "duplicate",
+          "conflict",
+          "skipped",
+          "failed"
+        ]
+      },
       "Page_Activity": {
         "type": "object",
         "required": [
@@ -3015,6 +3587,53 @@
                 },
                 "created_at": {
                   "$ref": "#/components/schemas/Timestamp"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_ActivityConflict": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "An imported ride and the activities it overlaps.",
+              "required": [
+                "id",
+                "created_at",
+                "incoming",
+                "existing"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "incoming": {
+                  "$ref": "#/components/schemas/IncomingActivity"
+                },
+                "existing": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Activity"
+                  },
+                  "description": "The activities it overlaps now; empty if they were deleted meanwhile."
                 }
               }
             }

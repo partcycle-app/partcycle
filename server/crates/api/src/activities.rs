@@ -75,6 +75,20 @@ impl ActivityType {
     }
 }
 
+impl From<import::RideType> for ActivityType {
+    fn from(t: import::RideType) -> Self {
+        use import::RideType as R;
+        match t {
+            R::Ride => Self::Ride,
+            R::GravelRide => Self::GravelRide,
+            R::MtbRide => Self::MtbRide,
+            R::EBikeRide => Self::EBikeRide,
+            R::EMtbRide => Self::EMtbRide,
+            R::VirtualRide => Self::VirtualRide,
+        }
+    }
+}
+
 impl FromStr for ActivityType {
     type Err = ();
 
@@ -118,6 +132,16 @@ impl Source {
     }
 }
 
+impl From<import::Format> for Source {
+    fn from(f: import::Format) -> Self {
+        match f {
+            import::Format::Fit => Self::Fit,
+            import::Format::Gpx => Self::Gpx,
+            import::Format::Tcx => Self::Tcx,
+        }
+    }
+}
+
 impl FromStr for Source {
     type Err = ();
 
@@ -141,6 +165,15 @@ pub struct Point {
     pub lat: f64,
     #[schema(minimum = -180, maximum = 180, example = 7.85)]
     pub lon: f64,
+}
+
+impl From<import::Point> for Point {
+    fn from(p: import::Point) -> Self {
+        Self {
+            lat: p.lat,
+            lon: p.lon,
+        }
+    }
 }
 
 impl Point {
@@ -230,7 +263,7 @@ impl ActivityRow {
 const ACTIVITY_COLUMNS: &str = "a.id, a.bike_id, a.type, a.name, a.started_at, a.ended_at, a.distance, \
      a.moving_time, a.elevation, a.start_lat, a.start_lon, a.source, a.external_id, a.created_at";
 
-async fn load_activity(
+pub(crate) async fn load_activity(
     db: &mut PgConnection,
     user_id: Uuid,
     id: Uuid,
@@ -446,7 +479,7 @@ impl Clash {
         }
     }
 
-    fn ids(&self) -> Vec<Uuid> {
+    pub fn ids(&self) -> Vec<Uuid> {
         match self {
             Self::None => Vec::new(),
             Self::Duplicate(id) => vec![*id],

@@ -20,7 +20,7 @@ Pragmatic, where it serves clients better:
 - **Actions that are not a real resource** get a clear endpoint of their own
   instead of being squeezed into CRUD, e.g. `POST /v1/components/{id}/replace`
   (unmount the old part, mount the new one, in one transaction) or
-  `POST /v1/imports` (start a file import).
+  `POST /v1/activities/import` (upload activity files).
 - **Nested read responses**: a screen should need one call, not many. A bike
   can come with its component tree and usage in a single response.
 - **No HATEOAS**: responses carry IDs, not hypermedia links.
@@ -57,7 +57,8 @@ Errors:
 | `403` | Authenticated, but the action is not allowed for this user (e.g. admin-only) |
 | `404` | Resource does not exist, or belongs to another user (so existence does not leak); also for ids that are not UUIDs |
 | `409` | Conflicts with the current state, e.g. overlapping mounts |
-| `415` | Request body is not `application/json` |
+| `413` | Upload too large (`payload_too_large`) |
+| `415` | Request body is not `application/json` (or `multipart/form-data` for uploads) |
 | `422` | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …), or invalid query parameters (`invalid_query`, `invalid_cursor`) |
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
@@ -204,3 +205,41 @@ others:
   `409 activity_overlap`. Both 409s list the clashing ids in `conflicts`.
   `POST` with `replace_overlapping: true` keeps the new activity and deletes
   the ones it overlaps.
+
+### Importing files
+
+`POST /v1/activities/import` takes `multipart/form-data` with one `files`
+part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`), up to 100 MiB per
+request. The format is detected from the content, not the name. Optional parts:
+`bike_id` puts every ride of the upload on that bike, `unassigned=true` leaves
+them without one; otherwise they go to the default bike.
+
+Files are parsed and dropped. A FIT file yields one ride per session (so a
+multisport file gives its cycling legs); a TCX file one per `<Activity>`; a GPX
+file one ride. GPX distance, moving time (legs faster than 3.6 km/h) and
+elevation gain (3 m hysteresis) are computed from the track; FIT session
+totals and TCX lap totals are taken as recorded. Non-cycling sports are
+skipped. `external_id` is the SHA-256 of the decompressed file.
+
+The response is `200` with counts and one result per ride or unreadable file:
+`created`, `duplicate` (with the existing `activity_id`), `conflict` (with a
+`conflict_id`, see below), `skipped` (`not_a_ride`) or `failed`
+(`unsupported_file`, `invalid_file`, `no_timestamps`, `file_too_large`,
+`invalid_values`). Uploading the same files again only reports duplicates.
+
+### Conflicts to resolve
+
+An imported ride that overlaps other activities without being the same ride
+is not stored as an activity. It waits in `/v1/activity-conflicts` (the "to
+resolve" list) until the user decides; one import never asks per ride.
+
+- `GET /v1/activity-conflicts` lists them, oldest first, each with the
+  `incoming` ride and the `existing` activities it overlaps right now.
+- `POST /v1/activity-conflicts/{id}/accept` keeps the incoming ride: it
+  deletes the overlapping activities and stores the ride (`201`, the activity).
+- `DELETE /v1/activity-conflicts/{id}` keeps the existing activities and drops
+  the incoming ride.
+
+Importing the same ride again while its conflict is open updates that entry
+instead of adding another. Merging two recordings into one is not supported
+yet.
