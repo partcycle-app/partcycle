@@ -482,32 +482,12 @@ pub async fn delete_activities(
     user_id: Uuid,
     ids: &[Uuid],
 ) -> Result<(), ApiError> {
-    dismiss_intervals(&mut *db, user_id, ids).await?;
+    crate::integrations::sync::dismiss(&mut *db, user_id, ids).await?;
     sqlx::query("DELETE FROM activity WHERE user_id = $1 AND id = ANY ($2)")
         .bind(user_id)
         .bind(ids)
         .execute(db)
         .await?;
-    Ok(())
-}
-
-/// Remembers the Intervals rides among `ids` as thrown away, so the sync
-/// does not bring them back. Run before deleting them.
-pub async fn dismiss_intervals(
-    db: &mut PgConnection,
-    user_id: Uuid,
-    ids: &[Uuid],
-) -> Result<(), ApiError> {
-    sqlx::query(
-        "INSERT INTO intervals_dismissed (user_id, activity_id)
-         SELECT user_id, external_id FROM activity
-         WHERE user_id = $1 AND id = ANY ($2) AND source = 'intervals'
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(user_id)
-    .bind(ids)
-    .execute(db)
-    .await?;
     Ok(())
 }
 
@@ -879,7 +859,7 @@ async fn delete_activity(
     IdPath(id): IdPath,
 ) -> Result<StatusCode, ApiError> {
     let mut tx = state.db.begin().await?;
-    dismiss_intervals(&mut tx, auth.user_id, &[id]).await?;
+    crate::integrations::sync::dismiss(&mut tx, auth.user_id, &[id]).await?;
     let deleted = sqlx::query("DELETE FROM activity WHERE id = $1 AND user_id = $2")
         .bind(id)
         .bind(auth.user_id)

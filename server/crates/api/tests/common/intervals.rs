@@ -7,7 +7,10 @@ use std::{
 
 use api::{
     crypto::{Cipher, base64url},
-    intervals::{Intervals, client::OAuthApp},
+    integrations::{
+        Integrations,
+        intervals::{Intervals, client::OAuthApp},
+    },
 };
 use axum::{
     Form, Json, Router,
@@ -74,16 +77,24 @@ impl FakeIntervals {
     }
 
     /// Server settings pointing at this fake, with OAuth and API keys on.
-    pub fn config(&self) -> Intervals {
+    pub fn config(&self) -> Integrations {
+        Integrations {
+            cipher: Some(self.cipher.clone()),
+            intervals: self.intervals(),
+        }
+    }
+
+    /// The Intervals part of [`Self::config`].
+    pub fn intervals(&self) -> Intervals {
         Intervals {
-            client: api::intervals::client::Client::new(self.base.parse().unwrap()).unwrap(),
+            client: api::integrations::intervals::client::Client::new(self.base.parse().unwrap())
+                .unwrap(),
             oauth: Some(OAuthApp {
                 client_id: CLIENT_ID.to_owned(),
                 client_secret: CLIENT_SECRET.to_owned(),
                 redirect_uri: REDIRECT_URI.to_owned(),
             }),
             allow_api_key: true,
-            cipher: Some(self.cipher.clone()),
             webhook_secret: Some(WEBHOOK_SECRET.to_owned()),
         }
     }

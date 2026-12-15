@@ -62,7 +62,7 @@ Errors:
 | `422` | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …), or invalid query parameters (`invalid_query`, `invalid_cursor`) |
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
-| `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`intervals_unavailable`) |
+| `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`provider_unavailable`) |
 
 ## Bodies
 
@@ -284,40 +284,48 @@ and elapsed time and elevation come from the CSV's raw columns (metres,
 seconds). Activity types in an unknown language fall back to the original
 file; without one, such rows are left out rather than risk a run on a bike.
 
-### Intervals.icu
+### Integrations
 
-Intervals.icu is the automatic source of rides: it collects them straight
-from Garmin, Wahoo, COROS and other devices, and we read them from there.
-Rides that reach Intervals only through its Strava connection are withheld
-by Intervals' API (Strava's terms), so history from Strava comes from the
-Strava bulk export instead.
+Integrations are links to accounts at other services that rides come from
+automatically. Each provider has its own resource under
+`/v1/integrations/{provider}`; the only provider so far is `intervals`
+(Intervals.icu). `GET /v1/integrations` lists every provider with the ways
+this server offers to link it (`methods`: `oauth`, `api_key`; empty: not
+offered) and the user's `connection` (`null`: not linked). An unknown
+provider is a `404`. One-off imports such as the Strava export are not
+integrations; they stay under `/v1/imports`.
 
-A user links one Intervals account; an Intervals athlete links to one user
-(`409 athlete_already_linked`). Linking goes through OAuth with PKCE:
+A user links one account per provider, and an account links to one user
+(`409 account_already_linked`). Linking goes through OAuth with PKCE:
 
-1. `POST /v1/intervals-authorizations` → `201 {authorize_url, state,
-   expires_at}`. The client opens `authorize_url`; the flow is valid for
-   ten minutes.
-2. Intervals redirects to the server's configured redirect URI (a page of
-   the web app) with `code` and `state`. The page passes both on:
-   `PUT /v1/intervals-connection {"method": "oauth", "state", "code"}` →
+1. `POST /v1/integrations/{provider}/authorizations` → `201 {authorize_url,
+   state, expires_at}`. The client opens `authorize_url`; the flow is valid
+   for ten minutes.
+2. The provider redirects to the server's configured redirect URI (a page
+   of the web app) with `code` and `state`. The page passes both on:
+   `PUT /v1/integrations/{provider} {"method": "oauth", "state", "code"}` →
    `200` with the connection. `state` is single use and belongs to the user
-   who started the flow (`422 invalid_state` otherwise); a code Intervals
-   refuses gives `422 intervals_rejected`.
+   and provider that started the flow (`422 invalid_state` otherwise); a
+   code the provider refuses gives `422 provider_rejected`.
 
-Where the server allows it (self-hosting), `PUT /v1/intervals-connection
-{"method": "api_key", "api_key"}` links with the athlete's personal API key
-instead (`409 api_key_not_allowed` otherwise). A server without Intervals
-settings answers `409 intervals_not_configured`, one without an OAuth app
-`409 oauth_not_configured`.
+Where the server allows it (self-hosting), `PUT /v1/integrations/{provider}
+{"method": "api_key", "api_key"}` links with a personal API key instead
+(`409 api_key_not_allowed` otherwise). A server without
+`TOKEN_ENCRYPTION_KEY` answers `409 integrations_not_configured`, one
+without an OAuth app for the provider `409 oauth_not_configured`. When the
+provider does not answer properly: `502 provider_unavailable`.
 
-`GET /v1/intervals-connection` shows the linked athlete (`404` if none),
-the sync state and the athlete's bikes in Intervals (`gear`, read when
-linking and at every sync; components, shoes and other gear are left out).
+`GET /v1/integrations/{provider}` shows the linked account (`provider`,
+`account_id`, `account_name`, `method`, `scope`, `connected_at`; `404` if
+none), the sync state and the account's bikes at the provider (`gear`, read
+when linking and at every sync; components, shoes and other gear are left
+out). `DELETE /v1/integrations/{provider}` unlinks and revokes our app's
+access at the provider; imported rides stay. Tokens and keys are stored
+encrypted (XChaCha20-Poly1305, bound to the user).
 
-**Setup and sync.** A new connection is in `status: setup`: nothing is
-imported until the user maps the bikes with
-`POST /v1/intervals-connection/setup` → `202`:
+**Setup and sync.** A new link is in `status: setup`: nothing is imported
+until the user maps the bikes with `POST /v1/integrations/{provider}/setup`
+→ `202`:
 
 ```json
 {"bikes": [{"gear_id": "b1", "action": "assign", "bike_id": "..."},
@@ -326,36 +334,45 @@ imported until the user maps the bikes with
  "without_gear": "<bike id or null>", "history_from": "2025-01-01"}
 ```
 
-Each bike shows a `suggested_bike_id` (same name) while unmapped. The
-connection turns `active` and a full sync from `history_from` (`null`:
-everything) runs in the background. Mapping again later, e.g. for a new bike,
-moves the rides that sit where the old mapping put them or nowhere; rides
-moved by hand stay. A ride's bike: mapped gear → that bike, no gear →
-`without_gear`, unmapped gear → none (the bike's `unassigned_rides` counts
-them). Codes: `unknown_gear`, `duplicate_gear`, `unknown_bike`.
+Each bike shows a `suggested_bike_id` (same name) while unmapped. The link
+turns `active` and a full sync from `history_from` (`null`: everything) runs
+in the background. Mapping again later, e.g. for a new bike, moves the rides
+that sit where the old mapping put them or nowhere; rides moved by hand
+stay. A ride's bike: mapped gear → that bike, no gear → `without_gear`,
+unmapped gear → none (the bike's `unassigned_rides` counts them). Codes:
+`unknown_gear`, `duplicate_gear`, `unknown_bike`.
 
-New rides arrive by webhook: Intervals posts `{"secret", "events": [{"athlete_id",
-"type", "timestamp"}]}` to `POST /v1/intervals-webhooks` (public, checked by
-the shared secret: `403 invalid_webhook_secret`; `404` where the server has
-no secret). Every `ACTIVITY_*` event queues a sync of that athlete's last days;
-bursts within a minute fold into one. Other events are ignored. Besides that,
-active connections sync every six hours; `POST /v1/intervals-connection/sync`
+New rides arrive by webhook: the provider posts to `POST /v1/webhooks/{provider}`
+(public, checked by the provider's shared secret: `403 invalid_webhook_secret`;
+`404` where the server has no secret for it). Every event about an activity
+queues a sync of that account's last days; bursts within a minute fold into
+one. Besides that, active links sync every six hours;
+`POST /v1/integrations/{provider}/sync`
 → `202` asks for one now (`409 setup_required` before the setup). A sync
 rereads a few days before the last one, so late uploads and edits arrive.
 Rides follow the overlap rule (duplicates skipped, overlaps parked in
 `/v1/activity-conflicts`); rides already imported are updated in place
-(name, numbers, type; times only if they still fit; the bike only if the gear
-changed and the ride was where the old gear put it). Rides the user deletes
-or whose conflict they drop are not brought back. Only the summary is
-stored, plus where Intervals got the ride (`origin`, e.g. `GARMIN_CONNECT`)
-and the recording device (`device_name`): Intervals' API terms ask to keep
-that attribution, Garmin's in particular. Intervals' list carries no start
-point.
+(name, numbers, type; times only if they still fit; the bike only if the
+gear changed and the ride was where the old gear put it). Rides the user
+deletes or whose conflict they drop are not brought back. Only the summary
+is stored. Rides a provider has but may not pass on are only counted
+(`withheld_rides`). If the provider revokes access, syncing stops with
+`sync_error: unauthorized` until the user links again.
+
+#### Intervals.icu
+
+Intervals.icu is the automatic source of rides: it collects them straight
+from Garmin, Wahoo, COROS and other devices, and we read them from there.
+Rides that reach Intervals only through its Strava connection are withheld
+by Intervals' API (Strava's terms), so history from Strava comes from the
+Strava bulk export instead. The account id is Intervals' athlete id.
 
 Rides that Intervals got from Strava come back as empty stubs; they are only
 counted (`withheld_rides`) so the app can explain why they are missing.
-If Intervals revokes access, syncing stops with `sync_error: unauthorized`
-until the user links again.
-`DELETE /v1/intervals-connection` unlinks and revokes our app's access at
-Intervals; imported rides stay. Tokens and keys are stored encrypted
-(XChaCha20-Poly1305, bound to the user).
+Besides the summary we keep where Intervals got the ride (`origin`, e.g.
+`GARMIN_CONNECT`) and the recording device (`device_name`): Intervals' API
+terms ask to keep that attribution, Garmin's in particular. Intervals' list
+carries no start point.
+
+Intervals' webhook payload is `{"secret", "events": [{"athlete_id", "type",
+"timestamp"}]}`; `ACTIVITY_*` events trigger a sync, others are ignored.

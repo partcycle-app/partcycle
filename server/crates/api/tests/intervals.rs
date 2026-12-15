@@ -11,7 +11,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 async fn linked_client(db: PgPool, fake: &FakeIntervals, email: &str) -> Client {
-    let mut client = Client::with_intervals(db, fake.config());
+    let mut client = Client::with_integrations(db, fake.config());
     client.login(email).await;
     client
 }
@@ -24,13 +24,13 @@ async fn link_oauth(
     token: &str,
 ) -> common::Reply {
     let started = client
-        .create("/v1/intervals-authorizations", json!({}))
+        .create("/v1/integrations/intervals/authorizations", json!({}))
         .await;
     let url = started["authorize_url"].as_str().unwrap();
     fake.grant(url, "the-code", athlete, token);
     client
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "oauth", "state": started["state"], "code": "the-code" }),
         )
         .await
@@ -43,12 +43,12 @@ async fn oauth_flow_links_the_account(db: PgPool) {
     let client = linked_client(db.clone(), &fake, "rider@example.com").await;
 
     assert_eq!(
-        client.get("/v1/intervals-connection").await.status,
+        client.get("/v1/integrations/intervals").await.status,
         StatusCode::NOT_FOUND
     );
 
     let started = client
-        .create("/v1/intervals-authorizations", json!({}))
+        .create("/v1/integrations/intervals/authorizations", json!({}))
         .await;
     let url: reqwest::Url = started["authorize_url"].as_str().unwrap().parse().unwrap();
     assert!(
@@ -66,22 +66,22 @@ async fn oauth_flow_links_the_account(db: PgPool) {
     fake.grant(url.as_str(), "c1", "i100", "tok-1");
     let linked = client
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "oauth", "state": started["state"], "code": "c1" }),
         )
         .await;
     assert_eq!(linked.status, StatusCode::OK, "{:?}", linked.body);
-    assert_eq!(linked.body["athlete_id"], "i100");
-    assert_eq!(linked.body["athlete_name"], "Markus");
+    assert_eq!(linked.body["account_id"], "i100");
+    assert_eq!(linked.body["account_name"], "Markus");
     assert_eq!(linked.body["method"], "oauth");
     assert_eq!(linked.body["scope"], "ACTIVITY:READ");
 
-    let got = client.get("/v1/intervals-connection").await;
+    let got = client.get("/v1/integrations/intervals").await;
     assert_eq!(got.status, StatusCode::OK);
-    assert_eq!(got.body["athlete_id"], "i100");
+    assert_eq!(got.body["account_id"], "i100");
 
     // The token is stored sealed, not as is.
-    let secret: Vec<u8> = sqlx::query_scalar("SELECT secret FROM intervals_connection")
+    let secret: Vec<u8> = sqlx::query_scalar("SELECT secret FROM integration")
         .fetch_one(&db)
         .await
         .unwrap();
@@ -90,7 +90,7 @@ async fn oauth_flow_links_the_account(db: PgPool) {
     // The state is used up.
     let again = client
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "oauth", "state": started["state"], "code": "c1" }),
         )
         .await;
@@ -106,7 +106,7 @@ async fn oauth_rejects_foreign_state_and_bad_codes(db: PgPool) {
 
     // Someone else's state does not work.
     let started = client
-        .create("/v1/intervals-authorizations", json!({}))
+        .create("/v1/integrations/intervals/authorizations", json!({}))
         .await;
     fake.grant(
         started["authorize_url"].as_str().unwrap(),
@@ -116,7 +116,7 @@ async fn oauth_rejects_foreign_state_and_bad_codes(db: PgPool) {
     );
     let stolen = other
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "oauth", "state": started["state"], "code": "c1" }),
         )
         .await;
@@ -125,19 +125,19 @@ async fn oauth_rejects_foreign_state_and_bad_codes(db: PgPool) {
     // A code Intervals does not know.
     let wrong = client
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "oauth", "state": started["state"], "code": "nope" }),
         )
         .await;
     assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(wrong.code(), "intervals_rejected");
+    assert_eq!(wrong.code(), "provider_rejected");
 
     // A code granted for another challenge (PKCE) fails as well.
     let first = client
-        .create("/v1/intervals-authorizations", json!({}))
+        .create("/v1/integrations/intervals/authorizations", json!({}))
         .await;
     let second = client
-        .create("/v1/intervals-authorizations", json!({}))
+        .create("/v1/integrations/intervals/authorizations", json!({}))
         .await;
     fake.grant(
         second["authorize_url"].as_str().unwrap(),
@@ -147,11 +147,11 @@ async fn oauth_rejects_foreign_state_and_bad_codes(db: PgPool) {
     );
     let mixed = client
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "oauth", "state": first["state"], "code": "c2" }),
         )
         .await;
-    assert_eq!(mixed.code(), "intervals_rejected");
+    assert_eq!(mixed.code(), "provider_rejected");
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -167,7 +167,7 @@ async fn one_athlete_links_to_one_user(db: PgPool) {
     );
     let taken = link_oauth(&other, &fake, "i100", "tok-1").await;
     assert_eq!(taken.status, StatusCode::CONFLICT);
-    assert_eq!(taken.code(), "athlete_already_linked");
+    assert_eq!(taken.code(), "account_already_linked");
 
     // Linking again (e.g. a new token) replaces the connection.
     let relinked = link_oauth(&client, &fake, "i100", "tok-1").await;
@@ -182,32 +182,32 @@ async fn api_key_links_where_allowed(db: PgPool) {
 
     let wrong = client
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "api_key", "api_key": "bad" }),
         )
         .await;
     assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(wrong.code(), "intervals_rejected");
+    assert_eq!(wrong.code(), "provider_rejected");
 
     let linked = client
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "api_key", "api_key": " key-123 " }),
         )
         .await;
     assert_eq!(linked.status, StatusCode::OK, "{:?}", linked.body);
-    assert_eq!(linked.body["athlete_id"], "i7");
+    assert_eq!(linked.body["account_id"], "i7");
     assert_eq!(linked.body["method"], "api_key");
     assert_eq!(linked.body["scope"], json!(null));
 
     // A shared server does not take API keys.
     let mut config = fake.config();
-    config.allow_api_key = false;
-    let mut strict = Client::with_intervals(db, config);
+    config.intervals.allow_api_key = false;
+    let mut strict = Client::with_integrations(db, config);
     strict.login("strict@example.com").await;
     let refused = strict
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "api_key", "api_key": "key-123" }),
         )
         .await;
@@ -218,17 +218,19 @@ async fn api_key_links_where_allowed(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn unconfigured_server_refuses_linking(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
-    let started = client.post("/v1/intervals-authorizations", json!({})).await;
+    let started = client
+        .post("/v1/integrations/intervals/authorizations", json!({}))
+        .await;
     assert_eq!(started.status, StatusCode::CONFLICT);
-    assert_eq!(started.code(), "intervals_not_configured");
+    assert_eq!(started.code(), "integrations_not_configured");
 
     let fake = FakeIntervals::start().await;
     let mut config = fake.config();
-    config.oauth = None;
-    let mut keyless = Client::with_intervals(db, config);
+    config.intervals.oauth = None;
+    let mut keyless = Client::with_integrations(db, config);
     keyless.login("k@example.com").await;
     let started = keyless
-        .post("/v1/intervals-authorizations", json!({}))
+        .post("/v1/integrations/intervals/authorizations", json!({}))
         .await;
     assert_eq!(started.code(), "oauth_not_configured");
 }
@@ -241,7 +243,7 @@ async fn unlinking_revokes_the_token(db: PgPool) {
     link_oauth(&client, &fake, "i100", "tok-1").await;
 
     assert_eq!(
-        client.delete("/v1/intervals-connection").await.status,
+        client.delete("/v1/integrations/intervals").await.status,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
@@ -249,11 +251,11 @@ async fn unlinking_revokes_the_token(db: PgPool) {
         vec!["tok-1".to_owned()]
     );
     assert_eq!(
-        client.get("/v1/intervals-connection").await.status,
+        client.get("/v1/integrations/intervals").await.status,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        client.delete("/v1/intervals-connection").await.status,
+        client.delete("/v1/integrations/intervals").await.status,
         StatusCode::NOT_FOUND
     );
 }
@@ -266,10 +268,40 @@ async fn intervals_down_is_a_bad_gateway(db: PgPool) {
     let client = linked_client(db, &fake, "rider@example.com").await;
     let res = client
         .put(
-            "/v1/intervals-connection",
+            "/v1/integrations/intervals",
             json!({ "method": "api_key", "api_key": "key-123" }),
         )
         .await;
     assert_eq!(res.status, StatusCode::BAD_GATEWAY);
-    assert_eq!(res.code(), "intervals_unavailable");
+    assert_eq!(res.code(), "provider_unavailable");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn integrations_list_every_provider(db: PgPool) {
+    let fake = FakeIntervals::start().await;
+    fake.add_athlete("i100", "Markus", "unused");
+    let client = linked_client(db.clone(), &fake, "rider@example.com").await;
+
+    let list = client.get("/v1/integrations").await;
+    assert_eq!(list.status, StatusCode::OK);
+    assert_eq!(
+        list.body,
+        json!([{ "provider": "intervals", "methods": ["oauth", "api_key"], "connection": null }])
+    );
+
+    link_oauth(&client, &fake, "i100", "tok-1").await;
+    let list = client.get("/v1/integrations").await;
+    assert_eq!(list.body[0]["connection"]["provider"], "intervals");
+    assert_eq!(list.body[0]["connection"]["account_id"], "i100");
+
+    // Off on a server without the key.
+    let plain = Client::logged_in(db, "plain@example.com").await;
+    let list = plain.get("/v1/integrations").await;
+    assert_eq!(list.body[0]["methods"], json!([]));
+
+    // Unknown providers do not exist.
+    assert_eq!(
+        client.get("/v1/integrations/nope").await.status,
+        StatusCode::NOT_FOUND
+    );
 }

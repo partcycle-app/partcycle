@@ -4,7 +4,7 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
-    AppState, activities, auth, bikes, components, conflicts, file_import, intervals, mounts,
+    AppState, activities, auth, bikes, components, conflicts, file_import, integrations, mounts,
     openapi::{self, ApiDoc},
     strava_imports,
 };
@@ -21,7 +21,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             .merge(file_import::router())
             .merge(conflicts::router())
             .merge(strava_imports::router())
-            .merge(intervals::router()),
+            .merge(integrations::router()),
     )
 }
 

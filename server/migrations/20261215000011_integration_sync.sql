@@ -1,15 +1,15 @@
--- Reading rides from Intervals.icu: settings and state of the sync per
--- connection, which gear went where, and what the user threw away.
+-- Reading rides from linked accounts: settings and state of the sync per
+-- link, which gear went where, and what the user threw away.
 
-ALTER TABLE intervals_connection
+ALTER TABLE integration
     -- 'setup': linked, waiting for the user to map the gear and pick how
     -- far back to import. 'active': synced in the background.
     ADD COLUMN status text NOT NULL DEFAULT 'setup' CHECK (status IN ('setup', 'active')),
-    -- First day to import (the athlete's local date); NULL: everything.
+    -- First day to import (the user's local date); NULL: everything.
     ADD COLUMN history_from date,
-    -- Bike for rides without gear in Intervals; NULL: leave them unassigned.
+    -- Bike for rides without gear at the provider; NULL: leave them unassigned.
     ADD COLUMN without_gear_bike_id uuid REFERENCES component (id) ON DELETE SET NULL,
-    -- The athlete's gear as last read, for the mapping screen.
+    -- The account's bikes as last read, for the mapping screen.
     ADD COLUMN gear jsonb NOT NULL DEFAULT '[]',
     -- When the last sync started that went through; the next one reads
     -- from a little before it.
@@ -31,22 +31,24 @@ ALTER TABLE activity_conflict ADD COLUMN origin text, ADD COLUMN device_name tex
 CREATE INDEX activity_source_gear_idx ON activity (user_id, source, source_gear_id)
     WHERE source_gear_id IS NOT NULL;
 
--- Rides Intervals has but will not pass on (synced from Strava): only their
--- ids, so the app can say how many are missing and why.
-CREATE TABLE intervals_withheld (
+-- Rides a provider has but will not pass on (Intervals: those synced from
+-- Strava): only their ids, so the app can say how many are missing and why.
+CREATE TABLE integration_withheld (
     user_id      uuid NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
-    activity_id  text NOT NULL,
-    -- Intervals' upstream source, e.g. 'STRAVA'.
-    source       text,
+    provider     text NOT NULL,
+    external_id  text NOT NULL,
+    -- Where the provider got it, e.g. 'STRAVA'.
+    origin       text,
     started_on   date,
-    PRIMARY KEY (user_id, activity_id)
+    PRIMARY KEY (user_id, provider, external_id)
 );
 
--- Intervals rides the user deleted or whose conflict they dropped: the sync
--- reads overlapping windows and must not bring them back.
-CREATE TABLE intervals_dismissed (
+-- Rides from a provider that the user deleted or whose conflict they
+-- dropped: the sync reads overlapping windows and must not bring them back.
+CREATE TABLE integration_dismissed (
     user_id      uuid        NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
-    activity_id  text        NOT NULL,
+    provider     text        NOT NULL,
+    external_id  text        NOT NULL,
     dismissed_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (user_id, activity_id)
+    PRIMARY KEY (user_id, provider, external_id)
 );
