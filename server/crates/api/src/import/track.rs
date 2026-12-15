@@ -77,6 +77,10 @@ impl Track {
         self.points().filter_map(|p| p.time).min()
     }
 
+    fn last_time(&self) -> Option<OffsetDateTime> {
+        self.points().filter_map(|p| p.time).max()
+    }
+
     fn start(&self) -> Option<Point> {
         self.points().find_map(|p| p.pos)
     }
@@ -259,8 +263,13 @@ fn summary(
         .or(fallback_start)
         .ok_or(FileError::NoTimestamps)?;
     let (distance, moving_time) = totals.unwrap_or_else(|| track.distance_and_moving_time());
+    let elapsed_time = track
+        .last_time()
+        .map_or(0.0, |end| (end - started_at).as_seconds_f64())
+        .max(moving_time);
     Ok(Summary {
         started_at,
+        elapsed_time,
         distance,
         moving_time,
         elevation: track.elevation_gain(),
@@ -483,6 +492,7 @@ mod tests {
         assert!((s.distance - 6.0 * 111.2).abs() < 2.0, "{}", s.distance);
         // Six moving legs of 20 s; the stop does not count.
         assert_eq!(s.moving_time, 120.0);
+        assert_eq!(s.elapsed_time, 240.0);
         // 300 -> 305 -> 312 -> (310.5 is noise) -> 320
         assert_eq!(s.elevation, Some(20.0));
         assert_eq!(

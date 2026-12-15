@@ -154,6 +154,7 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Summary>, FileError> {
             });
             Ok(Summary {
                 started_at,
+                elapsed_time: s.elapsed_time.or(s.timer_time).unwrap_or(0.0),
                 distance: s.distance.unwrap_or(0.0),
                 moving_time: s
                     .moving_time

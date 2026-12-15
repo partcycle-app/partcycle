@@ -29,6 +29,10 @@ pub struct Problem {
     /// Stable machine-readable error code.
     #[schema(example = "not_found")]
     pub code: String,
+    /// With `duplicate_activity` and `activity_overlap`: the activities the
+    /// request clashes with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<Vec<Uuid>>,
 }
 
 #[derive(Debug)]
@@ -37,6 +41,11 @@ pub enum ApiError {
     Client {
         status: StatusCode,
         code: &'static str,
+    },
+    /// 409 naming the resources the request clashes with (`conflicts`).
+    Conflicting {
+        code: &'static str,
+        conflicts: Vec<Uuid>,
     },
     /// 401 without a (valid) session.
     Unauthenticated,
@@ -65,6 +74,11 @@ impl ApiError {
     pub fn conflict(code: &'static str) -> Self {
         Self::new(StatusCode::CONFLICT, code)
     }
+
+    /// 409 with the given code and the ids it clashes with.
+    pub fn conflicting(code: &'static str, conflicts: Vec<Uuid>) -> Self {
+        Self::Conflicting { code, conflicts }
+    }
 }
 
 impl<E: Into<anyhow::Error>> From<E> for ApiError {
@@ -77,6 +91,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code) = match &self {
             Self::Client { status, code } => (*status, *code),
+            Self::Conflicting { code, .. } => (StatusCode::CONFLICT, *code),
             Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "unauthenticated"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::Internal(err) => {
@@ -84,12 +99,15 @@ impl IntoResponse for ApiError {
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal")
             }
         };
-        let body = json!({
+        let mut body = json!({
             "type": "about:blank",
             "title": status.canonical_reason().unwrap_or("Error"),
             "status": status.as_u16(),
             "code": code,
         });
+        if let Self::Conflicting { conflicts, .. } = &self {
+            body["conflicts"] = json!(conflicts);
+        }
         let mut res = (status, Json(body)).into_response();
         let headers = res.headers_mut();
         headers.insert(

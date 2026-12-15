@@ -3,6 +3,7 @@ pub mod auth;
 pub mod bikes;
 pub mod components;
 pub mod config;
+pub mod conflicts;
 pub mod error;
 pub mod fields;
 pub mod import;
