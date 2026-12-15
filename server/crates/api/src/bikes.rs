@@ -49,7 +49,8 @@ pub struct Bike {
     pub retired_at: Option<Timestamp>,
     pub notes: Option<String>,
     pub created_at: Timestamp,
-    /// Activities without a bike are assigned to the default bike.
+    /// New activities go to the default bike unless the client picks a bike
+    /// or leaves them unassigned.
     pub is_default: bool,
     /// Total usage including the initial values.
     pub usage: Usage,

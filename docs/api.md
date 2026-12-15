@@ -166,3 +166,41 @@ Rules (codes in parentheses): the slot must exist on the parent's type
 and a slot holds one component at a time (`slot_occupied`); nothing hangs
 below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
+
+## Activities
+
+An activity is one ride as a slim summary: `started_at`, `distance`,
+`moving_time`, `elevation`, `type`, `bike_id`, an optional `name`, the
+`start` point (for the weather later) and its `source` with `external_id`.
+Tracks, streams and imported files are never stored; files are parsed and
+discarded. Usage of bikes and components is computed from these rows.
+
+- `type` is one of `ride`, `gravel_ride`, `mtb_ride`, `e_bike_ride`,
+  `e_mtb_ride`, `virtual_ride`. Component types decide which types they count
+  (`counted_activity_types`), e.g. tyres ignore `virtual_ride`.
+- `GET /v1/activities` lists newest first. Filters: `bike_id`,
+  `unassigned=true`, `from` (inclusive) and `to` (exclusive) on `started_at`.
+- `POST /v1/activities` records a ride by hand (`source: manual`). Without
+  `bike_id` it goes to the default bike, if there is one; `bike_id: null`
+  leaves it unassigned.
+- `elapsed_time` (seconds, pauses included) defaults to `moving_time` and is
+  never shorter.
+- `PATCH /v1/activities/{id}` assigns it to another bike (`bike_id`, `null`
+  unassigns) or corrects fields. Imported activities keep `source` and
+  `external_id`.
+- `DELETE /v1/activities/{id}` removes it.
+
+**No overlaps.** One person rides one bike at a time, so a user's activities
+never overlap in time, whatever their source or bike. An activity occupies
+`[started_at, started_at + elapsed_time)`; back to back is fine. A database
+exclusion constraint backs this up. When a new or moved activity overlaps
+others:
+
+- **Same ride** (duplicate): the same `source` and `external_id`, or a single
+  overlapping activity whose interval shares at least 90 % (intersection over
+  union) and whose distance differs by at most 5 % or 200 m. Imports skip it
+  silently and report it; `POST`/`PATCH` answer `409 duplicate_activity`.
+- **Otherwise** a conflict the user decides: `POST`/`PATCH` answer
+  `409 activity_overlap`. Both 409s list the clashing ids in `conflicts`.
+  `POST` with `replace_overlapping: true` keeps the new activity and deletes
+  the ones it overlaps.
