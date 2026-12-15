@@ -20,7 +20,7 @@ Pragmatic, where it serves clients better:
 - **Actions that are not a real resource** get a clear endpoint of their own
   instead of being squeezed into CRUD, e.g. `POST /v1/components/{id}/replace`
   (unmount the old part, mount the new one, in one transaction) or
-  `POST /v1/imports` (start a file import).
+  `POST /v1/activities/import` (upload activity files).
 - **Nested read responses**: a screen should need one call, not many. A bike
   can come with its component tree and usage in a single response.
 - **No HATEOAS**: responses carry IDs, not hypermedia links.
@@ -57,7 +57,8 @@ Errors:
 | `403` | Authenticated, but the action is not allowed for this user (e.g. admin-only) |
 | `404` | Resource does not exist, or belongs to another user (so existence does not leak); also for ids that are not UUIDs |
 | `409` | Conflicts with the current state, e.g. overlapping mounts |
-| `415` | Request body is not `application/json` |
+| `413` | Upload too large (`payload_too_large`) |
+| `415` | Request body is not `application/json` (or `multipart/form-data` for uploads) |
 | `422` | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …), or invalid query parameters (`invalid_query`, `invalid_cursor`) |
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
@@ -194,3 +195,24 @@ source. Creating or moving an activity onto another one fails with
 `409 duplicate_activity`; imports skip such rides and report them. Imports
 also match on `source` and `external_id`, so importing the same file or export
 again adds nothing.
+
+### Importing files
+
+`POST /v1/activities/import` takes `multipart/form-data` with one `files`
+part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`), up to 100 MiB per
+request. The format is detected from the content, not the name. Optional parts:
+`bike_id` puts every ride of the upload on that bike, `unassigned=true` leaves
+them without one; otherwise they go to the default bike.
+
+Files are parsed and dropped. A FIT file yields one ride per session (so a
+multisport file gives its cycling legs); a TCX file one per `<Activity>`; a GPX
+file one ride. GPX distance, moving time (legs faster than 3.6 km/h) and
+elevation gain (3 m hysteresis) are computed from the track; FIT session
+totals and TCX lap totals are taken as recorded. Non-cycling sports are
+skipped. `external_id` is the SHA-256 of the decompressed file.
+
+The response is `200` with counts and one result per ride or unreadable file:
+`created`, `duplicate` (with the existing `activity_id`), `skipped`
+(`not_a_ride`) or `failed` (`unsupported_file`, `invalid_file`,
+`no_timestamps`, `file_too_large`, `invalid_values`). Uploading the same files
+again only reports duplicates.
