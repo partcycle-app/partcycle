@@ -13,6 +13,7 @@ async fn health_and_readiness(db: PgPool) {
             mailer,
             true,
             api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
+            api::intervals::Intervals::disabled(),
         )
         .unwrap(),
     );

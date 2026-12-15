@@ -33,6 +33,7 @@ use crate::{auth::SESSION_COOKIE, error::Problem};
         (name = "mounts", description = "Which component hung where and when: history, moves and replacements"),
         (name = "activities", description = "Rides as slim summaries: entered by hand or imported, assigned to a bike"),
         (name = "strava-imports", description = "One-off import of a Strava bulk export, with bike mapping"),
+        (name = "intervals", description = "Linking an Intervals.icu account, the automatic source of rides"),
     ),
 )]
 pub struct ApiDoc;

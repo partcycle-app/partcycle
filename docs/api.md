@@ -62,6 +62,7 @@ Errors:
 | `422` | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …), or invalid query parameters (`invalid_query`, `invalid_cursor`) |
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
+| `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`intervals_unavailable`) |
 
 ## Bodies
 
@@ -282,3 +283,35 @@ exists it supplies the exact start time and the start point. Distance, moving
 and elapsed time and elevation come from the CSV's raw columns (metres,
 seconds). Activity types in an unknown language fall back to the original
 file; without one, such rows are left out rather than risk a run on a bike.
+
+### Intervals.icu
+
+Intervals.icu is the automatic source of rides: it collects them straight
+from Garmin, Wahoo, COROS and other devices, and we read them from there.
+Rides that reach Intervals only through its Strava connection are withheld
+by Intervals' API (Strava's terms), so history from Strava comes from the
+Strava bulk export instead.
+
+A user links one Intervals account; an Intervals athlete links to one user
+(`409 athlete_already_linked`). Linking goes through OAuth with PKCE:
+
+1. `POST /v1/intervals-authorizations` → `201 {authorize_url, state,
+   expires_at}`. The client opens `authorize_url`; the flow is valid for
+   ten minutes.
+2. Intervals redirects to the server's configured redirect URI (a page of
+   the web app) with `code` and `state`. The page passes both on:
+   `PUT /v1/intervals-connection {"method": "oauth", "state", "code"}` →
+   `200` with the connection. `state` is single use and belongs to the user
+   who started the flow (`422 invalid_state` otherwise); a code Intervals
+   refuses gives `422 intervals_rejected`.
+
+Where the server allows it (self-hosting), `PUT /v1/intervals-connection
+{"method": "api_key", "api_key"}` links with the athlete's personal API key
+instead (`409 api_key_not_allowed` otherwise). A server without Intervals
+settings answers `409 intervals_not_configured`, one without an OAuth app
+`409 oauth_not_configured`.
+
+`GET /v1/intervals-connection` shows the linked athlete (`404` if none).
+`DELETE /v1/intervals-connection` unlinks and revokes our app's access at
+Intervals; imported rides stay. Tokens and keys are stored encrypted
+(XChaCha20-Poly1305, bound to the user).

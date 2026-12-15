@@ -47,8 +47,14 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let state = AppState::new(db, mailer, config.cookie_secure, config.imports)
-        .context("failed to set up jobs")?;
+    let state = AppState::new(
+        db,
+        mailer,
+        config.cookie_secure,
+        config.imports,
+        config.intervals,
+    )
+    .context("failed to set up jobs")?;
     let mut job_runner = state.jobs.start().context("failed to start job workers")?;
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 

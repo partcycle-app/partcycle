@@ -2711,6 +2711,229 @@
           }
         }
       }
+    },
+    "/v1/intervals-authorizations": {
+      "post": {
+        "tags": [
+          "intervals"
+        ],
+        "summary": "Start linking an Intervals.icu account (OAuth).",
+        "operationId": "create_authorization",
+        "responses": {
+          "201": {
+            "description": "Started; valid for ten minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authorization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`oauth_not_configured`: this server has no Intervals.icu app",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intervals-connection": {
+      "get": {
+        "tags": [
+          "intervals"
+        ],
+        "summary": "The linked Intervals.icu account.",
+        "operationId": "get_connection",
+        "responses": {
+          "200": {
+            "description": "Linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntervalsConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no account linked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "intervals"
+        ],
+        "summary": "Link an Intervals.icu account, or replace the linked one.",
+        "operationId": "put_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntervalsConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`oauth_not_configured`, `api_key_not_allowed`, `intervals_not_configured`, or `athlete_already_linked` (linked to another user)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_state` (unknown, expired or someone else's), `intervals_rejected` (code or key refused), or `invalid_body`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`intervals_unavailable`: Intervals.icu did not answer properly; try again",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "intervals"
+        ],
+        "summary": "Unlink the Intervals.icu account. Rides already imported stay.",
+        "operationId": "delete_connection",
+        "responses": {
+          "204": {
+            "description": "Unlinked"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no account linked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2864,6 +3087,28 @@
             ],
             "format": "uuid",
             "description": "Bike for rides that had no gear in Strava; absent or `null`: none."
+          }
+        }
+      },
+      "Authorization": {
+        "type": "object",
+        "description": "Where to send the user to link their account.",
+        "required": [
+          "authorize_url",
+          "state",
+          "expires_at"
+        ],
+        "properties": {
+          "authorize_url": {
+            "type": "string",
+            "description": "Open this in the browser. Intervals sends the user back to the\nconfigured redirect URI with `code` and `state`."
+          },
+          "state": {
+            "type": "string",
+            "description": "Pass it back with the code; it also lets the web app check that the\nredirect belongs to the flow it started."
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp"
           }
         }
       },
@@ -3728,6 +3973,89 @@
           }
         }
       },
+      "IntervalsConnection": {
+        "type": "object",
+        "description": "The linked Intervals.icu account.",
+        "required": [
+          "athlete_id",
+          "method",
+          "connected_at"
+        ],
+        "properties": {
+          "athlete_id": {
+            "type": "string",
+            "description": "Intervals' athlete id, e.g. `i12345`.",
+            "example": "i12345"
+          },
+          "athlete_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Granted OAuth scopes; `null` for API keys.",
+            "example": "ACTIVITY:READ"
+          },
+          "connected_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "LinkRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The `code` and `state` Intervals redirected the user back with.",
+            "required": [
+              "state",
+              "code",
+              "method"
+            ],
+            "properties": {
+              "state": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "oauth"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The key from Intervals' settings (\"Developer Settings\"). Only where\nthe server allows it.",
+            "required": [
+              "api_key",
+              "method"
+            ],
+            "properties": {
+              "api_key": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "api_key"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How to link: finish OAuth, or a personal API key."
+      },
       "LoginCode": {
         "type": "object",
         "required": [
@@ -3776,6 +4104,13 @@
           "assign",
           "create",
           "unassigned"
+        ]
+      },
+      "Method": {
+        "type": "string",
+        "enum": [
+          "oauth",
+          "api_key"
         ]
       },
       "Mount": {
@@ -5070,6 +5405,10 @@
     {
       "name": "strava-imports",
       "description": "One-off import of a Strava bulk export, with bike mapping"
+    },
+    {
+      "name": "intervals",
+      "description": "Linking an Intervals.icu account, the automatic source of rides"
     }
   ]
 }

@@ -4,12 +4,14 @@
 #![allow(dead_code)]
 
 pub mod fit;
+pub mod intervals;
 
 use std::sync::{Arc, Mutex};
 
 use api::{
     AppState,
     config::ImportConfig,
+    intervals::Intervals,
     mail::{Email, Mailer},
     routes,
 };
@@ -60,11 +62,20 @@ impl Client {
 
     /// An app with changed import settings.
     pub fn with_imports(db: PgPool, change: impl FnOnce(&mut ImportConfig)) -> Self {
+        Self::build(db, change, Intervals::disabled())
+    }
+
+    /// An app that talks to Intervals.icu as configured.
+    pub fn with_intervals(db: PgPool, intervals: Intervals) -> Self {
+        Self::build(db, |_| {}, intervals)
+    }
+
+    fn build(db: PgPool, change: impl FnOnce(&mut ImportConfig), intervals: Intervals) -> Self {
         let (mailer, outbox) = Mailer::memory();
         let spool = tempfile::tempdir().unwrap();
         let mut imports = ImportConfig::with_spool_dir(spool.path().to_owned());
         change(&mut imports);
-        let state = AppState::new(db.clone(), mailer, true, imports).unwrap();
+        let state = AppState::new(db.clone(), mailer, true, imports, intervals).unwrap();
         Self {
             app: routes::router(state.clone()),
             outbox,
@@ -219,6 +230,10 @@ impl Client {
 
     pub async fn post(&self, path: &str, body: Value) -> Reply {
         self.request(Method::POST, path, Some(body)).await
+    }
+
+    pub async fn put(&self, path: &str, body: Value) -> Reply {
+        self.request(Method::PUT, path, Some(body)).await
     }
 
     pub async fn patch(&self, path: &str, body: Value) -> Reply {
