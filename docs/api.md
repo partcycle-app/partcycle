@@ -169,6 +169,47 @@ and a slot holds one component at a time (`slot_occupied`); nothing hangs
 below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
 
+## Maintenance
+
+### Services
+
+A service is maintenance done on a bike or component at a point in time:
+`kind` (lowercase snake case: `wax`, `lube`, `clean`, `bleed`,
+`sealant_refresh` …), `performed_at`, an optional `product_id` (a
+consumable from the catalog such as the wax used; `unknown_product`,
+`product_not_consumable`) and `notes`.
+
+- `POST /v1/services` records one. `measurements` in the same body are
+  taken at the service, e.g. chain elongation when waxing, and get its time.
+- `GET /v1/components/{id}/services` lists the history, newest first
+  (filter `kind`). Works for bikes too.
+- `GET`, `PATCH`, `DELETE /v1/services/{id}`. Deleting a service keeps the
+  measurements taken at it.
+
+### Measurements
+
+Measured wear, the basis for the forecast later. Each `kind` belongs to one
+component type and has a fixed `unit` that the server sets:
+
+| Kind | Component type | Unit |
+| --- | --- | --- |
+| `chain_elongation` | `chain` | `percent` |
+| `tread_depth` | `tire` | `mm` |
+| `pad_thickness` | `pads` | `mm` |
+| `rotor_thickness` | `rotor` | `mm` |
+
+`value` is a JSON number (stored with three decimals); implausible values
+are `invalid_value`, a kind on the wrong component type
+`measurement_kind_mismatch`. `tool` says how it was measured
+(`checker_tool`, `reference_chain`, `caliper` …). Chain elongation from a
+comparison with a new chain is the difference in length over the full chain
+in percent; clients do that arithmetic.
+
+- `POST /v1/measurements` records one without a service.
+- `GET /v1/components/{id}/measurements` lists them, newest first (filter
+  `kind`), each with the `service_id` it was taken at, if any.
+- `PATCH`, `DELETE /v1/measurements/{id}`; the kind cannot change.
+
 ## Activities
 
 An activity is one ride as a slim summary: `started_at`, `distance`,

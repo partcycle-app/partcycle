@@ -75,6 +75,36 @@ impl<T> Page<T> {
     }
 }
 
+/// Cursor for lists ordered by a timestamp and id, newest first:
+/// `"<RFC 3339>|<id>"` of the last item on the page.
+pub fn time_id_key(at: time::OffsetDateTime, id: uuid::Uuid) -> String {
+    let at = at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default();
+    format!("{at}|{id}")
+}
+
+/// Decodes a cursor made by [`time_id_key`].
+pub fn parse_time_id(
+    params: &PageParams,
+) -> Result<Option<(time::OffsetDateTime, uuid::Uuid)>, ApiError> {
+    params
+        .cursor()?
+        .map(|c| {
+            c.split_once('|')
+                .and_then(|(at, id)| {
+                    let at = time::OffsetDateTime::parse(
+                        at,
+                        &time::format_description::well_known::Rfc3339,
+                    )
+                    .ok()?;
+                    Some((at, id.parse().ok()?))
+                })
+                .ok_or(ApiError::invalid("invalid_cursor"))
+        })
+        .transpose()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

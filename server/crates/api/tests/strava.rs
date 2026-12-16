@@ -132,8 +132,14 @@ async fn upload(client: &Client, zip: &[u8]) -> Value {
     for _ in 0..400 {
         let import = client.get(&format!("/v1/strava-imports/{id}")).await.body;
         if import["status"] != "processing" {
-            assert_eq!(client.spooled_files(), 0, "spooled export left behind");
-            return import;
+            // The job removes the spooled file right after the final status.
+            for _ in 0..40 {
+                if client.spooled_files() == 0 {
+                    return import;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            panic!("spooled export left behind");
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }

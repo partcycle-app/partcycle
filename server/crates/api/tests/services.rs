@@ -1,0 +1,309 @@
+//! Services (maintenance records) and measurements through the HTTP API.
+
+mod common;
+
+use axum::http::StatusCode;
+use common::Client;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+fn id(v: &Value) -> String {
+    v["id"].as_str().unwrap().to_owned()
+}
+
+async fn catalog_item(db: &PgPool, brand: &str, model: &str) -> String {
+    let id: uuid::Uuid =
+        sqlx::query_scalar("SELECT id FROM catalog_item WHERE brand = $1 AND model = $2")
+            .bind(brand)
+            .bind(model)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    id.to_string()
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn records_a_service_with_chain_elongation(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let wax = catalog_item(&db, "Silca", "Secret Chain Blend").await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "Chain A"}),
+        )
+        .await;
+
+    let service = client
+        .create(
+            "/v1/services",
+            json!({
+                "component_id": id(&chain),
+                "kind": "wax",
+                "performed_at": "2027-03-01T18:00:00+01:00",
+                "product_id": wax,
+                "notes": " hot wax, 2 dips ",
+                "measurements": [
+                    {"kind": "chain_elongation", "value": 0.25, "tool": "reference_chain"}
+                ]
+            }),
+        )
+        .await;
+    assert_eq!(service["kind"], "wax");
+    assert_eq!(service["performed_at"], "2027-03-01T17:00:00Z");
+    assert_eq!(service["product_id"], wax);
+    assert_eq!(service["notes"], "hot wax, 2 dips");
+    let m = &service["measurements"][0];
+    assert_eq!(m["kind"], "chain_elongation");
+    assert_eq!(m["value"], 0.25);
+    assert_eq!(m["unit"], "percent");
+    assert_eq!(m["tool"], "reference_chain");
+    assert_eq!(m["service_id"], service["id"]);
+    assert_eq!(m["measured_at"], "2027-03-01T17:00:00Z");
+
+    // A second measurement on its own, later.
+    let alone = client
+        .create(
+            "/v1/measurements",
+            json!({
+                "component_id": id(&chain),
+                "kind": "chain_elongation",
+                "value": 0.3,
+                "measured_at": "2027-03-10T10:00:00Z",
+                "tool": "checker_tool"
+            }),
+        )
+        .await;
+    assert_eq!(alone["service_id"], Value::Null);
+
+    let list = client
+        .get(&format!("/v1/components/{}/measurements", id(&chain)))
+        .await;
+    assert_eq!(list.status, StatusCode::OK);
+    let values: Vec<f64> = list.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["value"].as_f64().unwrap())
+        .collect();
+    assert_eq!(values, [0.3, 0.25], "newest first");
+
+    let fetched = client.get(&format!("/v1/services/{}", id(&service))).await;
+    assert_eq!(fetched.status, StatusCode::OK);
+    assert_eq!(fetched.body["measurements"].as_array().unwrap().len(), 1);
+
+    // Deleting the service keeps its measurement, without the link.
+    let deleted = client
+        .delete(&format!("/v1/services/{}", id(&service)))
+        .await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    let list = client
+        .get(&format!(
+            "/v1/components/{}/measurements?kind=chain_elongation",
+            id(&chain)
+        ))
+        .await;
+    let items = list.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[1]["service_id"], Value::Null);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn validates_services_and_measurements(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "Chain A"}),
+        )
+        .await;
+    let tire = client
+        .create("/v1/components", json!({"type": "tire", "name": "Front"}))
+        .await;
+    let chain_model = catalog_item(&db, "Shimano", "CN-HG701").await;
+    let at = "2027-03-01T10:00:00Z";
+
+    let cases = [
+        (
+            json!({"component_id": id(&chain), "kind": "Wax", "performed_at": at}),
+            "invalid_kind",
+        ),
+        (
+            json!({"component_id": id(&chain), "kind": "wax", "performed_at": at, "product_id": chain_model}),
+            "product_not_consumable",
+        ),
+        (
+            json!({"component_id": id(&chain), "kind": "wax", "performed_at": at, "product_id": uuid::Uuid::now_v7()}),
+            "unknown_product",
+        ),
+        (
+            json!({"component_id": uuid::Uuid::now_v7(), "kind": "wax", "performed_at": at}),
+            "unknown_component",
+        ),
+        (
+            json!({"component_id": id(&tire), "kind": "sealant_refresh", "performed_at": at,
+                "measurements": [{"kind": "chain_elongation", "value": 0.3}]}),
+            "measurement_kind_mismatch",
+        ),
+        (
+            json!({"component_id": id(&chain), "kind": "wax", "performed_at": at,
+                "measurements": [{"kind": "chain_elongation", "value": 30}]}),
+            "invalid_value",
+        ),
+        (
+            json!({"component_id": id(&chain), "kind": "wax", "performed_at": at,
+                "measurements": [{"kind": "chain_elongation", "value": 0.3, "tool": "my tool"}]}),
+            "invalid_tool",
+        ),
+    ];
+    for (body, code) in cases {
+        let reply = client.post("/v1/services", body).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{code}");
+        assert_eq!(reply.code(), code);
+    }
+    // Nothing of the failed requests was stored.
+    let list = client
+        .get(&format!("/v1/components/{}/services", id(&chain)))
+        .await;
+    assert_eq!(list.body["items"], json!([]));
+
+    let tread = client
+        .create(
+            "/v1/measurements",
+            json!({"component_id": id(&tire), "kind": "tread_depth", "value": 2.5, "measured_at": at}),
+        )
+        .await;
+    assert_eq!(tread["unit"], "mm");
+    let reply = client
+        .post(
+            "/v1/measurements",
+            json!({"component_id": id(&tire), "kind": "weight", "value": 2.5, "measured_at": at}),
+        )
+        .await;
+    assert_eq!(reply.code(), "invalid_body");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn corrects_lists_and_hides_from_others(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let bike = client.create("/v1/bikes", json!({"name": "Gravel"})).await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "Chain A"}),
+        )
+        .await;
+    // Services work on bikes too.
+    for (kind, at) in [
+        ("wax", "2027-03-01T10:00:00Z"),
+        ("clean", "2027-03-05T10:00:00Z"),
+        ("wax", "2027-03-10T10:00:00Z"),
+    ] {
+        client
+            .create(
+                "/v1/services",
+                json!({"component_id": id(&chain), "kind": kind, "performed_at": at}),
+            )
+            .await;
+    }
+    let overhaul = client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&bike), "kind": "overhaul", "performed_at": "2027-01-01T10:00:00Z"}),
+        )
+        .await;
+
+    let page = client
+        .get(&format!(
+            "/v1/components/{}/services?kind=wax&limit=1",
+            id(&chain)
+        ))
+        .await;
+    assert_eq!(
+        page.body["items"][0]["performed_at"],
+        "2027-03-10T10:00:00Z"
+    );
+    let cursor = page.body["next_cursor"].as_str().unwrap();
+    let next = client
+        .get(&format!(
+            "/v1/components/{}/services?kind=wax&limit=1&cursor={cursor}",
+            id(&chain)
+        ))
+        .await;
+    assert_eq!(
+        next.body["items"][0]["performed_at"],
+        "2027-03-01T10:00:00Z"
+    );
+    assert_eq!(next.body["next_cursor"], Value::Null);
+
+    let patched = client
+        .patch(
+            &format!("/v1/services/{}", id(&overhaul)),
+            json!({"kind": "full_service", "notes": "new bearings"}),
+        )
+        .await;
+    assert_eq!(patched.status, StatusCode::OK);
+    assert_eq!(patched.body["kind"], "full_service");
+    assert_eq!(patched.body["notes"], "new bearings");
+    let cleared = client
+        .patch(
+            &format!("/v1/services/{}", id(&overhaul)),
+            json!({"notes": null}),
+        )
+        .await;
+    assert_eq!(cleared.body["notes"], Value::Null);
+    assert_eq!(cleared.body["kind"], "full_service");
+
+    let m = client
+        .create(
+            "/v1/measurements",
+            json!({"component_id": id(&chain), "kind": "chain_elongation", "value": 0.2,
+                   "measured_at": "2027-03-10T10:00:00Z"}),
+        )
+        .await;
+    let patched = client
+        .patch(
+            &format!("/v1/measurements/{}", id(&m)),
+            json!({"value": 0.35, "tool": "checker_tool"}),
+        )
+        .await;
+    assert_eq!(patched.status, StatusCode::OK);
+    assert_eq!(patched.body["value"], 0.35);
+    assert_eq!(patched.body["tool"], "checker_tool");
+
+    let other = client.other_user("other@example.com").await;
+    for path in [
+        format!("/v1/services/{}", id(&overhaul)),
+        format!("/v1/components/{}/services", id(&chain)),
+        format!("/v1/components/{}/measurements", id(&chain)),
+    ] {
+        assert_eq!(
+            other.get(&path).await.status,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        other
+            .delete(&format!("/v1/measurements/{}", id(&m)))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        other
+            .post(
+                "/v1/services",
+                json!({"component_id": id(&chain), "kind": "wax", "performed_at": "2027-03-11T10:00:00Z"}),
+            )
+            .await
+            .code(),
+        "unknown_component"
+    );
+    assert_eq!(
+        client
+            .delete(&format!("/v1/measurements/{}", id(&m)))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+}
