@@ -36,7 +36,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 const MAX_KEY_LEN: usize = 50;
 
 /// A kind or tool key: lowercase snake case such as `wax` or `sealant_refresh`.
-fn key(raw: &str, code: &'static str) -> Result<String, ApiError> {
+pub(crate) fn key(raw: &str, code: &'static str) -> Result<String, ApiError> {
     let valid = raw.len() <= MAX_KEY_LEN
         && raw.starts_with(|c: char| c.is_ascii_lowercase())
         && raw

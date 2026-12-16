@@ -15,6 +15,7 @@ pub mod mounts;
 pub mod openapi;
 pub mod pagination;
 pub mod routes;
+pub mod service_rules;
 pub mod services;
 pub mod strava_imports;
 pub mod usage;

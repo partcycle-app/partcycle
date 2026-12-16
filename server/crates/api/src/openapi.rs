@@ -32,6 +32,7 @@ use crate::{auth::SESSION_COOKIE, error::Problem};
         (name = "components", description = "Parts such as chains, wheels, tyres or bearings, with usage"),
         (name = "mounts", description = "Which component hung where and when: history, moves and replacements"),
         (name = "services", description = "Maintenance done on bikes and components, such as waxing a chain"),
+        (name = "service-rules", description = "Recurring maintenance with reminders, due at a distance, moving time or number of days"),
         (name = "measurements", description = "Measured wear, such as chain elongation or tread depth"),
         (name = "activities", description = "Rides as slim summaries: entered by hand or imported, assigned to a bike"),
         (name = "strava-imports", description = "One-off import of a Strava bulk export, with bike mapping"),
