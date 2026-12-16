@@ -27,6 +27,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_rules, create_rule))
         .routes(routes!(get_rule, update_rule, delete_rule))
+        .routes(routes!(list_templates))
 }
 
 /// Longest interval we accept: about ten years, or 1,000,000 km.
@@ -350,9 +351,17 @@ async fn list_rules(
 struct CreateRule {
     /// The bike or component.
     component_id: Uuid,
+    /// Start from a template (see `/v1/service-rule-templates`) of the
+    /// component's type: it supplies `kind` and the intervals where the
+    /// request leaves them out.
+    #[serde(default)]
+    #[schema(example = "chain_wax")]
+    template: Option<String>,
     /// The service kind that resets the rule, lowercase snake case, e.g. `wax`.
+    /// Required without a template.
+    #[serde(default)]
     #[schema(example = "wax")]
-    kind: String,
+    kind: Option<String>,
     /// Metres.
     #[serde(default)]
     #[schema(example = 500_000, minimum = 1)]
@@ -375,7 +384,8 @@ struct CreateRule {
 /// Create a service rule.
 ///
 /// At least one interval is needed; the rule is due at whichever is reached
-/// first. One rule per component and kind.
+/// first. One rule per component and kind. With `template`, intervals sent
+/// in the request replace all of the template's.
 #[utoipa::path(
     post,
     path = "/service-rules",
@@ -384,7 +394,7 @@ struct CreateRule {
     responses(
         (status = 201, description = "Created", body = ServiceRule),
         (status = 409, description = "`rule_exists`: the component already has a rule of this kind", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed: `unknown_component`, `invalid_kind`, `no_interval`, `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed: `unknown_component`, `invalid_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_rule(
@@ -392,24 +402,45 @@ async fn create_rule(
     auth: CurrentUser,
     JsonBody(req): JsonBody<CreateRule>,
 ) -> Result<(StatusCode, Json<ServiceRule>), ApiError> {
-    let kind = key(&req.kind, "invalid_kind")?;
-    let intervals = Intervals {
-        distance: req.interval_distance,
-        moving_time: req.interval_moving_time,
-        days: req.interval_days,
-    }
-    .validate()?;
     let mut tx = state.db.begin().await?;
-    let owned: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM component WHERE id = $1 AND user_id = $2)",
-    )
-    .bind(req.component_id)
-    .bind(auth.user_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !owned {
-        return Err(ApiError::invalid("unknown_component"));
+    let component_type: String =
+        sqlx::query_scalar("SELECT type FROM component WHERE id = $1 AND user_id = $2")
+            .bind(req.component_id)
+            .bind(auth.user_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(ApiError::invalid("unknown_component"))?;
+    let (mut kind, mut intervals) = (
+        req.kind,
+        Intervals {
+            distance: req.interval_distance,
+            moving_time: req.interval_moving_time,
+            days: req.interval_days,
+        },
+    );
+    if let Some(template) = &req.template {
+        let t = load_templates(&mut tx, None)
+            .await?
+            .into_iter()
+            .find(|t| &t.key == template)
+            .ok_or(ApiError::invalid("unknown_template"))?;
+        if t.component_type != component_type {
+            return Err(ApiError::invalid("template_mismatch"));
+        }
+        kind.get_or_insert(t.kind);
+        if intervals.distance.is_none()
+            && intervals.moving_time.is_none()
+            && intervals.days.is_none()
+        {
+            intervals = Intervals {
+                distance: t.interval_distance,
+                moving_time: t.interval_moving_time,
+                days: t.interval_days,
+            };
+        }
     }
+    let kind = key(kind.as_deref().unwrap_or_default(), "invalid_kind")?;
+    let intervals = intervals.validate()?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO service_rule (component_id, kind, interval_distance, interval_moving_time,
                                    interval_days, notify, starts_at)
@@ -580,6 +611,73 @@ async fn delete_rule(
         return Err(ApiError::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A suggested rule for a component type, from maker guidance.
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct RuleTemplate {
+    /// Pass as `template` when creating a rule.
+    #[schema(example = "chain_wax")]
+    pub key: String,
+    #[schema(example = "chain")]
+    pub component_type: String,
+    #[schema(example = "wax")]
+    pub kind: String,
+    /// Metres.
+    pub interval_distance: Option<i64>,
+    /// Seconds.
+    pub interval_moving_time: Option<i32>,
+    pub interval_days: Option<i32>,
+    /// Where the interval comes from, e.g. the maker's service guide.
+    pub source_url: String,
+}
+
+async fn load_templates(
+    db: &mut PgConnection,
+    component_type: Option<&str>,
+) -> sqlx::Result<Vec<RuleTemplate>> {
+    sqlx::query_as(
+        "SELECT key, component_type, kind, interval_distance, interval_moving_time,
+                interval_days, source_url
+         FROM service_rule_template
+         WHERE $1::text IS NULL OR component_type = $1
+         ORDER BY component_type, position, key",
+    )
+    .bind(component_type)
+    .fetch_all(db)
+    .await
+}
+
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct TemplateFilter {
+    /// Only templates for this component type, e.g. `chain`.
+    component_type: Option<String>,
+}
+
+/// List suggested service rules.
+///
+/// Clients offer these when a component is added; nothing is created until
+/// the user adopts one with `POST /v1/service-rules` and `template`. A small
+/// fixed list, always on one page.
+#[utoipa::path(
+    get,
+    path = "/service-rule-templates",
+    tag = "service-rules",
+    params(TemplateFilter),
+    responses(
+        (status = 200, description = "Templates by component type", body = Page<RuleTemplate>),
+        (status = 422, description = "`invalid_query`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn list_templates(
+    State(state): State<AppState>,
+    _auth: CurrentUser,
+    QueryParams(filter): QueryParams<TemplateFilter>,
+) -> Result<Json<Page<RuleTemplate>>, ApiError> {
+    let mut db = state.db.acquire().await?;
+    let templates = load_templates(&mut db, filter.component_type.as_deref()).await?;
+    Ok(Json(Page::single(templates)))
 }
 
 #[cfg(test)]

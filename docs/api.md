@@ -209,6 +209,16 @@ largest share of an interval used up, `1.0` = due) and `due`.
 - `POST /v1/service-rules`, `GET`/`PATCH`/`DELETE /v1/service-rules/{id}`.
   `notify` (default `true`) sends a reminder when the rule becomes due.
 
+**Templates.** `GET /v1/service-rule-templates` (filter `component_type`)
+lists suggested rules from maker guidance, each with its `source_url`, e.g.
+`chain_wax` (every 400 km), `tire_sealant` (every 90 days) and
+`bike_brake_bleed` (yearly). Clients offer them when a part is added;
+nothing is created automatically. `POST /v1/service-rules` with
+`"template": "chain_wax"` takes `kind` and the intervals from it; intervals
+in the request replace all of the template's (`unknown_template`,
+`template_mismatch` for another component type). Intervals per product
+from the catalog come later.
+
 **Reminders.** A background job checks every hour. Each user gets at most
 one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
