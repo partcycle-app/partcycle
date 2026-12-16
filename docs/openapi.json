@@ -2399,6 +2399,680 @@
         }
       }
     },
+    "/v1/services": {
+      "post": {
+        "tags": [
+          "services"
+        ],
+        "summary": "Record a service, optionally with measurements.",
+        "description": "Service rules of the same kind on the component count from the latest\nservice, so recording one resets them.",
+        "operationId": "create_service",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateService"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed, e.g. `unknown_component`, `invalid_kind`, `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/services/{id}": {
+      "get": {
+        "tags": [
+          "services"
+        ],
+        "summary": "Get a service with the measurements taken at it.",
+        "operationId": "get_service",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Service id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "services"
+        ],
+        "summary": "Delete a service.",
+        "description": "Measurements taken at it stay, without the link.",
+        "operationId": "delete_service",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Service id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "services"
+        ],
+        "summary": "Correct a service (JSON merge patch).",
+        "operationId": "update_service",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Service id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateService"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed, e.g. `invalid_kind` or `unknown_product`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/services": {
+      "get": {
+        "tags": [
+          "services"
+        ],
+        "summary": "Service history of a component.",
+        "operationId": "list_component_services",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike or component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only services of this kind, e.g. `wax`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Services, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Service"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/measurements": {
+      "post": {
+        "tags": [
+          "measurements"
+        ],
+        "summary": "Record a measurement without a service.",
+        "operationId": "create_measurement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMeasurement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Measurement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed, e.g. `unknown_component`, `measurement_kind_mismatch`, `invalid_value`, `invalid_tool`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/measurements/{id}": {
+      "delete": {
+        "tags": [
+          "measurements"
+        ],
+        "summary": "Delete a measurement.",
+        "operationId": "delete_measurement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Measurement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "measurements"
+        ],
+        "summary": "Correct a measurement (JSON merge patch). The kind cannot change.",
+        "operationId": "update_measurement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Measurement id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeasurement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Measurement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_value`, `invalid_tool` or `invalid_notes`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/measurements": {
+      "get": {
+        "tags": [
+          "measurements"
+        ],
+        "summary": "Measurements of a component.",
+        "operationId": "list_component_measurements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only measurements of this kind.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit.",
+              "enum": [
+                "chain_elongation",
+                "tread_depth",
+                "pad_thickness",
+                "rotor_thickness"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Measurements, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Measurement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/strava-imports/{id}": {
       "get": {
         "tags": [
@@ -4016,6 +4690,47 @@
           }
         }
       },
+      "CreateMeasurement": {
+        "type": "object",
+        "required": [
+          "component_id",
+          "kind",
+          "value",
+          "measured_at"
+        ],
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MeasurementKind"
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "In the kind's unit: percent for chain elongation, else millimetres.",
+            "example": 0.35
+          },
+          "measured_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it was measured, lowercase snake case, e.g. `checker_tool`,\n`reference_chain` or `caliper`.",
+            "example": "checker_tool"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "CreateMount": {
         "type": "object",
         "required": [
@@ -4051,6 +4766,50 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "CreateService": {
+        "type": "object",
+        "required": [
+          "component_id",
+          "kind",
+          "performed_at"
+        ],
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The bike or component that was serviced."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Lowercase snake case, e.g. `wax`, `lube`, `clean`, `bleed`.",
+            "example": "wax"
+          },
+          "performed_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A consumable from the catalog, e.g. the wax used."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceMeasurement"
+            },
+            "description": "Measurements taken at the same time, e.g. chain elongation."
           }
         }
       },
@@ -4579,6 +5338,81 @@
           "assign",
           "create",
           "unassigned"
+        ]
+      },
+      "Measurement": {
+        "type": "object",
+        "description": "A measured wear value.",
+        "required": [
+          "id",
+          "component_id",
+          "kind",
+          "value",
+          "unit",
+          "measured_at",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "component_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The service it was taken at, if any."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MeasurementKind"
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "In `unit`, e.g. `0.35` percent.",
+            "example": 0.35
+          },
+          "unit": {
+            "type": "string",
+            "description": "`percent` or `mm`, fixed per kind.",
+            "example": "percent"
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it was measured, e.g. `checker_tool`, `reference_chain` or `caliper`.",
+            "example": "reference_chain"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "measured_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "MeasurementKind": {
+        "type": "string",
+        "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit.",
+        "enum": [
+          "chain_elongation",
+          "tread_depth",
+          "pad_thickness",
+          "rotor_thickness"
         ]
       },
       "Method": {
@@ -5189,6 +6023,89 @@
           }
         }
       },
+      "Page_Measurement": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A measured wear value.",
+              "required": [
+                "id",
+                "component_id",
+                "kind",
+                "value",
+                "unit",
+                "measured_at",
+                "created_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "component_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "service_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The service it was taken at, if any."
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/MeasurementKind"
+                },
+                "value": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "In `unit`, e.g. `0.35` percent.",
+                  "example": 0.35
+                },
+                "unit": {
+                  "type": "string",
+                  "description": "`percent` or `mm`, fixed per kind.",
+                  "example": "percent"
+                },
+                "tool": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "How it was measured, e.g. `checker_tool`, `reference_chain` or `caliper`.",
+                  "example": "reference_chain"
+                },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "measured_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Page_Mount": {
         "type": "object",
         "required": [
@@ -5239,6 +6156,78 @@
                       "type": "null"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_Service": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Maintenance done on a component.",
+              "required": [
+                "id",
+                "component_id",
+                "kind",
+                "performed_at",
+                "created_at",
+                "measurements"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "component_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "What was done, e.g. `wax`, `lube`, `clean`, `bleed`, `sealant_refresh`.\nService rules of the same kind count from here.",
+                  "example": "wax"
+                },
+                "performed_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "product_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The consumable used, e.g. the wax (a catalog entry)."
+                },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "measurements": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Measurement"
+                  },
+                  "description": "Measurements taken at this service."
                 }
               }
             }
@@ -5417,6 +6406,91 @@
           "replacement": {
             "$ref": "#/components/schemas/Component",
             "description": "The component now in its place."
+          }
+        }
+      },
+      "Service": {
+        "type": "object",
+        "description": "Maintenance done on a component.",
+        "required": [
+          "id",
+          "component_id",
+          "kind",
+          "performed_at",
+          "created_at",
+          "measurements"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "component_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What was done, e.g. `wax`, `lube`, `clean`, `bleed`, `sealant_refresh`.\nService rules of the same kind count from here.",
+            "example": "wax"
+          },
+          "performed_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The consumable used, e.g. the wax (a catalog entry)."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Measurement"
+            },
+            "description": "Measurements taken at this service."
+          }
+        }
+      },
+      "ServiceMeasurement": {
+        "type": "object",
+        "description": "A measurement taken at the service, at the service's time.",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MeasurementKind"
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "example": 0.35
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "reference_chain"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -5861,6 +6935,41 @@
           }
         ]
       },
+      "UpdateMeasurement": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "example": 0.4
+          },
+          "measured_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "UpdateMount": {
         "type": "object",
         "properties": {
@@ -5889,6 +6998,42 @@
               {
                 "type": "null"
               }
+            ]
+          }
+        }
+      },
+      "UpdateService": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "wax"
+          },
+          "performed_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Measurements taken at the service keep their own time."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         }
@@ -5983,6 +7128,14 @@
     {
       "name": "mounts",
       "description": "Which component hung where and when: history, moves and replacements"
+    },
+    {
+      "name": "services",
+      "description": "Maintenance done on bikes and components, such as waxing a chain"
+    },
+    {
+      "name": "measurements",
+      "description": "Measured wear, such as chain elongation or tread depth"
     },
     {
       "name": "activities",
