@@ -277,3 +277,75 @@ async fn validates_updates_and_deletes_rules(db: PgPool) {
     assert_eq!(client.delete(&path).await.status, StatusCode::NO_CONTENT);
     assert_eq!(client.get(&path).await.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn adopts_templates(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (bike, chain) = bike_with_chain(&client).await;
+    let tire = client
+        .create("/v1/components", json!({"type": "tire", "name": "Front"}))
+        .await;
+
+    let all = client.get("/v1/service-rule-templates").await;
+    let keys: Vec<&str> = all.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["bike_brake_bleed", "chain_wax", "tire_sealant"]);
+    let chains = client
+        .get("/v1/service-rule-templates?component_type=chain")
+        .await;
+    let wax = &chains.body["items"][0];
+    assert_eq!(chains.body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(wax["kind"], "wax");
+    assert_eq!(wax["interval_distance"], 400_000);
+    assert!(wax["source_url"].as_str().unwrap().starts_with("https://"));
+
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    assert_eq!(rule["kind"], "wax");
+    assert_eq!(rule["interval_distance"], 400_000);
+    assert_eq!(rule["interval_days"], Value::Null);
+
+    // Own intervals replace the template's.
+    let sealant = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&tire), "template": "tire_sealant", "interval_days": 60}),
+        )
+        .await;
+    assert_eq!(sealant["kind"], "sealant_refresh");
+    assert_eq!(sealant["interval_days"], 60);
+    let bleed = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&bike), "template": "bike_brake_bleed"}),
+        )
+        .await;
+    assert_eq!(bleed["interval_days"], 365);
+
+    for (body, code) in [
+        (
+            json!({"component_id": id(&chain), "template": "tire_sealant"}),
+            "template_mismatch",
+        ),
+        (
+            json!({"component_id": id(&chain), "template": "nope"}),
+            "unknown_template",
+        ),
+        (
+            json!({"component_id": id(&chain), "interval_days": 30}),
+            "invalid_kind",
+        ),
+    ] {
+        let reply = client.post("/v1/service-rules", body).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{code}");
+        assert_eq!(reply.code(), code);
+    }
+}

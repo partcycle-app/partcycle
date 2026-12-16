@@ -3150,7 +3150,7 @@
           "service-rules"
         ],
         "summary": "Create a service rule.",
-        "description": "At least one interval is needed; the rule is due at whichever is reached\nfirst. One rule per component and kind.",
+        "description": "At least one interval is needed; the rule is due at whichever is reached\nfirst. One rule per component and kind. With `template`, intervals sent\nin the request replace all of the template's.",
         "operationId": "create_rule",
         "requestBody": {
           "content": {
@@ -3194,7 +3194,7 @@
             }
           },
           "422": {
-            "description": "Validation failed: `unknown_component`, `invalid_kind`, `no_interval`, `invalid_interval`",
+            "description": "Validation failed: `unknown_component`, `invalid_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3403,6 +3403,69 @@
           },
           "422": {
             "description": "`invalid_kind`, `no_interval` or `invalid_interval`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-rule-templates": {
+      "get": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "List suggested service rules.",
+        "description": "Clients offer these when a component is added; nothing is created until\nthe user adopts one with `POST /v1/service-rules` and `template`. A small\nfixed list, always on one page.",
+        "operationId": "list_templates",
+        "parameters": [
+          {
+            "name": "component_type",
+            "in": "query",
+            "description": "Only templates for this component type, e.g. `chain`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Templates by component type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RuleTemplate"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5123,8 +5186,7 @@
       "CreateRule": {
         "type": "object",
         "required": [
-          "component_id",
-          "kind"
+          "component_id"
         ],
         "properties": {
           "component_id": {
@@ -5132,9 +5194,20 @@
             "format": "uuid",
             "description": "The bike or component."
           },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Start from a template (see `/v1/service-rule-templates`) of the\ncomponent's type: it supplies `kind` and the intervals where the\nrequest leaves them out.",
+            "example": "chain_wax"
+          },
           "kind": {
-            "type": "string",
-            "description": "The service kind that resets the rule, lowercase snake case, e.g. `wax`.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The service kind that resets the rule, lowercase snake case, e.g. `wax`.\nRequired without a template.",
             "example": "wax"
           },
           "interval_distance": {
@@ -6584,6 +6657,76 @@
           }
         }
       },
+      "Page_RuleTemplate": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A suggested rule for a component type, from maker guidance.",
+              "required": [
+                "key",
+                "component_type",
+                "kind",
+                "source_url"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Pass as `template` when creating a rule.",
+                  "example": "chain_wax"
+                },
+                "component_type": {
+                  "type": "string",
+                  "example": "chain"
+                },
+                "kind": {
+                  "type": "string",
+                  "example": "wax"
+                },
+                "interval_distance": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Metres."
+                },
+                "interval_moving_time": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "Seconds."
+                },
+                "interval_days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "source_url": {
+                  "type": "string",
+                  "description": "Where the interval comes from, e.g. the maker's service guide."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Page_Service": {
         "type": "object",
         "required": [
@@ -6977,6 +7120,58 @@
           },
           "due": {
             "type": "boolean"
+          }
+        }
+      },
+      "RuleTemplate": {
+        "type": "object",
+        "description": "A suggested rule for a component type, from maker guidance.",
+        "required": [
+          "key",
+          "component_type",
+          "kind",
+          "source_url"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Pass as `template` when creating a rule.",
+            "example": "chain_wax"
+          },
+          "component_type": {
+            "type": "string",
+            "example": "chain"
+          },
+          "kind": {
+            "type": "string",
+            "example": "wax"
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres."
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds."
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "source_url": {
+            "type": "string",
+            "description": "Where the interval comes from, e.g. the maker's service guide."
           }
         }
       },
