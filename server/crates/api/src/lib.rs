@@ -14,6 +14,7 @@ pub mod mail;
 pub mod mounts;
 pub mod openapi;
 pub mod pagination;
+pub mod reminders;
 pub mod routes;
 pub mod service_rules;
 pub mod services;
@@ -68,7 +69,12 @@ impl AppState {
         let imports = std::sync::Arc::new(imports);
         let integrations = std::sync::Arc::new(integrations);
         Ok(Self {
-            jobs: jobs::client(db.clone(), imports.clone(), integrations.clone())?,
+            jobs: jobs::client(
+                db.clone(),
+                imports.clone(),
+                integrations.clone(),
+                mailer.clone(),
+            )?,
             db,
             mailer,
             cookie_secure,

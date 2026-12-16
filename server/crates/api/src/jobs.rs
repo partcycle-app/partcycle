@@ -15,7 +15,8 @@ use sqlx::PgPool;
 use crate::{
     config::ImportConfig,
     integrations::{Integrations, sync},
-    strava_imports,
+    mail::Mailer,
+    reminders, strava_imports,
 };
 
 /// Queue of the import jobs. Its worker count caps how many imports run at
@@ -35,6 +36,7 @@ pub fn client(
     db: PgPool,
     imports: Arc<ImportConfig>,
     integrations: Arc<Integrations>,
+    mailer: Mailer,
 ) -> Result<Client, riverqueue::Error> {
     let mut workers = Workers::new();
     workers.add(strava_imports::ReadExportWorker {
@@ -46,15 +48,27 @@ pub fn client(
         integrations,
     })?;
     workers.add(sync::SyncDueWorker { db: db.clone() })?;
+    workers.add(reminders::ReminderWorker {
+        db: db.clone(),
+        mailer,
+    })?;
     Client::builder(db)
         .workers(workers)
         .queue(IMPORT_QUEUE, QueueConfig::new(imports.workers))
         .queue(sync::QUEUE, QueueConfig::new(4))
+        .queue(reminders::QUEUE, QueueConfig::new(1))
         .periodic_job(PeriodicJob::with_options(
             IntervalSchedule::new(std::time::Duration::from_secs(60 * 60))?,
             || sync::SyncDue {},
             PeriodicJobOpts::new()
                 .with_id("integration_sync_due")
+                .with_run_on_start(true),
+        ))
+        .periodic_job(PeriodicJob::with_options(
+            IntervalSchedule::new(reminders::CHECK_EVERY)?,
+            || reminders::ServiceReminders {},
+            PeriodicJobOpts::new()
+                .with_id("service_reminders")
                 .with_run_on_start(true),
         ))
         .build()

@@ -158,12 +158,15 @@ impl Intervals {
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct RuleRow {
     pub id: Uuid,
+    pub user_id: Uuid,
     pub component_id: Uuid,
     pub kind: String,
     pub interval_distance: Option<i64>,
     pub interval_moving_time: Option<i32>,
     pub interval_days: Option<i32>,
     pub notify: bool,
+    /// `counted_from` of the cycle that was last reminded.
+    pub reminded_from: Option<OffsetDateTime>,
     pub starts_at: OffsetDateTime,
     pub created_at: OffsetDateTime,
     pub counted_from: OffsetDateTime,
@@ -211,7 +214,8 @@ impl RuleRow {
 const RULES_SQL: &str = r#"
 WITH RECURSIVE base AS (
     SELECT r.id, c.user_id, r.component_id, r.kind, r.interval_distance,
-           r.interval_moving_time, r.interval_days, r.notify, r.starts_at, r.created_at,
+           r.interval_moving_time, r.interval_days, r.notify, r.reminded_from, r.starts_at,
+           r.created_at,
            c.type AS component_type,
            COALESCE(ls.performed_at, r.starts_at) AS counted_from,
            ls.id AS last_service_id
@@ -233,8 +237,8 @@ path (rule_id, ancestor_id, valid) AS (
     JOIN mount m ON m.child_id = p.ancestor_id
     WHERE p.valid && tstzrange(m.mounted_at, m.unmounted_at)
 ) CYCLE ancestor_id SET is_cycle USING visited
-SELECT b.id, b.component_id, b.kind, b.interval_distance, b.interval_moving_time,
-       b.interval_days, b.notify, b.starts_at, b.created_at, b.counted_from,
+SELECT b.id, b.user_id, b.component_id, b.kind, b.interval_distance, b.interval_moving_time,
+       b.interval_days, b.notify, b.reminded_from, b.starts_at, b.created_at, b.counted_from,
        b.last_service_id, u.distance, u.moving_time
 FROM base b
 JOIN component_type t ON t.key = b.component_type
@@ -257,18 +261,22 @@ pub(crate) enum Filter {
     User(Uuid),
     /// One rule of a user.
     Rule { user_id: Uuid, id: Uuid },
+    /// Rules that send reminders, on components in use, of every user.
+    Reminders,
 }
 
 pub(crate) async fn load(db: &mut PgConnection, filter: Filter) -> sqlx::Result<Vec<RuleRow>> {
     let condition = match filter {
         Filter::User(_) => "c.user_id = $1",
         Filter::Rule { .. } => "c.user_id = $1 AND r.id = $2",
+        Filter::Reminders => "r.notify AND c.retired_at IS NULL",
     };
     let sql = RULES_SQL.replace("{filter}", condition);
     let query = sqlx::query_as(AssertSqlSafe(sql));
     let query = match filter {
         Filter::User(user_id) => query.bind(user_id),
         Filter::Rule { user_id, id } => query.bind(user_id).bind(id),
+        Filter::Reminders => query,
     };
     query.fetch_all(db).await
 }
@@ -519,7 +527,13 @@ async fn update_rule(
     sqlx::query(
         "UPDATE service_rule
          SET kind = $2, interval_distance = $3, interval_moving_time = $4, interval_days = $5,
-             notify = $6, starts_at = $7
+             notify = $6, starts_at = $7,
+             -- New intervals start a new reminder cycle.
+             reminded_from = CASE
+                 WHEN (interval_distance, interval_moving_time, interval_days, starts_at)
+                      IS DISTINCT FROM ($3, $4, $5, $7) THEN NULL
+                 ELSE reminded_from
+             END
          WHERE id = $1",
     )
     .bind(id)

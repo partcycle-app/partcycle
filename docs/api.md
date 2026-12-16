@@ -209,6 +209,13 @@ largest share of an interval used up, `1.0` = due) and `due`.
 - `POST /v1/service-rules`, `GET`/`PATCH`/`DELETE /v1/service-rules/{id}`.
   `notify` (default `true`) sends a reminder when the rule becomes due.
 
+**Reminders.** A background job checks every hour. Each user gets at most
+one email per run, listing every rule with `notify` on a component that is
+not retired, which is due and was not reminded in its current cycle. A
+cycle starts at `counted_from`, so a rule is reminded once until a service
+resets it, however long it stays overdue. Changing a rule's intervals or
+`starts_at` starts a new cycle. A failed email is tried again next run.
+
 ### Measurements
 
 Measured wear, the basis for the forecast later. Each `kind` belongs to one
