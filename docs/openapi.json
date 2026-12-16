@@ -2711,6 +2711,337 @@
           }
         }
       }
+    },
+    "/v1/integrations": {
+      "get": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "All providers, with the user's links.",
+        "operationId": "list_integrations",
+        "responses": {
+          "200": {
+            "description": "Every provider, linked or not",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Integration"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/{provider}/authorizations": {
+      "post": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "Start linking an account (OAuth).",
+        "operationId": "create_authorization",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Started; valid for ten minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authorization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: unknown provider",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`integrations_not_configured`, or `oauth_not_configured`: this server has no OAuth app for the provider",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/integrations/{provider}": {
+      "get": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "The linked account at a provider.",
+        "operationId": "get_integration",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: unknown provider or no account linked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "Link an account, or replace the linked one.",
+        "operationId": "put_integration",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: unknown provider",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`integrations_not_configured`, `oauth_not_configured`, `api_key_not_allowed`, or `account_already_linked` (linked to another user)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_state` (unknown, expired or someone else's), `provider_rejected` (code or key refused), or `invalid_body`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`provider_unavailable`: the provider did not answer properly; try again",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "Unlink an account. Rides already imported stay.",
+        "operationId": "delete_integration",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Provider"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unlinked"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: unknown provider or no account linked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2864,6 +3195,28 @@
             ],
             "format": "uuid",
             "description": "Bike for rides that had no gear in Strava; absent or `null`: none."
+          }
+        }
+      },
+      "Authorization": {
+        "type": "object",
+        "description": "Where to send the user to link their account.",
+        "required": [
+          "authorize_url",
+          "state",
+          "expires_at"
+        ],
+        "properties": {
+          "authorize_url": {
+            "type": "string",
+            "description": "Open this in the browser. The provider sends the user back to the\nconfigured redirect URI with `code` and `state`."
+          },
+          "state": {
+            "type": "string",
+            "description": "Pass it back with the code; it also lets the web app check that the\nredirect belongs to the flow it started."
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp"
           }
         }
       },
@@ -3175,6 +3528,46 @@
               "$ref": "#/components/schemas/Slot"
             },
             "description": "Places on a component of this type where other components are\nmounted, in display order. Each holds one component at a time."
+          }
+        }
+      },
+      "Connection": {
+        "type": "object",
+        "description": "A linked account.",
+        "required": [
+          "provider",
+          "account_id",
+          "method",
+          "connected_at"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "account_id": {
+            "type": "string",
+            "description": "The account at the provider, e.g. Intervals' athlete id.",
+            "example": "i12345"
+          },
+          "account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Granted OAuth scopes; `null` for API keys.",
+            "example": "ACTIVITY:READ"
+          },
+          "connected_at": {
+            "$ref": "#/components/schemas/Timestamp"
           }
         }
       },
@@ -3728,6 +4121,84 @@
           }
         }
       },
+      "Integration": {
+        "type": "object",
+        "description": "A provider and whether the user linked it.",
+        "required": [
+          "provider",
+          "methods"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Method"
+            },
+            "description": "How users can link it on this server; empty: not offered here."
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Connection",
+                "description": "The linked account; `null`: not linked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LinkRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The `code` and `state` the provider redirected the user back with.",
+            "required": [
+              "state",
+              "code",
+              "method"
+            ],
+            "properties": {
+              "state": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "oauth"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A personal API key (Intervals: \"Developer Settings\"). Only where\nthe server allows it.",
+            "required": [
+              "api_key",
+              "method"
+            ],
+            "properties": {
+              "api_key": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "api_key"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How to link: finish OAuth, or a personal API key."
+      },
       "LoginCode": {
         "type": "object",
         "required": [
@@ -3776,6 +4247,13 @@
           "assign",
           "create",
           "unassigned"
+        ]
+      },
+      "Method": {
+        "type": "string",
+        "enum": [
+          "oauth",
+          "api_key"
         ]
       },
       "Mount": {
@@ -4494,6 +4972,13 @@
           }
         }
       },
+      "Provider": {
+        "type": "string",
+        "description": "A service rides come from.",
+        "enum": [
+          "intervals"
+        ]
+      },
       "ReplaceComponent": {
         "type": "object",
         "required": [
@@ -5070,6 +5555,10 @@
     {
       "name": "strava-imports",
       "description": "One-off import of a Strava bulk export, with bike mapping"
+    },
+    {
+      "name": "integrations",
+      "description": "Linking accounts at other services (Intervals.icu) that rides come from automatically"
     }
   ]
 }

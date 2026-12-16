@@ -56,6 +56,14 @@ them, which is what you want locally. Settings:
 | `SPOOL_DIR` | `<temp dir>/flint-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
 | `STRAVA_IMPORT_MAX_BYTES` | `4294967296` | Largest Strava export accepted (4 GiB) |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |
+| `TOKEN_ENCRYPTION_KEY` | unset | 32 random bytes as hex (`openssl rand -hex 32`); seals linked accounts' tokens. Needed for Intervals.icu linking |
+| `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`, `INTERVALS_REDIRECT_URI` | unset | Your OAuth app at Intervals.icu (apply at `intervals.icu/oauth/apply`); the redirect URI is the web app page that finishes linking |
+| `INTERVALS_ALLOW_API_KEY` | `false` | Let users link with their personal Intervals.icu API key. Intervals' API terms allow that for personal use only, so enable it on a self-hosted server, not a shared one |
+| `INTERVALS_BASE_URL` | `https://intervals.icu` | Only for tests against a fake |
+
+All outgoing TLS (Postgres, SMTP, Intervals.icu) uses rustls with the
+aws-lc-rs provider, which offers the post-quantum hybrid key exchange
+X25519MLKEM768 first; CI fails if `ring` comes back into the build.
 
 Background jobs run in the app itself on [River](https://riverqueue.com)
 (`riverqueue`): jobs live in Postgres next to the data, and River creates its
