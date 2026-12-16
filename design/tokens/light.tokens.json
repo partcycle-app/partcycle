@@ -89,23 +89,23 @@
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.0706,
-          0.0941,
-          0.1294
+          0.9608,
+          0.6471,
+          0.1412
         ],
-        "hex": "#121821"
+        "hex": "#F5A524"
       },
-      "$description": "Primary button fill"
+      "$description": "Primary button fill (amber as a fill only; amber text fails contrast on light)"
     },
     "on-primary": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          1.0,
-          1.0,
-          1.0
+          0.0784,
+          0.0627,
+          0.0392
         ],
-        "hex": "#FFFFFF"
+        "hex": "#14100A"
       },
       "$description": "Text on primary button"
     },

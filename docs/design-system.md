@@ -29,9 +29,13 @@ ground, one warm accent (amber) for the brand, big tabular numbers.
 | `border` | Hairlines and outlines |
 | `foreground` / `muted` | Primary and secondary text |
 | `brand` | Amber: FAB, active tab, key figures, brand marks |
-| `primary` / `on-primary` | Primary buttons (amber in dark mode, graphite in light mode) |
+| `primary` / `on-primary` | Primary buttons and FAB: amber fill with dark text in both modes |
 | `track` | Empty part of gauges and progress bars |
 | `status.{ok,soon,due}.{fg,bg,border}` | Wear and maintenance status |
+
+In light mode amber is used only as a fill (with dark text, 9.3:1) or for
+icons and outlines in the darker `brand` shade. Amber text on a light ground
+fails contrast.
 
 **Amber is never a status.** Status uses its own colours, so a status chip can
 never be mistaken for a button.
