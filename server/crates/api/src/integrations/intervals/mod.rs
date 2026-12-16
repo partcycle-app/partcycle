@@ -140,12 +140,13 @@ impl Service for Intervals {
         Ok(list.into_iter().map(remote).collect())
     }
 
-    fn webhook_accounts(&self, body: &[u8]) -> Result<Vec<String>, ApiError> {
+    fn webhook_accounts(&self, body: &serde_json::Value) -> Result<Vec<String>, ApiError> {
         let Some(expected) = &self.webhook_secret else {
             return Err(ApiError::not_found());
         };
-        let payload: WebhookPayload =
-            serde_json::from_slice(body).map_err(|_| ApiError::invalid("invalid_body"))?;
+        // Plain data into a fixed struct: nothing in it picks types or runs code.
+        let payload =
+            WebhookPayload::deserialize(body).map_err(|_| ApiError::invalid("invalid_body"))?;
         if !same_secret(&payload.secret, expected) {
             return Err(ApiError::new(
                 StatusCode::FORBIDDEN,

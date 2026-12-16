@@ -7,14 +7,14 @@
 //! matter, and bursts of events (upload, then analysis a minute later) fold
 //! into few syncs through the job's uniqueness.
 
-use axum::{body::Bytes, extract::State, http::StatusCode};
+use axum::{extract::State, http::StatusCode};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{Provider, ProviderPath, Service, sync::IntegrationSync};
 use crate::{
     AppState,
-    error::{ApiError, Problem},
+    error::{ApiError, JsonBody, Problem},
 };
 
 /// Receive webhook events from a provider.
@@ -39,7 +39,7 @@ use crate::{
 pub(super) async fn receive_webhook(
     State(state): State<AppState>,
     ProviderPath(provider): ProviderPath,
-    body: Bytes,
+    JsonBody(body): JsonBody<serde_json::Value>,
 ) -> Result<StatusCode, ApiError> {
     let mut accounts = match provider {
         Provider::Intervals => state.integrations.intervals.webhook_accounts(&body)?,

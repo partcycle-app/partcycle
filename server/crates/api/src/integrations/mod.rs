@@ -243,7 +243,7 @@ pub trait Service: Sync {
     /// The accounts a webhook call asks to sync. `404 not_found` if the
     /// provider's webhooks are off here, `403 invalid_webhook_secret` if the
     /// call is not from the provider (check with [`webhooks::same_secret`]).
-    fn webhook_accounts(&self, body: &[u8]) -> Result<Vec<String>, ApiError>;
+    fn webhook_accounts(&self, body: &serde_json::Value) -> Result<Vec<String>, ApiError>;
 }
 
 pub fn router() -> OpenApiRouter<AppState> {
