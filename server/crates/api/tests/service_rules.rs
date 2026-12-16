@@ -1,0 +1,279 @@
+//! Service rules and their state through the HTTP API.
+
+mod common;
+
+use axum::http::StatusCode;
+use common::Client;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+fn id(v: &Value) -> String {
+    v["id"].as_str().unwrap().to_owned()
+}
+
+async fn ride(db: &PgPool, bike: &str, kind: &str, at: &str, km: i64) {
+    sqlx::query(
+        "INSERT INTO activity (user_id, bike_id, type, started_at, ended_at, moving_time,
+                               distance, source)
+         SELECT user_id, id, $2, $3::timestamptz, $3::timestamptz + make_interval(secs => $4),
+                $4, $5, 'manual'
+         FROM component WHERE id = $1::uuid",
+    )
+    .bind(bike)
+    .bind(kind)
+    .bind(at)
+    .bind(i32::try_from(km * 120).unwrap())
+    .bind(km * 1000)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// A bike with a chain mounted since 1 March 2027.
+async fn bike_with_chain(client: &Client) -> (Value, Value) {
+    let bike = client.create("/v1/bikes", json!({"name": "Gravel"})).await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({
+                "type": "chain",
+                "name": "Chain A",
+                "mount": {"parent_id": id(&bike), "slot": "chain", "mounted_at": "2027-03-01T00:00:00Z"}
+            }),
+        )
+        .await;
+    (bike, chain)
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn counts_rides_since_the_last_service(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (bike, chain) = bike_with_chain(&client).await;
+
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({
+                "component_id": id(&chain),
+                "kind": "wax",
+                "interval_distance": 500_000,
+                "starts_at": "2027-03-01T00:00:00Z"
+            }),
+        )
+        .await;
+    assert_eq!(rule["notify"], true);
+    assert_eq!(rule["status"]["counted_from"], "2027-03-01T00:00:00Z");
+    assert_eq!(rule["status"]["distance"], 0);
+    assert_eq!(rule["status"]["due"], false);
+
+    ride(&db, &id(&bike), "gravel_ride", "2027-03-02T10:00:00Z", 300).await;
+    ride(&db, &id(&bike), "virtual_ride", "2027-03-03T10:00:00Z", 100).await;
+    let path = format!("/v1/service-rules/{}", id(&rule));
+    let state = client.get(&path).await.body;
+    assert_eq!(
+        state["status"]["distance"], 400_000,
+        "trainer rides count for chains"
+    );
+    assert_eq!(state["status"]["remaining_distance"], 100_000);
+    assert_eq!(state["status"]["progress"], 0.8);
+
+    ride(&db, &id(&bike), "gravel_ride", "2027-03-04T10:00:00Z", 150).await;
+    let state = client.get(&path).await.body;
+    assert_eq!(state["status"]["due"], true);
+    assert_eq!(state["status"]["remaining_distance"], -50_000);
+
+    // Waxing resets the rule; only later rides count.
+    let wax = client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&chain), "kind": "wax", "performed_at": "2027-03-05T08:00:00Z"}),
+        )
+        .await;
+    ride(&db, &id(&bike), "gravel_ride", "2027-03-06T10:00:00Z", 50).await;
+    let state = client.get(&path).await.body;
+    assert_eq!(state["status"]["counted_from"], "2027-03-05T08:00:00Z");
+    assert_eq!(state["status"]["last_service_id"], wax["id"]);
+    assert_eq!(state["status"]["distance"], 50_000);
+    assert_eq!(state["status"]["due"], false);
+
+    // A service of another kind does not reset it.
+    client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&chain), "kind": "clean", "performed_at": "2027-03-07T08:00:00Z"}),
+        )
+        .await;
+    assert_eq!(client.get(&path).await.body["status"]["distance"], 50_000);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn follows_the_component_between_bikes(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (gravel, chain) = bike_with_chain(&client).await;
+    let mtb = client.create("/v1/bikes", json!({"name": "MTB"})).await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "kind": "wax", "interval_distance": 500_000,
+                   "starts_at": "2027-03-01T00:00:00Z"}),
+        )
+        .await;
+    ride(
+        &db,
+        &id(&gravel),
+        "gravel_ride",
+        "2027-03-02T10:00:00Z",
+        100,
+    )
+    .await;
+    let unmount = client
+        .post(
+            &format!("/v1/components/{}/unmount", id(&chain)),
+            json!({"at": "2027-03-10T00:00:00Z"}),
+        )
+        .await;
+    assert_eq!(unmount.status, StatusCode::OK, "{:?}", unmount.body);
+    let mount = client
+        .post(
+            &format!("/v1/components/{}/mount", id(&chain)),
+            json!({"parent_id": id(&mtb), "slot": "chain", "at": "2027-03-10T00:00:00Z"}),
+        )
+        .await;
+    assert_eq!(mount.status, StatusCode::OK, "{:?}", mount.body);
+    ride(&db, &id(&gravel), "gravel_ride", "2027-03-11T10:00:00Z", 70).await;
+    ride(&db, &id(&mtb), "mtb_ride", "2027-03-12T10:00:00Z", 40).await;
+
+    let state = client
+        .get(&format!("/v1/service-rules/{}", id(&rule)))
+        .await
+        .body;
+    assert_eq!(state["status"]["distance"], 140_000);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn lists_most_urgent_first_and_filters(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (bike, chain) = bike_with_chain(&client).await;
+    let start = "2027-03-01T00:00:00Z";
+    let wax = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "kind": "wax", "interval_distance": 500_000, "starts_at": start}),
+        )
+        .await;
+    let check = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "kind": "check", "interval_distance": 100_000, "starts_at": start}),
+        )
+        .await;
+    // Days only: long overdue since it counts from 2020.
+    let overhaul = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&bike), "kind": "overhaul", "interval_days": 365,
+                   "starts_at": "2020-01-01T00:00:00Z", "notify": false}),
+        )
+        .await;
+    assert_eq!(overhaul["status"]["due"], true);
+    assert_eq!(overhaul["status"]["due_by"], "2020-12-31T00:00:00Z");
+    ride(&db, &id(&bike), "gravel_ride", "2027-03-02T10:00:00Z", 200).await;
+
+    let all = client.get("/v1/service-rules").await;
+    let order: Vec<&str> = all.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(order, ["overhaul", "check", "wax"]);
+    assert_eq!(all.body["next_cursor"], Value::Null);
+
+    let due = client.get("/v1/service-rules?due=true").await;
+    assert_eq!(due.body["items"].as_array().unwrap().len(), 2);
+    let not_due = client.get("/v1/service-rules?due=false").await;
+    assert_eq!(not_due.body["items"][0]["id"], wax["id"]);
+    let on_chain = client
+        .get(&format!("/v1/service-rules?component_id={}", id(&chain)))
+        .await;
+    assert_eq!(on_chain.body["items"].as_array().unwrap().len(), 2);
+    assert_eq!(on_chain.body["items"][0]["id"], check["id"]);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn validates_updates_and_deletes_rules(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_, chain) = bike_with_chain(&client).await;
+    let chain_id = id(&chain);
+
+    for (body, status, code) in [
+        (
+            json!({"component_id": chain_id, "kind": "wax"}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "no_interval",
+        ),
+        (
+            json!({"component_id": chain_id, "kind": "wax", "interval_distance": 0}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_interval",
+        ),
+        (
+            json!({"component_id": chain_id, "kind": "Wax!", "interval_days": 30}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_kind",
+        ),
+        (
+            json!({"component_id": uuid::Uuid::now_v7(), "kind": "wax", "interval_days": 30}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unknown_component",
+        ),
+    ] {
+        let reply = client.post("/v1/service-rules", body).await;
+        assert_eq!(reply.status, status, "{code}");
+        assert_eq!(reply.code(), code);
+    }
+
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": chain_id, "kind": "wax", "interval_distance": 500_000}),
+        )
+        .await;
+    let again = client
+        .post(
+            "/v1/service-rules",
+            json!({"component_id": chain_id, "kind": "wax", "interval_days": 30}),
+        )
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.code(), "rule_exists");
+
+    let path = format!("/v1/service-rules/{}", id(&rule));
+    let patched = client
+        .patch(
+            &path,
+            json!({"interval_distance": null, "interval_moving_time": 72_000, "notify": false}),
+        )
+        .await;
+    assert_eq!(patched.status, StatusCode::OK, "{:?}", patched.body);
+    assert_eq!(patched.body["interval_distance"], Value::Null);
+    assert_eq!(patched.body["interval_moving_time"], 72_000);
+    assert_eq!(patched.body["notify"], false);
+    assert_eq!(patched.body["status"]["remaining_moving_time"], 72_000);
+
+    let emptied = client
+        .patch(&path, json!({"interval_moving_time": null}))
+        .await;
+    assert_eq!(emptied.code(), "no_interval");
+
+    let other = client.other_user("other@example.com").await;
+    assert_eq!(other.get(&path).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(other.delete(&path).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        other.get("/v1/service-rules").await.body["items"],
+        json!([])
+    );
+
+    assert_eq!(client.delete(&path).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(client.get(&path).await.status, StatusCode::NOT_FOUND);
+}

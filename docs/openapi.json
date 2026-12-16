@@ -3073,6 +3073,357 @@
         }
       }
     },
+    "/v1/service-rules": {
+      "get": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "List service rules with their state.",
+        "description": "Most urgent first (highest `progress`). A user has few rules, so the\nlist is always a single page.",
+        "operationId": "list_rules",
+        "parameters": [
+          {
+            "name": "component_id",
+            "in": "query",
+            "description": "Only rules of this bike or component.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "due",
+            "in": "query",
+            "description": "`true`: only rules that are due; `false`: only those that are not.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rules, most urgent first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ServiceRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Create a service rule.",
+        "description": "At least one interval is needed; the rule is due at whichever is reached\nfirst. One rule per component and kind.",
+        "operationId": "create_rule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`rule_exists`: the component already has a rule of this kind",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: `unknown_component`, `invalid_kind`, `no_interval`, `invalid_interval`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-rules/{id}": {
+      "get": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Get a service rule with its state.",
+        "operationId": "get_rule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Delete a service rule. Recorded services stay.",
+        "operationId": "delete_rule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Update a service rule (JSON merge patch).",
+        "operationId": "update_rule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`rule_exists`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_kind`, `no_interval` or `invalid_interval`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/strava-imports/{id}": {
       "get": {
         "tags": [
@@ -4769,6 +5120,70 @@
           }
         }
       },
+      "CreateRule": {
+        "type": "object",
+        "required": [
+          "component_id",
+          "kind"
+        ],
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The bike or component."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The service kind that resets the rule, lowercase snake case, e.g. `wax`.",
+            "example": "wax"
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres.",
+            "example": 500000,
+            "minimum": 1
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds.",
+            "minimum": 1
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 1
+          },
+          "notify": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Send a reminder when due. Default `true`."
+          },
+          "starts_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Count from here until the first service of this kind. Default: now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "CreateService": {
         "type": "object",
         "required": [
@@ -6241,6 +6656,91 @@
           }
         }
       },
+      "Page_ServiceRule": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A recurring maintenance task with its current state.",
+              "required": [
+                "id",
+                "component_id",
+                "kind",
+                "notify",
+                "starts_at",
+                "created_at",
+                "status"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "component_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The bike or component it applies to."
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "The service kind that resets it, e.g. `wax`.",
+                  "example": "wax"
+                },
+                "interval_distance": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Metres.",
+                  "example": 500000
+                },
+                "interval_moving_time": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "Seconds."
+                },
+                "interval_days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "notify": {
+                  "type": "boolean",
+                  "description": "Send a reminder when it is due."
+                },
+                "starts_at": {
+                  "$ref": "#/components/schemas/Timestamp",
+                  "description": "Counting starts here until the first service of this kind."
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "status": {
+                  "$ref": "#/components/schemas/RuleStatus"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Point": {
         "type": "object",
         "description": "A position in WGS 84 degrees.",
@@ -6409,6 +6909,77 @@
           }
         }
       },
+      "RuleStatus": {
+        "type": "object",
+        "description": "How far a rule is towards being due.",
+        "required": [
+          "counted_from",
+          "distance",
+          "moving_time",
+          "progress",
+          "due"
+        ],
+        "properties": {
+          "counted_from": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The latest service of the rule's kind, or `starts_at` without one."
+          },
+          "last_service_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "That service, `null` if counting from `starts_at`."
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres ridden since `counted_from`."
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds ridden since `counted_from`."
+          },
+          "remaining_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres left until due, negative when overdue; `null` without a\ndistance interval."
+          },
+          "remaining_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds left until due, negative when overdue; `null` without a\nmoving time interval."
+          },
+          "due_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When the days interval runs out; `null` without one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "type": "number",
+            "format": "double",
+            "description": "The largest share of an interval used up: `0.8` is 80 %, `1.0` and\nmore means due.",
+            "example": 0.8
+          },
+          "due": {
+            "type": "boolean"
+          }
+        }
+      },
       "Service": {
         "type": "object",
         "description": "Maintenance done on a component.",
@@ -6491,6 +7062,73 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ServiceRule": {
+        "type": "object",
+        "description": "A recurring maintenance task with its current state.",
+        "required": [
+          "id",
+          "component_id",
+          "kind",
+          "notify",
+          "starts_at",
+          "created_at",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "component_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The bike or component it applies to."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The service kind that resets it, e.g. `wax`.",
+            "example": "wax"
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres.",
+            "example": 500000
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds."
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Send a reminder when it is due."
+          },
+          "starts_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Counting starts here until the first service of this kind."
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RuleStatus"
           }
         }
       },
@@ -7002,6 +7640,56 @@
           }
         }
       },
+      "UpdateRule": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "wax"
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` removes the interval; at least one must remain."
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "notify": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "starts_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "UpdateService": {
         "type": "object",
         "properties": {
@@ -7132,6 +7820,10 @@
     {
       "name": "services",
       "description": "Maintenance done on bikes and components, such as waxing a chain"
+    },
+    {
+      "name": "service-rules",
+      "description": "Recurring maintenance with reminders, due at a distance, moving time or number of days"
     },
     {
       "name": "measurements",

@@ -186,6 +186,29 @@ consumable from the catalog such as the wax used; `unknown_product`,
 - `GET`, `PATCH`, `DELETE /v1/services/{id}`. Deleting a service keeps the
   measurements taken at it.
 
+### Service rules
+
+A service rule is recurring maintenance on a bike or component, e.g. "wax
+the chain every 500 km": `kind` (the service kind that resets it) and up to
+three intervals, `interval_distance` (metres), `interval_moving_time`
+(seconds) and `interval_days`. It is due at whichever is reached first
+(`no_interval` without any). One rule per component and kind
+(`409 rule_exists`).
+
+A rule counts from the latest service of its kind on the component; before
+the first one from `starts_at` (default: when it was created). Usage since
+then follows the component through mounts and moves like all usage, with
+the component type's `counted_activity_types`. Every response carries the
+computed `status`: `counted_from`, `last_service_id`, `distance` and
+`moving_time` since then, `remaining_distance` and `remaining_moving_time`
+(negative when overdue), `due_by` for the days interval, `progress` (the
+largest share of an interval used up, `1.0` = due) and `due`.
+
+- `GET /v1/service-rules` lists them most urgent first (highest
+  `progress`), always on one page. Filters: `component_id`, `due`.
+- `POST /v1/service-rules`, `GET`/`PATCH`/`DELETE /v1/service-rules/{id}`.
+  `notify` (default `true`) sends a reminder when the rule becomes due.
+
 ### Measurements
 
 Measured wear, the basis for the forecast later. Each `kind` belongs to one
