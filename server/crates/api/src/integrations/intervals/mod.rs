@@ -6,14 +6,18 @@
 
 pub mod client;
 
+use axum::http::StatusCode;
+use serde::Deserialize;
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
 use super::{
     Account, Grant, Linked, Service, UpstreamError,
     sync::{Remote, RemoteBike},
+    webhooks::same_secret,
 };
 use crate::{
     activities::{ActivityType, NewActivity, Source},
+    error::ApiError,
     fields::MAX_NAME_LEN,
 };
 use client::{Client, Credentials, OAuthApp};
@@ -28,6 +32,9 @@ pub struct Intervals {
     pub oauth: Option<OAuthApp>,
     /// Whether users may link with a personal API key (self-hosting).
     pub allow_api_key: bool,
+    /// Shared secret of the webhooks from our OAuth app; `None`: webhooks
+    /// off, syncing only on schedule.
+    pub webhook_secret: Option<String>,
 }
 
 impl Intervals {
@@ -38,6 +45,7 @@ impl Intervals {
                 .expect("HTTP client builds"),
             oauth: None,
             allow_api_key: false,
+            webhook_secret: None,
         }
     }
 }
@@ -131,6 +139,44 @@ impl Service for Intervals {
             .await?;
         Ok(list.into_iter().map(remote).collect())
     }
+
+    fn webhook_accounts(&self, body: &serde_json::Value) -> Result<Vec<String>, ApiError> {
+        let Some(expected) = &self.webhook_secret else {
+            return Err(ApiError::not_found());
+        };
+        // Plain data into a fixed struct: nothing in it picks types or runs code.
+        let payload =
+            WebhookPayload::deserialize(body).map_err(|_| ApiError::invalid("invalid_body"))?;
+        if !same_secret(&payload.secret, expected) {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "invalid_webhook_secret",
+            ));
+        }
+        Ok(payload
+            .events
+            .into_iter()
+            .filter(|e| e.kind.starts_with("ACTIVITY_"))
+            .map(|e| e.athlete_id)
+            .collect())
+    }
+}
+
+/// What Intervals posts to the webhook URL set on our app's page there.
+#[derive(Debug, Deserialize)]
+struct WebhookPayload {
+    /// The secret from our app's page at Intervals.
+    secret: String,
+    #[serde(default)]
+    events: Vec<WebhookEvent>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WebhookEvent {
+    athlete_id: String,
+    /// E.g. `ACTIVITY_UPLOADED`, `ACTIVITY_ANALYZED`, `ACTIVITY_UPDATED`.
+    #[serde(rename = "type")]
+    kind: String,
 }
 
 /// Our view of one entry of Intervals' activity list.

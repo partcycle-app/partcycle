@@ -342,7 +342,12 @@ stay. A ride's bike: mapped gear → that bike, no gear → `without_gear`,
 unmapped gear → none (the bike's `unassigned_rides` counts them). Codes:
 `unknown_gear`, `duplicate_gear`, `unknown_bike`.
 
-Active links sync every six hours; `POST /v1/integrations/{provider}/sync`
+New rides arrive by webhook: the provider posts to `POST /v1/webhooks/{provider}`
+(public, checked by the provider's shared secret: `403 invalid_webhook_secret`;
+`404` where the server has no secret for it). Every event about an activity
+queues a sync of that account's last days; bursts within a minute fold into
+one. Besides that, active links sync every six hours;
+`POST /v1/integrations/{provider}/sync`
 → `202` asks for one now (`409 setup_required` before the setup). A sync
 rereads a few days before the last one, so late uploads and edits arrive.
 Rides follow the overlap rule (duplicates skipped, overlaps parked in
@@ -368,3 +373,6 @@ Besides the summary we keep where Intervals got the ride (`origin`, e.g.
 `GARMIN_CONNECT`) and the recording device (`device_name`): Intervals' API
 terms ask to keep that attribution, Garmin's in particular. Intervals' list
 carries no start point.
+
+Intervals' webhook payload is `{"secret", "events": [{"athlete_id", "type",
+"timestamp"}]}`; `ACTIVITY_*` events trigger a sync, others are ignored.

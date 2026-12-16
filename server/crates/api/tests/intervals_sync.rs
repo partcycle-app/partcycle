@@ -475,3 +475,56 @@ async fn setup_validates_the_mapping(db: PgPool) {
     }
     assert_eq!(s.activities().await.len(), 1);
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn webhooks_trigger_a_sync(db: PgPool) {
+    let s = Setup::new(db).await;
+    s.setup(json!({ "bikes": [] })).await;
+    let anonymous = s.client.anonymous();
+
+    let wrong = anonymous
+        .post(
+            "/v1/webhooks/intervals",
+            json!({ "secret": "nope", "events": [] }),
+        )
+        .await;
+    assert_eq!(wrong.status, StatusCode::FORBIDDEN);
+    assert_eq!(wrong.code(), "invalid_webhook_secret");
+
+    s.set_activities(vec![ride("a1", "2026-12-14T08:00:00Z", "Ride", None, 40.0)]);
+    s.client.start_jobs().await;
+    let res = anonymous
+        .post(
+            "/v1/webhooks/intervals",
+            json!({
+                "secret": common::intervals::WEBHOOK_SECRET,
+                "events": [
+                    { "athlete_id": "i7", "type": "ACTIVITY_UPLOADED", "timestamp": "2026-12-14T09:00:00Z" },
+                    { "athlete_id": "i7", "type": "ACTIVITY_ANALYZED", "timestamp": "2026-12-14T09:01:00Z" },
+                    { "athlete_id": "i999", "type": "ACTIVITY_UPLOADED", "timestamp": "2026-12-14T09:00:00Z" },
+                    { "athlete_id": "i7", "type": "CALENDAR_UPDATED", "timestamp": "2026-12-14T09:00:00Z" },
+                ],
+            }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{:?}", res.body);
+    for _ in 0..200 {
+        if !s.activities().await.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(s.activities().await.len(), 1);
+
+    // Off where the server has no webhook secret.
+    let mut config = s.fake.config();
+    config.intervals.webhook_secret = None;
+    let plain = Client::with_integrations(s.db.clone(), config);
+    let off = plain
+        .post(
+            "/v1/webhooks/intervals",
+            json!({ "secret": "x", "events": [] }),
+        )
+        .await;
+    assert_eq!(off.status, StatusCode::NOT_FOUND);
+}

@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 
 pub const CLIENT_ID: &str = "flint-test";
 pub const CLIENT_SECRET: &str = "s3cret";
+pub const WEBHOOK_SECRET: &str = "hook-secret";
 pub const REDIRECT_URI: &str = "https://app.example/intervals/callback";
 
 #[derive(Default)]
@@ -94,6 +95,7 @@ impl FakeIntervals {
                 redirect_uri: REDIRECT_URI.to_owned(),
             }),
             allow_api_key: true,
+            webhook_secret: Some(WEBHOOK_SECRET.to_owned()),
         }
     }
 

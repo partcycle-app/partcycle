@@ -153,5 +153,6 @@ fn intervals_from_env() -> anyhow::Result<Intervals> {
         client,
         oauth,
         allow_api_key,
+        webhook_secret: env("INTERVALS_WEBHOOK_SECRET"),
     })
 }

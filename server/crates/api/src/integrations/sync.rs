@@ -77,7 +77,13 @@ pub enum Remote {
     kind = "integration_sync",
     queue = "integrations",
     max_attempts = 5,
-    unique(by_args, by_state(available, pending, retryable, running, scheduled))
+    // One waiting per link and minute: bursts of webhooks fold into one
+    // sync, while an event during a running sync still gets one of its own.
+    unique(
+        by_args,
+        by_period = "1m",
+        by_state(available, pending, retryable, running, scheduled)
+    )
 )]
 pub struct IntegrationSync {
     pub provider: Provider,

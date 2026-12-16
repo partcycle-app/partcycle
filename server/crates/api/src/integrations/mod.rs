@@ -21,6 +21,7 @@
 pub mod intervals;
 mod setup;
 pub mod sync;
+mod webhooks;
 
 use std::future::Future;
 
@@ -239,6 +240,10 @@ pub trait Service: Sync {
         linked: &Linked,
         from: Option<time::Date>,
     ) -> impl Future<Output = Result<Vec<Remote>, UpstreamError>> + Send;
+    /// The accounts a webhook call asks to sync. `404 not_found` if the
+    /// provider's webhooks are off here, `403 invalid_webhook_secret` if the
+    /// call is not from the provider (check with [`webhooks::same_secret`]).
+    fn webhook_accounts(&self, body: &serde_json::Value) -> Result<Vec<String>, ApiError>;
 }
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -252,6 +257,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(setup::setup_integration))
         .routes(routes!(setup::request_sync))
+        .routes(routes!(webhooks::receive_webhook))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
