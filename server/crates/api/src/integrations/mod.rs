@@ -19,6 +19,8 @@
 //! terms reserve those for personal use, so a shared server must use OAuth.
 
 pub mod intervals;
+mod setup;
+pub mod sync;
 
 use std::future::Future;
 
@@ -29,19 +31,23 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
+use std::collections::HashMap;
+
+use sqlx::{PgConnection, types::Json as SqlJson};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
     AppState,
+    activities::Source,
     auth::CurrentUser,
     crypto::{self, Cipher},
     error::{ApiError, JsonBody, Problem},
-    fields::Timestamp,
+    fields::{Day, Timestamp},
 };
 use intervals::Intervals;
+use sync::{Remote, RemoteBike};
 
 /// What the server knows to talk to the providers.
 #[derive(Debug, Clone)]
@@ -98,6 +104,25 @@ impl Provider {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Intervals => "intervals",
+        }
+    }
+
+    /// The provider stored as `s` (also an activity's `source`).
+    pub fn from_source(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.as_str() == s)
+    }
+
+    /// What its rides carry as `source`.
+    pub fn source(self) -> Source {
+        match self {
+            Self::Intervals => Source::Intervals,
+        }
+    }
+
+    /// The `bike_profile` column with the provider's gear id of a bike.
+    fn gear_column(self) -> &'static str {
+        match self {
+            Self::Intervals => "intervals_gear_id",
         }
     }
 }
@@ -202,6 +227,18 @@ pub trait Service: Sync {
     ) -> impl Future<Output = Result<Account, UpstreamError>> + Send;
     /// Revokes our app's access for the token's account.
     fn revoke(&self, token: &str) -> impl Future<Output = Result<(), UpstreamError>> + Send;
+    /// The account's bikes (not shoes, not components).
+    fn gear(
+        &self,
+        linked: &Linked,
+    ) -> impl Future<Output = Result<Vec<RemoteBike>, UpstreamError>> + Send;
+    /// The account's activities from `from` (a UTC day; everything if
+    /// `None`) until now.
+    fn activities(
+        &self,
+        linked: &Linked,
+        from: Option<time::Date>,
+    ) -> impl Future<Output = Result<Vec<Remote>, UpstreamError>> + Send;
 }
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -213,6 +250,8 @@ pub fn router() -> OpenApiRouter<AppState> {
             put_integration,
             delete_integration
         ))
+        .routes(routes!(setup::setup_integration))
+        .routes(routes!(setup::request_sync))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -246,6 +285,51 @@ pub struct Connection {
     #[schema(example = "ACTIVITY:READ")]
     pub scope: Option<String>,
     pub connected_at: Timestamp,
+    pub status: ConnectionStatus,
+    /// First day imported; `null`: everything.
+    pub history_from: Option<Day>,
+    /// Bike for rides without gear at the provider; `null`: unassigned.
+    pub without_gear_bike_id: Option<Uuid>,
+    /// When the last sync that went through started.
+    pub synced_at: Option<Timestamp>,
+    /// Why syncing stopped: `unauthorized` (access revoked at the provider,
+    /// link again). `null` while all is well.
+    pub sync_error: Option<String>,
+    /// Rides the provider has but does not pass on. Intervals: those it got
+    /// from Strava; connect the device to Intervals directly, and import
+    /// older ones from the Strava export.
+    pub withheld_rides: i64,
+    /// The account's bikes at the provider, for the mapping.
+    pub gear: Vec<ProviderBike>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionStatus {
+    /// Linked; map the gear with `POST /v1/integrations/{provider}/setup`
+    /// to start importing.
+    Setup,
+    /// Rides are synced in the background.
+    Active,
+}
+
+/// A bike as the provider knows it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProviderBike {
+    /// The provider's gear id, e.g. Intervals' `b12345`.
+    #[schema(example = "b12345")]
+    pub id: String,
+    pub name: Option<String>,
+    pub retired: bool,
+    /// Metres, as the provider counts them.
+    pub distance: Option<i64>,
+    /// The app bike its rides go to; `null`: not mapped (rides unassigned).
+    pub bike_id: Option<Uuid>,
+    /// When not mapped: an app bike with the same name.
+    pub suggested_bike_id: Option<Uuid>,
+    /// Rides with this gear that have no bike, e.g. because the gear was
+    /// new. Mapping it moves them.
+    pub unassigned_rides: i64,
 }
 
 #[derive(sqlx::FromRow)]
@@ -255,10 +339,17 @@ struct ConnectionRow {
     method: String,
     scope: Option<String>,
     connected_at: time::OffsetDateTime,
+    status: String,
+    history_from: Option<time::Date>,
+    without_gear_bike_id: Option<Uuid>,
+    synced_at: Option<time::OffsetDateTime>,
+    sync_error: Option<String>,
+    gear: SqlJson<Vec<RemoteBike>>,
+    withheld_rides: i64,
 }
 
 impl ConnectionRow {
-    fn into_connection(self, provider: Provider) -> Connection {
+    fn into_connection(self, provider: Provider, gear: Vec<ProviderBike>) -> Connection {
         Connection {
             provider,
             account_id: self.account_id,
@@ -270,6 +361,17 @@ impl ConnectionRow {
             },
             scope: self.scope,
             connected_at: self.connected_at.into(),
+            status: if self.status == "active" {
+                ConnectionStatus::Active
+            } else {
+                ConnectionStatus::Setup
+            },
+            history_from: self.history_from.map(Day),
+            without_gear_bike_id: self.without_gear_bike_id,
+            synced_at: self.synced_at.map(Into::into),
+            sync_error: self.sync_error,
+            withheld_rides: self.withheld_rides,
+            gear,
         }
     }
 }
@@ -280,14 +382,59 @@ async fn load_connection(
     user_id: Uuid,
 ) -> Result<Option<Connection>, ApiError> {
     let row: Option<ConnectionRow> = sqlx::query_as(
-        "SELECT account_id, account_name, method, scope, connected_at
-         FROM integration WHERE user_id = $1 AND provider = $2",
+        "SELECT account_id, account_name, method, scope, connected_at, status, history_from,
+                without_gear_bike_id, synced_at, sync_error, gear,
+                (SELECT count(*) FROM integration_withheld w
+                 WHERE w.user_id = i.user_id AND w.provider = i.provider) AS withheld_rides
+         FROM integration i WHERE user_id = $1 AND provider = $2",
     )
     .bind(user_id)
     .bind(provider.as_str())
-    .fetch_optional(db)
+    .fetch_optional(&mut *db)
     .await?;
-    Ok(row.map(|r| r.into_connection(provider)))
+    let Some(row) = row else { return Ok(None) };
+
+    let mapping = sync::gear_mapping(&mut *db, provider, user_id).await?;
+    let names: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, lower(name) FROM component WHERE user_id = $1 AND type = 'bike' ORDER BY id",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *db)
+    .await?;
+    let unassigned: HashMap<String, i64> = sqlx::query_as(
+        "SELECT source_gear_id, count(*) FROM activity
+         WHERE user_id = $1 AND source = $2 AND source_gear_id IS NOT NULL
+           AND bike_id IS NULL
+         GROUP BY source_gear_id",
+    )
+    .bind(user_id)
+    .bind(provider.source().as_str())
+    .fetch_all(&mut *db)
+    .await?
+    .into_iter()
+    .collect();
+    let gear = row
+        .gear
+        .0
+        .iter()
+        .map(|g| {
+            let bike_id = mapping.get(&g.id).copied();
+            let suggested_bike_id = bike_id.is_none().then(|| {
+                let name = g.name.as_deref()?.trim().to_lowercase();
+                names.iter().find(|(_, n)| *n == name).map(|(id, _)| *id)
+            });
+            ProviderBike {
+                id: g.id.clone(),
+                name: g.name.clone(),
+                retired: g.retired,
+                distance: g.distance.map(|d| d.round() as i64),
+                bike_id,
+                suggested_bike_id: suggested_bike_id.flatten(),
+                unassigned_rides: unassigned.get(&g.id).copied().unwrap_or(0),
+            }
+        })
+        .collect();
+    Ok(Some(row.into_connection(provider, gear)))
 }
 
 /// A user's stored credentials, opened.
@@ -594,7 +741,12 @@ async fn link(
          ON CONFLICT (user_id, provider) DO UPDATE
          SET account_id = EXCLUDED.account_id, account_name = EXCLUDED.account_name,
              method = EXCLUDED.method, secret = EXCLUDED.secret, scope = EXCLUDED.scope,
-             connected_at = now()",
+             connected_at = now(), sync_error = NULL,
+             -- Another account: its gear and rides need a new setup.
+             status = CASE WHEN integration.account_id = EXCLUDED.account_id
+                           THEN integration.status ELSE 'setup' END,
+             synced_at = CASE WHEN integration.account_id = EXCLUDED.account_id
+                              THEN integration.synced_at END",
     )
     .bind(user_id)
     .bind(provider.as_str())
@@ -612,10 +764,29 @@ async fn link(
         }
         _ => err.into(),
     })?;
-    let connection = load_connection(&mut tx, provider, user_id)
+    tx.commit().await?;
+
+    // The gear, for the mapping screen. Best effort: the next sync reads it
+    // as well.
+    let linked = Linked {
+        account_id: account.id,
+        method,
+        credentials: match method {
+            Method::Oauth => Credentials::Token(secret),
+            Method::ApiKey => Credentials::ApiKey(secret),
+        },
+    };
+    match service.gear(&linked).await {
+        Ok(gear) => sync::store_gear(&state.db, provider, user_id, &gear).await?,
+        Err(err) => {
+            tracing::warn!(provider = provider.as_str(), error = %err, "reading gear failed")
+        }
+    }
+
+    let mut db = state.db.acquire().await?;
+    let connection = load_connection(&mut db, provider, user_id)
         .await?
         .ok_or_else(|| anyhow::anyhow!("connection vanished"))?;
-    tx.commit().await?;
     Ok(connection)
 }
 

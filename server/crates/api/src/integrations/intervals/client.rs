@@ -8,7 +8,7 @@
 use std::{sync::Arc, time::Duration};
 
 use reqwest::{StatusCode, Url, header};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub use crate::integrations::{Credentials, UpstreamError as Error};
 
@@ -31,7 +31,7 @@ pub struct TokenResponse {
 
 /// A piece of gear. Components (`component: true`) and non-bikes are of no
 /// interest to us; we only map bikes.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Gear {
     pub id: String,
     #[serde(default)]

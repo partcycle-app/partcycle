@@ -211,6 +211,14 @@ pub struct Activity {
     /// Id of the activity at its source, e.g. the Strava activity id;
     /// `null` for manual entries.
     pub external_id: Option<String>,
+    /// Where the source got it, for rides from Intervals.icu: e.g.
+    /// `GARMIN_CONNECT`, `WAHOO`, `UPLOAD`. Show it as the ride's origin;
+    /// Intervals' terms ask to keep this attribution (Garmin's in particular).
+    #[schema(example = "GARMIN_CONNECT")]
+    pub origin: Option<String>,
+    /// Recording device as the source names it, e.g. `Edge 1050`.
+    #[schema(example = "Edge 1050")]
+    pub device_name: Option<String>,
     pub created_at: Timestamp,
 }
 
@@ -229,6 +237,8 @@ struct ActivityRow {
     start_lon: Option<f64>,
     source: String,
     external_id: Option<String>,
+    origin: Option<String>,
+    device_name: Option<String>,
     created_at: OffsetDateTime,
 }
 
@@ -255,13 +265,15 @@ impl ActivityRow {
                 .parse()
                 .map_err(|()| anyhow::anyhow!("unknown source {:?} in database", self.source))?,
             external_id: self.external_id,
+            origin: self.origin,
+            device_name: self.device_name,
             created_at: self.created_at.into(),
         })
     }
 }
 
 const ACTIVITY_COLUMNS: &str = "a.id, a.bike_id, a.type, a.name, a.started_at, a.ended_at, a.distance, \
-     a.moving_time, a.elevation, a.start_lat, a.start_lon, a.source, a.external_id, a.created_at";
+     a.moving_time, a.elevation, a.start_lat, a.start_lon, a.source, a.external_id, a.origin, a.device_name, a.created_at";
 
 pub(crate) async fn load_activity(
     db: &mut PgConnection,
@@ -293,6 +305,12 @@ pub struct NewActivity {
     pub start: Option<Point>,
     pub source: Source,
     pub external_id: Option<String>,
+    /// The ride's gear id at its source (Intervals), kept to follow later
+    /// changes of the gear mapping.
+    pub source_gear_id: Option<String>,
+    /// Where the source got it and the recording device (Intervals).
+    pub origin: Option<String>,
+    pub device_name: Option<String>,
 }
 
 impl NewActivity {
@@ -329,8 +347,8 @@ impl NewActivity {
         let id = sqlx::query_scalar(
             "INSERT INTO activity (user_id, bike_id, type, name, started_at, ended_at, distance,
                                    moving_time, elevation, start_lat, start_lon, source,
-                                   external_id)
-             VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12)
+                                   external_id, source_gear_id, origin, device_name)
+             VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12, $14, $15, $16)
              RETURNING id",
         )
         .bind(user_id)
@@ -346,6 +364,9 @@ impl NewActivity {
         .bind(self.source.as_str())
         .bind(&self.external_id)
         .bind(self.ended_at())
+        .bind(&self.source_gear_id)
+        .bind(&self.origin)
+        .bind(&self.device_name)
         .fetch_one(db)
         .await
         .map_err(overlap_error)?;
@@ -461,6 +482,7 @@ pub async fn delete_activities(
     user_id: Uuid,
     ids: &[Uuid],
 ) -> Result<(), ApiError> {
+    crate::integrations::sync::dismiss(&mut *db, user_id, ids).await?;
     sqlx::query("DELETE FROM activity WHERE user_id = $1 AND id = ANY ($2)")
         .bind(user_id)
         .bind(ids)
@@ -668,6 +690,9 @@ async fn create_activity(
         start: req.start,
         source: Source::Manual,
         external_id: None,
+        source_gear_id: None,
+        origin: None,
+        device_name: None,
     }
     .validated()?;
     check_bike(&mut tx, auth.user_id, new.bike_id).await?;
@@ -773,6 +798,9 @@ async fn update_activity(
         start: req.start.unwrap_or(stored.start),
         source: stored.source,
         external_id: stored.external_id,
+        source_gear_id: None,
+        origin: None,
+        device_name: None,
     }
     .validated()?;
     if req.bike_id.is_some() {
@@ -830,15 +858,18 @@ async fn delete_activity(
     auth: CurrentUser,
     IdPath(id): IdPath,
 ) -> Result<StatusCode, ApiError> {
+    let mut tx = state.db.begin().await?;
+    crate::integrations::sync::dismiss(&mut tx, auth.user_id, &[id]).await?;
     let deleted = sqlx::query("DELETE FROM activity WHERE id = $1 AND user_id = $2")
         .bind(id)
         .bind(auth.user_id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
     if deleted == 0 {
         return Err(ApiError::not_found());
     }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

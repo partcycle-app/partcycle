@@ -6,7 +6,16 @@
 
 pub mod client;
 
-use super::{Account, Grant, Service, UpstreamError};
+use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
+
+use super::{
+    Account, Grant, Linked, Service, UpstreamError,
+    sync::{Remote, RemoteBike},
+};
+use crate::{
+    activities::{ActivityType, NewActivity, Source},
+    fields::MAX_NAME_LEN,
+};
 use client::{Client, Credentials, OAuthApp};
 
 pub const DEFAULT_BASE_URL: &str = "https://intervals.icu";
@@ -80,5 +89,151 @@ impl Service for Intervals {
 
     async fn revoke(&self, token: &str) -> Result<(), UpstreamError> {
         self.client.disconnect(token).await
+    }
+
+    async fn gear(&self, linked: &Linked) -> Result<Vec<RemoteBike>, UpstreamError> {
+        let gear = self
+            .client
+            .gear(&linked.credentials, &linked.account_id)
+            .await?;
+        Ok(gear
+            .into_iter()
+            .filter(client::Gear::is_bike)
+            .map(|g| RemoteBike {
+                id: g.id,
+                name: g.name,
+                retired: g.retired.is_some(),
+                distance: g.distance,
+            })
+            .collect())
+    }
+
+    /// Intervals filters by the athlete's local date, so a day of margin on
+    /// both ends covers every time zone.
+    async fn activities(
+        &self,
+        linked: &Linked,
+        from: Option<time::Date>,
+    ) -> Result<Vec<Remote>, UpstreamError> {
+        let today = OffsetDateTime::now_utc().date();
+        let oldest = from
+            .map(|d| d - Duration::days(1))
+            .unwrap_or(time::macros::date!(1970 - 01 - 01));
+        let newest = today + Duration::days(1);
+        let list = self
+            .client
+            .activities(
+                &linked.credentials,
+                &linked.account_id,
+                &oldest.to_string(),
+                &newest.to_string(),
+            )
+            .await?;
+        Ok(list.into_iter().map(remote).collect())
+    }
+}
+
+/// Our view of one entry of Intervals' activity list.
+fn remote(a: client::Activity) -> Remote {
+    if a.is_withheld() {
+        return Remote::Withheld {
+            started_on: local_day(&a),
+            id: a.id,
+            origin: a.source,
+        };
+    }
+    let Some(r#type) = a
+        .kind
+        .as_deref()
+        .and_then(|k| ride_type(k, a.trainer.unwrap_or(false)))
+    else {
+        return Remote::NotRide;
+    };
+    let Some(started_at) = a
+        .start_date
+        .as_deref()
+        .and_then(|s| OffsetDateTime::parse(s, &Rfc3339).ok())
+    else {
+        return Remote::Invalid;
+    };
+    let moving_time = a.moving_time.unwrap_or(0).max(0);
+    Remote::Ride(NewActivity {
+        bike_id: None,
+        r#type,
+        name: a
+            .name
+            .as_deref()
+            .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect()),
+        started_at,
+        distance: a.distance.unwrap_or(0.0).round() as i64,
+        moving_time,
+        elapsed_time: a.elapsed_time.unwrap_or(moving_time).max(moving_time),
+        elevation: a.total_elevation_gain.map(|e| e.round().max(0.0) as i64),
+        start: None,
+        source: Source::Intervals,
+        external_id: Some(a.id),
+        source_gear_id: a.gear.map(|g| g.id),
+        origin: a.source,
+        device_name: a
+            .device_name
+            .as_deref()
+            .map(|d| d.trim().chars().take(MAX_NAME_LEN).collect()),
+    })
+}
+
+/// Our activity type for an Intervals type; `None` for other sports.
+pub fn ride_type(kind: &str, trainer: bool) -> Option<ActivityType> {
+    let t = match kind {
+        "VirtualRide" => ActivityType::VirtualRide,
+        "Ride" | "TrackRide" | "Cyclocross" | "Velomobile" | "Handcycle" => ActivityType::Ride,
+        "GravelRide" => ActivityType::GravelRide,
+        "MountainBikeRide" => ActivityType::MtbRide,
+        "EBikeRide" => ActivityType::EBikeRide,
+        "EMountainBikeRide" => ActivityType::EMtbRide,
+        _ => return None,
+    };
+    // On a trainer nothing but the drivetrain wears.
+    Some(if trainer {
+        ActivityType::VirtualRide
+    } else {
+        t
+    })
+}
+
+fn local_day(a: &client::Activity) -> Option<time::Date> {
+    a.start_date
+        .as_deref()
+        .and_then(|s| s.get(..10))
+        .and_then(|d| {
+            time::Date::parse(d, time::macros::format_description!("[year]-[month]-[day]")).ok()
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ride_types() {
+        assert_eq!(ride_type("Ride", false), Some(ActivityType::Ride));
+        assert_eq!(ride_type("Ride", true), Some(ActivityType::VirtualRide));
+        assert_eq!(
+            ride_type("VirtualRide", false),
+            Some(ActivityType::VirtualRide)
+        );
+        assert_eq!(
+            ride_type("GravelRide", false),
+            Some(ActivityType::GravelRide)
+        );
+        assert_eq!(
+            ride_type("MountainBikeRide", false),
+            Some(ActivityType::MtbRide)
+        );
+        assert_eq!(
+            ride_type("EMountainBikeRide", false),
+            Some(ActivityType::EMtbRide)
+        );
+        assert_eq!(ride_type("Run", false), None);
+        assert_eq!(ride_type("Run", true), None);
     }
 }

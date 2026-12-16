@@ -19,6 +19,7 @@ use crate::{
     auth::CurrentUser,
     error::{ApiError, IdPath, Problem, QueryParams},
     fields::Timestamp,
+    integrations::Provider,
     pagination::{Page, PageParams},
 };
 
@@ -39,14 +40,15 @@ pub async fn park(
     let id = sqlx::query_scalar(
         "INSERT INTO activity_conflict (user_id, bike_id, type, name, started_at, ended_at,
                                         moving_time, distance, elevation, start_lat, start_lon,
-                                        source, external_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                                        source, external_id, source_gear_id, origin, device_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT (user_id, source, external_id) DO UPDATE
          SET bike_id = EXCLUDED.bike_id, type = EXCLUDED.type, name = EXCLUDED.name,
              started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at,
              moving_time = EXCLUDED.moving_time, distance = EXCLUDED.distance,
              elevation = EXCLUDED.elevation, start_lat = EXCLUDED.start_lat,
-             start_lon = EXCLUDED.start_lon
+             start_lon = EXCLUDED.start_lon, source_gear_id = EXCLUDED.source_gear_id,
+             origin = EXCLUDED.origin, device_name = EXCLUDED.device_name
          RETURNING id",
     )
     .bind(user_id)
@@ -62,6 +64,9 @@ pub async fn park(
     .bind(new.start.map(|p| p.lon))
     .bind(new.source.as_str())
     .bind(new.external_id.as_deref().unwrap_or_default())
+    .bind(&new.source_gear_id)
+    .bind(&new.origin)
+    .bind(&new.device_name)
     .fetch_one(db)
     .await?;
     Ok(id)
@@ -128,6 +133,9 @@ struct ConflictRow {
     start_lon: Option<f64>,
     source: String,
     external_id: String,
+    source_gear_id: Option<String>,
+    origin: Option<String>,
+    device_name: Option<String>,
     created_at: OffsetDateTime,
 }
 
@@ -153,12 +161,16 @@ impl ConflictRow {
                 .parse()
                 .map_err(|()| anyhow::anyhow!("unknown source {:?} in database", self.source))?,
             external_id: Some(self.external_id.clone()),
+            source_gear_id: self.source_gear_id.clone(),
+            origin: self.origin.clone(),
+            device_name: self.device_name.clone(),
         })
     }
 }
 
 const CONFLICT_COLUMNS: &str = "id, bike_id, type, name, started_at, ended_at, moving_time, \
-     distance, elevation, start_lat, start_lon, source, external_id, created_at";
+     distance, elevation, start_lat, start_lon, source, external_id, source_gear_id, origin, device_name, \
+     created_at";
 
 async fn load_row(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<ConflictRow, ApiError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -315,14 +327,28 @@ async fn drop_conflict(
     auth: CurrentUser,
     IdPath(id): IdPath,
 ) -> Result<StatusCode, ApiError> {
-    let deleted = sqlx::query("DELETE FROM activity_conflict WHERE id = $1 AND user_id = $2")
-        .bind(id)
-        .bind(auth.user_id)
-        .execute(&state.db)
-        .await?
-        .rows_affected();
-    if deleted == 0 {
+    let dropped: Option<(String, String)> = sqlx::query_as(
+        "DELETE FROM activity_conflict WHERE id = $1 AND user_id = $2
+         RETURNING source, external_id",
+    )
+    .bind(id)
+    .bind(auth.user_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((source, external_id)) = dropped else {
         return Err(ApiError::not_found());
+    };
+    // A sync reads overlapping windows; it must not bring the ride back.
+    if let Some(provider) = Provider::from_source(&source) {
+        sqlx::query(
+            "INSERT INTO integration_dismissed (user_id, provider, external_id)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(auth.user_id)
+        .bind(provider.as_str())
+        .bind(external_id)
+        .execute(&state.db)
+        .await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }

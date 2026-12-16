@@ -247,6 +247,9 @@ async fn store(
             start: summary.start.map(Point::from),
             source: parsed.format.into(),
             external_id: Some(external_id.clone()),
+            source_gear_id: None,
+            origin: None,
+            device_name: None,
         }
         .validated();
         let new = match new {

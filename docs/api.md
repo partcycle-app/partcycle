@@ -317,9 +317,42 @@ provider does not answer properly: `502 provider_unavailable`.
 
 `GET /v1/integrations/{provider}` shows the linked account (`provider`,
 `account_id`, `account_name`, `method`, `scope`, `connected_at`; `404` if
-none). `DELETE /v1/integrations/{provider}` unlinks and revokes our app's
+none), the sync state and the account's bikes at the provider (`gear`, read
+when linking and at every sync; components, shoes and other gear are left
+out). `DELETE /v1/integrations/{provider}` unlinks and revokes our app's
 access at the provider; imported rides stay. Tokens and keys are stored
 encrypted (XChaCha20-Poly1305, bound to the user).
+
+**Setup and sync.** A new link is in `status: setup`: nothing is imported
+until the user maps the bikes with `POST /v1/integrations/{provider}/setup`
+→ `202`:
+
+```json
+{"bikes": [{"gear_id": "b1", "action": "assign", "bike_id": "..."},
+           {"gear_id": "b2", "action": "create", "retired": true},
+           {"gear_id": "b3", "action": "unassigned"}],
+ "without_gear": "<bike id or null>", "history_from": "2025-01-01"}
+```
+
+Each bike shows a `suggested_bike_id` (same name) while unmapped. The link
+turns `active` and a full sync from `history_from` (`null`: everything) runs
+in the background. Mapping again later, e.g. for a new bike, moves the rides
+that sit where the old mapping put them or nowhere; rides moved by hand
+stay. A ride's bike: mapped gear → that bike, no gear → `without_gear`,
+unmapped gear → none (the bike's `unassigned_rides` counts them). Codes:
+`unknown_gear`, `duplicate_gear`, `unknown_bike`.
+
+Active links sync every six hours; `POST /v1/integrations/{provider}/sync`
+→ `202` asks for one now (`409 setup_required` before the setup). A sync
+rereads a few days before the last one, so late uploads and edits arrive.
+Rides follow the overlap rule (duplicates skipped, overlaps parked in
+`/v1/activity-conflicts`); rides already imported are updated in place
+(name, numbers, type; times only if they still fit; the bike only if the
+gear changed and the ride was where the old gear put it). Rides the user
+deletes or whose conflict they drop are not brought back. Only the summary
+is stored. Rides a provider has but may not pass on are only counted
+(`withheld_rides`). If the provider revokes access, syncing stops with
+`sync_error: unauthorized` until the user links again.
 
 #### Intervals.icu
 
@@ -328,3 +361,10 @@ from Garmin, Wahoo, COROS and other devices, and we read them from there.
 Rides that reach Intervals only through its Strava connection are withheld
 by Intervals' API (Strava's terms), so history from Strava comes from the
 Strava bulk export instead. The account id is Intervals' athlete id.
+
+Rides that Intervals got from Strava come back as empty stubs; they are only
+counted (`withheld_rides`) so the app can explain why they are missing.
+Besides the summary we keep where Intervals got the ride (`origin`, e.g.
+`GARMIN_CONNECT`) and the recording device (`device_name`): Intervals' API
+terms ask to keep that attribution, Garmin's in particular. Intervals' list
+carries no start point.
