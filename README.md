@@ -55,6 +55,7 @@ them, which is what you want locally. Settings:
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
 | `SPOOL_DIR` | `<temp dir>/flint-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
 | `STRAVA_IMPORT_MAX_BYTES` | `4294967296` | Largest Strava export accepted (4 GiB) |
+| `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |
 | `TOKEN_ENCRYPTION_KEY` | unset | 32 random bytes as hex (`openssl rand -hex 32`); seals linked accounts' tokens. Needed for Intervals.icu linking |
 | `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`, `INTERVALS_REDIRECT_URI` | unset | Your OAuth app at Intervals.icu (apply at `intervals.icu/oauth/apply`); the redirect URI is the web app page that finishes linking |
