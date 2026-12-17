@@ -7513,7 +7513,7 @@
               "string",
               "null"
             ],
-            "description": "When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,\n`upload_lost` (the server restarted before reading it; upload again)\nor `internal`."
+            "description": "When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,\n`upload_lost` (the server restarted before reading it; upload again)\nor `internal` (reading it crashed the server twice or took over 30\nminutes)."
           },
           "progress": {
             "oneOf": [

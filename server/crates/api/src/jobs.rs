@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use riverqueue::{
-    Client, QueueConfig, Workers,
+    Client, MaintenanceConfig, QueueConfig, Workers,
     migrate::PostgresMigrator,
     periodic::{IntervalSchedule, PeriodicJob, PeriodicJobOpts},
 };
@@ -22,6 +22,9 @@ use crate::{
 /// Queue of the import jobs. Its worker count caps how many imports run at
 /// once on one machine.
 pub const IMPORT_QUEUE: &str = "imports";
+
+/// Age at which a `running` job counts as lost with its machine.
+pub const RESCUE_AFTER: std::time::Duration = std::time::Duration::from_secs(35 * 60);
 
 /// Creates or updates River's own tables (`river_job`, ...). River tracks
 /// its schema version itself, apart from our migrations.
@@ -55,6 +58,10 @@ pub fn client(
     })?;
     Client::builder(db)
         .workers(workers)
+        // Jobs running when the app died stay `running` until rescued and
+        // retried. Shortly above the longest job timeout (Strava export:
+        // 30 min), so a crashed import does not wait an hour.
+        .maintenance(MaintenanceConfig::default().with_rescue_after(RESCUE_AFTER))
         .queue(IMPORT_QUEUE, QueueConfig::new(imports.workers))
         .queue(sync::QUEUE, QueueConfig::new(4))
         .queue(reminders::QUEUE, QueueConfig::new(1))
