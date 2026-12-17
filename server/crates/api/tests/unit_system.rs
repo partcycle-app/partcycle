@@ -3,7 +3,10 @@
 
 mod common;
 
-use api::{mail::Mailer, notifications};
+use api::{
+    mail::Mailer,
+    notifications::{self, Notifier},
+};
 use axum::http::{Method, StatusCode};
 use common::Client;
 use serde_json::{Value, json};
@@ -134,7 +137,8 @@ async fn reminders_use_the_unit_system(db: PgPool) {
         .await
         .unwrap();
     let (mailer, outbox) = Mailer::memory();
-    notifications::deliver(&db, &mailer, id, notifications::Channel::Email)
+    Notifier::new(db.clone(), mailer.clone())
+        .deliver(id, notifications::Channel::Email)
         .await
         .unwrap();
     let sent = outbox.lock().unwrap();

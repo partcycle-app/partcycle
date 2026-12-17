@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     auth::UnitSystem,
-    notifications::{self, Content, DueItem},
+    notifications::{Notifier, ServiceDue, service_due::DueItem},
     service_rules::{self, Filter, RuleRow, RuleStatus},
 };
 
@@ -156,7 +156,7 @@ async fn remind(
             }
         })
         .collect();
-    notifications::create(&mut tx, jobs, user_id, &Content::ServiceDue { items }).await?;
+    Notifier::create(&mut tx, jobs, user_id, &ServiceDue { items }).await?;
     tx.commit().await?;
     Ok(true)
 }
