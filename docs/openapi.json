@@ -221,6 +221,65 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change the logged-in user's settings (JSON merge patch).",
+        "operationId": "update_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_body`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/component-types": {
@@ -5438,6 +5497,17 @@
           },
           "code": {
             "type": "string"
+          },
+          "unit_system": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnitSystem",
+                "description": "Unit system for a new account, from the device's locale. Ignored for\nexisting accounts. Without it, the region in `Accept-Language`\ndecides (`imperial` for the US, Liberia and Myanmar)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -7812,6 +7882,14 @@
           "2027-03-01T10:00:00Z"
         ]
       },
+      "UnitSystem": {
+        "type": "string",
+        "description": "How distances are shown to the user. The API is always metric; this is\nfor clients' display and for texts the server writes, such as emails.",
+        "enum": [
+          "metric",
+          "imperial"
+        ]
+      },
       "UnmountComponent": {
         "type": "object",
         "required": [
@@ -8201,6 +8279,23 @@
           }
         }
       },
+      "UpdateUser": {
+        "type": "object",
+        "description": "Changes to the logged-in user (JSON merge patch).",
+        "properties": {
+          "unit_system": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnitSystem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "UploadExport": {
         "type": "object",
         "description": "Multipart form of an export upload.",
@@ -8238,7 +8333,8 @@
         "type": "object",
         "required": [
           "id",
-          "email"
+          "email",
+          "unit_system"
         ],
         "properties": {
           "id": {
@@ -8247,6 +8343,9 @@
           },
           "email": {
             "type": "string"
+          },
+          "unit_system": {
+            "$ref": "#/components/schemas/UnitSystem"
           }
         }
       }

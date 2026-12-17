@@ -70,7 +70,7 @@ Errors:
 - Timestamps are RFC 3339 strings in UTC (`2027-03-01T10:00:00Z`).
 - Calendar days without a time (e.g. a purchase date) are `YYYY-MM-DD`.
 - Units are SI as in the database: distances in metres, durations in seconds.
-  Clients convert for display.
+  Clients convert for display, following the user's `unit_system`.
 - Money is a decimal string with up to two decimals (`"49.99"`), never a float.
 - `PATCH` bodies are JSON merge patches: a missing field stays as it is,
   `null` clears it.
@@ -108,11 +108,25 @@ A running server also serves it at `GET /v1/openapi.json`.
 ## Authentication
 
 - `POST /v1/login-codes {email}` mails a one-time code → `201 {id, expires_at}`.
-- `POST /v1/sessions {login_code_id, code}` → `201 {id, user, token, expires_at}`
-  and an HttpOnly session cookie.
+- `POST /v1/sessions {login_code_id, code, unit_system?}` →
+  `201 {id, user, token, expires_at}` and an HttpOnly session cookie.
 - Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).
 - `DELETE /v1/sessions/current` logs out → `204`.
 - `GET /v1/users/me` returns the logged-in user.
+
+### User settings
+
+`PATCH /v1/users/me` changes account-wide settings and returns the user.
+So far that is `unit_system`, `metric` (km) or `imperial` (mi): a display
+preference for all of the user's devices and for texts the server writes
+(emails, later push). The API itself always stays metric.
+
+A new account takes `unit_system` from the first login
+(`POST /v1/sessions`), where clients pass the device's locale; without it,
+the region of the first `Accept-Language` entry decides (`imperial` for US,
+LR, MM, else `metric`). Later logins ignore it.
+
+Per-device preferences such as the theme stay on the client.
 
 ### Notification settings
 
