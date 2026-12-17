@@ -23,7 +23,9 @@ use axum::{
     extract::{DefaultBodyLimit, Multipart, State, multipart::MultipartRejection},
     http::StatusCode,
 };
-use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
+use riverqueue::{
+    BoxError, Job, JobArgs, WorkCancelled, WorkContext, WorkOutcome, Worker, WorkerTimeout,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json as SqlJson};
 use time::{Duration, OffsetDateTime};
@@ -122,7 +124,8 @@ pub struct StravaImport {
     pub status: ImportStatus,
     /// When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,
     /// `upload_lost` (the server restarted before reading it; upload again)
-    /// or `internal`.
+    /// or `internal` (reading it crashed the server twice or took over 30
+    /// minutes).
     pub error: Option<String>,
     /// Present while `processing`.
     pub progress: Option<ImportProgress>,
@@ -441,20 +444,57 @@ pub struct ReadExportWorker {
     pub config: Arc<ImportConfig>,
 }
 
+/// How long reading one export may take. Generous: a big export on a small
+/// machine takes minutes.
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
 impl Worker<ReadExport> for ReadExportWorker {
-    type Error = sqlx::Error;
+    type Error = BoxError;
 
     fn timeout(&self, _job: &Job<ReadExport>) -> WorkerTimeout {
-        // Generous: a big export on a small machine takes minutes.
-        WorkerTimeout::After(std::time::Duration::from_secs(30 * 60))
+        WorkerTimeout::After(READ_TIMEOUT)
     }
 
     async fn work(
         &self,
-        _context: WorkContext,
+        context: WorkContext,
         job: Job<ReadExport>,
-    ) -> Result<WorkOutcome, sqlx::Error> {
+    ) -> Result<WorkOutcome, BoxError> {
         let id = job.args.import_id;
+        let last = job.row.attempt >= job.row.max_attempts;
+        // Attempts that died with the process (rescued by River). If such
+        // an attempt was the last one, River discards the job without us
+        // and the import would stay `processing` until it expires.
+        let crashes: i32 = job
+            .row
+            .metadata
+            .get(riverqueue::METADATA_KEY_RESCUE_COUNT)
+            .ok()
+            .flatten()
+            .unwrap_or(0);
+        if last && crashes > 0 {
+            // Likely the export itself (memory), so do not try a last time.
+            tracing::error!(%id, crashes, "Strava export crashed the reader before; giving up");
+            fail(&self.db, id, "internal").await?;
+            remove_spooled(&spool_path(&self.config.spool_dir, id));
+            return Ok(WorkOutcome::Complete);
+        }
+        let result = self.read(id, &context).await;
+        let cancelled = result
+            .as_ref()
+            .is_err_and(|err| WorkCancelled::is_in_chain(err.as_ref()));
+        if result.is_err() && last && !cancelled {
+            // River discards the job now: settle the import first.
+            fail(&self.db, id, "internal").await?;
+            remove_spooled(&spool_path(&self.config.spool_dir, id));
+        }
+        result
+    }
+}
+
+impl ReadExportWorker {
+    async fn read(&self, id: Uuid, context: &WorkContext) -> Result<WorkOutcome, BoxError> {
+        let started = tokio::time::Instant::now();
         let path = spool_path(&self.config.spool_dir, id);
         let exists: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM strava_import WHERE id = $1 AND status = 'processing')",
@@ -481,6 +521,19 @@ impl Worker<ReadExport> for ReadExportWorker {
         let read = loop {
             tokio::select! {
                 result = &mut read => break result,
+                () = context.cancellation_token().cancelled() => {
+                    if started.elapsed() + std::time::Duration::from_secs(1) >= READ_TIMEOUT {
+                        // Too big for this machine: another try ends the same.
+                        tracing::error!(%id, "reading a Strava export timed out");
+                        fail(&self.db, id, "internal").await?;
+                        remove_spooled(&path);
+                        return Ok(WorkOutcome::Complete);
+                    }
+                    // The app is stopping: River hands the job out again
+                    // without counting this attempt. The parse thread ends
+                    // with the process.
+                    return Err(WorkCancelled.into());
+                }
                 _ = tick.tick() => {
                     sqlx::query(
                         "UPDATE strava_import SET files_total = $2, files_done = $3 WHERE id = $1",
@@ -547,11 +600,14 @@ pub fn clean_spool(dir: &Path) {
 }
 
 async fn fail(db: &PgPool, id: Uuid, code: &str) -> sqlx::Result<()> {
-    sqlx::query("UPDATE strava_import SET status = 'failed', error = $2 WHERE id = $1")
-        .bind(id)
-        .bind(code)
-        .execute(db)
-        .await?;
+    sqlx::query(
+        "UPDATE strava_import SET status = 'failed', error = $2
+         WHERE id = $1 AND status = 'processing'",
+    )
+    .bind(id)
+    .bind(code)
+    .execute(db)
+    .await?;
     Ok(())
 }
 
