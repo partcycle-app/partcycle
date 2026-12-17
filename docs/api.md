@@ -114,6 +114,36 @@ A running server also serves it at `GET /v1/openapi.json`.
 - `DELETE /v1/sessions/current` logs out → `204`.
 - `GET /v1/users/me` returns the logged-in user.
 
+### Notification settings
+
+`GET` and `PATCH /v1/users/me/notification-settings` hold which channels
+the user gets notifications on. Email is the only channel so far; push
+comes as another key next to it.
+
+```json
+{
+  "channels": {"email": {"enabled": true}},
+  "kinds": {
+    "service_due": {"email": true},
+    "activity_conflicts": {"email": true},
+    "import_finished": {"email": false}
+  }
+}
+```
+
+- `channels.<channel>.enabled` switches a channel as a whole (all email off).
+- `kinds.<kind>.<channel>` switches one kind on one channel. It applies only
+  while the channel is enabled; clients show it as off otherwise.
+- A notification goes out on a channel only if both are on. Otherwise it is
+  still stored, just not sent. Turning a channel or kind off also stops
+  notifications already queued for it.
+- Channels default to on. Kinds the user has to act on (`service_due`,
+  `activity_conflicts`) default to on, mere news (`import_finished`) to off.
+  Only changes are stored, so new kinds start at their default.
+- `PATCH` is a JSON merge patch and returns all settings; `null` resets a
+  setting to its default. Unknown channels, kinds or fields are
+  `422 invalid_body`.
+
 ## Bikes and components
 
 Everything that can be mounted is a component, the bike included. Usage
@@ -226,7 +256,9 @@ cycle starts at `counted_from`, so a rule is reminded once until a service
 resets it, however long it stays overdue. Changing a rule's intervals or
 `starts_at` starts a new cycle. The email is sent by a job of its own,
 retried with backoff (up to 10 tries) if the mail server fails, and goes out
-once even if the server crashes mid-run.
+once even if the server crashes mid-run. Reminders are notifications of
+kind `service_due` and follow the user's
+[notification settings](#notification-settings).
 
 ### Measurements
 
