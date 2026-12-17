@@ -224,7 +224,9 @@ one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
 cycle starts at `counted_from`, so a rule is reminded once until a service
 resets it, however long it stays overdue. Changing a rule's intervals or
-`starts_at` starts a new cycle. A failed email is tried again next run.
+`starts_at` starts a new cycle. The email is sent by a job of its own,
+retried with backoff (up to 10 tries) if the mail server fails, and goes out
+once even if the server crashes mid-run.
 
 ### Measurements
 
