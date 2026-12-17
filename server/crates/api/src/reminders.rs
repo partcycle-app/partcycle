@@ -16,7 +16,7 @@ use time::{OffsetDateTime, macros::format_description};
 use uuid::Uuid;
 
 use crate::{
-    notifications::{self, Content, DueItem},
+    notifications::{Notification, Notifier, ServiceDue, service_due::DueItem},
     service_rules::{self, Filter, RuleRow, RuleStatus},
 };
 
@@ -151,7 +151,13 @@ async fn remind(
             }
         })
         .collect();
-    notifications::create(&mut tx, jobs, user_id, &Content::ServiceDue { items }).await?;
+    Notifier::create(
+        &mut tx,
+        jobs,
+        user_id,
+        &Notification::ServiceDue(ServiceDue { items }),
+    )
+    .await?;
     tx.commit().await?;
     Ok(true)
 }

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use api::{
     mail::Mailer,
-    notifications::{self, Channel},
+    notifications::{Channel, EmailTransport, Notifier},
 };
 use common::Client;
 use serde_json::{Value, json};
@@ -43,7 +43,8 @@ async fn send_due(client: &Client, db: &PgPool, mailer: &Mailer, now: OffsetDate
         .unwrap();
     for id in pending(db).await {
         assert!(
-            notifications::deliver(db, mailer, id, Channel::Email)
+            Notifier::new(db.clone(), vec![EmailTransport::new(mailer.clone()).into()])
+                .deliver(id, Channel::Email)
                 .await
                 .unwrap()
         );
@@ -236,12 +237,14 @@ async fn delivers_each_notification_once(db: PgPool) {
     // A job run again after a crash sends nothing more.
     let (mailer, outbox) = Mailer::memory();
     assert!(
-        notifications::deliver(&db, &mailer, id, Channel::Email)
+        Notifier::new(db.clone(), vec![EmailTransport::new(mailer.clone()).into()])
+            .deliver(id, Channel::Email)
             .await
             .unwrap()
     );
     assert!(
-        !notifications::deliver(&db, &mailer, id, Channel::Email)
+        !Notifier::new(db.clone(), vec![EmailTransport::new(mailer.clone()).into()])
+            .deliver(id, Channel::Email)
             .await
             .unwrap()
     );
@@ -274,8 +277,10 @@ async fn jobs_send_the_email(db: PgPool) {
     api::reminders::queue_due(&db, client.jobs(), OffsetDateTime::now_utc())
         .await
         .unwrap();
+    // The job hands the email over before it marks the delivery done, so
+    // wait for both.
     for _ in 0..400 {
-        if client.sent().len() > before {
+        if client.sent().len() > before && pending(&db).await.is_empty() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
