@@ -19,7 +19,9 @@ use std::{
     sync::Arc,
 };
 
-use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
+use riverqueue::{
+    BoxError, Job, JobArgs, WorkCancelled, WorkContext, WorkOutcome, Worker, WorkerTimeout,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool, types::Json as SqlJson};
 use time::{Date, Duration, OffsetDateTime};
@@ -125,7 +127,8 @@ pub struct Report {
 }
 
 impl Worker<IntegrationSync> for SyncWorker {
-    type Error = anyhow::Error;
+    // Not anyhow: River must find WorkCancelled in it.
+    type Error = BoxError;
 
     fn timeout(&self, _job: &Job<IntegrationSync>) -> WorkerTimeout {
         WorkerTimeout::After(std::time::Duration::from_secs(10 * 60))
@@ -133,15 +136,21 @@ impl Worker<IntegrationSync> for SyncWorker {
 
     async fn work(
         &self,
-        _context: WorkContext,
+        context: WorkContext,
         job: Job<IntegrationSync>,
-    ) -> anyhow::Result<WorkOutcome> {
+    ) -> Result<WorkOutcome, BoxError> {
         let IntegrationSync {
             provider,
             user_id,
             full,
         } = job.args;
-        let err = match sync(&self.db, &self.integrations, provider, user_id, full).await {
+        // Rides are stored in one transaction at the end, so stopping
+        // anywhere leaves nothing half done.
+        let result = tokio::select! {
+            result = sync(&self.db, &self.integrations, provider, user_id, full) => result,
+            () = context.cancellation_token().cancelled() => return Err(WorkCancelled.into()),
+        };
+        let err = match result {
             Ok(Some(report)) => {
                 tracing::info!(provider = provider.as_str(), %user_id, full, ?report, "sync done");
                 return Ok(WorkOutcome::Complete);
@@ -165,7 +174,7 @@ impl Worker<IntegrationSync> for SyncWorker {
                 .await?;
                 Ok(WorkOutcome::Complete)
             }
-            _ => Err(err),
+            _ => Err(err.into()),
         }
     }
 }

@@ -66,8 +66,19 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
-    // Running jobs get to finish; River retries any that do not.
-    job_runner.stop().await?;
+    // Running jobs get a moment to finish. Then they are cancelled: those
+    // that stop on cancellation are handed out again right away, without
+    // using up an attempt; the others are aborted and retried. Without
+    // this, the platform kills the app mid-job and River only rescues the
+    // job once it has been `running` for jobs::RESCUE_AFTER.
+    let stopped = tokio::time::timeout(config.job_stop_timeout, job_runner.stop()).await;
+    match stopped {
+        Ok(result) => result?,
+        Err(_) => {
+            tracing::warn!("jobs still running, cancelling them");
+            job_runner.stop_and_cancel().await?;
+        }
+    }
 
     Ok(())
 }
