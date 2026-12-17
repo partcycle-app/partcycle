@@ -50,8 +50,10 @@ pub fn client(
     workers.add(sync::SyncDueWorker { db: db.clone() })?;
     workers.add(reminders::ReminderWorker { db: db.clone() })?;
     workers.add(notifications::DeliverWorker {
-        db: db.clone(),
-        mailer,
+        notifier: notifications::Notifier::new(
+            db.clone(),
+            vec![notifications::EmailTransport::new(mailer).into()],
+        ),
     })?;
     Client::builder(db)
         .workers(workers)
