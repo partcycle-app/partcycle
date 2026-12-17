@@ -1,7 +1,7 @@
 //! Test client for the resource endpoints: logs a user in and sends
 //! authenticated JSON requests.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test crate uses only some helpers")]
 
 pub mod fit;
 pub mod intervals;

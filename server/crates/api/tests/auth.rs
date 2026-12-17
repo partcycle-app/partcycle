@@ -1,5 +1,10 @@
 //! Login by email code, sessions and logout through the HTTP API.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 use std::sync::{Arc, Mutex};
 
 use api::{
@@ -261,7 +266,10 @@ async fn code_requests_are_rate_limited_per_address(db: PgPool) {
     assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
     let retry_after: u64 = res.retry_after.unwrap().parse().unwrap();
     assert!((3500..=3600).contains(&retry_after), "{retry_after}");
-    assert_eq!(t.outbox.lock().unwrap().len(), MAX_CODES_PER_HOUR as usize);
+    assert_eq!(
+        t.outbox.lock().unwrap().len(),
+        usize::try_from(MAX_CODES_PER_HOUR).unwrap()
+    );
 
     // Other addresses are not affected.
     assert_eq!(

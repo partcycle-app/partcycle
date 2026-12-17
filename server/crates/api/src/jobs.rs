@@ -58,7 +58,7 @@ pub fn client(
         .queue(sync::QUEUE, QueueConfig::new(4))
         .queue(reminders::QUEUE, QueueConfig::new(1))
         .periodic_job(PeriodicJob::with_options(
-            IntervalSchedule::new(std::time::Duration::from_secs(60 * 60))?,
+            IntervalSchedule::new(std::time::Duration::from_hours(1))?,
             || sync::SyncDue {},
             PeriodicJobOpts::new()
                 .with_id("integration_sync_due")

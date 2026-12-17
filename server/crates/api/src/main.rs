@@ -39,12 +39,11 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("failed to create spool dir {}", spool_dir.display()))?;
     strava_imports::clean_spool(spool_dir);
 
-    let mailer = match &config.smtp_url {
-        Some(url) => Mailer::smtp(url, &config.mail_from)?,
-        None => {
-            tracing::warn!("SMTP_URL is not set, emails are only logged");
-            Mailer::Log
-        }
+    let mailer = if let Some(url) = &config.smtp_url {
+        Mailer::smtp(url, &config.mail_from)?
+    } else {
+        tracing::warn!("SMTP_URL is not set, emails are only logged");
+        Mailer::Log
     };
 
     let state = AppState::new(

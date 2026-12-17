@@ -1,5 +1,10 @@
 //! A fake Intervals.icu API on a local port, for the parts we call.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "base64 digits fit in u8 and u32"
+)]
+
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},

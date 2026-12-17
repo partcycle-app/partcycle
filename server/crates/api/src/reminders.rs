@@ -23,7 +23,7 @@ use crate::{
 pub const QUEUE: &str = "reminders";
 
 /// How often due rules are checked.
-pub const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+pub const CHECK_EVERY: std::time::Duration = std::time::Duration::from_hours(1);
 
 #[derive(Debug, Clone, Serialize, Deserialize, JobArgs)]
 #[river(kind = "service_reminders", queue = "reminders")]

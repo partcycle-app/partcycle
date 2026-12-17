@@ -105,9 +105,12 @@ pub fn read_zip(path: &Path, progress: &Progress) -> Result<Export, ExportError>
         .filter_map(Result::ok)
         .filter(|n| n == "activities.csv" || n.ends_with("/activities.csv"))
         .min_by_key(|n| n.matches('/').count())
-        .map(|n| n.into_owned())
+        .map(std::borrow::Cow::into_owned)
         .ok_or(ExportError::NoActivities)?;
-    let base = csv_path.strip_suffix("activities.csv").unwrap().to_owned();
+    let base = csv_path
+        .strip_suffix("activities.csv")
+        .ok_or(ExportError::NoActivities)?
+        .to_owned();
 
     let activities = entry(&mut zip, &csv_path).ok_or(ExportError::NoActivities)?;
     let bikes = entry(&mut zip, &format!("{base}bikes.csv"));
@@ -244,7 +247,7 @@ pub fn parse_date(raw: &str) -> Option<OffsetDateTime> {
     } else {
         let (month_day, year) = date.split_once(", ")?;
         let (month, day) = month_day.split_once(' ')?;
-        let month = match &month.to_ascii_lowercase()[..] {
+        let month = match month.to_ascii_lowercase().as_str() {
             "jan" => Month::January,
             "feb" => Month::February,
             "mar" => Month::March,
@@ -276,7 +279,7 @@ fn parse_clock(raw: &str) -> Option<Time> {
     let mut parts = clock.split(':').map(|p| p.parse::<u8>().ok());
     let (h, m, s) = (parts.next()??, parts.next()??, parts.next()??);
     let h = match pm {
-        Some(true) if h < 12 => h + 12,
+        Some(true) if h < 12 => h.checked_add(12)?,
         Some(false) if h == 12 => 0,
         _ => h,
     };
@@ -352,17 +355,17 @@ pub fn read<S>(
             Ok(true) => {}
             Ok(false) => break,
             Err(_) => {
-                export.unreadable += 1;
+                export.unreadable = export.unreadable.saturating_add(1);
                 continue;
             }
         }
         let kind = kind(field(&record, Some(cols.r#type)).unwrap_or(""));
         if matches!(kind, Kind::NotARide) {
-            export.not_rides += 1;
+            export.not_rides = export.not_rides.saturating_add(1);
             continue;
         }
         let Some(id) = field(&record, Some(cols.id)) else {
-            export.unreadable += 1;
+            export.unreadable = export.unreadable.saturating_add(1);
             continue;
         };
         let num = |i: Option<usize>| field(&record, i).and_then(number);
@@ -410,8 +413,8 @@ pub fn read<S>(
     let mut gear_ids: HashMap<&str, &str> = HashMap::new();
     for (row, file) in rows.iter().zip(files) {
         let r#type = match (&row.kind, &file) {
-            (Kind::Ride(t), _) => *t,
-            (
+            (Kind::Ride(t), _)
+            | (
                 _,
                 Some(Summary {
                     r#type: Some(t), ..
@@ -420,12 +423,12 @@ pub fn read<S>(
             // A file of another sport, or an unknown language and no file:
             // better left out than a run on a bike.
             _ => {
-                export.not_rides += 1;
+                export.not_rides = export.not_rides.saturating_add(1);
                 continue;
             }
         };
         let Some(started_at) = file.as_ref().map(|f| f.started_at).or(row.date) else {
-            export.unreadable += 1;
+            export.unreadable = export.unreadable.saturating_add(1);
             continue;
         };
         let moving_time = row
@@ -520,7 +523,7 @@ mod tests {
 
     #[test]
     fn numbers() {
-        assert_eq!(number("4551.31982421875"), Some(4551.31982421875));
+        assert_eq!(number("4551.31982421875"), Some(4_551.319_824_218_75));
         assert_eq!(number("1,000"), Some(1000.0));
         assert_eq!(number("12,5"), Some(12.5));
         assert_eq!(number("1,234.5"), Some(1234.5));
@@ -564,7 +567,7 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
             EN.as_bytes(),
             Some(bikes.as_bytes()),
             || (),
-            |_, name| (name == "activities/1.gpx").then(|| gpx.to_vec()),
+            |(), name| (name == "activities/1.gpx").then(|| gpx.to_vec()),
             &Progress::default(),
         )
         .unwrap();
@@ -613,7 +616,7 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
             de.as_bytes(),
             None,
             || (),
-            |_, _| None,
+            |(), _| None,
             &Progress::default(),
         )
         .unwrap();
@@ -636,7 +639,7 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
             old.as_bytes(),
             None,
             || (),
-            |_, _| None,
+            |(), _| None,
             &Progress::default(),
         )
         .unwrap();
@@ -653,7 +656,7 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
                 b"a,b,c\n1,2,3\n",
                 None,
                 || (),
-                |_, _| None,
+                |(), _| None,
                 &Progress::default()
             )
             .unwrap_err(),

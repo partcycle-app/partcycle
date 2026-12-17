@@ -4,6 +4,22 @@
 //! is pure, synchronous and independent of the HTTP layer, so callers decide
 //! where it runs (blocking pool, worker threads, a job).
 
+// This crate parses files that users upload, so a panic or a silent overflow
+// on malformed input is a bug: index with `get`, use checked arithmetic.
+#![cfg_attr(
+    not(test),
+    warn(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        clippy::panic,
+        clippy::string_slice
+    )
+)]
+#![cfg_attr(
+    test,
+    allow(clippy::float_cmp, reason = "tests compare values that parse exactly")
+)]
+
 pub mod fit;
 pub mod strava;
 pub mod track;

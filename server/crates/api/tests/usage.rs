@@ -2,6 +2,11 @@
 //! a rear wheel moves with its cassette and tyre from the gravel bike to the MTB,
 //! two chains rotate on the gravel bike.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 use api::usage::{self, Usage};
 use sqlx::PgPool;
 use time::{OffsetDateTime, macros::datetime};

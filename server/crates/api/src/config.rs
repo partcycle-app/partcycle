@@ -51,8 +51,7 @@ impl ImportConfig {
     fn from_env() -> anyhow::Result<Self> {
         let mut config = Self::with_spool_dir(
             std::env::var_os("SPOOL_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| std::env::temp_dir().join("flint-spool")),
+                .map_or_else(|| std::env::temp_dir().join("flint-spool"), PathBuf::from),
         );
         if let Ok(v) = std::env::var("STRAVA_IMPORT_MAX_BYTES") {
             config.max_export_bytes = v

@@ -1,6 +1,11 @@
 //! Activities through the HTTP API: manual entry, listing, reassignment,
 //! duplicates and how they feed bike usage.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use axum::http::StatusCode;

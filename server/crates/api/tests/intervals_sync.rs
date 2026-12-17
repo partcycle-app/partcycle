@@ -1,6 +1,11 @@
 //! Syncing rides from Intervals.icu: gear mapping, the overlap rule, updates,
 //! withheld Strava rides and what the user threw away.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use std::time::Duration;

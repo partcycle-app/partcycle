@@ -31,6 +31,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
+use crate::fields::saturating_i64;
 use crate::{
     AppState,
     activities::{self, Clash, NewActivity, Source},
@@ -208,8 +209,11 @@ async fn classify(
             continue;
         }
         let start = ride.started_at;
-        let end = start + Duration::seconds(ride.elapsed_time.max(ride.moving_time).round() as i64);
-        let distance = ride.distance.round() as i64;
+        let end = start
+            + Duration::seconds(saturating_i64(
+                ride.elapsed_time.max(ride.moving_time).round(),
+            ));
+        let distance = saturating_i64(ride.distance.round());
         // Sorted by start: everything after `end` cannot overlap.
         let upto = existing.partition_point(|e| e.0 < end || (e.0 == end && start == end));
         let overlapping: Vec<_> = existing[..upto]
@@ -272,7 +276,10 @@ async fn to_response(
                         model: b.model.clone(),
                         strava_gear_id: b.gear_id.clone(),
                         rides: mine.len(),
-                        distance: mine.iter().map(|r| r.distance.round() as i64).sum(),
+                        distance: mine
+                            .iter()
+                            .map(|r| saturating_i64(r.distance.round()))
+                            .sum(),
                         first_ride_at: mine.iter().map(|r| r.started_at).min().map(Timestamp),
                         last_ride_at: mine.iter().map(|r| r.started_at).max().map(Timestamp),
                         suggested_bike_id: suggest(b),
@@ -308,7 +315,10 @@ async fn to_response(
 
 /// Multipart form of an export upload.
 #[derive(ToSchema)]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "only describes the upload in the OpenAPI document"
+)]
 struct UploadExport {
     /// The ZIP from Strava's "Download your account data", as is.
     #[schema(value_type = String, format = Binary)]
@@ -408,7 +418,10 @@ async fn create_import(
     let path = spool_path(&state.imports.spool_dir, id);
     file.persist(&path).map_err(|err| err.error)?;
     if let Err(err) = tx.commit().await {
-        let _ = std::fs::remove_file(&path);
+        // The job never sees the file; a leftover is only disk space.
+        if let Err(remove) = std::fs::remove_file(&path) {
+            tracing::warn!(error = %remove, path = %path.display(), "spooled export not removed");
+        }
         return Err(err.into());
     }
 
@@ -446,7 +459,7 @@ impl Worker<ReadExport> for ReadExportWorker {
 
     fn timeout(&self, _job: &Job<ReadExport>) -> WorkerTimeout {
         // Generous: a big export on a small machine takes minutes.
-        WorkerTimeout::After(std::time::Duration::from_secs(30 * 60))
+        WorkerTimeout::After(std::time::Duration::from_mins(30))
     }
 
     async fn work(
@@ -486,8 +499,8 @@ impl Worker<ReadExport> for ReadExportWorker {
                         "UPDATE strava_import SET files_total = $2, files_done = $3 WHERE id = $1",
                     )
                     .bind(id)
-                    .bind(progress.total.load(Ordering::Relaxed) as i32)
-                    .bind(progress.done.load(Ordering::Relaxed) as i32)
+                    .bind(count(progress.total.load(Ordering::Relaxed)))
+                    .bind(count(progress.done.load(Ordering::Relaxed)))
                     .execute(&self.db)
                     .await?;
                 }
@@ -504,8 +517,8 @@ impl Worker<ReadExport> for ReadExportWorker {
                 .bind(id)
                 .bind(SqlJson(&export.bikes))
                 .bind(SqlJson(&export.rides))
-                .bind(export.not_rides as i32)
-                .bind(export.unreadable as i32)
+                .bind(count(export.not_rides))
+                .bind(count(export.unreadable))
                 .execute(&self.db)
                 .await?;
             }
@@ -534,7 +547,7 @@ pub fn clean_spool(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    let day = std::time::Duration::from_secs(24 * 60 * 60);
+    let day = std::time::Duration::from_hours(24);
     for entry in entries.flatten() {
         let old = entry
             .metadata()
@@ -787,10 +800,10 @@ async fn apply_import(
                 .as_deref()
                 .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect()),
             started_at: ride.started_at,
-            distance: ride.distance.round() as i64,
-            moving_time: ride.moving_time.round() as i64,
-            elapsed_time: ride.elapsed_time.max(ride.moving_time).round() as i64,
-            elevation: ride.elevation.map(|e| e.round() as i64),
+            distance: saturating_i64(ride.distance.round()),
+            moving_time: saturating_i64(ride.moving_time.round()),
+            elapsed_time: saturating_i64(ride.elapsed_time.max(ride.moving_time).round()),
+            elevation: ride.elevation.map(|e| saturating_i64(e.round())),
             start: ride.start.map(Into::into),
             source: Source::Strava,
             external_id: Some(ride.external_id.clone()),
@@ -866,4 +879,9 @@ async fn create_bike(
         .execute(&mut *db)
         .await?;
     Ok(id)
+}
+
+/// A count for an `int4` column; no export comes near `i32::MAX` files.
+fn count(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
 }

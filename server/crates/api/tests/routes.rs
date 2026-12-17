@@ -1,3 +1,8 @@
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 use api::{AppState, routes};
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;

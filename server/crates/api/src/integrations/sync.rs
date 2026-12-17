@@ -122,7 +122,7 @@ impl Worker<IntegrationSync> for SyncWorker {
     type Error = anyhow::Error;
 
     fn timeout(&self, _job: &Job<IntegrationSync>) -> WorkerTimeout {
-        WorkerTimeout::After(std::time::Duration::from_secs(10 * 60))
+        WorkerTimeout::After(std::time::Duration::from_mins(10))
     }
 
     async fn work(
@@ -473,8 +473,8 @@ async fn update(
     .bind(new.r#type.as_str())
     .bind(&new.name)
     .bind(new.distance)
-    .bind(new.moving_time as i32)
-    .bind(new.elevation.map(|e| e as i32))
+    .bind(new.moving_time)
+    .bind(new.elevation)
     .bind(&new.source_gear_id)
     .bind(times_fit)
     .bind(new.started_at)

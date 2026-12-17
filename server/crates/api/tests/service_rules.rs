@@ -1,5 +1,10 @@
 //! Service rules and their state through the HTTP API.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use axum::http::StatusCode;

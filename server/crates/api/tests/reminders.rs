@@ -1,5 +1,10 @@
 //! Email reminders for due service rules.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use api::mail::Mailer;

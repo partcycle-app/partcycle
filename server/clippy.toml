@@ -1,0 +1,5 @@
+allow-unwrap-in-tests = true
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+# The difference of two timestamps always fits a `time::Duration`.
+arithmetic-side-effects-allowed-binary = [["time::OffsetDateTime", "time::OffsetDateTime"]]

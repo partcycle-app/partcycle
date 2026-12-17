@@ -212,7 +212,7 @@ impl RuleRow {
 /// is the one of [`crate::usage`], starting at `counted_from` instead of the
 /// beginning of time. `{filter}` is a condition on `r` (service_rule) and
 /// `c` (its component).
-const RULES_SQL: &str = r#"
+const RULES_SQL: &str = r"
 WITH RECURSIVE base AS (
     SELECT r.id, c.user_id, r.component_id, r.kind, r.interval_distance,
            r.interval_moving_time, r.interval_days, r.notify, r.reminded_from, r.starts_at,
@@ -254,7 +254,7 @@ CROSS JOIN LATERAL (
     WHERE p.rule_id = b.id AND NOT p.is_cycle
 ) u
 ORDER BY b.id
-"#;
+";
 
 /// Which rules to load.
 pub(crate) enum Filter {

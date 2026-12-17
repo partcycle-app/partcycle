@@ -142,7 +142,7 @@ impl std::fmt::Debug for Client {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Client")
             .field("base", &self.base.as_str())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -154,7 +154,7 @@ impl Client {
             .tls_backend_preconfigured(tls_config()?)
             .user_agent(concat!("flint/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(60))
+            .timeout(Duration::from_mins(1))
             .build()?;
         Ok(Self {
             http,

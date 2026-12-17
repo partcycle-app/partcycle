@@ -23,7 +23,7 @@ pub enum Format {
 
 /// Looks at the root element in the first few kilobytes.
 pub fn detect(text: &str) -> Option<Format> {
-    let head = &text[..text.floor_char_boundary(4096)];
+    let head = text.get(..text.floor_char_boundary(4096)).unwrap_or(text);
     if head.contains("<gpx") {
         Some(Format::Gpx)
     } else if head.contains("<TrainingCenterDatabase") {
@@ -59,10 +59,10 @@ impl Track {
     }
 
     fn push(&mut self, p: TrackPoint) {
-        if self.segments.is_empty() {
-            self.new_segment();
+        match self.segments.last_mut() {
+            Some(segment) => segment.push(p),
+            None => self.segments.push(vec![p]),
         }
-        self.segments.last_mut().unwrap().push(p);
     }
 
     fn last_mut(&mut self) -> Option<&mut TrackPoint> {
@@ -89,11 +89,14 @@ impl Track {
     fn distance_and_moving_time(&self) -> (f64, f64) {
         let (mut distance, mut moving) = (0.0, 0.0);
         for segment in &self.segments {
-            let positioned: Vec<_> = segment.iter().filter(|p| p.pos.is_some()).collect();
-            for pair in positioned.windows(2) {
-                let d = haversine(pair[0].pos.unwrap(), pair[1].pos.unwrap());
+            let positioned: Vec<_> = segment
+                .iter()
+                .filter_map(|p| Some((p.pos?, p.time)))
+                .collect();
+            for &[(pos_a, time_a), (pos_b, time_b)] in positioned.array_windows() {
+                let d = haversine(pos_a, pos_b);
                 distance += d;
-                if let (Some(a), Some(b)) = (pair[0].time, pair[1].time) {
+                if let (Some(a), Some(b)) = (time_a, time_b) {
                     let dt = (b - a).as_seconds_f64();
                     if dt > 0.0 && d / dt >= MIN_MOVING_SPEED {
                         moving += dt;
@@ -412,7 +415,7 @@ pub fn parse_tcx(text: &str) -> Result<Vec<Summary>, FileError> {
                         }
                     }
                     ("Activity", _) => {
-                        let a = current.take().unwrap();
+                        let Some(a) = current.take() else { continue };
                         let totals = (a.lap_time > 0.0 || a.lap_distance > 0.0).then(|| {
                             let (distance, moving) = a.track.distance_and_moving_time();
                             (
@@ -508,7 +511,7 @@ mod tests {
     fn gpx_without_times_or_points() {
         let no_time = r#"<gpx><trk><trkseg><trkpt lat="1" lon="1"/><trkpt lat="1.001" lon="1"/></trkseg></trk></gpx>"#;
         assert_eq!(parse_gpx(no_time).unwrap_err(), FileError::NoTimestamps);
-        let empty = r#"<gpx><metadata><time>2027-03-01T09:00:00Z</time></metadata></gpx>"#;
+        let empty = r"<gpx><metadata><time>2027-03-01T09:00:00Z</time></metadata></gpx>";
         assert_eq!(parse_gpx(empty).unwrap_err(), FileError::Invalid);
         assert_eq!(parse_gpx("<gpx><trk>").unwrap_err(), FileError::Invalid);
     }

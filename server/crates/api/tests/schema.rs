@@ -1,5 +1,10 @@
 //! Constraints of the catalog, maintenance, measurement and wear limit tables.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 use sqlx::PgPool;
 use time::macros::datetime;
 use uuid::Uuid;
