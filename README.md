@@ -68,7 +68,10 @@ X25519MLKEM768 first; CI fails if `ring` comes back into the build.
 
 Background jobs run in the app itself on [River](https://riverqueue.com)
 (`riverqueue`): jobs live in Postgres next to the data, and River creates its
-own tables at startup.
+own tables at startup. Jobs must be safe to run again: one that was running
+when the app crashed is retried. Notifications to users (email now, push
+later) go through `notifications`: created in the transaction that causes
+them, delivered by one job per channel that sends at most once.
 
 Tests need a Postgres the test user can create databases in; each test gets its
 own database via `#[sqlx::test]`:

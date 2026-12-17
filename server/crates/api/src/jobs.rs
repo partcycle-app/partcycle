@@ -16,7 +16,7 @@ use crate::{
     config::ImportConfig,
     integrations::{Integrations, sync},
     mail::Mailer,
-    reminders, strava_imports,
+    notifications, reminders, strava_imports,
 };
 
 /// Queue of the import jobs. Its worker count caps how many imports run at
@@ -48,7 +48,8 @@ pub fn client(
         integrations,
     })?;
     workers.add(sync::SyncDueWorker { db: db.clone() })?;
-    workers.add(reminders::ReminderWorker {
+    workers.add(reminders::ReminderWorker { db: db.clone() })?;
+    workers.add(notifications::DeliverWorker {
         db: db.clone(),
         mailer,
     })?;
@@ -57,6 +58,7 @@ pub fn client(
         .queue(IMPORT_QUEUE, QueueConfig::new(imports.workers))
         .queue(sync::QUEUE, QueueConfig::new(4))
         .queue(reminders::QUEUE, QueueConfig::new(1))
+        .queue(notifications::QUEUE, QueueConfig::new(4))
         .periodic_job(PeriodicJob::with_options(
             IntervalSchedule::new(std::time::Duration::from_secs(60 * 60))?,
             || sync::SyncDue {},

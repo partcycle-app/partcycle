@@ -93,8 +93,14 @@ pub struct IntegrationSync {
 }
 
 /// Job: queue an incremental [`IntegrationSync`] for every link that is due.
+/// Periodic, so a failed run is not retried for long: the next one comes
+/// within the hour.
 #[derive(Debug, Clone, Serialize, Deserialize, JobArgs)]
-#[river(kind = "integration_sync_due", queue = "integrations")]
+#[river(
+    kind = "integration_sync_due",
+    queue = "integrations",
+    max_attempts = 3
+)]
 pub struct SyncDue {}
 
 pub struct SyncWorker {

@@ -154,6 +154,7 @@ async fn create_login_code(
                  It is valid for {CODE_TTL_MINUTES} minutes. If you did not try to log in, \
                  you can ignore this email.\n"
             ),
+            id: None,
         })
         .await?;
 
