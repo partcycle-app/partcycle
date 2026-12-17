@@ -173,12 +173,20 @@ impl Notifier {
             email: String,
             content: SqlJson<Notification>,
             delivered_at: Option<time::OffsetDateTime>,
+            // The user's settings right now, `None` where at the default.
+            channel_enabled: Option<bool>,
+            kind_enabled: Option<bool>,
         }
         let row: Option<Row> = sqlx::query_as(
-            "SELECT u.id AS user_id, u.email, n.content, d.delivered_at
+            "SELECT u.id AS user_id, u.email, n.content, d.delivered_at,
+                    cs.enabled AS channel_enabled, ks.enabled AS kind_enabled
              FROM notification_delivery d
              JOIN notification n ON n.id = d.notification_id
              JOIN app_user u ON u.id = n.user_id
+             LEFT JOIN notification_channel_setting cs
+                    ON cs.user_id = u.id AND cs.channel = d.channel
+             LEFT JOIN notification_kind_setting ks
+                    ON ks.user_id = u.id AND ks.kind = n.kind AND ks.channel = d.channel
              WHERE d.notification_id = $1 AND d.channel = $2",
         )
         .bind(notification_id)
@@ -190,6 +198,8 @@ impl Notifier {
             email,
             content: SqlJson(notification),
             delivered_at,
+            channel_enabled,
+            kind_enabled,
         }) = row
         else {
             // The user was deleted meanwhile.
@@ -198,18 +208,19 @@ impl Notifier {
         if delivered_at.is_some() {
             return Ok(false);
         }
-        let mut conn = self.db.acquire().await?;
-        if !wanted(&mut conn, user_id, notification.kind(), channel).await? {
+        // Turned off since it was created: drop the delivery.
+        let wanted = channel_enabled.unwrap_or(true)
+            && kind_enabled.unwrap_or(notification.kind().on_by_default());
+        if !wanted {
             sqlx::query(
                 "DELETE FROM notification_delivery WHERE notification_id = $1 AND channel = $2",
             )
             .bind(notification_id)
             .bind(channel.as_str())
-            .execute(&mut *conn)
+            .execute(&self.db)
             .await?;
             return Ok(false);
         }
-        drop(conn);
 
         let transport = self
             .transports
@@ -234,6 +245,7 @@ impl Notifier {
 /// Whether `user_id` wants notifications of `kind` on `channel`: the channel
 /// and the kind on it must both be on. Channels are on unless the user
 /// turned them off; kinds start at [`Kind::on_by_default`].
+/// [`Notifier::deliver`] checks the same in its own query.
 pub async fn wanted(
     db: &mut PgConnection,
     user_id: Uuid,
