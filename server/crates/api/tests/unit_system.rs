@@ -5,7 +5,7 @@ mod common;
 
 use api::{
     mail::Mailer,
-    notifications::{self, Notifier},
+    notifications::{self, EmailTransport, Notifier},
 };
 use axum::http::{Method, StatusCode};
 use common::Client;
@@ -137,7 +137,7 @@ async fn reminders_use_the_unit_system(db: PgPool) {
         .await
         .unwrap();
     let (mailer, outbox) = Mailer::memory();
-    Notifier::new(db.clone(), mailer.clone())
+    Notifier::new(db.clone(), vec![EmailTransport::new(mailer.clone()).into()])
         .deliver(id, notifications::Channel::Email)
         .await
         .unwrap();

@@ -1,33 +1,37 @@
 //! Notifications to users, the same way for every kind and channel.
 //!
-//! - A kind of notification is a type implementing [`Notification`]: it
-//!   knows its [`Kind`] and how it reads on each channel. Each kind lives in
-//!   a module of its own, e.g. [`service_due`].
-//! - A channel is a [`Transport`] that hands a notification over, e.g.
-//!   [`email::EmailTransport`]. Push becomes another one.
+//! - [`Notification`] says what happened, without any channel in mind: one
+//!   variant per kind, with its data in a module of its own (e.g.
+//!   [`service_due`]).
+//! - A channel implements [`Transport`]: it shapes each kind its own way
+//!   and hands it over, e.g. [`EmailTransport`] with one email module per
+//!   kind. Push becomes another transport and a variant of
+//!   [`AnyTransport`]; nothing in this module names a channel.
 //! - [`Notifier::create`] stores a notification once, in the transaction of
 //!   the change that causes it, together with one [`Deliver`] job per
 //!   channel the user wants it on. Each job calls [`Notifier::deliver`],
-//!   which hands it to the channel's transport and marks the delivery done.
+//!   which hands it to that channel's transport and marks the delivery done.
 //!
 //! A job that runs again after a crash finds the mark and sends nothing;
-//! only a crash between "accepted" and the mark repeats a send, and for
-//! email the Message-ID, derived from the notification, lets mail providers
-//! drop that copy.
+//! only a crash between "accepted" and the mark repeats a send, which the
+//! transport can let its receiver drop by the notification's id (for email,
+//! the Message-ID).
 
 pub mod email;
 pub mod service_due;
+mod transport;
 
-use std::future::Future;
-
-use anyhow::{Context as _, bail};
+use anyhow::Context as _;
 use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction, types::Json as SqlJson};
 use uuid::Uuid;
 
-pub use self::{email::EmailTransport, service_due::ServiceDue};
-use crate::mail::Mailer;
+pub use self::{
+    email::EmailTransport,
+    service_due::ServiceDue,
+    transport::{AnyTransport, Recipient, Transport},
+};
 
 pub const QUEUE: &str = "notifications";
 
@@ -77,10 +81,6 @@ impl Kind {
         }
     }
 
-    fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|k| k.as_str() == s)
-    }
-
     /// Whether the kind is on, on every channel, until the user changes it.
     /// Things the user has to act on are; mere news is not.
     pub fn on_by_default(self) -> bool {
@@ -91,74 +91,34 @@ impl Kind {
     }
 }
 
-/// One kind of notification: what it says, and how it reads on each
-/// channel. Stored as JSON, so it must survive a round trip through serde.
-pub trait Notification: Send + Sync {
-    fn kind(&self) -> Kind;
-
-    /// The email for it.
-    fn email(&self) -> EmailContent;
+/// What happened, without any channel in mind. Stored as JSON, tagged
+/// by kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Notification {
+    /// Service rules that became due.
+    ServiceDue(ServiceDue),
 }
 
-/// Subject and plain-text body of a notification email.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EmailContent {
-    pub subject: String,
-    pub body: String,
-}
-
-/// Reads a stored notification back as its type. Each kind with a type
-/// needs a line here.
-fn decode(kind: &str, content: serde_json::Value) -> anyhow::Result<Box<dyn Notification>> {
-    fn of<N: Notification + DeserializeOwned + 'static>(
-        content: serde_json::Value,
-    ) -> anyhow::Result<Box<dyn Notification>> {
-        Ok(Box::new(serde_json::from_value::<N>(content)?))
-    }
-    match Kind::parse(kind) {
-        Some(Kind::ServiceDue) => of::<ServiceDue>(content),
-        Some(k @ (Kind::ActivityConflicts | Kind::ImportFinished)) => {
-            bail!("no notification type for kind {}", k.as_str())
+impl Notification {
+    pub fn kind(&self) -> Kind {
+        match self {
+            Self::ServiceDue(_) => Kind::ServiceDue,
         }
-        None => bail!("unknown notification kind {kind}"),
     }
-    .with_context(|| format!("decoding a {kind} notification"))
 }
 
-/// The user a notification goes to.
-#[derive(Debug, Clone)]
-pub struct Recipient {
-    pub user_id: Uuid,
-    pub email: String,
-}
-
-/// A channel that hands notifications over, e.g. to a mail server.
-pub trait Transport: Send + Sync {
-    const CHANNEL: Channel;
-
-    /// Sends `notification` (stored as `id`) to `to`. Called once per
-    /// notification, apart from retries after a crash or failure.
-    fn send(
-        &self,
-        id: Uuid,
-        to: &Recipient,
-        notification: &dyn Notification,
-    ) -> impl Future<Output = anyhow::Result<()>> + Send;
-}
-
-/// Creates notifications and delivers them on every channel.
+/// Creates notifications and delivers them through the transports it was
+/// given, one per channel.
 #[derive(Clone)]
 pub struct Notifier {
     db: PgPool,
-    email: EmailTransport,
+    transports: Vec<AnyTransport>,
 }
 
 impl Notifier {
-    pub fn new(db: PgPool, mailer: Mailer) -> Self {
-        Self {
-            db,
-            email: EmailTransport::new(mailer),
-        }
+    pub fn new(db: PgPool, transports: Vec<AnyTransport>) -> Self {
+        Self { db, transports }
     }
 
     /// Stores `notification` for `user_id` and queues its delivery on every
@@ -167,11 +127,11 @@ impl Notifier {
     ///
     /// Needs only the transaction and the job client, not the transports,
     /// so whoever causes a notification can create it without a `Notifier`.
-    pub async fn create<N: Notification + Serialize>(
+    pub async fn create(
         tx: &mut Transaction<'_, Postgres>,
         jobs: &riverqueue::Client,
         user_id: Uuid,
-        notification: &N,
+        notification: &Notification,
     ) -> anyhow::Result<Uuid> {
         let kind = notification.kind();
         let id: Uuid = sqlx::query_scalar(
@@ -211,12 +171,11 @@ impl Notifier {
         struct Row {
             user_id: Uuid,
             email: String,
-            kind: String,
-            content: SqlJson<serde_json::Value>,
+            content: SqlJson<Notification>,
             delivered_at: Option<time::OffsetDateTime>,
         }
         let row: Option<Row> = sqlx::query_as(
-            "SELECT u.id AS user_id, u.email, n.kind, n.content, d.delivered_at
+            "SELECT u.id AS user_id, u.email, n.content, d.delivered_at
              FROM notification_delivery d
              JOIN notification n ON n.id = d.notification_id
              JOIN app_user u ON u.id = n.user_id
@@ -229,8 +188,7 @@ impl Notifier {
         let Some(Row {
             user_id,
             email,
-            kind,
-            content: SqlJson(content),
+            content: SqlJson(notification),
             delivered_at,
         }) = row
         else {
@@ -240,7 +198,6 @@ impl Notifier {
         if delivered_at.is_some() {
             return Ok(false);
         }
-        let notification = decode(&kind, content)?;
         let mut conn = self.db.acquire().await?;
         if !wanted(&mut conn, user_id, notification.kind(), channel).await? {
             sqlx::query(
@@ -254,14 +211,13 @@ impl Notifier {
         }
         drop(conn);
 
+        let transport = self
+            .transports
+            .iter()
+            .find(|t| t.channel() == channel)
+            .with_context(|| format!("no transport for channel {}", channel.as_str()))?;
         let to = Recipient { user_id, email };
-        match channel {
-            Channel::Email => {
-                self.email
-                    .send(notification_id, &to, &*notification)
-                    .await?
-            }
-        }
+        transport.send(notification_id, &to, &notification).await?;
 
         sqlx::query(
             "UPDATE notification_delivery SET delivered_at = now(), error = NULL
@@ -343,10 +299,19 @@ impl Worker<Deliver> for DeliverWorker {
     }
 }
 
-/// Text for a header or one line: no line breaks or other control
-/// characters.
-pub(crate) fn one_line(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stored_tagged_by_kind() {
+        let n = Notification::ServiceDue(ServiceDue { items: vec![] });
+        let json = serde_json::to_value(&n).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"kind": "service_due", "items": []})
+        );
+        assert_eq!(serde_json::from_value::<Notification>(json).unwrap(), n);
+        assert_eq!(n.kind().as_str(), "service_due");
+    }
 }
