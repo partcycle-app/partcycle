@@ -265,10 +265,13 @@ from the catalog come later.
 
 **Checked, still fine (deferrals).** When the user inspects a part and it
 is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's
-due point back for its current cycle, either by a share of each interval
-(`{"percent": 25}`; clients offer presets such as 10 % and 25 %) or by
-fixed amounts (`extend_distance`, `extend_moving_time`, `extend_days`;
-intervals left out move by the same share as the largest given one). An
+due point back for its current cycle, by fixed amounts
+(`extend_distance`, `extend_moving_time`, `extend_days`; intervals left
+out move by the same share as the largest given one) or by a share of each
+interval (`{"percent": 25}`). Clients offer presets in the unit of the
+rule's main interval rather than percentages: weeks or a month for a days
+interval (sealant: `extend_days` 7, 14, 30), kilometres or miles for
+distance, hours for moving time. An
 interval that is already overdue first catches up to now, so the rule is
 not due afterwards. Deferrals add to the intervals in `status.deferred`
 (`count`, `distance`, `moving_time`, `days`) until the next service of the
