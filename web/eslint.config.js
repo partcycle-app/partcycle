@@ -80,11 +80,21 @@ export default defineConfig(
 				extraFileExtensions: ['.svelte'],
 				parser: ts.parser
 			}
+		},
+		rules: {
+			// `let { ... } = $props()` is the Svelte idiom; this variant knows runes.
+			'prefer-const': 'off',
+			'svelte/prefer-const': 'error'
 		}
 	},
 	{
+		// Button renders a link when given `href`; callers build it with resolve().
+		files: ['src/lib/components/ui/button/button.svelte'],
+		rules: { 'svelte/no-navigation-without-resolve': 'off' }
+	},
+	{
 		// Build and tool configuration runs in Node.
-		files: ['*.config.js', '*.config.ts'],
+		files: ['*.config.js', '*.config.ts', 'scripts/**'],
 		languageOptions: { globals: globals.node }
 	}
 );

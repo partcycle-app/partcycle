@@ -8,6 +8,7 @@ on:
     paths:
       - 'server/**'
       - 'web/**'
+      - 'design/tokens/**'
       - 'docs/openapi.json'
       - '.github/workflows/ci.yml'
   pull_request:
@@ -44,6 +45,7 @@ jobs:
               - '.github/workflows/ci.yml'
             web:
               - 'web/**'
+              - 'design/tokens/**'
               - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
 
@@ -119,8 +121,10 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
-      # The API types must match docs/openapi.json, which the server generates.
-      - name: API types up to date
+      # Generated files must match their sources: the API types docs/openapi.json
+      # (written by the server), the CSS tokens design/tokens/.
+      - name: Generated files up to date
         run: |
           pnpm api:types
-          git diff --exit-code -- src/lib/api/schema.d.ts
+          pnpm tokens
+          git diff --exit-code -- src/lib/api/schema.d.ts src/lib/styles/tokens.css
