@@ -89,6 +89,9 @@ Where status shows up:
   status and filter chips are pills; FAB and bottom sheets use `xl` (16 px).
 - Mobile pages start 44 px from the top (below the status bar), with 20 px
   side margins; pages with a back link put it at the same height.
+- Grouped lists (settings, forms): `space.6` (24 px) above each group
+  header; a sub-label inside a group ("Notify me about") sits closer, at
+  `space.3` (12 px), so it reads as part of the group above.
 - **Selection**: chips and segmented controls show the selected option as an
   amber fill with dark text; selectable cards (templates, rides to keep) show
   an amber outline. Tabs use an amber underline.
