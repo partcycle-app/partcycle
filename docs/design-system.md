@@ -100,19 +100,23 @@ Where status shows up:
 
 ## Icons and actions
 
-Icons are [Lucide](https://lucide.dev) (24 px grid, stroke `icon.stroke` = 2,
-round caps). Sizes: `icon.size.sm` 16 px in chips and small buttons,
-`md` 20 px in buttons and rows, `lg` 24 px in the tab bar and FAB.
+Icons are [Phosphor](https://phosphoricons.com) (`phosphor-svelte` on the
+web; Flutter later via `phosphor_flutter`). Weight **regular** by default,
+**bold** at 16 px and below so small icons keep their contrast, and **fill**
+only for the active tab in the tab bar (More stays bold, as its filled glyph
+reads as a block). No other weights (thin, light, duotone).
+Sizes: `icon.size.sm` 16 px in chips and small buttons, `md` 20 px in
+buttons and rows, `lg` 24 px in the tab bar and FAB.
 
 - **Icon + short label** for most buttons: Service (wrench), Swap
-  (arrows), Mount (circle-plus), Unmount (circle-minus), Import (upload),
-  Add part (plus), Save (check), Continue / Send code (arrow after the label).
+  (arrows-left-right), Mount (plus-circle), Unmount (minus-circle), Import
+  (upload-simple), Add part (plus), Save (check), Continue / Send code (arrow after the label).
 - **Icon only** for actions everyone knows: close (x), sync, stepper − / +,
   account (user), FAB (plus), and **Done** (round check button that confirms a
   due or soon task). Icon-only buttons always have an `aria-label` and a
   44 px target.
 - **Leading icons** in settings rows and in the desktop navigation; a
-  chevron-right at the end of rows that open a page.
+  caret-right at the end of rows that open a page.
 - Don't overload: one icon per button, no icons on status-free text, tabs
   and segmented controls stay text (theme switch may show monitor/moon/sun).
 
@@ -168,4 +172,4 @@ outlines and the off switch track (`border-strong`) reach at least 3:1 against
 `surface` and `background` (non-text contrast). `border` is decorative only;
 never use it as the sole outline of a control. Bike drawings are decorative
 (`aria-hidden`); the markers on top carry the information. Custom part icons
-(chain, cassette, wheel, …) follow Lucide's 24 px grid and stroke width.
+(chain, cassette, wheel, …) follow Phosphor's grid and the regular weight's line thickness.
