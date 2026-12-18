@@ -263,12 +263,44 @@ in the request replace all of the template's (`unknown_template`,
 `template_mismatch` for another component type). Intervals per product
 from the catalog come later.
 
+**Checked, still fine (deferrals).** When the user inspects a part and it
+is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's
+due point back for its current cycle, either by a share of each interval
+(`{"percent": 25}`; clients offer presets such as 10 % and 25 %) or by
+fixed amounts (`extend_distance`, `extend_moving_time`, `extend_days`;
+intervals left out move by the same share as the largest given one). An
+interval that is already overdue first catches up to now, so the rule is
+not due afterwards. Deferrals add to the intervals in `status.deferred`
+(`count`, `distance`, `moving_time`, `days`) until the next service of the
+rule's kind; the intervals themselves stay. `201` returns the deferral with
+the rule's new state in `rule`.
+
+A deferral is an inspection record of the component and kind, not of the
+rule: it keeps the intervals and usage at that point (`interval_*`,
+`used_distance`, `used_moving_time`) and `notes`, and survives deleting the
+rule. That is the data to refine intervals later.
+`GET /v1/service-rules/{id}/deferrals` lists them, newest first;
+`DELETE /v1/service-rule-deferrals/{id}` undoes one.
+
+Whether a rule may move depends on the kind of rule (component type and
+service kind), shown as `deferral` on every rule:
+
+- `allowed`: any number of times.
+- `limited`: safety-relevant work (`brake_bleed`) moves at most half of
+  each interval per cycle in total (`409 deferral_limit`).
+- `measure_instead`: wear of the part is measured objectively, so a
+  `replace` rule on a chain, tyre, brake pads or rotor takes a measurement
+  (`measured_by`, e.g. `chain_elongation`) instead (`409 measure_instead`).
+
+A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
+
 **Reminders.** A background job checks every hour. Each user gets at most
 one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
 cycle starts at `counted_from`, so a rule is reminded once until a service
 resets it, however long it stays overdue. Changing a rule's intervals or
-`starts_at` starts a new cycle. The email is sent by a job of its own,
+`starts_at` starts a new cycle, and so does a deferral for reminders: the
+rule is reminded again once it reaches its new due point. The email is sent by a job of its own,
 retried with backoff (up to 10 tries) if the mail server fails, and goes out
 once even if the server crashes mid-run. Reminders are notifications of
 kind `service_due` and follow the user's

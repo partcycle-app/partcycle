@@ -5,6 +5,10 @@
 //! from its `starts_at` before the first one. Usage since then is computed
 //! on read like all usage (see [`crate::usage`]): the rides of whichever bike
 //! the component hung on, through any number of mount levels.
+//!
+//! A user who inspected a part and found it still fine can push a rule's
+//! due point back for the current cycle (see [`crate::deferrals`]); the
+//! extensions are added to the intervals until the next service.
 
 use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
@@ -20,7 +24,7 @@ use crate::{
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Timestamp, nullable},
     pagination::Page,
-    services::key,
+    services::{MeasurementKind, key},
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -31,9 +35,9 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 /// Longest interval we accept: about ten years, or 1,000,000 km.
-const MAX_DAYS: i32 = 3_660;
-const MAX_DISTANCE: i64 = 1_000_000_000;
-const MAX_MOVING_TIME: i32 = 100_000 * 3_600;
+pub(crate) const MAX_DAYS: i32 = 3_660;
+pub(crate) const MAX_DISTANCE: i64 = 1_000_000_000;
+pub(crate) const MAX_MOVING_TIME: i32 = 100_000 * 3_600;
 
 /// A recurring maintenance task with its current state.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -55,7 +59,73 @@ pub struct ServiceRule {
     /// Counting starts here until the first service of this kind.
     pub starts_at: Timestamp,
     pub created_at: Timestamp,
+    /// Whether the user may push the due point back after checking the part
+    /// (`POST /v1/service-rules/{id}/deferrals`).
+    pub deferral: DeferralPolicy,
+    /// With `deferral` `measure_instead`: the measurement that tells whether
+    /// the part is still fine.
+    pub measured_by: Option<MeasurementKind>,
     pub status: RuleStatus,
+}
+
+/// Whether a rule's due point may be pushed back after an inspection.
+/// Decided by the kind of rule (component type and service kind), not per
+/// component.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeferralPolicy {
+    /// Any number of times.
+    Allowed,
+    /// Safety-relevant (e.g. bleeding brakes): in total at most half of
+    /// each interval per cycle.
+    Limited,
+    /// Wear is measured objectively (e.g. chain elongation): record a
+    /// measurement instead.
+    MeasureInstead,
+}
+
+impl DeferralPolicy {
+    /// The policy for rules of `kind` on components of `component_type`,
+    /// and the measurement to take instead where deferring is not allowed.
+    pub fn of(component_type: &str, kind: &str) -> (Self, Option<MeasurementKind>) {
+        if kind == "replace"
+            && let Some(m) = MeasurementKind::ALL
+                .into_iter()
+                .find(|m| m.component_type() == component_type)
+        {
+            return (Self::MeasureInstead, Some(m));
+        }
+        match kind {
+            "brake_bleed" => (Self::Limited, None),
+            _ => (Self::Allowed, None),
+        }
+    }
+}
+
+/// How far deferrals pushed a rule's due point back in its current cycle.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Deferred {
+    /// Number of deferrals since `counted_from`.
+    pub count: i64,
+    /// Metres added to the distance interval.
+    pub distance: i64,
+    /// Seconds added to the moving time interval.
+    pub moving_time: i64,
+    /// Days added to the days interval.
+    pub days: i64,
+}
+
+/// The usage of a rule's current cycle.
+#[derive(Debug, Clone, Copy)]
+pub struct Cycle {
+    /// The latest service of the rule's kind, or `starts_at` without one.
+    pub counted_from: OffsetDateTime,
+    pub last_service_id: Option<Uuid>,
+    /// Metres ridden since `counted_from`.
+    pub distance: i64,
+    /// Seconds ridden since `counted_from`.
+    pub moving_time: i64,
+    pub deferred: Deferred,
 }
 
 /// How far a rule is towards being due.
@@ -69,6 +139,8 @@ pub struct RuleStatus {
     pub distance: i64,
     /// Seconds ridden since `counted_from`.
     pub moving_time: i64,
+    /// Pushed back by deferrals in this cycle; added to the intervals below.
+    pub deferred: Deferred,
     /// Metres left until due, negative when overdue; `null` without a
     /// distance interval.
     pub remaining_distance: Option<i64>,
@@ -111,43 +183,51 @@ impl Intervals {
         }
     }
 
-    /// The state after `distance` metres and `moving_time` seconds since
-    /// `counted_from`, at `now`.
-    pub fn status(
-        self,
-        counted_from: OffsetDateTime,
-        last_service_id: Option<Uuid>,
-        distance: i64,
-        moving_time: i64,
-        now: OffsetDateTime,
-    ) -> RuleStatus {
+    /// The intervals with the deferrals of the current cycle added.
+    fn extended(self, deferred: Deferred) -> (Option<i64>, Option<i64>, Option<i64>) {
+        (
+            self.distance.map(|d| d.saturating_add(deferred.distance)),
+            self.moving_time
+                .map(|t| i64::from(t).saturating_add(deferred.moving_time)),
+            self.days
+                .map(|d| i64::from(d).saturating_add(deferred.days)),
+        )
+    }
+
+    /// The state of `cycle` at `now`.
+    pub fn status(self, cycle: &Cycle, now: OffsetDateTime) -> RuleStatus {
+        let Cycle {
+            counted_from,
+            last_service_id,
+            distance,
+            moving_time,
+            deferred,
+        } = *cycle;
+        let (eff_distance, eff_moving_time, eff_days) = self.extended(deferred);
         let mut progress: f64 = 0.0;
         let mut share = |used: f64, interval: f64| progress = progress.max(used / interval);
-        if let Some(d) = self.distance {
+        if let Some(d) = eff_distance {
             share(distance as f64, d as f64);
         }
-        if let Some(t) = self.moving_time {
-            share(moving_time as f64, f64::from(t));
+        if let Some(t) = eff_moving_time {
+            share(moving_time as f64, t as f64);
         }
-        let due_by = self
-            .days
-            .map(|d| counted_from + Duration::days(i64::from(d)));
-        if let Some(d) = self.days {
+        let due_by = eff_days.map(|d| counted_from + Duration::days(d));
+        if let Some(d) = eff_days {
             let elapsed = (now - counted_from).as_seconds_f64().max(0.0);
-            share(elapsed, f64::from(d) * 86_400.0);
+            share(elapsed, d as f64 * 86_400.0);
         }
-        let due = self.distance.is_some_and(|d| distance >= d)
-            || self
-                .moving_time
-                .is_some_and(|t| moving_time >= i64::from(t))
+        let due = eff_distance.is_some_and(|d| distance >= d)
+            || eff_moving_time.is_some_and(|t| moving_time >= t)
             || due_by.is_some_and(|by| now >= by);
         RuleStatus {
             counted_from: counted_from.into(),
             last_service_id,
             distance,
             moving_time,
-            remaining_distance: self.distance.map(|d| d - distance),
-            remaining_moving_time: self.moving_time.map(|t| i64::from(t) - moving_time),
+            deferred,
+            remaining_distance: eff_distance.map(|d| d - distance),
+            remaining_moving_time: eff_moving_time.map(|t| t - moving_time),
             due_by: due_by.map(Timestamp),
             progress: (progress * 1000.0).round() / 1000.0,
             due,
@@ -161,6 +241,7 @@ pub(crate) struct RuleRow {
     pub id: Uuid,
     pub user_id: Uuid,
     pub component_id: Uuid,
+    pub component_type: String,
     pub kind: String,
     pub interval_distance: Option<i64>,
     pub interval_moving_time: Option<i32>,
@@ -174,6 +255,10 @@ pub(crate) struct RuleRow {
     pub last_service_id: Option<Uuid>,
     pub distance: i64,
     pub moving_time: i64,
+    pub deferred_count: i64,
+    pub deferred_distance: i64,
+    pub deferred_moving_time: i64,
+    pub deferred_days: i64,
 }
 
 impl RuleRow {
@@ -185,14 +270,32 @@ impl RuleRow {
         }
     }
 
+    pub fn cycle(&self) -> Cycle {
+        Cycle {
+            counted_from: self.counted_from,
+            last_service_id: self.last_service_id,
+            distance: self.distance,
+            moving_time: self.moving_time,
+            deferred: Deferred {
+                count: self.deferred_count,
+                distance: self.deferred_distance,
+                moving_time: self.deferred_moving_time,
+                days: self.deferred_days,
+            },
+        }
+    }
+
+    pub fn status(&self, now: OffsetDateTime) -> RuleStatus {
+        self.intervals().status(&self.cycle(), now)
+    }
+
+    pub fn policy(&self) -> (DeferralPolicy, Option<MeasurementKind>) {
+        DeferralPolicy::of(&self.component_type, &self.kind)
+    }
+
     pub fn into_rule(self, now: OffsetDateTime) -> ServiceRule {
-        let status = self.intervals().status(
-            self.counted_from,
-            self.last_service_id,
-            self.distance,
-            self.moving_time,
-            now,
-        );
+        let status = self.status(now);
+        let (deferral, measured_by) = self.policy();
         ServiceRule {
             id: self.id,
             component_id: self.component_id,
@@ -203,12 +306,15 @@ impl RuleRow {
             notify: self.notify,
             starts_at: self.starts_at.into(),
             created_at: self.created_at.into(),
+            deferral,
+            measured_by,
             status,
         }
     }
 }
 
-/// Rules with their usage since `counted_from`, in one query. The path walk
+/// Rules with their usage and deferrals since `counted_from`, in one query.
+/// The path walk
 /// is the one of [`crate::usage`], starting at `counted_from` instead of the
 /// beginning of time. `{filter}` is a condition on `r` (service_rule) and
 /// `c` (its component).
@@ -219,7 +325,8 @@ WITH RECURSIVE base AS (
            r.created_at,
            c.type AS component_type,
            COALESCE(ls.performed_at, r.starts_at) AS counted_from,
-           ls.id AS last_service_id
+           ls.id AS last_service_id,
+           df.deferred_count, df.deferred_distance, df.deferred_moving_time, df.deferred_days
     FROM service_rule r
     JOIN component c ON c.id = r.component_id
     LEFT JOIN LATERAL (
@@ -228,6 +335,15 @@ WITH RECURSIVE base AS (
         ORDER BY e.performed_at DESC, e.id DESC
         LIMIT 1
     ) ls ON true
+    CROSS JOIN LATERAL (
+        SELECT count(*)                                     AS deferred_count,
+               COALESCE(SUM(d.extend_distance), 0)::bigint    AS deferred_distance,
+               COALESCE(SUM(d.extend_moving_time), 0)::bigint AS deferred_moving_time,
+               COALESCE(SUM(d.extend_days), 0)::bigint        AS deferred_days
+        FROM service_rule_deferral d
+        WHERE d.component_id = r.component_id AND d.kind = r.kind
+          AND d.inspected_at >= COALESCE(ls.performed_at, r.starts_at)
+    ) df
     WHERE {filter}
 ),
 path (rule_id, ancestor_id, valid) AS (
@@ -238,9 +354,10 @@ path (rule_id, ancestor_id, valid) AS (
     JOIN mount m ON m.child_id = p.ancestor_id
     WHERE p.valid && tstzrange(m.mounted_at, m.unmounted_at)
 ) CYCLE ancestor_id SET is_cycle USING visited
-SELECT b.id, b.user_id, b.component_id, b.kind, b.interval_distance, b.interval_moving_time,
-       b.interval_days, b.notify, b.reminded_from, b.starts_at, b.created_at, b.counted_from,
-       b.last_service_id, u.distance, u.moving_time
+SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_distance,
+       b.interval_moving_time, b.interval_days, b.notify, b.reminded_from, b.starts_at,
+       b.created_at, b.counted_from, b.last_service_id, u.distance, u.moving_time,
+       b.deferred_count, b.deferred_distance, b.deferred_moving_time, b.deferred_days
 FROM base b
 JOIN component_type t ON t.key = b.component_type
 CROSS JOIN LATERAL (
@@ -282,7 +399,11 @@ pub(crate) async fn load(db: &mut PgConnection, filter: Filter) -> sqlx::Result<
     query.fetch_all(db).await
 }
 
-async fn load_one(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<ServiceRule, ApiError> {
+pub(crate) async fn load_one(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<ServiceRule, ApiError> {
     load(db, Filter::Rule { user_id, id })
         .await?
         .pop()
@@ -687,6 +808,16 @@ mod tests {
 
     const FROM: OffsetDateTime = datetime!(2027-03-01 10:00 UTC);
 
+    fn cycle(distance: i64, moving_time: i64) -> Cycle {
+        Cycle {
+            counted_from: FROM,
+            last_service_id: None,
+            distance,
+            moving_time,
+            deferred: Deferred::default(),
+        }
+    }
+
     #[test]
     fn due_at_whichever_interval_comes_first() {
         let rule = Intervals {
@@ -694,20 +825,20 @@ mod tests {
             moving_time: None,
             days: Some(30),
         };
-        let s = rule.status(FROM, None, 400_000, 0, FROM + Duration::days(6));
+        let s = rule.status(&cycle(400_000, 0), FROM + Duration::days(6));
         assert!(!s.due);
         assert_eq!(s.progress, 0.8);
         assert_eq!(s.remaining_distance, Some(100_000));
         assert_eq!(s.remaining_moving_time, None);
         assert_eq!(s.due_by, Some(Timestamp(FROM + Duration::days(30))));
 
-        let s = rule.status(FROM, None, 520_000, 0, FROM + Duration::days(6));
+        let s = rule.status(&cycle(520_000, 0), FROM + Duration::days(6));
         assert!(s.due);
         assert_eq!(s.remaining_distance, Some(-20_000));
         assert_eq!(s.progress, 1.04);
 
         // Few rides, but the days ran out.
-        let s = rule.status(FROM, None, 10_000, 0, FROM + Duration::days(30));
+        let s = rule.status(&cycle(10_000, 0), FROM + Duration::days(30));
         assert!(s.due);
         assert_eq!(s.progress, 1.0);
     }
@@ -719,10 +850,58 @@ mod tests {
             moving_time: Some(50 * 3600),
             days: None,
         };
-        let s = rule.status(FROM, None, 0, 25 * 3600, FROM + Duration::days(400));
+        let s = rule.status(&cycle(0, 25 * 3600), FROM + Duration::days(400));
         assert!(!s.due);
         assert_eq!(s.progress, 0.5);
         assert_eq!(s.due_by, None);
+    }
+
+    #[test]
+    fn deferrals_extend_the_intervals() {
+        let rule = Intervals {
+            distance: Some(500_000),
+            moving_time: None,
+            days: Some(30),
+        };
+        let deferred = Cycle {
+            deferred: Deferred {
+                count: 1,
+                distance: 100_000,
+                moving_time: 0,
+                days: 6,
+            },
+            ..cycle(520_000, 0)
+        };
+        let s = rule.status(&deferred, FROM + Duration::days(31));
+        assert!(!s.due);
+        assert_eq!(s.remaining_distance, Some(80_000));
+        assert_eq!(s.due_by, Some(Timestamp(FROM + Duration::days(36))));
+        assert_eq!(s.progress, 0.867);
+        assert!(rule.status(&deferred, FROM + Duration::days(36)).due);
+    }
+
+    #[test]
+    fn policy_by_kind_of_rule() {
+        assert_eq!(
+            DeferralPolicy::of("tire", "sealant_refresh"),
+            (DeferralPolicy::Allowed, None)
+        );
+        assert_eq!(
+            DeferralPolicy::of("bike", "brake_bleed"),
+            (DeferralPolicy::Limited, None)
+        );
+        assert_eq!(
+            DeferralPolicy::of("chain", "replace"),
+            (
+                DeferralPolicy::MeasureInstead,
+                Some(MeasurementKind::ChainElongation)
+            )
+        );
+        // Nothing to measure on a cassette: the user's judgement counts.
+        assert_eq!(
+            DeferralPolicy::of("cassette", "replace"),
+            (DeferralPolicy::Allowed, None)
+        );
     }
 
     #[test]

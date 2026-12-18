@@ -66,6 +66,13 @@ pub enum MeasurementKind {
 }
 
 impl MeasurementKind {
+    pub const ALL: [Self; 4] = [
+        Self::ChainElongation,
+        Self::TreadDepth,
+        Self::PadThickness,
+        Self::RotorThickness,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ChainElongation => "chain_elongation",
@@ -103,14 +110,7 @@ impl MeasurementKind {
     }
 
     fn parse(raw: &str) -> Option<Self> {
-        [
-            Self::ChainElongation,
-            Self::TreadDepth,
-            Self::PadThickness,
-            Self::RotorThickness,
-        ]
-        .into_iter()
-        .find(|k| k.as_str() == raw)
+        Self::ALL.into_iter().find(|k| k.as_str() == raw)
     }
 
     fn check_value(self, value: f64) -> Result<f64, ApiError> {
