@@ -1569,6 +1569,11 @@ export interface components {
 			methods: components['schemas']['Method'][];
 			connection?: components['schemas']['Connection'] | null;
 		};
+		/**
+		 * @description One of a rule's intervals.
+		 * @enum {string}
+		 */
+		Interval: 'distance' | 'moving_time' | 'days';
 		/** @description Whether a kind goes out on each channel. */
 		KindChannels: {
 			email: boolean;
@@ -2241,6 +2246,11 @@ export interface components {
 			 */
 			remaining_moving_time?: number | null;
 			due_by?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description The interval closest to due (largest share used up). Clients offer
+			 *     deferral presets in its unit: kilometres, hours or weeks.
+			 */
+			limiting: components['schemas']['Interval'];
 			/**
 			 * Format: double
 			 * @description The largest share of an interval used up: `0.8` is 80 %, `1.0` and
