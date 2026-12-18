@@ -53,13 +53,23 @@ async fn seed_contains_chains_and_lubricants(db: PgPool) {
     assert!(get("chain") >= 10, "{counts:?}");
     assert!(get("lubricant") >= 5, "{counts:?}");
 
-    let speeds: i32 = sqlx::query_scalar(
-        "SELECT (specs->>'speeds')::int FROM catalog_item WHERE brand = 'Shimano' AND model = 'CN-M8100'",
+    let speeds: String = sqlx::query_scalar(
+        "SELECT i.standard FROM catalog_item ci
+         JOIN catalog_item_interface i ON i.catalog_item_id = ci.id AND i.kind = 'chain_speed'
+         WHERE ci.brand = 'Shimano' AND ci.model = 'CN-M8100'",
     )
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!(speeds, 12);
+    assert_eq!(speeds, "12");
+
+    let form: String = sqlx::query_scalar(
+        "SELECT subtype FROM catalog_item WHERE brand = 'Cyclowax' AND model = 'Race Wax'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(form, "hot_wax");
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -139,16 +149,85 @@ async fn component_links_to_catalog(db: PgPool) {
         .await
         .unwrap();
 
-    let speeds: i32 = sqlx::query_scalar(
-        "SELECT (ci.specs->>'speeds')::int
-         FROM component c JOIN catalog_item ci ON ci.id = c.catalog_item_id
-         WHERE c.id = $1",
+    let speeds: String = sqlx::query_scalar(
+        "SELECT i.standard
+         FROM component c JOIN catalog_item_interface i ON i.catalog_item_id = c.catalog_item_id
+         WHERE c.id = $1 AND i.kind = 'chain_speed'",
     )
     .bind(c)
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!(speeds, 12);
+    assert_eq!(speeds, "12");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn subtype_and_interface_must_be_known(db: PgPool) {
+    let err = sqlx::query(
+        "INSERT INTO catalog_item (type, subtype, brand, model) VALUES ('chain', 'cartridge', 'X', 'Y')",
+    )
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "catalog_item_subtype_fkey");
+
+    let bearing = catalog_id(&db, "Generic", "6902 cartridge bearing").await;
+    let err = sqlx::query(
+        "INSERT INTO catalog_item_interface (catalog_item_id, kind, standard)
+         VALUES ($1, 'bearing_size', '9999')",
+    )
+    .bind(bearing)
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "catalog_item_interface_kind_standard_fkey");
+
+    // The seed already gave it its own 6902.
+    let err = sqlx::query(
+        "INSERT INTO catalog_item_interface (catalog_item_id, kind, standard)
+         VALUES ($1, 'bearing_size', '6902')",
+    )
+    .bind(bearing)
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "catalog_item_interface_key");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn mpn_is_unique_per_brand(db: PgPool) {
+    sqlx::query("UPDATE catalog_item SET mpn = 'ICNM8100116Q' WHERE brand = 'Shimano' AND model = 'CN-M8100'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let err = sqlx::query("UPDATE catalog_item SET mpn = 'icnm8100116q' WHERE brand = 'Shimano' AND model = 'CN-M9100'")
+        .execute(&db)
+        .await
+        .unwrap_err();
+    assert_constraint(err, "catalog_item_brand_mpn_key");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn generic_parts_have_their_interfaces(db: PgPool) {
+    let missing: Vec<String> = sqlx::query_scalar(
+        "SELECT ci.model FROM catalog_item ci
+         WHERE ci.generic AND ci.type <> 'pads' AND ci.subtype IS DISTINCT FROM 'cup_and_cone'
+           AND NOT EXISTS (SELECT 1 FROM catalog_item_interface i WHERE i.catalog_item_id = ci.id)",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert!(missing.is_empty(), "{missing:?}");
+
+    // Every slot's interface kinds exist.
+    let unknown: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT k FROM slot, unnest(interface_kinds) k
+         WHERE k NOT IN (SELECT key FROM interface_kind)",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert!(unknown.is_empty(), "{unknown:?}");
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

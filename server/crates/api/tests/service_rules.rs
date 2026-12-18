@@ -298,7 +298,19 @@ async fn adopts_templates(db: PgPool) {
         .iter()
         .map(|t| t["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, ["bike_brake_bleed", "chain_wax", "tire_sealant"]);
+    assert_eq!(
+        keys,
+        [
+            "bike_brake_bleed",
+            "chain_wax",
+            "freehub_service",
+            "front_wheel_true",
+            "front_wheel_hub_service",
+            "rear_wheel_true",
+            "rear_wheel_hub_service",
+            "tire_sealant"
+        ]
+    );
     let chains = client
         .get("/v1/service-rule-templates?component_type=chain")
         .await;
@@ -353,4 +365,81 @@ async fn adopts_templates(db: PgPool) {
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{code}");
         assert_eq!(reply.code(), code);
     }
+}
+
+async fn catalog_item(client: &Client, query: &str) -> Value {
+    let page = client.get(&format!("/v1/catalog-items?{query}")).await;
+    assert_eq!(page.status, StatusCode::OK);
+    page.body["items"][0].clone()
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn catalog_intervals_replace_template_intervals(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_bike, chain) = bike_with_chain(&client).await;
+    let templates = format!("/v1/service-rule-templates?component_id={}", id(&chain));
+
+    // Without a product the template's own interval holds.
+    let plain = client.get(&templates).await.body;
+    assert_eq!(plain["items"][0]["key"], "chain_wax");
+    assert_eq!(plain["items"][0]["interval_distance"], 400_000);
+    assert_eq!(plain["items"][0]["based_on"], Value::Null);
+
+    // Waxed last with a drip wax that lasts 300 km.
+    let drip = catalog_item(&client, "type=lubricant&q=UFO%20Drip%20All").await;
+    assert_eq!(drip["subtype"], "drip_wax");
+    assert_eq!(drip["service_intervals"][0]["template"], "chain_wax");
+    client
+        .create(
+            "/v1/services",
+            json!({
+                "component_id": id(&chain),
+                "kind": "wax",
+                "performed_at": "2027-03-01T18:00:00Z",
+                "product_id": drip["id"]
+            }),
+        )
+        .await;
+    let refined = client.get(&templates).await.body;
+    let wax = &refined["items"][0];
+    assert_eq!(wax["interval_distance"], 300_000);
+    assert_eq!(wax["based_on"], drip["id"]);
+    assert!(wax["source_url"].as_str().unwrap().contains("ceramicspeed"));
+
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    assert_eq!(rule["interval_distance"], 300_000);
+
+    // A wheel gets the wheel templates; someone else's component is unknown.
+    let wheel = client
+        .create(
+            "/v1/components",
+            json!({"type": "rear_wheel", "name": "Rear"}),
+        )
+        .await;
+    let wheel_templates = client
+        .get(&format!(
+            "/v1/service-rule-templates?component_id={}",
+            id(&wheel)
+        ))
+        .await
+        .body;
+    let keys: Vec<&str> = wheel_templates["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["rear_wheel_true", "rear_wheel_hub_service"]);
+    assert_eq!(wheel_templates["items"][0]["interval_days"], 180);
+    assert_eq!(wheel_templates["items"][0]["interval_distance"], 3_200_000);
+
+    let other = client.other_user("other@example.com").await;
+    let reply = other.get(&templates).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.code(), "unknown_component");
 }
