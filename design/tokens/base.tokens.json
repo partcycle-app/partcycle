@@ -65,21 +65,24 @@
       },
       "title": {
         "$value": {
-          "value": 22,
+          "value": 20,
           "unit": "px"
-        }
+        },
+        "$description": "Sheet and panel titles"
       },
       "heading": {
         "$value": {
-          "value": 30,
+          "value": 28,
           "unit": "px"
-        }
+        },
+        "$description": "Page titles (h1), every screen"
       },
       "figure": {
         "$value": {
-          "value": 56,
+          "value": 40,
           "unit": "px"
-        }
+        },
+        "$description": "Key figure, e.g. km on a part"
       }
     }
   },
@@ -102,7 +105,15 @@
       "$value": {
         "value": 12,
         "unit": "px"
-      }
+      },
+      "$description": "Drawing cards and large panels on desktop"
+    },
+    "xl": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$description": "FAB and top corners of bottom sheets"
     },
     "pill": {
       "$value": {

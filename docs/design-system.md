@@ -62,7 +62,7 @@ the fill says how urgent it is.
 Where status shows up:
 
 - **Chip** (icon + label) next to a title, in tables and on bike cards.
-- **Leading icon** in task lists ("Needs attention"): a 34 px circle in the
+- **Leading icon** in task lists ("Needs attention"): a 36 px circle in the
   status style (Due filled with warning, Soon dashed with clock), no chip in
   the row. Lists are sorted by urgency.
 - **Icon-only chip** in dense rows (part tree): the icon keeps an accessible
@@ -79,11 +79,19 @@ Where status shows up:
 - **JetBrains Mono** for every number with a unit (km, h, %, mm), dates in
   lists and small uppercase section labels. Numbers use tabular figures so
   columns line up.
-- Key figures (distance on a part) are large (`font.size.figure`).
+- Key figures (distance on a part) are large (`font.size.figure`, 40 px).
+- Page titles use `font.size.heading` (28 px) on every screen, sheet and panel
+  titles `font.size.title` (20 px).
 
 ## Shape and density
 
-- Radius `md` (8 px) for cards, buttons and inputs; status chips are pills.
+- Radius `md` (8 px) for cards, buttons, inputs and the drawing card;
+  status and filter chips are pills; FAB and bottom sheets use `xl` (16 px).
+- Mobile pages start 44 px from the top (below the status bar), with 20 px
+  side margins; pages with a back link put it at the same height.
+- **Selection**: chips and segmented controls show the selected option as an
+  amber fill with dark text; selectable cards (templates, rides to keep) show
+  an amber outline. Tabs use an amber underline.
 - Mobile: airy cards, one action per row, touch targets ≥ 44 px.
 - Desktop: denser tables for the part tree; same tokens.
 
@@ -112,6 +120,10 @@ round caps). Sizes: `icon.size.sm` 16 px in chips and small buttons,
   stepper; Save as the full-width primary button.
 - **Done on tasks**: a round check button on every due/soon row and rule
   card; it opens the service sheet with the right type preselected.
+- **Bike page**: one header (name, model, km and hours on the right) and four
+  tabs: Overview (drawing + what needs attention), Parts (tree), Timeline,
+  Rides. The garage opens a bike on Overview; desktop uses the same tabs.
+- **Counts on bike cards** say "2 tasks"; the chip shows the worst status.
 - **Choosing between items** (e.g. overlapping rides): tap the card to pick
   it, no extra "Keep" buttons; an undo toast ("Kept Morning Gravel · Undo")
   replaces a confirmation dialog.
