@@ -371,7 +371,10 @@ are `invalid_value`, a kind on the wrong component type
 `measurement_kind_mismatch`. `tool` says how it was measured
 (`checker_tool`, `reference_chain`, `caliper` …). Chain elongation from a
 comparison with a new chain is the difference in length over the full chain
-in percent; clients do that arithmetic.
+in percent; clients do that arithmetic. `pad_thickness` is the friction
+material only, without the backing plate, since plates differ between
+pads: measured with a caliper as pad with plate minus plate alone, which
+clients can ask for as two values and subtract.
 
 - `POST /v1/measurements` records one without a service.
 - `GET /v1/components/{id}/measurements` lists them, newest first (filter
