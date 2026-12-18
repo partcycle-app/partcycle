@@ -15,6 +15,7 @@ use super::{
     sync::{Remote, RemoteBike},
     webhooks::same_secret,
 };
+use crate::fields::saturating_i64;
 use crate::{
     activities::{ActivityType, NewActivity, Source},
     error::ApiError,
@@ -211,10 +212,12 @@ fn remote(a: client::Activity) -> Remote {
             .as_deref()
             .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect()),
         started_at,
-        distance: a.distance.unwrap_or(0.0).round() as i64,
+        distance: saturating_i64(a.distance.unwrap_or(0.0).round()),
         moving_time,
         elapsed_time: a.elapsed_time.unwrap_or(moving_time).max(moving_time),
-        elevation: a.total_elevation_gain.map(|e| e.round().max(0.0) as i64),
+        elevation: a
+            .total_elevation_gain
+            .map(|e| saturating_i64(e.round().max(0.0))),
         start: None,
         source: Source::Intervals,
         external_id: Some(a.id),

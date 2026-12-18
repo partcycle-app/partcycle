@@ -1,5 +1,10 @@
 //! Email reminders for due service rules.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use std::time::Duration;
@@ -288,7 +293,7 @@ async fn jobs_send_the_email(db: PgPool) {
     let sent = client.sent();
     assert_eq!(sent.len(), before + 1);
     assert_eq!(sent[before].subject, "Maintenance due: wax (Chain A)");
-    assert!(pending(&db).await.is_empty());
+    assert_eq!(pending(&db).await, Vec::<uuid::Uuid>::new());
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -343,5 +348,5 @@ async fn turning_a_kind_off_drops_queued_emails(db: PgPool) {
             .unwrap()
     );
     assert!(outbox.lock().unwrap().is_empty());
-    assert!(pending(&db).await.is_empty());
+    assert_eq!(pending(&db).await, Vec::<uuid::Uuid>::new());
 }

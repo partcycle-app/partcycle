@@ -24,7 +24,7 @@ use crate::{
 pub const QUEUE: &str = "reminders";
 
 /// How often due rules are checked.
-pub const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+pub const CHECK_EVERY: std::time::Duration = std::time::Duration::from_hours(1);
 
 /// Job: find due rules and notify their users. Periodic, so a failed run is
 /// not retried for long: the next one comes within the hour.
@@ -41,7 +41,7 @@ impl Worker<ServiceReminders> for ReminderWorker {
 
     fn timeout(&self, _job: &Job<ServiceReminders>) -> WorkerTimeout {
         // Only database work; sending is up to the notification jobs.
-        WorkerTimeout::After(std::time::Duration::from_secs(5 * 60))
+        WorkerTimeout::After(std::time::Duration::from_mins(5))
     }
 
     async fn work(

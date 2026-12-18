@@ -1,3 +1,11 @@
+#![cfg_attr(
+    test,
+    allow(
+        clippy::float_cmp,
+        reason = "tests compare values that compute exactly"
+    )
+)]
+
 pub mod activities;
 pub mod auth;
 pub mod bikes;

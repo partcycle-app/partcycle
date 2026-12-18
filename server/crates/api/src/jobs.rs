@@ -24,7 +24,7 @@ use crate::{
 pub const IMPORT_QUEUE: &str = "imports";
 
 /// Age at which a `running` job counts as lost with its machine.
-pub const RESCUE_AFTER: std::time::Duration = std::time::Duration::from_secs(35 * 60);
+pub const RESCUE_AFTER: std::time::Duration = std::time::Duration::from_mins(35);
 
 /// Creates or updates River's own tables (`river_job`, ...). River tracks
 /// its schema version itself, apart from our migrations.
@@ -69,7 +69,7 @@ pub fn client(
         .queue(reminders::QUEUE, QueueConfig::new(1))
         .queue(notifications::QUEUE, QueueConfig::new(4))
         .periodic_job(PeriodicJob::with_options(
-            IntervalSchedule::new(std::time::Duration::from_secs(60 * 60))?,
+            IntervalSchedule::new(std::time::Duration::from_hours(1))?,
             || sync::SyncDue {},
             PeriodicJobOpts::new()
                 .with_id("integration_sync_due")

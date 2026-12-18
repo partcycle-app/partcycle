@@ -1,5 +1,10 @@
 //! Notification settings: a switch per channel and per kind and channel.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use axum::http::StatusCode;

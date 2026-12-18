@@ -287,7 +287,7 @@ impl Worker<Deliver> for DeliverWorker {
 
     fn timeout(&self, _job: &Job<Deliver>) -> WorkerTimeout {
         // Above lettre's own SMTP timeout of a minute.
-        WorkerTimeout::After(std::time::Duration::from_secs(2 * 60))
+        WorkerTimeout::After(std::time::Duration::from_mins(2))
     }
 
     async fn work(&self, _context: WorkContext, job: Job<Deliver>) -> anyhow::Result<WorkOutcome> {

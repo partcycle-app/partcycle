@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn page_cuts_extra_item_and_sets_cursor() {
-        let page = Page::new(vec![1, 2, 3], 2, |n| n.to_string());
+        let page = Page::new(vec![1, 2, 3], 2, std::string::ToString::to_string);
         assert_eq!(page.items, vec![1, 2]);
         let params = PageParams {
             limit: None,
@@ -119,7 +119,7 @@ mod tests {
         };
         assert_eq!(params.cursor().unwrap(), Some("2".to_owned()));
 
-        let last = Page::new(vec![1, 2], 2, |n| n.to_string());
+        let last = Page::new(vec![1, 2], 2, std::string::ToString::to_string);
         assert_eq!(last.next_cursor, None);
     }
 

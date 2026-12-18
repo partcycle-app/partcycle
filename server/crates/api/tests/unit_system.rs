@@ -1,6 +1,11 @@
 //! The user's unit system: set at sign-up, changed with PATCH /v1/users/me,
 //! used in emails.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use api::{

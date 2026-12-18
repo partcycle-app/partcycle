@@ -39,6 +39,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
+use crate::fields::saturating_i64;
 use crate::{
     AppState,
     activities::Source,
@@ -242,7 +243,7 @@ pub trait Service: Sync {
     ) -> impl Future<Output = Result<Vec<Remote>, UpstreamError>> + Send;
     /// The accounts a webhook call asks to sync. `404 not_found` if the
     /// provider's webhooks are off here, `403 invalid_webhook_secret` if the
-    /// call is not from the provider (check with [`webhooks::same_secret`]).
+    /// call is not from the provider (check with `webhooks::same_secret`).
     fn webhook_accounts(&self, body: &serde_json::Value) -> Result<Vec<String>, ApiError>;
 }
 
@@ -433,7 +434,7 @@ async fn load_connection(
                 id: g.id.clone(),
                 name: g.name.clone(),
                 retired: g.retired,
-                distance: g.distance.map(|d| d.round() as i64),
+                distance: g.distance.map(|d| saturating_i64(d.round())),
                 bike_id,
                 suggested_bike_id: suggested_bike_id.flatten(),
                 unassigned_rides: unassigned.get(&g.id).copied().unwrap_or(0),
@@ -785,7 +786,7 @@ async fn link(
     match service.gear(&linked).await {
         Ok(gear) => sync::store_gear(&state.db, provider, user_id, &gear).await?,
         Err(err) => {
-            tracing::warn!(provider = provider.as_str(), error = %err, "reading gear failed")
+            tracing::warn!(provider = provider.as_str(), error = %err, "reading gear failed");
         }
     }
 

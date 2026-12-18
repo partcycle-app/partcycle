@@ -23,7 +23,7 @@ pub struct Usage {
 /// with an unbounded interval, so bikes are covered by the same query.
 ///
 /// `$1` selects the components: `WHERE {filter}` is spliced in below.
-const USAGE_SQL: &str = r#"
+const USAGE_SQL: &str = r"
 WITH RECURSIVE path (component_id, ancestor_id, valid) AS (
     SELECT c.id, c.id, tstzrange(NULL, NULL)
     FROM component c
@@ -47,7 +47,7 @@ LEFT JOIN activity a
       AND a.type = ANY (t.counted_activity_types)
 WHERE {filter}
 GROUP BY c.id
-"#;
+";
 
 fn rows_to_map(rows: Vec<(Uuid, i64, i64)>) -> HashMap<Uuid, Usage> {
     rows.into_iter()

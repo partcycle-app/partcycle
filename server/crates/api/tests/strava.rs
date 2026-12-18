@@ -1,5 +1,10 @@
 //! Importing a Strava bulk export: upload, review the bikes, apply.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use std::{
