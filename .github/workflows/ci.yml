@@ -3,6 +3,12 @@ name: CI
 on:
   push:
     branches: [main]
+    # Filtered here, on GitHub's side, because dorny/paths-filter cannot diff
+    # SHA-256 commits on push. Keep in sync with the filter below.
+    paths:
+      - 'server/**'
+      - 'docs/openapi.json'
+      - '.github/workflows/ci.yml'
   pull_request:
 
 permissions:
@@ -14,7 +20,9 @@ concurrency:
 
 jobs:
   # Only on pull requests: dorny/paths-filter cannot resolve SHA-256 commit ids
-  # when it diffs pushes locally. Pushes to main always run everything.
+  # when it diffs pushes locally. Pushes to main are filtered by `on.push.paths`.
+  # Pull requests cannot use `paths` there: skipped workflows never report the
+  # required checks, skipped jobs do.
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -57,19 +65,18 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
       - run: cargo fmt --all --check
-      # Every TLS connection uses aws-lc-rs with post-quantum key exchange;
-      # ring (no post-quantum support) must not come back through a feature.
-      - name: No ring in the build
-        run: |
-          if cargo tree --locked -e normal,build --target all -i ring 2>/dev/null | grep -q .; then
-            cargo tree --locked -e normal,build --target all -i ring
-            exit 1
-          fi
+      # Licences, banned crates (ring: no post-quantum TLS) and sources;
+      # see deny.toml. Advisories come from GitHub's Dependabot alerts.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: server/Cargo.toml
+          command: check bans licenses sources
       - run: cargo clippy --all-targets --locked
       - run: cargo doc --no-deps --document-private-items --locked
         env:

@@ -1,0 +1,47 @@
+name: CodeQL
+
+# Replaces GitHub's CodeQL default setup, which cannot filter by path and
+# analysed Rust on every pull request, design and docs changes included.
+# CodeQL is not a required check, so `paths` on the triggers is fine.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'server/**'
+      - '.github/workflows/**'
+  schedule:
+    # Weekly, like the default setup: new queries find old code too.
+    - cron: '27 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, rust]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
