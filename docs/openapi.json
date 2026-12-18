@@ -6650,6 +6650,15 @@
           }
         }
       },
+      "Interval": {
+        "type": "string",
+        "description": "One of a rule's intervals.",
+        "enum": [
+          "distance",
+          "moving_time",
+          "days"
+        ]
+      },
       "KindChannels": {
         "type": "object",
         "description": "Whether a kind goes out on each channel.",
@@ -8257,6 +8266,7 @@
           "distance",
           "moving_time",
           "deferred",
+          "limiting",
           "progress",
           "due"
         ],
@@ -8313,6 +8323,10 @@
                 "type": "null"
               }
             ]
+          },
+          "limiting": {
+            "$ref": "#/components/schemas/Interval",
+            "description": "The interval closest to due (largest share used up). Clients offer\ndeferral presets in its unit: kilometres, hours or weeks."
           },
           "progress": {
             "type": "number",

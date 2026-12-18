@@ -298,7 +298,15 @@ async fn adopts_templates(db: PgPool) {
         .iter()
         .map(|t| t["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, ["bike_brake_bleed", "chain_wax", "tire_sealant"]);
+    assert_eq!(
+        keys,
+        [
+            "bike_brake_bleed",
+            "chain_wax",
+            "pads_check",
+            "tire_sealant"
+        ]
+    );
     let chains = client
         .get("/v1/service-rule-templates?component_type=chain")
         .await;

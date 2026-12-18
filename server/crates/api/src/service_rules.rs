@@ -80,7 +80,8 @@ pub enum DeferralPolicy {
     /// each interval per cycle.
     Limited,
     /// Wear is measured objectively (e.g. chain elongation): record a
-    /// measurement instead.
+    /// measurement instead, with a service of the rule's kind where the rule
+    /// is a check (`pad_check`).
     MeasureInstead,
 }
 
@@ -88,7 +89,8 @@ impl DeferralPolicy {
     /// The policy for rules of `kind` on components of `component_type`,
     /// and the measurement to take instead where deferring is not allowed.
     pub fn of(component_type: &str, kind: &str) -> (Self, Option<MeasurementKind>) {
-        if kind == "replace"
+        let measurable = kind == "replace" || kind == "check" || kind.ends_with("_check");
+        if measurable
             && let Some(m) = MeasurementKind::ALL
                 .into_iter()
                 .find(|m| m.component_type() == component_type)
@@ -149,11 +151,23 @@ pub struct RuleStatus {
     pub remaining_moving_time: Option<i64>,
     /// When the days interval runs out; `null` without one.
     pub due_by: Option<Timestamp>,
+    /// The interval closest to due (largest share used up). Clients offer
+    /// deferral presets in its unit: kilometres, hours or weeks.
+    pub limiting: Interval,
     /// The largest share of an interval used up: `0.8` is 80 %, `1.0` and
     /// more means due.
     #[schema(example = 0.8)]
     pub progress: f64,
     pub due: bool,
+}
+
+/// One of a rule's intervals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Interval {
+    Distance,
+    MovingTime,
+    Days,
 }
 
 /// Intervals of a rule.
@@ -204,19 +218,27 @@ impl Intervals {
             deferred,
         } = *cycle;
         let (eff_distance, eff_moving_time, eff_days) = self.extended(deferred);
-        let mut progress: f64 = 0.0;
-        let mut share = |used: f64, interval: f64| progress = progress.max(used / interval);
+        let mut progress: f64 = -1.0;
+        let mut limiting = Interval::Days;
+        let mut share = |which: Interval, used: f64, interval: f64| {
+            let s = used / interval;
+            if s > progress {
+                progress = s;
+                limiting = which;
+            }
+        };
         if let Some(d) = eff_distance {
-            share(distance as f64, d as f64);
+            share(Interval::Distance, distance as f64, d as f64);
         }
         if let Some(t) = eff_moving_time {
-            share(moving_time as f64, t as f64);
+            share(Interval::MovingTime, moving_time as f64, t as f64);
         }
         let due_by = eff_days.map(|d| counted_from + Duration::days(d));
         if let Some(d) = eff_days {
             let elapsed = (now - counted_from).as_seconds_f64().max(0.0);
-            share(elapsed, d as f64 * 86_400.0);
+            share(Interval::Days, elapsed, d as f64 * 86_400.0);
         }
+        let progress = progress.max(0.0);
         let due = eff_distance.is_some_and(|d| distance >= d)
             || eff_moving_time.is_some_and(|t| moving_time >= t)
             || due_by.is_some_and(|by| now >= by);
@@ -229,6 +251,7 @@ impl Intervals {
             remaining_distance: eff_distance.map(|d| d - distance),
             remaining_moving_time: eff_moving_time.map(|t| t - moving_time),
             due_by: due_by.map(Timestamp),
+            limiting,
             progress: (progress * 1000.0).round() / 1000.0,
             due,
         }
@@ -834,6 +857,7 @@ mod tests {
         assert_eq!(s.remaining_distance, Some(100_000));
         assert_eq!(s.remaining_moving_time, None);
         assert_eq!(s.due_by, Some(Timestamp(FROM + Duration::days(30))));
+        assert_eq!(s.limiting, Interval::Distance);
 
         let s = rule.status(&cycle(520_000, 0), FROM + Duration::days(6));
         assert!(s.due);
@@ -843,6 +867,7 @@ mod tests {
         // Few rides, but the days ran out.
         let s = rule.status(&cycle(10_000, 0), FROM + Duration::days(30));
         assert!(s.due);
+        assert_eq!(s.limiting, Interval::Days);
         assert_eq!(s.progress, 1.0);
     }
 
@@ -857,6 +882,7 @@ mod tests {
         assert!(!s.due);
         assert_eq!(s.progress, 0.5);
         assert_eq!(s.due_by, None);
+        assert_eq!(s.limiting, Interval::MovingTime);
     }
 
     #[test]
@@ -898,6 +924,13 @@ mod tests {
             (
                 DeferralPolicy::MeasureInstead,
                 Some(MeasurementKind::ChainElongation)
+            )
+        );
+        assert_eq!(
+            DeferralPolicy::of("pads", "pad_check"),
+            (
+                DeferralPolicy::MeasureInstead,
+                Some(MeasurementKind::PadThickness)
             )
         );
         // Nothing to measure on a cassette: the user's judgement counts.

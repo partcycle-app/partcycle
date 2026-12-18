@@ -285,7 +285,8 @@ then follows the component through mounts and moves like all usage, with
 the component type's `counted_activity_types`. Every response carries the
 computed `status`: `counted_from`, `last_service_id`, `distance` and
 `moving_time` since then, `remaining_distance` and `remaining_moving_time`
-(negative when overdue), `due_by` for the days interval, `progress` (the
+(negative when overdue), `due_by` for the days interval, `limiting` (the
+interval closest to due), `progress` (the
 largest share of an interval used up, `1.0` = due) and `due`.
 
 - `GET /v1/service-rules` lists them most urgent first (highest
@@ -295,8 +296,9 @@ largest share of an interval used up, `1.0` = due) and `due`.
 
 **Templates.** `GET /v1/service-rule-templates` (filter `component_type`)
 lists suggested rules from maker guidance, each with its `source_url`, e.g.
-`chain_wax` (every 400 km), `tire_sealant` (every 90 days) and
-`bike_brake_bleed` (yearly). Clients offer them when a part is added;
+`chain_wax` (every 400 km), `tire_sealant` (every 90 days),
+`pads_check` (monthly; recorded as a `pad_check` service with a
+`pad_thickness` measurement) and `bike_brake_bleed` (yearly). Clients offer them when a part is added;
 nothing is created automatically. `POST /v1/service-rules` with
 `"template": "chain_wax"` takes `kind` and the intervals from it; intervals
 in the request replace all of the template's (`unknown_template`,
@@ -309,9 +311,10 @@ due point back for its current cycle, by fixed amounts
 (`extend_distance`, `extend_moving_time`, `extend_days`; intervals left
 out move by the same share as the largest given one) or by a share of each
 interval (`{"percent": 25}`). Clients offer presets in the unit of the
-rule's main interval rather than percentages: weeks or a month for a days
-interval (sealant: `extend_days` 7, 14, 30), kilometres or miles for
-distance, hours for moving time. An
+interval closest to due, `status.limiting` (`distance`, `moving_time` or
+`days`), rather than percentages: kilometres or miles for distance, hours
+for moving time (suspension), weeks or a month for days (sealant:
+`extend_days` 7, 14, 30). An
 interval that is already overdue first catches up to now, so the rule is
 not due afterwards. Deferrals add to the intervals in `status.deferred`
 (`count`, `distance`, `moving_time`, `days`) until the next service of the
@@ -332,8 +335,10 @@ service kind), shown as `deferral` on every rule:
 - `limited`: safety-relevant work (`brake_bleed`) moves at most half of
   each interval per cycle in total (`409 deferral_limit`).
 - `measure_instead`: wear of the part is measured objectively, so a
-  `replace` rule on a chain, tyre, brake pads or rotor takes a measurement
-  (`measured_by`, e.g. `chain_elongation`) instead (`409 measure_instead`).
+  `replace` or check rule (`check`, `*_check`) on a chain, tyre, brake pads
+  or rotor takes a measurement (`measured_by`, e.g. `pad_thickness`)
+  instead (`409 measure_instead`); for a check, recorded with a service of
+  the rule's kind, which resets it.
 
 A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
 
