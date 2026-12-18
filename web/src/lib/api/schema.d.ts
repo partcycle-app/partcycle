@@ -187,6 +187,85 @@ export interface paths {
 		patch: operations['update_bike'];
 		trace?: never;
 	};
+	'/v1/catalog/types': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List catalog types and their subtypes.
+		 * @description A small fixed list, always on one page.
+		 */
+		get: operations['list_catalog_types'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/catalog/interface-kinds': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List interface kinds and their standards.
+		 * @description The vocabulary of catalog `interfaces`, e.g. bearing sizes, axles and
+		 *     freehub bodies. A small fixed list, always on one page.
+		 */
+		get: operations['list_interface_kinds'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/catalog/items': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List or search catalog entries.
+		 * @description Sorted by brand and model. Used for autocomplete when a part is added:
+		 *     `?type=bearing&q=6902`.
+		 */
+		get: operations['list_catalog_items'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/catalog/items/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get a catalog entry. */
+		get: operations['get_catalog_item'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/mounts': {
 		parameters: {
 			query?: never;
@@ -1085,6 +1164,54 @@ export interface components {
 			 */
 			retired?: boolean;
 		};
+		/** @description A model or consumable in the catalog. */
+		CatalogItem: {
+			/** Format: uuid */
+			id: string;
+			/**
+			 * @description Catalog type, see `/v1/catalog/types`.
+			 * @example bearing
+			 */
+			type: string;
+			/** @example cartridge */
+			subtype?: string | null;
+			/** @example Generic */
+			brand: string;
+			/** @example 6902 cartridge bearing */
+			model: string;
+			/** @description Manufacturer part number. */
+			mpn?: string | null;
+			/** @description A stand-in for any part of this kind rather than one maker's product. */
+			generic: boolean;
+			/** @description Checked by us; unverified entries are suggestions by users. */
+			verified: boolean;
+			/** @description Further type specific data, e.g. `{"bore_mm": 15}`. */
+			specs: Record<string, never>;
+			/**
+			 * @description Interface standards: the part's own (`slot` is `null`) and those it
+			 *     offers to parts mounted in its slots. Several of one kind mean "any of".
+			 */
+			interfaces: components['schemas']['Interface'][];
+			/**
+			 * @description Default service intervals from the maker. They replace the template's
+			 *     when a rule is created from it for a component of this model, or for
+			 *     one last serviced with this product.
+			 */
+			service_intervals: components['schemas']['ServiceInterval'][];
+		};
+		/** @description A kind of catalog entry with its subtypes. */
+		CatalogType: {
+			/** @example bearing */
+			key: string;
+			/**
+			 * @description The component type that entries of this kind describe; `null` for
+			 *     consumables such as lubricants.
+			 * @example bearing
+			 */
+			component_type?: string | null;
+			/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
+			subtypes: string[];
+		};
 		ChannelSetting: {
 			/** @description Whether notifications go out on this channel at all. */
 			enabled: boolean;
@@ -1640,6 +1767,44 @@ export interface components {
 			methods: components['schemas']['Method'][];
 			connection?: components['schemas']['Connection'] | null;
 		};
+		Interface: {
+			/**
+			 * @description `null` for the part itself, else a slot of its component type.
+			 * @example null
+			 */
+			slot?: string | null;
+			kind: components['schemas']['InterfaceKind'];
+			/** @example 6902 */
+			standard: string;
+		};
+		/**
+		 * @description A kind of interface between parts. Fixed in code: the compatibility
+		 *     check will match on it. The standards of each kind are data.
+		 * @enum {string}
+		 */
+		InterfaceKind:
+			| 'bearing_size'
+			| 'axle'
+			| 'wheel_size'
+			| 'freehub_body'
+			| 'chain_speed'
+			| 'rotor_mount'
+			| 'rotor_size'
+			| 'bb_shell'
+			| 'headset_upper'
+			| 'headset_lower';
+		/** @description An interface kind with its standards. */
+		InterfaceKindEntry: {
+			key: components['schemas']['InterfaceKind'];
+			/** @description In display order. */
+			standards: components['schemas']['InterfaceStandard'][];
+		};
+		InterfaceStandard: {
+			/** @example 6902 */
+			key: string;
+			/** @example 6902 (15 × 28 × 7) */
+			label: string;
+		};
 		/**
 		 * @description One of a rule's intervals.
 		 * @enum {string}
@@ -1941,6 +2106,60 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
+		Page_CatalogItem: {
+			items: {
+				/** Format: uuid */
+				id: string;
+				/**
+				 * @description Catalog type, see `/v1/catalog/types`.
+				 * @example bearing
+				 */
+				type: string;
+				/** @example cartridge */
+				subtype?: string | null;
+				/** @example Generic */
+				brand: string;
+				/** @example 6902 cartridge bearing */
+				model: string;
+				/** @description Manufacturer part number. */
+				mpn?: string | null;
+				/** @description A stand-in for any part of this kind rather than one maker's product. */
+				generic: boolean;
+				/** @description Checked by us; unverified entries are suggestions by users. */
+				verified: boolean;
+				/** @description Further type specific data, e.g. `{"bore_mm": 15}`. */
+				specs: Record<string, never>;
+				/**
+				 * @description Interface standards: the part's own (`slot` is `null`) and those it
+				 *     offers to parts mounted in its slots. Several of one kind mean "any of".
+				 */
+				interfaces: components['schemas']['Interface'][];
+				/**
+				 * @description Default service intervals from the maker. They replace the template's
+				 *     when a rule is created from it for a component of this model, or for
+				 *     one last serviced with this product.
+				 */
+				service_intervals: components['schemas']['ServiceInterval'][];
+			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
+		Page_CatalogType: {
+			items: {
+				/** @example bearing */
+				key: string;
+				/**
+				 * @description The component type that entries of this kind describe; `null` for
+				 *     consumables such as lubricants.
+				 * @example bearing
+				 */
+				component_type?: string | null;
+				/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
+				subtypes: string[];
+			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
 		Page_Component: {
 			items: {
 				/** Format: uuid */
@@ -2065,6 +2284,15 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
+		Page_InterfaceKindEntry: {
+			items: {
+				key: components['schemas']['InterfaceKind'];
+				/** @description In display order. */
+				standards: components['schemas']['InterfaceStandard'][];
+			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
 		Page_Measurement: {
 			items: {
 				/** Format: uuid */
@@ -2147,6 +2375,14 @@ export interface components {
 				interval_days?: number | null;
 				/** @description Where the interval comes from, e.g. the maker's service guide. */
 				source_url: string;
+				/**
+				 * Format: uuid
+				 * @description The catalog entry whose maker intervals replace the template's for
+				 *     this component: the product of its latest service of this kind
+				 *     (e.g. the drip wax used) or else the component's own model. Only
+				 *     with `component_id`.
+				 */
+				based_on?: string | null;
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -2387,6 +2623,14 @@ export interface components {
 			interval_days?: number | null;
 			/** @description Where the interval comes from, e.g. the maker's service guide. */
 			source_url: string;
+			/**
+			 * Format: uuid
+			 * @description The catalog entry whose maker intervals replace the template's for
+			 *     this component: the product of its latest service of this kind
+			 *     (e.g. the drip wax used) or else the component's own model. Only
+			 *     with `component_id`.
+			 */
+			based_on?: string | null;
 		};
 		/** @description Maintenance done on a component. */
 		Service: {
@@ -2414,6 +2658,26 @@ export interface components {
 		/** @description One or more service rules of a user that became due. */
 		ServiceDue: {
 			items: components['schemas']['DueItem'][];
+		};
+		ServiceInterval: {
+			/**
+			 * @description The service rule template it refines, e.g. `chain_wax`.
+			 * @example chain_wax
+			 */
+			template: string;
+			/**
+			 * Format: int64
+			 * @description Metres.
+			 */
+			interval_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds.
+			 */
+			interval_moving_time?: number | null;
+			/** Format: int32 */
+			interval_days?: number | null;
+			source_url: string;
 		};
 		/** @description A measurement taken at the service, at the service's time. */
 		ServiceMeasurement: {
@@ -2500,6 +2764,12 @@ export interface components {
 			 * @example bearing
 			 */
 			component_type: string;
+			/**
+			 * @description Interface kinds that must match for a part to fit, e.g.
+			 *     `bearing_size`: the parent offers a standard for this slot, the
+			 *     part has one of its own (see `/v1/catalog/items`). Not checked yet.
+			 */
+			interface_kinds: components['schemas']['InterfaceKind'][];
 		};
 		SnoozeRequest: {
 			/**
@@ -3548,6 +3818,197 @@ export interface operations {
 			};
 			/** @description Validation failed; `invalid_interval` if `retired_at` is before an open mount began */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_catalog_types: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description All catalog types */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_CatalogType'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_interface_kinds: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description All interface kinds */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_InterfaceKindEntry'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_catalog_items: {
+		parameters: {
+			query?: {
+				/** @description Only entries of this catalog type, e.g. `bearing`. */
+				type?: string;
+				/** @description Only entries of this subtype, e.g. `cartridge`. */
+				subtype?: string;
+				/** @description Search in brand and model, or an exact manufacturer part number. */
+				q?: string;
+				/**
+				 * @description Only entries whose own interface has this standard, as
+				 *     `kind:standard`, e.g. `bearing_size:6902`.
+				 */
+				interface?: string;
+				/** @description Only generic entries (`true`) or only real products (`false`). */
+				generic?: boolean;
+				/** @description Items per page, 1 to 200. */
+				limit?: number;
+				/** @description `next_cursor` of the previous page. */
+				cursor?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Matching entries by brand and model */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_CatalogItem'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `invalid_query` or `invalid_cursor` */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_catalog_item: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Catalog entry id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The entry */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CatalogItem'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -5450,6 +5911,11 @@ export interface operations {
 			query?: {
 				/** @description Only templates for this component type, e.g. `chain`. */
 				component_type?: string;
+				/**
+				 * @description Only templates for this bike or component, with the intervals its
+				 *     catalog entries give (see `based_on`).
+				 */
+				component_id?: string;
 			};
 			header?: never;
 			path?: never;
@@ -5475,7 +5941,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `invalid_query` */
+			/** @description `invalid_query` or `unknown_component` */
 			422: {
 				headers: {
 					[name: string]: unknown;
