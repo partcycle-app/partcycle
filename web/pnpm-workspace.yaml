@@ -1,0 +1,16 @@
+# Supply-chain hardening. Dependabot waits just as long (cooldown in
+# .github/dependabot.yml), so its PRs install cleanly.
+
+# Only install versions that have been public for 3 days (in minutes).
+minimumReleaseAge: 4320
+# Fail if a package loses the provenance/trusted publishing it had before.
+trustPolicy: no-downgrade
+# Transitive dependencies must come from the registry, not git or tarball URLs.
+blockExoticSubdeps: true
+engineStrict: true
+# No package may run install scripts. If one ever needs to, list it under
+# allowBuilds with a comment why.
+
+overrides:
+  # openapi-typescript 7 declares typescript ^5 as peer but generates fine with 6.
+  'openapi-typescript>typescript:peer': ^6.0.3
