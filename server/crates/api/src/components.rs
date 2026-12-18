@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    catalog::InterfaceKind,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, Timestamp, nullable},
     mounts,
@@ -56,6 +57,10 @@ pub struct Slot {
     /// The type of component that fits.
     #[schema(example = "bearing")]
     pub component_type: String,
+    /// Interface kinds that must match for a part to fit, e.g.
+    /// `bearing_size`: the parent offers a standard for this slot, the
+    /// part has one of its own (see `/v1/catalog/items`). Not checked yet.
+    pub interface_kinds: Vec<InterfaceKind>,
 }
 
 /// List component types.
@@ -76,16 +81,21 @@ async fn list_component_types(
     )
     .fetch_all(&state.db)
     .await?;
-    let slots: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT parent_type, key, child_type FROM slot ORDER BY parent_type, position",
+    let slots: Vec<(String, String, String, Vec<String>)> = sqlx::query_as(
+        "SELECT parent_type, key, child_type, interface_kinds FROM slot
+         ORDER BY parent_type, position",
     )
     .fetch_all(&state.db)
     .await?;
     let mut by_parent: HashMap<String, Vec<Slot>> = HashMap::new();
-    for (parent, key, component_type) in slots {
+    for (parent, key, component_type, interface_kinds) in slots {
         by_parent.entry(parent).or_default().push(Slot {
             key,
             component_type,
+            interface_kinds: interface_kinds
+                .iter()
+                .map(|k| InterfaceKind::from_db(k))
+                .collect::<Result<_, _>>()?,
         });
     }
     let types = rows

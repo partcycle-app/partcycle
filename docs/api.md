@@ -33,6 +33,11 @@ Pragmatic, where it serves clients better:
 - A single item lives below its collection: `/v1/components/{id}`. IDs are UUIDs.
 - Nesting only for true ownership and at most one level:
   `/v1/components/{id}/measurements`.
+- A **namespace** groups the collections of a self-contained area that has,
+  or will get, its own access rules (e.g. readable without an account,
+  separate caching or rate limits): `/v1/catalog/items`,
+  `/v1/catalog/types`. The namespace itself is not a resource. Today only
+  the catalog qualifies; everything that belongs to a user stays flat.
 - `me` and `current` are aliases for the authenticated user and the current
   session: `/v1/users/me`, `/v1/sessions/current`.
 - All API routes are versioned under `/v1`. Operational endpoints
@@ -213,6 +218,34 @@ and a slot holds one component at a time (`slot_occupied`); nothing hangs
 below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
 
+## Catalog
+
+Under the `/v1/catalog` namespace: a shared, read-only catalog of models and consumables that components and
+services point to (`catalog_item_id`, `product_id`).
+
+- `GET /v1/catalog/items` lists or searches entries, sorted by brand and
+  model, cursor paginated. Filters: `type`, `subtype`, `q` (part of brand
+  and model, or an exact manufacturer part number), `interface`
+  (`kind:standard`, e.g. `bearing_size:6902`) and `generic`. A user sees
+  verified entries and their own suggestions. `GET /v1/catalog/items/{id}`.
+- Each entry has `subtype` (e.g. `cartridge` vs `cup_and_cone` bearing,
+  `drip_wax` lubricant), `mpn` (manufacturer part number), `specs` (other
+  data such as bearing dimensions), `interfaces` and `service_intervals`.
+- **Generic entries** (`generic: true`, brand `Generic`) stand for any part
+  of a kind, e.g. "6902 cartridge bearing" or "12-speed XD cassette", for
+  users who don't know the exact model.
+- **Interfaces** are standards where parts meet: `bearing_size`, `axle`,
+  `wheel_size`, `freehub_body`, `chain_speed`, `rotor_mount`, `rotor_size`,
+  `bb_shell`, `headset_upper`, `headset_lower`. An interface with `slot`
+  `null` is the part's own (this bearing is a 6902); with a slot it is what
+  the part offers there (this hub takes 6902 bearings in `bearing_left`).
+  Each slot in `/v1/component-types` lists the `interface_kinds` that must
+  match. This is groundwork: nothing checks compatibility yet.
+  `GET /v1/catalog/interface-kinds` lists the kinds and their standards,
+  `GET /v1/catalog/types` the catalog types and their subtypes.
+- **Service intervals** are the maker's guidance for an entry, each refining
+  a service rule template (see [Templates](#service-rules)).
+
 ## Maintenance
 
 ### Services
@@ -262,8 +295,16 @@ lists suggested rules from maker guidance, each with its `source_url`, e.g.
 nothing is created automatically. `POST /v1/service-rules` with
 `"template": "chain_wax"` takes `kind` and the intervals from it; intervals
 in the request replace all of the template's (`unknown_template`,
-`template_mismatch` for another component type). Intervals per product
-from the catalog come later.
+`template_mismatch` for another component type). Wheels get
+`*_wheel_true` (check spoke tension and true: 180 days or 3,200 km) and
+`*_wheel_hub_service` (yearly), freehubs `freehub_service` (every 6 months).
+
+With `component_id` the list holds the templates for that component, with
+the intervals its [catalog](#catalog) entries give: the product of its
+latest service of the template's kind (the drip wax used last) wins over
+the component's own catalog entry, which wins over the template.
+`based_on` names that entry, and `source_url` is then the maker's. A rule
+created from a template uses the same intervals.
 
 **Checked, still fine (deferrals).** When the user inspects a part and it
 is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's
