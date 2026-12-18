@@ -6,7 +6,8 @@
 //! 2. `POST /v1/sessions {login_code_id, code}` checks the code. On success the
 //!    account is created if needed and a session is created. The session token
 //!    is returned in the body (for apps) and as an HttpOnly cookie (for the web).
-//! 3. `DELETE /v1/sessions/current` logs out, `GET /v1/users/me` returns the user.
+//! 3. `DELETE /v1/sessions/current` logs out, `GET /v1/users/me` returns the
+//!    user and `PATCH /v1/users/me` changes their settings (unit system).
 //!
 //! Requests carry the token as `Authorization: Bearer <token>` or in the cookie.
 //! The database only stores SHA-256 hashes of codes and tokens.
@@ -46,7 +47,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(create_login_code))
         .routes(routes!(create_session))
         .routes(routes!(delete_current_session))
-        .routes(routes!(me))
+        .routes(routes!(me, update_me))
 }
 
 fn sha256(parts: &[&[u8]]) -> Vec<u8> {
@@ -154,6 +155,7 @@ async fn create_login_code(
                  It is valid for {CODE_TTL_MINUTES} minutes. If you did not try to log in, \
                  you can ignore this email.\n"
             ),
+            id: None,
         })
         .await?;
 
@@ -170,12 +172,56 @@ async fn create_login_code(
 struct CreateSession {
     login_code_id: Uuid,
     code: String,
+    /// Unit system for a new account, from the device's locale. Ignored for
+    /// existing accounts. Without it, the region in `Accept-Language`
+    /// decides (`imperial` for the US, Liberia and Myanmar).
+    #[serde(default)]
+    unit_system: Option<UnitSystem>,
+}
+
+/// How distances are shown to the user. The API is always metric; this is
+/// for clients' display and for texts the server writes, such as emails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum UnitSystem {
+    /// Kilometres.
+    Metric,
+    /// Miles.
+    Imperial,
+}
+
+impl UnitSystem {
+    /// The usual system in the region of the first language in an
+    /// `Accept-Language` header: imperial in the US, Liberia and Myanmar.
+    pub fn from_accept_language(header: &str) -> Self {
+        let region = header
+            .split(',')
+            .next()
+            .and_then(|tag| tag.split(';').next())
+            .into_iter()
+            .flat_map(|tag| tag.trim().split(['-', '_']).skip(1))
+            .find(|sub| sub.len() == 2 && sub.bytes().all(|b| b.is_ascii_alphabetic()));
+        match region.map(str::to_ascii_uppercase).as_deref() {
+            Some("US" | "LR" | "MM") => Self::Imperial,
+            _ => Self::Metric,
+        }
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 pub struct User {
     pub id: Uuid,
     pub email: String,
+    pub unit_system: UnitSystem,
+}
+
+/// Changes to the logged-in user (JSON merge patch).
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct UpdateUser {
+    #[serde(default)]
+    unit_system: Option<UnitSystem>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -237,12 +283,19 @@ async fn create_session(
         .await?;
 
     // First successful login creates the account.
+    let unit_system = req.unit_system.unwrap_or_else(|| {
+        headers
+            .get(header::ACCEPT_LANGUAGE)
+            .and_then(|v| v.to_str().ok())
+            .map_or(UnitSystem::Metric, UnitSystem::from_accept_language)
+    });
     let user: User = sqlx::query_as(
-        "INSERT INTO app_user (email) VALUES ($1)
+        "INSERT INTO app_user (email, unit_system) VALUES ($1, $2)
          ON CONFLICT ((lower(email))) DO UPDATE SET email = app_user.email
-         RETURNING id, email",
+         RETURNING id, email, unit_system",
     )
     .bind(&email)
+    .bind(unit_system)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -302,10 +355,38 @@ async fn delete_current_session(
     responses((status = 200, description = "The user", body = User)),
 )]
 async fn me(State(state): State<AppState>, auth: CurrentUser) -> Result<Json<User>, ApiError> {
-    let user = sqlx::query_as("SELECT id, email FROM app_user WHERE id = $1")
+    let user = sqlx::query_as("SELECT id, email, unit_system FROM app_user WHERE id = $1")
         .bind(auth.user_id)
         .fetch_one(&state.db)
         .await?;
+    Ok(Json(user))
+}
+
+/// Change the logged-in user's settings (JSON merge patch).
+#[utoipa::path(
+    patch,
+    path = "/users/me",
+    tag = "auth",
+    request_body = UpdateUser,
+    responses(
+        (status = 200, description = "The updated user", body = User),
+        (status = 422, description = "`invalid_body`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn update_me(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    JsonBody(req): JsonBody<UpdateUser>,
+) -> Result<Json<User>, ApiError> {
+    let user = sqlx::query_as(
+        "UPDATE app_user SET unit_system = coalesce($2, unit_system)
+         WHERE id = $1
+         RETURNING id, email, unit_system",
+    )
+    .bind(auth.user_id)
+    .bind(req.unit_system)
+    .fetch_one(&state.db)
+    .await?;
     Ok(Json(user))
 }
 
@@ -400,5 +481,27 @@ mod tests {
         let b = Uuid::now_v7();
         assert_ne!(code_hash(a, "123456"), code_hash(b, "123456"));
         assert_eq!(code_hash(a, "123456"), code_hash(a, "123456"));
+    }
+
+    #[test]
+    fn unit_system_from_the_language_region() {
+        for (header, expected) in [
+            ("en-US,en;q=0.9", UnitSystem::Imperial),
+            ("en_us", UnitSystem::Imperial),
+            ("my-MM", UnitSystem::Imperial),
+            ("en-GB,en;q=0.8", UnitSystem::Metric),
+            ("de-DE", UnitSystem::Metric),
+            ("zh-Hant-TW", UnitSystem::Metric),
+            ("es-419", UnitSystem::Metric),
+            ("en", UnitSystem::Metric),
+            ("de-DE,en-US;q=0.5", UnitSystem::Metric),
+            ("", UnitSystem::Metric),
+        ] {
+            assert_eq!(
+                UnitSystem::from_accept_language(header),
+                expected,
+                "{header}"
+            );
+        }
     }
 }

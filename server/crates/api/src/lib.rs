@@ -20,6 +20,8 @@ pub mod integrations;
 pub mod jobs;
 pub mod mail;
 pub mod mounts;
+pub mod notification_settings;
+pub mod notifications;
 pub mod openapi;
 pub mod pagination;
 pub mod reminders;

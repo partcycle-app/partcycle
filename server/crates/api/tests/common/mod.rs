@@ -109,6 +109,16 @@ impl Client {
         }
     }
 
+    /// The app's job client, for inserting jobs as the app does.
+    pub fn jobs(&self) -> &riverqueue::Client {
+        &self.jobs.state.jobs
+    }
+
+    /// Emails the app sent so far, login codes included.
+    pub fn sent(&self) -> Vec<Email> {
+        self.outbox.lock().unwrap().clone()
+    }
+
     /// Files waiting in the spool folder.
     pub fn spooled_files(&self) -> usize {
         std::fs::read_dir(self.jobs.spool.path()).unwrap().count()

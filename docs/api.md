@@ -70,7 +70,7 @@ Errors:
 - Timestamps are RFC 3339 strings in UTC (`2027-03-01T10:00:00Z`).
 - Calendar days without a time (e.g. a purchase date) are `YYYY-MM-DD`.
 - Units are SI as in the database: distances in metres, durations in seconds.
-  Clients convert for display.
+  Clients convert for display, following the user's `unit_system`.
 - Money is a decimal string with up to two decimals (`"49.99"`), never a float.
 - `PATCH` bodies are JSON merge patches: a missing field stays as it is,
   `null` clears it.
@@ -108,11 +108,55 @@ A running server also serves it at `GET /v1/openapi.json`.
 ## Authentication
 
 - `POST /v1/login-codes {email}` mails a one-time code → `201 {id, expires_at}`.
-- `POST /v1/sessions {login_code_id, code}` → `201 {id, user, token, expires_at}`
-  and an HttpOnly session cookie.
+- `POST /v1/sessions {login_code_id, code, unit_system?}` →
+  `201 {id, user, token, expires_at}` and an HttpOnly session cookie.
 - Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).
 - `DELETE /v1/sessions/current` logs out → `204`.
 - `GET /v1/users/me` returns the logged-in user.
+
+### User settings
+
+`PATCH /v1/users/me` changes account-wide settings and returns the user.
+So far that is `unit_system`, `metric` (km) or `imperial` (mi): a display
+preference for all of the user's devices and for texts the server writes
+(emails, later push). The API itself always stays metric.
+
+A new account takes `unit_system` from the first login
+(`POST /v1/sessions`), where clients pass the device's locale; without it,
+the region of the first `Accept-Language` entry decides (`imperial` for US,
+LR, MM, else `metric`). Later logins ignore it.
+
+Per-device preferences such as the theme stay on the client.
+
+### Notification settings
+
+`GET` and `PATCH /v1/users/me/notification-settings` hold which channels
+the user gets notifications on. Email is the only channel so far; push
+comes as another key next to it.
+
+```json
+{
+  "channels": {"email": {"enabled": true}},
+  "kinds": {
+    "service_due": {"email": true},
+    "activity_conflicts": {"email": true},
+    "import_finished": {"email": false}
+  }
+}
+```
+
+- `channels.<channel>.enabled` switches a channel as a whole (all email off).
+- `kinds.<kind>.<channel>` switches one kind on one channel. It applies only
+  while the channel is enabled; clients show it as off otherwise.
+- A notification goes out on a channel only if both are on. Otherwise it is
+  still stored, just not sent. Turning a channel or kind off also stops
+  notifications already queued for it.
+- Channels default to on. Kinds the user has to act on (`service_due`,
+  `activity_conflicts`) default to on, mere news (`import_finished`) to off.
+  Only changes are stored, so new kinds start at their default.
+- `PATCH` is a JSON merge patch and returns all settings; `null` resets a
+  setting to its default. Unknown channels, kinds or fields are
+  `422 invalid_body`.
 
 ## Bikes and components
 
@@ -224,7 +268,11 @@ one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
 cycle starts at `counted_from`, so a rule is reminded once until a service
 resets it, however long it stays overdue. Changing a rule's intervals or
-`starts_at` starts a new cycle. A failed email is tried again next run.
+`starts_at` starts a new cycle. The email is sent by a job of its own,
+retried with backoff (up to 10 tries) if the mail server fails, and goes out
+once even if the server crashes mid-run. Reminders are notifications of
+kind `service_due` and follow the user's
+[notification settings](#notification-settings).
 
 ### Measurements
 
@@ -340,7 +388,9 @@ from files or other services. A second export later only adds what is new.
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,
-   `unknown_csv_layout`, `upload_lost` (upload again). The
+   `unknown_csv_layout`, `upload_lost` (upload again), `internal` (the
+   server could not finish reading it: it crashed while reading it twice,
+   or it took over 30 minutes). The
    `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
    rides) with ride count, distance, first and last ride and a
    `suggested_bike_id` (same Strava gear id as before, or the same name), and

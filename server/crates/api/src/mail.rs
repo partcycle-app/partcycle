@@ -14,6 +14,10 @@ pub struct Email {
     pub to: String,
     pub subject: String,
     pub body: String,
+    /// Makes the Message-ID `<id@sender-domain>` instead of a random one, so
+    /// a copy sent again after a crash carries the same ID and mail
+    /// providers can drop it.
+    pub id: Option<uuid::Uuid>,
 }
 
 /// Where email goes. An enum instead of a trait object keeps the async
@@ -50,8 +54,10 @@ impl Mailer {
     pub async fn send(&self, email: Email) -> anyhow::Result<()> {
         match self {
             Self::Smtp { transport, from } => {
+                let message_id = email.id.map(|id| format!("<{id}@{}>", from.email.domain()));
                 let message = Message::builder()
                     .from(from.clone())
+                    .message_id(message_id)
                     .to(email.to.parse().context("invalid recipient")?)
                     .subject(email.subject)
                     .header(ContentType::TEXT_PLAIN)
