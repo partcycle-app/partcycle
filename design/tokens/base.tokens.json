@@ -1,0 +1,220 @@
+{
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "sans": {
+        "$value": [
+          "Inter",
+          "system-ui",
+          "sans-serif"
+        ],
+        "$description": "Headings and body"
+      },
+      "mono": {
+        "$value": [
+          "JetBrains Mono",
+          "ui-monospace",
+          "monospace"
+        ],
+        "$description": "Numbers (tabular), units, small uppercase labels"
+      }
+    },
+    "weight": {
+      "$type": "fontWeight",
+      "regular": {
+        "$value": 400
+      },
+      "medium": {
+        "$value": 500
+      },
+      "semibold": {
+        "$value": 600
+      },
+      "bold": {
+        "$value": 700
+      },
+      "heading": {
+        "$value": 800
+      }
+    },
+    "size": {
+      "$type": "dimension",
+      "label": {
+        "$value": {
+          "value": 12,
+          "unit": "px"
+        }
+      },
+      "small": {
+        "$value": {
+          "value": 13,
+          "unit": "px"
+        }
+      },
+      "body": {
+        "$value": {
+          "value": 15,
+          "unit": "px"
+        }
+      },
+      "lead": {
+        "$value": {
+          "value": 17,
+          "unit": "px"
+        }
+      },
+      "title": {
+        "$value": {
+          "value": 20,
+          "unit": "px"
+        },
+        "$description": "Sheet and panel titles"
+      },
+      "heading": {
+        "$value": {
+          "value": 28,
+          "unit": "px"
+        },
+        "$description": "Page titles (h1), every screen"
+      },
+      "figure": {
+        "$value": {
+          "value": 40,
+          "unit": "px"
+        },
+        "$description": "Key figure, e.g. km on a part"
+      }
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "sm": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "md": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$description": "Cards, buttons, inputs"
+    },
+    "lg": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      },
+      "$description": "Drawing cards and large panels on desktop"
+    },
+    "xl": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$description": "FAB and top corners of bottom sheets"
+    },
+    "pill": {
+      "$value": {
+        "value": 999,
+        "unit": "px"
+      },
+      "$description": "Status chips"
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "1": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "2": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "3": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "4": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      }
+    },
+    "5": {
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      }
+    },
+    "6": {
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      }
+    },
+    "8": {
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      }
+    },
+    "10": {
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      }
+    },
+    "12": {
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      }
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "touch-target": {
+      "$value": {
+        "value": 44,
+        "unit": "px"
+      },
+      "$description": "Minimum hit area for anything tappable"
+    }
+  },
+  "icon": {
+    "$type": "dimension",
+    "$description": "Phosphor icons: regular weight, bold at <= 16 px, fill only for the active tab",
+    "size": {
+      "sm": {
+        "$value": {
+          "value": 16,
+          "unit": "px"
+        },
+        "$description": "Inside chips, small buttons, inline hints"
+      },
+      "md": {
+        "$value": {
+          "value": 20,
+          "unit": "px"
+        },
+        "$description": "Buttons, list rows, settings rows"
+      },
+      "lg": {
+        "$value": {
+          "value": 24,
+          "unit": "px"
+        },
+        "$description": "Tab bar, FAB"
+      }
+    }
+  }
+}

@@ -1,0 +1,358 @@
+{
+  "color": {
+    "$type": "color",
+    "background": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9529,
+          0.9608,
+          0.9725
+        ],
+        "hex": "#F3F5F8"
+      },
+      "$description": "App ground behind cards"
+    },
+    "surface": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#FFFFFF"
+      },
+      "$description": "Cards, sheets, inputs"
+    },
+    "selected": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9137,
+          0.9294,
+          0.949
+        ],
+        "hex": "#E9EDF2"
+      },
+      "$description": "Selected row, active nav item, pressed surface"
+    },
+    "border": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8549,
+          0.8784,
+          0.9059
+        ],
+        "hex": "#DAE0E7"
+      },
+      "$description": "Hairlines, card and input borders"
+    },
+    "border-strong": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4902,
+          0.5333,
+          0.5922
+        ],
+        "hex": "#7D8897"
+      },
+      "$description": "Input outlines, switch track when off, dashed placeholders (≥ 3:1 against surface and background)"
+    },
+    "foreground": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0706,
+          0.0941,
+          0.1294
+        ],
+        "hex": "#121821"
+      },
+      "$description": "Body and heading text"
+    },
+    "muted": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3333,
+          0.3765,
+          0.4392
+        ],
+        "hex": "#556070"
+      },
+      "$description": "Secondary text, labels, inactive icons"
+    },
+    "brand": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6039,
+          0.3412,
+          0.0
+        ],
+        "hex": "#9A5700"
+      },
+      "$description": "Amber. Brand marks, FAB, active tab, key figures. Never a status."
+    },
+    "on-brand": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#FFFFFF"
+      },
+      "$description": "Text/icons on brand"
+    },
+    "primary": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9608,
+          0.6471,
+          0.1412
+        ],
+        "hex": "#F5A524"
+      },
+      "$description": "Primary button fill (amber as a fill only; amber text fails contrast on light)"
+    },
+    "on-primary": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0784,
+          0.0627,
+          0.0392
+        ],
+        "hex": "#14100A"
+      },
+      "$description": "Text on primary button"
+    },
+    "track": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8902,
+          0.9098,
+          0.9333
+        ],
+        "hex": "#E3E8EE"
+      },
+      "$description": "Empty part of gauges and progress bars"
+    },
+    "gauge": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3333,
+          0.3765,
+          0.4392
+        ],
+        "hex": "#556070"
+      },
+      "$description": "Filled part of gauges and progress bars"
+    },
+    "status": {
+      "ok": {
+        "$description": "Part is fine. Solid outline, check icon.",
+        "fg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.1137,
+              0.3059,
+              0.5373
+            ],
+            "hex": "#1D4E89"
+          }
+        },
+        "bg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.902,
+              0.9373,
+              0.9804
+            ],
+            "hex": "#E6EFFA"
+          }
+        },
+        "border": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.7608,
+              0.8353,
+              0.9333
+            ],
+            "hex": "#C2D5EE"
+          }
+        }
+      },
+      "soon": {
+        "$description": "Attention soon (e.g. >= 80 % of a limit). Dashed coral outline, clock icon.",
+        "fg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.702,
+              0.2,
+              0.1647
+            ],
+            "hex": "#B3332A"
+          }
+        },
+        "bg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.9922,
+              0.9255,
+              0.9176
+            ],
+            "hex": "#FDECEA"
+          }
+        },
+        "border": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.7529,
+              0.2118,
+              0.1725
+            ],
+            "hex": "#C0362C"
+          }
+        }
+      },
+      "due": {
+        "$description": "Due or over limit. Solid coral fill, warning icon.",
+        "fg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "hex": "#FFFFFF"
+          }
+        },
+        "bg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.7529,
+              0.2118,
+              0.1725
+            ],
+            "hex": "#C0362C"
+          }
+        },
+        "border": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.7529,
+              0.2118,
+              0.1725
+            ],
+            "hex": "#C0362C"
+          }
+        }
+      }
+    },
+    "scrim": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4784,
+          0.5176,
+          0.5725
+        ],
+        "hex": "#7A8492"
+      },
+      "$description": "Backdrop behind sheets and dialogs (use with opacity)"
+    },
+    "link": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1137,
+          0.3059,
+          0.5373
+        ],
+        "hex": "#1D4E89"
+      },
+      "$description": "Text links and back links"
+    },
+    "illustration": {
+      "$description": "Generic bike drawings on the bike overview; status markers sit on top in status colours",
+      "frame": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.5804,
+            0.6275,
+            0.6824
+          ],
+          "hex": "#94A0AE"
+        },
+        "$description": "Bike drawing: frame and fork tubes"
+      },
+      "wheel": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.1843,
+            0.2157,
+            0.2588
+          ],
+          "hex": "#2F3742"
+        },
+        "$description": "Bike drawing: tyres and rims"
+      },
+      "detail": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.5412,
+            0.5843,
+            0.6392
+          ],
+          "hex": "#8A95A3"
+        },
+        "$description": "Bike drawing: spokes, hubs, small parts"
+      },
+      "leader": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.4196,
+            0.4627,
+            0.5176
+          ],
+          "hex": "#6B7684"
+        },
+        "$description": "Bike drawing: leader lines, hidden parts and empty-slot rings"
+      },
+      "ground": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "hex": "#FFFFFF"
+        },
+        "$description": "Card behind a bike drawing"
+      }
+    }
+  }
+}
