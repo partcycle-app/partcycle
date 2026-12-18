@@ -178,5 +178,37 @@
       },
       "$description": "Minimum hit area for anything tappable"
     }
+  },
+  "icon": {
+    "$type": "dimension",
+    "$description": "Lucide icons, 24 px grid, round caps and joins",
+    "size": {
+      "sm": {
+        "$value": {
+          "value": 16,
+          "unit": "px"
+        },
+        "$description": "Inside chips, small buttons, inline hints"
+      },
+      "md": {
+        "$value": {
+          "value": 20,
+          "unit": "px"
+        },
+        "$description": "Buttons, list rows, settings rows"
+      },
+      "lg": {
+        "$value": {
+          "value": 24,
+          "unit": "px"
+        },
+        "$description": "Tab bar, FAB"
+      }
+    },
+    "stroke": {
+      "$type": "number",
+      "$value": 2,
+      "$description": "Stroke width at 24 px"
+    }
   }
 }
