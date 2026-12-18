@@ -47,7 +47,7 @@ pub struct CatalogType {
 /// A small fixed list, always on one page.
 #[utoipa::path(
     get,
-    path = "/catalog-types",
+    path = "/catalog/types",
     tag = "catalog",
     responses((status = 200, description = "All catalog types", body = Page<CatalogType>)),
 )]
@@ -78,11 +78,81 @@ async fn list_catalog_types(
     Ok(Json(Page::single(types)))
 }
 
-/// A kind of interface between parts and its standards.
+/// A kind of interface between parts. Fixed in code: the compatibility
+/// check will match on it. The standards of each kind are data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InterfaceKind {
+    /// ISO radial bearing designation, e.g. `6902`.
+    BearingSize,
+    /// Hub axle standard, e.g. `12x142` or `qr_9x100`.
+    Axle,
+    /// ETRTO bead seat diameter, e.g. `622`.
+    WheelSize,
+    /// Freehub body the cassette fits, e.g. `xd`.
+    FreehubBody,
+    /// Number of sprockets the chain and cassette are made for.
+    ChainSpeed,
+    /// How the rotor mounts to the hub: `six_bolt` or `center_lock`.
+    RotorMount,
+    /// Rotor diameter in mm.
+    RotorSize,
+    /// Bottom bracket shell, e.g. `bsa` or `bb86`.
+    BbShell,
+    /// Upper headset cup by SHIS, e.g. `zs44_28.6`.
+    HeadsetUpper,
+    /// Lower headset cup by SHIS, e.g. `zs56_40`.
+    HeadsetLower,
+}
+
+impl InterfaceKind {
+    pub const ALL: [Self; 10] = [
+        Self::BearingSize,
+        Self::Axle,
+        Self::WheelSize,
+        Self::FreehubBody,
+        Self::ChainSpeed,
+        Self::RotorMount,
+        Self::RotorSize,
+        Self::BbShell,
+        Self::HeadsetUpper,
+        Self::HeadsetLower,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BearingSize => "bearing_size",
+            Self::Axle => "axle",
+            Self::WheelSize => "wheel_size",
+            Self::FreehubBody => "freehub_body",
+            Self::ChainSpeed => "chain_speed",
+            Self::RotorMount => "rotor_mount",
+            Self::RotorSize => "rotor_size",
+            Self::BbShell => "bb_shell",
+            Self::HeadsetUpper => "headset_upper",
+            Self::HeadsetLower => "headset_lower",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+
+    /// For values read from the database, where a foreign key keeps them
+    /// in the `interface_kind` table, which a test compares with `ALL`.
+    pub fn from_db(s: &str) -> Result<Self, ApiError> {
+        Self::parse(s).ok_or_else(|| {
+            ApiError::Internal(anyhow::anyhow!(
+                "interface kind {s:?} in the database is unknown to the code"
+            ))
+        })
+    }
+}
+
+/// An interface kind with its standards.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct InterfaceKind {
-    #[schema(example = "bearing_size")]
-    pub key: String,
+pub struct InterfaceKindEntry {
+    pub key: InterfaceKind,
     /// In display order.
     pub standards: Vec<InterfaceStandard>,
 }
@@ -101,14 +171,14 @@ pub struct InterfaceStandard {
 /// freehub bodies. A small fixed list, always on one page.
 #[utoipa::path(
     get,
-    path = "/interface-kinds",
+    path = "/catalog/interface-kinds",
     tag = "catalog",
-    responses((status = 200, description = "All interface kinds", body = Page<InterfaceKind>)),
+    responses((status = 200, description = "All interface kinds", body = Page<InterfaceKindEntry>)),
 )]
 async fn list_interface_kinds(
     State(state): State<AppState>,
     _auth: CurrentUser,
-) -> Result<Json<Page<InterfaceKind>>, ApiError> {
+) -> Result<Json<Page<InterfaceKindEntry>>, ApiError> {
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT k.key, s.key, s.label
          FROM interface_kind k JOIN interface_standard s ON s.kind = k.key
@@ -116,10 +186,11 @@ async fn list_interface_kinds(
     )
     .fetch_all(&state.db)
     .await?;
-    let mut kinds: Vec<InterfaceKind> = Vec::new();
+    let mut kinds: Vec<InterfaceKindEntry> = Vec::new();
     for (kind, key, label) in rows {
+        let kind = InterfaceKind::from_db(&kind)?;
         if kinds.last().is_none_or(|k| k.key != kind) {
-            kinds.push(InterfaceKind {
+            kinds.push(InterfaceKindEntry {
                 key: kind,
                 standards: Vec::new(),
             });
@@ -135,7 +206,7 @@ async fn list_interface_kinds(
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CatalogItem {
     pub id: Uuid,
-    /// Catalog type, see `/v1/catalog-types`.
+    /// Catalog type, see `/v1/catalog/types`.
     #[schema(example = "bearing")]
     pub r#type: String,
     #[schema(example = "cartridge")]
@@ -167,8 +238,7 @@ pub struct Interface {
     /// `null` for the part itself, else a slot of its component type.
     #[schema(example = json!(null))]
     pub slot: Option<String>,
-    #[schema(example = "bearing_size")]
-    pub kind: String,
+    pub kind: InterfaceKind,
     #[schema(example = "6902")]
     pub standard: String,
 }
@@ -213,7 +283,7 @@ const ITEM_COLUMNS: &str = "ci.id, ci.type, ci.subtype, ci.brand, ci.model, ci.m
 const VISIBLE: &str = "(ci.verified OR ci.suggested_by = $1)";
 
 /// Adds interfaces and intervals to the rows, keeping their order.
-async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> sqlx::Result<Vec<CatalogItem>> {
+async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<CatalogItem>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let interfaces: Vec<(Uuid, Option<String>, String, String)> = sqlx::query_as(
         "SELECT i.catalog_item_id, i.slot, i.kind, i.standard
@@ -240,7 +310,7 @@ async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> sqlx::Result<Vec
     for (id, slot, kind, standard) in interfaces {
         by_item.entry(id).or_default().0.push(Interface {
             slot,
-            kind,
+            kind: InterfaceKind::from_db(&kind)?,
             standard,
         });
     }
@@ -308,7 +378,7 @@ fn like_pattern(q: &str) -> String {
 /// `?type=bearing&q=6902`.
 #[utoipa::path(
     get,
-    path = "/catalog-items",
+    path = "/catalog/items",
     tag = "catalog",
     params(ListItemsParams, PageParams),
     responses(
@@ -336,7 +406,8 @@ async fn list_catalog_items(
             let (k, s) = i
                 .split_once(':')
                 .ok_or(ApiError::invalid("invalid_query"))?;
-            (Some(k), Some(s))
+            let k = InterfaceKind::parse(k).ok_or(ApiError::invalid("invalid_query"))?;
+            (Some(k.as_str()), Some(s))
         }
     };
     let q = filter.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
@@ -379,7 +450,7 @@ async fn list_catalog_items(
 /// Get a catalog entry.
 #[utoipa::path(
     get,
-    path = "/catalog-items/{id}",
+    path = "/catalog/items/{id}",
     tag = "catalog",
     params(("id" = Uuid, Path, description = "Catalog entry id")),
     responses(
@@ -411,6 +482,14 @@ async fn get_catalog_item(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interface_kinds_round_trip() {
+        for k in InterfaceKind::ALL {
+            assert_eq!(InterfaceKind::parse(k.as_str()), Some(k));
+        }
+        assert_eq!(InterfaceKind::parse("nope"), None);
+    }
 
     #[test]
     fn search_text_matches_literally() {

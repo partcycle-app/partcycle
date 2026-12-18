@@ -33,6 +33,11 @@ Pragmatic, where it serves clients better:
 - A single item lives below its collection: `/v1/components/{id}`. IDs are UUIDs.
 - Nesting only for true ownership and at most one level:
   `/v1/components/{id}/measurements`.
+- A **namespace** groups the collections of a self-contained area that has,
+  or will get, its own access rules (e.g. readable without an account,
+  separate caching or rate limits): `/v1/catalog/items`,
+  `/v1/catalog/types`. The namespace itself is not a resource. Today only
+  the catalog qualifies; everything that belongs to a user stays flat.
 - `me` and `current` are aliases for the authenticated user and the current
   session: `/v1/users/me`, `/v1/sessions/current`.
 - All API routes are versioned under `/v1`. Operational endpoints
@@ -215,14 +220,14 @@ retired components are not mounted after their retirement (`component_retired`).
 
 ## Catalog
 
-A shared, read-only catalog of models and consumables that components and
+Under the `/v1/catalog` namespace: a shared, read-only catalog of models and consumables that components and
 services point to (`catalog_item_id`, `product_id`).
 
-- `GET /v1/catalog-items` lists or searches entries, sorted by brand and
+- `GET /v1/catalog/items` lists or searches entries, sorted by brand and
   model, cursor paginated. Filters: `type`, `subtype`, `q` (part of brand
   and model, or an exact manufacturer part number), `interface`
   (`kind:standard`, e.g. `bearing_size:6902`) and `generic`. A user sees
-  verified entries and their own suggestions. `GET /v1/catalog-items/{id}`.
+  verified entries and their own suggestions. `GET /v1/catalog/items/{id}`.
 - Each entry has `subtype` (e.g. `cartridge` vs `cup_and_cone` bearing,
   `drip_wax` lubricant), `mpn` (manufacturer part number), `specs` (other
   data such as bearing dimensions), `interfaces` and `service_intervals`.
@@ -236,8 +241,8 @@ services point to (`catalog_item_id`, `product_id`).
   the part offers there (this hub takes 6902 bearings in `bearing_left`).
   Each slot in `/v1/component-types` lists the `interface_kinds` that must
   match. This is groundwork: nothing checks compatibility yet.
-  `GET /v1/interface-kinds` lists the kinds and their standards,
-  `GET /v1/catalog-types` the catalog types and their subtypes.
+  `GET /v1/catalog/interface-kinds` lists the kinds and their standards,
+  `GET /v1/catalog/types` the catalog types and their subtypes.
 - **Service intervals** are the maker's guidance for an entry, each refining
   a service rule template (see [Templates](#service-rules)).
 

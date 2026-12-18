@@ -7,6 +7,7 @@
 
 mod common;
 
+use api::catalog::InterfaceKind;
 use axum::http::StatusCode;
 use common::Client;
 use serde_json::{Value, json};
@@ -31,7 +32,7 @@ fn models(page: &Value) -> Vec<String> {
 async fn finds_generic_bearing_by_size(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
 
-    let page = client.get("/v1/catalog-items?type=bearing&q=6902").await;
+    let page = client.get("/v1/catalog/items?type=bearing&q=6902").await;
     assert_eq!(page.status, StatusCode::OK);
     assert_eq!(models(&page.body), ["Generic 6902 cartridge bearing"]);
     let bearing = &page.body["items"][0];
@@ -49,7 +50,7 @@ async fn finds_generic_bearing_by_size(db: PgPool) {
 
     // The same through the interface filter and by id.
     let by_interface = client
-        .get("/v1/catalog-items?interface=bearing_size:6902")
+        .get("/v1/catalog/items?interface=bearing_size:6902")
         .await;
     assert_eq!(
         models(&by_interface.body),
@@ -57,7 +58,7 @@ async fn finds_generic_bearing_by_size(db: PgPool) {
     );
     let one = client
         .get(&format!(
-            "/v1/catalog-items/{}",
+            "/v1/catalog/items/{}",
             bearing["id"].as_str().unwrap()
         ))
         .await;
@@ -65,7 +66,7 @@ async fn finds_generic_bearing_by_size(db: PgPool) {
     assert_eq!(&one.body, bearing);
 
     let cup_and_cone = client
-        .get("/v1/catalog-items?type=bearing&subtype=cup_and_cone")
+        .get("/v1/catalog/items?type=bearing&subtype=cup_and_cone")
         .await;
     assert_eq!(cup_and_cone.body["items"].as_array().unwrap().len(), 2);
 }
@@ -73,10 +74,10 @@ async fn finds_generic_bearing_by_size(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn search_is_literal_and_case_insensitive(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
-    let page = client.get("/v1/catalog-items?q=kmc%20x1").await;
+    let page = client.get("/v1/catalog/items?q=kmc%20x1").await;
     assert_eq!(models(&page.body), ["KMC X10", "KMC X11", "KMC X12"]);
     // A wildcard is just a character.
-    let none = client.get("/v1/catalog-items?q=%25").await;
+    let none = client.get("/v1/catalog/items?q=%25").await;
     assert_eq!(models(&none.body), Vec::<String>::new());
     let chain = &page.body["items"][2];
     assert_eq!(
@@ -90,14 +91,14 @@ async fn search_is_literal_and_case_insensitive(db: PgPool) {
 async fn pages_through_entries_in_order(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let mut seen = Vec::new();
-    let mut path = "/v1/catalog-items?generic=true&type=rotor&limit=3".to_owned();
+    let mut path = "/v1/catalog/items?generic=true&type=rotor&limit=3".to_owned();
     loop {
         let page = client.get(&path).await;
         assert_eq!(page.status, StatusCode::OK);
         seen.extend(models(&page.body));
         match page.body["next_cursor"].as_str() {
             Some(c) => {
-                path = format!("/v1/catalog-items?generic=true&type=rotor&limit=3&cursor={c}");
+                path = format!("/v1/catalog/items?generic=true&type=rotor&limit=3&cursor={c}");
             }
             None => break,
         }
@@ -107,8 +108,13 @@ async fn pages_through_entries_in_order(db: PgPool) {
     sorted.sort_by_key(|m| m.to_lowercase());
     assert_eq!(seen, sorted);
 
-    for query in ["interface=nocolon", "cursor=zz", "generic=maybe"] {
-        let reply = client.get(&format!("/v1/catalog-items?{query}")).await;
+    for query in [
+        "interface=nocolon",
+        "interface=nope:1",
+        "cursor=zz",
+        "generic=maybe",
+    ] {
+        let reply = client.get(&format!("/v1/catalog/items?{query}")).await;
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{query}");
     }
 }
@@ -125,20 +131,20 @@ async fn hides_other_users_suggestions(db: PgPool) {
     .await
     .unwrap();
 
-    let mine = client.get("/v1/catalog-items?q=homebrew").await;
+    let mine = client.get("/v1/catalog/items?q=homebrew").await;
     assert_eq!(models(&mine.body), ["Homebrew Paraffin"]);
     assert_eq!(mine.body["items"][0]["verified"], false);
     let id = mine.body["items"][0]["id"].as_str().unwrap().to_owned();
-    let theirs = other.get("/v1/catalog-items?q=homebrew").await;
+    let theirs = other.get("/v1/catalog/items?q=homebrew").await;
     assert_eq!(models(&theirs.body), Vec::<String>::new());
-    let reply = other.get(&format!("/v1/catalog-items/{id}")).await;
+    let reply = other.get(&format!("/v1/catalog/items/{id}")).await;
     assert_eq!(reply.status, StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn lists_types_and_interface_kinds(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
-    let types = client.get("/v1/catalog-types").await.body;
+    let types = client.get("/v1/catalog/types").await.body;
     let bearing = types["items"]
         .as_array()
         .unwrap()
@@ -151,7 +157,7 @@ async fn lists_types_and_interface_kinds(db: PgPool) {
         json!(["cartridge", "angular_contact", "cup_and_cone"])
     );
 
-    let kinds = client.get("/v1/interface-kinds").await.body;
+    let kinds = client.get("/v1/catalog/interface-kinds").await.body;
     assert_eq!(kinds["items"][0]["key"], "bearing_size");
     let axle = kinds["items"]
         .as_array()
@@ -181,4 +187,14 @@ async fn lists_types_and_interface_kinds(db: PgPool) {
         .find(|s| s["key"] == "cassette")
         .unwrap();
     assert_eq!(cassette["interface_kinds"], json!(["freehub_body"]));
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn interface_kinds_in_code_match_the_database(db: PgPool) {
+    let in_db: Vec<String> = sqlx::query_scalar("SELECT key FROM interface_kind ORDER BY position")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    let in_code: Vec<&str> = InterfaceKind::ALL.iter().map(|k| k.as_str()).collect();
+    assert_eq!(in_db, in_code);
 }

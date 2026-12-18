@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    catalog::InterfaceKind,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, Timestamp, nullable},
     mounts,
@@ -58,9 +59,8 @@ pub struct Slot {
     pub component_type: String,
     /// Interface kinds that must match for a part to fit, e.g.
     /// `bearing_size`: the parent offers a standard for this slot, the
-    /// part has one of its own (see `/v1/catalog-items`). Not checked yet.
-    #[schema(example = json!(["bearing_size"]))]
-    pub interface_kinds: Vec<String>,
+    /// part has one of its own (see `/v1/catalog/items`). Not checked yet.
+    pub interface_kinds: Vec<InterfaceKind>,
 }
 
 /// List component types.
@@ -92,7 +92,10 @@ async fn list_component_types(
         by_parent.entry(parent).or_default().push(Slot {
             key,
             component_type,
-            interface_kinds,
+            interface_kinds: interface_kinds
+                .iter()
+                .map(|k| InterfaceKind::from_db(k))
+                .collect::<Result<_, _>>()?,
         });
     }
     let types = rows

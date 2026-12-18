@@ -368,7 +368,7 @@ async fn adopts_templates(db: PgPool) {
 }
 
 async fn catalog_item(client: &Client, query: &str) -> Value {
-    let page = client.get(&format!("/v1/catalog-items?{query}")).await;
+    let page = client.get(&format!("/v1/catalog/items?{query}")).await;
     assert_eq!(page.status, StatusCode::OK);
     page.body["items"][0].clone()
 }

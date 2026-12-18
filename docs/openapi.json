@@ -1040,7 +1040,7 @@
         }
       }
     },
-    "/v1/catalog-types": {
+    "/v1/catalog/types": {
       "get": {
         "tags": [
           "catalog"
@@ -1082,7 +1082,7 @@
         }
       }
     },
-    "/v1/interface-kinds": {
+    "/v1/catalog/interface-kinds": {
       "get": {
         "tags": [
           "catalog"
@@ -1096,7 +1096,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_InterfaceKind"
+                  "$ref": "#/components/schemas/Page_InterfaceKindEntry"
                 }
               }
             }
@@ -1124,7 +1124,7 @@
         }
       }
     },
-    "/v1/catalog-items": {
+    "/v1/catalog/items": {
       "get": {
         "tags": [
           "catalog"
@@ -1245,7 +1245,7 @@
         }
       }
     },
-    "/v1/catalog-items/{id}": {
+    "/v1/catalog/items/{id}": {
       "get": {
         "tags": [
           "catalog"
@@ -5148,7 +5148,7 @@
           },
           "type": {
             "type": "string",
-            "description": "Catalog type, see `/v1/catalog-types`.",
+            "description": "Catalog type, see `/v1/catalog/types`.",
             "example": "bearing"
           },
           "subtype": {
@@ -6322,8 +6322,7 @@
             "example": null
           },
           "kind": {
-            "type": "string",
-            "example": "bearing_size"
+            "$ref": "#/components/schemas/InterfaceKind"
           },
           "standard": {
             "type": "string",
@@ -6332,16 +6331,31 @@
         }
       },
       "InterfaceKind": {
+        "type": "string",
+        "description": "A kind of interface between parts. Fixed in code: the compatibility\ncheck will match on it. The standards of each kind are data.",
+        "enum": [
+          "bearing_size",
+          "axle",
+          "wheel_size",
+          "freehub_body",
+          "chain_speed",
+          "rotor_mount",
+          "rotor_size",
+          "bb_shell",
+          "headset_upper",
+          "headset_lower"
+        ]
+      },
+      "InterfaceKindEntry": {
         "type": "object",
-        "description": "A kind of interface between parts and its standards.",
+        "description": "An interface kind with its standards.",
         "required": [
           "key",
           "standards"
         ],
         "properties": {
           "key": {
-            "type": "string",
-            "example": "bearing_size"
+            "$ref": "#/components/schemas/InterfaceKind"
           },
           "standards": {
             "type": "array",
@@ -7047,7 +7061,7 @@
                 },
                 "type": {
                   "type": "string",
-                  "description": "Catalog type, see `/v1/catalog-types`.",
+                  "description": "Catalog type, see `/v1/catalog/types`.",
                   "example": "bearing"
                 },
                 "subtype": {
@@ -7341,7 +7355,7 @@
           }
         }
       },
-      "Page_InterfaceKind": {
+      "Page_InterfaceKindEntry": {
         "type": "object",
         "required": [
           "items"
@@ -7351,15 +7365,14 @@
             "type": "array",
             "items": {
               "type": "object",
-              "description": "A kind of interface between parts and its standards.",
+              "description": "An interface kind with its standards.",
               "required": [
                 "key",
                 "standards"
               ],
               "properties": {
                 "key": {
-                  "type": "string",
-                  "example": "bearing_size"
+                  "$ref": "#/components/schemas/InterfaceKind"
                 },
                 "standards": {
                   "type": "array",
@@ -8333,12 +8346,9 @@
           "interface_kinds": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/InterfaceKind"
             },
-            "description": "Interface kinds that must match for a part to fit, e.g.\n`bearing_size`: the parent offers a standard for this slot, the\npart has one of its own (see `/v1/catalog-items`). Not checked yet.",
-            "example": [
-              "bearing_size"
-            ]
+            "description": "Interface kinds that must match for a part to fit, e.g.\n`bearing_size`: the parent offers a standard for this slot, the\npart has one of its own (see `/v1/catalog/items`). Not checked yet."
           }
         }
       },

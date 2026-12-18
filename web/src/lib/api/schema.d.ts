@@ -187,7 +187,7 @@ export interface paths {
 		patch: operations['update_bike'];
 		trace?: never;
 	};
-	'/v1/catalog-types': {
+	'/v1/catalog/types': {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -207,7 +207,7 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	'/v1/interface-kinds': {
+	'/v1/catalog/interface-kinds': {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -228,7 +228,7 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	'/v1/catalog-items': {
+	'/v1/catalog/items': {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -249,7 +249,7 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	'/v1/catalog-items/{id}': {
+	'/v1/catalog/items/{id}': {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -1060,7 +1060,7 @@ export interface components {
 			/** Format: uuid */
 			id: string;
 			/**
-			 * @description Catalog type, see `/v1/catalog-types`.
+			 * @description Catalog type, see `/v1/catalog/types`.
 			 * @example bearing
 			 */
 			type: string;
@@ -1532,15 +1532,29 @@ export interface components {
 			 * @example null
 			 */
 			slot?: string | null;
-			/** @example bearing_size */
-			kind: string;
+			kind: components['schemas']['InterfaceKind'];
 			/** @example 6902 */
 			standard: string;
 		};
-		/** @description A kind of interface between parts and its standards. */
-		InterfaceKind: {
-			/** @example bearing_size */
-			key: string;
+		/**
+		 * @description A kind of interface between parts. Fixed in code: the compatibility
+		 *     check will match on it. The standards of each kind are data.
+		 * @enum {string}
+		 */
+		InterfaceKind:
+			| 'bearing_size'
+			| 'axle'
+			| 'wheel_size'
+			| 'freehub_body'
+			| 'chain_speed'
+			| 'rotor_mount'
+			| 'rotor_size'
+			| 'bb_shell'
+			| 'headset_upper'
+			| 'headset_lower';
+		/** @description An interface kind with its standards. */
+		InterfaceKindEntry: {
+			key: components['schemas']['InterfaceKind'];
 			/** @description In display order. */
 			standards: components['schemas']['InterfaceStandard'][];
 		};
@@ -1820,7 +1834,7 @@ export interface components {
 				/** Format: uuid */
 				id: string;
 				/**
-				 * @description Catalog type, see `/v1/catalog-types`.
+				 * @description Catalog type, see `/v1/catalog/types`.
 				 * @example bearing
 				 */
 				type: string;
@@ -1936,10 +1950,9 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
-		Page_InterfaceKind: {
+		Page_InterfaceKindEntry: {
 			items: {
-				/** @example bearing_size */
-				key: string;
+				key: components['schemas']['InterfaceKind'];
 				/** @description In display order. */
 				standards: components['schemas']['InterfaceStandard'][];
 			}[];
@@ -2397,12 +2410,9 @@ export interface components {
 			/**
 			 * @description Interface kinds that must match for a part to fit, e.g.
 			 *     `bearing_size`: the parent offers a standard for this slot, the
-			 *     part has one of its own (see `/v1/catalog-items`). Not checked yet.
-			 * @example [
-			 *       "bearing_size"
-			 *     ]
+			 *     part has one of its own (see `/v1/catalog/items`). Not checked yet.
 			 */
-			interface_kinds: string[];
+			interface_kinds: components['schemas']['InterfaceKind'][];
 		};
 		/**
 		 * @description Where an activity came from.
@@ -3490,7 +3500,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['Page_InterfaceKind'];
+					'application/json': components['schemas']['Page_InterfaceKindEntry'];
 				};
 			};
 			/** @description Missing or invalid session */
