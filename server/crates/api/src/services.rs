@@ -59,7 +59,8 @@ pub enum MeasurementKind {
     ChainElongation,
     /// Remaining tread depth of a tyre in millimetres.
     TreadDepth,
-    /// Brake pad thickness in millimetres.
+    /// Brake pad friction material in millimetres, without the backing
+    /// plate (pad with plate minus plate alone), since plates differ.
     PadThickness,
     /// Brake rotor thickness in millimetres.
     RotorThickness,
