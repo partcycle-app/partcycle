@@ -9,10 +9,12 @@ on:
     branches: [main]
     paths:
       - 'server/**'
+      - 'web/**'
       - '.github/workflows/**'
   pull_request:
     paths:
       - 'server/**'
+      - 'web/**'
       - '.github/workflows/**'
   schedule:
     # Weekly, like the default setup: new queries find old code too.
@@ -35,7 +37,7 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      languages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["actions","rust"]' }}
+      languages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["actions","javascript-typescript","rust"]' }}
     steps:
       - if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@v4
@@ -44,6 +46,8 @@ jobs:
           filters: |
             actions:
               - '.github/workflows/**'
+            javascript-typescript:
+              - 'web/**'
             rust:
               - 'server/**'
 

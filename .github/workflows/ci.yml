@@ -7,6 +7,7 @@ on:
     # SHA-256 commits on push. Keep in sync with the filter below.
     paths:
       - 'server/**'
+      - 'web/**'
       - 'docs/openapi.json'
       - '.github/workflows/ci.yml'
   pull_request:
@@ -30,6 +31,7 @@ jobs:
       pull-requests: read
     outputs:
       server: ${{ steps.filter.outputs.server }}
+      web: ${{ steps.filter.outputs.web }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -38,6 +40,10 @@ jobs:
           filters: |
             server:
               - 'server/**'
+              - 'docs/openapi.json'
+              - '.github/workflows/ci.yml'
+            web:
+              - 'web/**'
               - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
 
@@ -90,3 +96,31 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t flint-api server
+
+  web:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.web == 'true') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
+      # The API types must match docs/openapi.json, which the server generates.
+      - name: API types up to date
+        run: |
+          pnpm api:types
+          git diff --exit-code -- src/lib/api/schema.d.ts

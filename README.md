@@ -90,7 +90,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 | `server/crates/api` | HTTP API (axum), config, login, usage calculation, background jobs |
 | `server/crates/import` | Reading activity files (FIT, GPX, TCX) and Strava exports, without HTTP or database |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
-| `web/` | Web frontend (Svelte), not started yet |
+| `web/` | Web app (SvelteKit single-page app), see [web/README.md](web/README.md) |
 | `docs/` | API conventions and other developer docs |
 | `compose.yaml` | Postgres for development, base for self-hosting |
 
