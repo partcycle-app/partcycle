@@ -158,6 +158,27 @@ comes as another key next to it.
   setting to its default. Unknown channels, kinds or fields are
   `422 invalid_body`.
 
+### Remind me later
+
+`POST /v1/notifications/{id}/snooze {"until": ...}` puts a notification
+off until `until` (15 minutes to 30 days ahead; `422 invalid_until`).
+Nothing else changes: a due service rule stays due (to push the rule
+itself back, see [deferrals](#service-rules)). At that time the
+notification comes again on the user's channels as a new notification
+made from the current state, e.g. only the rules still due with their
+usage by then, or not at all if nothing applies any more. Snoozing again
+before then moves the time; once it came back, `409 already_resurfaced`
+(snooze the new one). Kinds to act on (`service_due`,
+`activity_conflicts`) can be snoozed, news cannot (`409 not_snoozable`).
+Clients offer presets such as "tomorrow morning" or "in 3 days" and send
+the resulting time.
+
+The snooze lives in the core; channels only offer the action. An email
+links to `WEB_URL/notifications/{id}/snooze?token=...`, a web page that
+lets the user pick the time and posts it with `token` instead of a
+session. The token is random per delivery (only its hash is stored) and
+works only for that notification. Push will offer the same as an action.
+
 ## Bikes and components
 
 Everything that can be mounted is a component, the bike included. Usage

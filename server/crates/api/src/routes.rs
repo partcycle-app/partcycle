@@ -5,7 +5,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
     AppState, activities, auth, bikes, components, conflicts, deferrals, file_import, integrations,
-    mounts, notification_settings,
+    mounts, notification_settings, notification_snooze,
     openapi::{self, ApiDoc},
     service_rules, services, strava_imports,
 };
@@ -26,7 +26,8 @@ pub fn api_router() -> OpenApiRouter<AppState> {
             .merge(deferrals::router())
             .merge(strava_imports::router())
             .merge(integrations::router())
-            .merge(notification_settings::router()),
+            .merge(notification_settings::router())
+            .merge(notification_snooze::router()),
     )
 }
 

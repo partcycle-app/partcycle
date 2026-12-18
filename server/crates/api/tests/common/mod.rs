@@ -55,6 +55,9 @@ impl Reply {
     }
 }
 
+/// Where links in emails point in tests.
+pub const WEB_URL: &str = "https://app.example";
+
 impl Client {
     pub fn new(db: PgPool) -> Self {
         Self::with_imports(db, |_| {})
@@ -79,7 +82,15 @@ impl Client {
         let spool = tempfile::tempdir().unwrap();
         let mut imports = ImportConfig::with_spool_dir(spool.path().to_owned());
         change(&mut imports);
-        let state = AppState::new(db.clone(), mailer, true, imports, integrations).unwrap();
+        let state = AppState::new(
+            db.clone(),
+            mailer,
+            true,
+            imports,
+            integrations,
+            Some(WEB_URL.to_owned()),
+        )
+        .unwrap();
         Self {
             app: routes::router(state.clone()),
             outbox,

@@ -12,6 +12,11 @@
 //!   channel the user wants it on. Each job calls [`Notifier::deliver`],
 //!   which hands it to that channel's transport and marks the delivery done.
 //!
+//! "Remind me later" ([`snooze`]) puts a notification off until a later
+//! time; then it comes again as a new notification made from the current
+//! state, if it still applies. Channels only offer the action (a link in an
+//! email, later a push action) through [`Actions`].
+//!
 //! A job that runs again after a crash finds the mark and sends nothing;
 //! only a crash between "accepted" and the mark repeats a send, which the
 //! transport can let its receiver drop by the notification's id (for email,
@@ -19,6 +24,7 @@
 
 pub mod email;
 pub mod service_due;
+pub mod snooze;
 mod transport;
 
 use anyhow::Context as _;
@@ -30,7 +36,8 @@ use uuid::Uuid;
 pub use self::{
     email::EmailTransport,
     service_due::ServiceDue,
-    transport::{AnyTransport, Recipient, Transport},
+    snooze::{Resurface, ResurfaceWorker},
+    transport::{Actions, AnyTransport, Recipient, Transport},
 };
 
 pub const QUEUE: &str = "notifications";
@@ -78,6 +85,15 @@ impl Kind {
             Self::ServiceDue => "service_due",
             Self::ActivityConflicts => "activity_conflicts",
             Self::ImportFinished => "import_finished",
+        }
+    }
+
+    /// Whether the user can put it off until later ("remind me later"):
+    /// things to act on can, mere news cannot.
+    pub fn snoozable(self) -> bool {
+        match self {
+            Self::ServiceDue | Self::ActivityConflicts => true,
+            Self::ImportFinished => false,
         }
     }
 
@@ -133,13 +149,27 @@ impl Notifier {
         user_id: Uuid,
         notification: &Notification,
     ) -> anyhow::Result<Uuid> {
+        Self::create_from(tx, jobs, user_id, notification, None).await
+    }
+
+    /// [`create`](Self::create), showing the snoozed notification
+    /// `snoozed_from` again if given.
+    pub(crate) async fn create_from(
+        tx: &mut Transaction<'_, Postgres>,
+        jobs: &riverqueue::Client,
+        user_id: Uuid,
+        notification: &Notification,
+        snoozed_from: Option<Uuid>,
+    ) -> anyhow::Result<Uuid> {
         let kind = notification.kind();
         let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO notification (user_id, kind, content) VALUES ($1, $2, $3) RETURNING id",
+            "INSERT INTO notification (user_id, kind, content, snoozed_from)
+             VALUES ($1, $2, $3, $4) RETURNING id",
         )
         .bind(user_id)
         .bind(kind.as_str())
         .bind(SqlJson(notification))
+        .bind(snoozed_from)
         .fetch_one(&mut **tx)
         .await?;
         for channel in Channel::ALL {
@@ -228,7 +258,16 @@ impl Notifier {
             .find(|t| t.channel() == channel)
             .with_context(|| format!("no transport for channel {}", channel.as_str()))?;
         let to = Recipient { user_id, email };
-        transport.send(notification_id, &to, &notification).await?;
+        let actions = Actions {
+            snooze_token: if notification.kind().snoozable() {
+                Some(snooze::new_link_token(&self.db, notification_id, channel).await?)
+            } else {
+                None
+            },
+        };
+        transport
+            .send(notification_id, &to, &notification, &actions)
+            .await?;
 
         sqlx::query(
             "UPDATE notification_delivery SET delivered_at = now(), error = NULL

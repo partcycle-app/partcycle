@@ -880,6 +880,31 @@ export interface paths {
 		patch: operations['update_settings'];
 		trace?: never;
 	};
+	'/v1/notifications/{id}/snooze': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Remind me later.
+		 * @description Puts a notification off until `until`. Nothing else changes: a due
+		 *     service rule stays due. At that time the notification comes again on the
+		 *     user's channels as a new notification with the current state (e.g. only
+		 *     the rules still due, with their usage by then), or not at all if nothing
+		 *     applies any more. Snoozing again before then moves the time. Works with
+		 *     a session or with the `token` from a link in the delivered message.
+		 */
+		post: operations['snooze_notification'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2384,6 +2409,31 @@ export interface components {
 			 * @example bearing
 			 */
 			component_type: string;
+		};
+		SnoozeRequest: {
+			/**
+			 * @description When to be reminded again: 15 minutes to 30 days ahead, in whole
+			 *     seconds. Clients offer presets such as tomorrow morning or in three
+			 *     days, in the user's time zone.
+			 */
+			until: components['schemas']['Timestamp'];
+			/**
+			 * @description The token from a link in a delivered message (e.g. the email's
+			 *     "remind me later" link), instead of a session.
+			 */
+			token?: string | null;
+		};
+		/** @description A notification put off until later. */
+		SnoozedNotification: {
+			/** Format: uuid */
+			id: string;
+			/**
+			 * @description Its kind, e.g. `service_due`.
+			 * @example service_due
+			 */
+			kind: string;
+			/** @description When it comes again, if it still applies then. */
+			snoozed_until: components['schemas']['Timestamp'];
 		};
 		/**
 		 * @description Where an activity came from.
@@ -6302,6 +6352,78 @@ export interface operations {
 				};
 			};
 			/** @description `invalid_body`, e.g. an unknown channel or kind */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	snooze_notification: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SnoozeRequest'];
+			};
+		};
+		responses: {
+			/** @description Snoozed */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['SnoozedNotification'];
+				};
+			};
+			/** @description Neither a valid session nor a valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_snoozable`: news such as a finished import cannot be put off; `already_resurfaced`: it came back already, snooze the new one */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `invalid_until` */
 			422: {
 				headers: {
 					[name: string]: unknown;

@@ -381,6 +381,8 @@ pub(crate) enum Filter {
     Rule { user_id: Uuid, id: Uuid },
     /// Rules that send reminders, on components in use, of every user.
     Reminders,
+    /// The same for one user.
+    UserReminders(Uuid),
 }
 
 pub(crate) async fn load(db: &mut PgConnection, filter: Filter) -> sqlx::Result<Vec<RuleRow>> {
@@ -388,11 +390,12 @@ pub(crate) async fn load(db: &mut PgConnection, filter: Filter) -> sqlx::Result<
         Filter::User(_) => "c.user_id = $1",
         Filter::Rule { .. } => "c.user_id = $1 AND r.id = $2",
         Filter::Reminders => "r.notify AND c.retired_at IS NULL",
+        Filter::UserReminders(_) => "c.user_id = $1 AND r.notify AND c.retired_at IS NULL",
     };
     let sql = RULES_SQL.replace("{filter}", condition);
     let query = sqlx::query_as(AssertSqlSafe(sql));
     let query = match filter {
-        Filter::User(user_id) => query.bind(user_id),
+        Filter::User(user_id) | Filter::UserReminders(user_id) => query.bind(user_id),
         Filter::Rule { user_id, id } => query.bind(user_id).bind(id),
         Filter::Reminders => query,
     };
