@@ -26,8 +26,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On pull requests, analyse only the languages whose files changed: a
+  # workflow-only change needs no Rust analysis and vice versa. Pushes and the
+  # weekly run analyse both (dorny/paths-filter cannot diff SHA-256 commits on
+  # push, and main needs a baseline for every language anyway).
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      languages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["actions","rust"]' }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            actions:
+              - '.github/workflows/**'
+            rust:
+              - 'server/**'
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
+    if: needs.changes.outputs.languages != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, rust]
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
     steps:
       - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
