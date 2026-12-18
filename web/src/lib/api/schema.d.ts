@@ -880,6 +880,27 @@ export interface paths {
 		patch: operations['update_settings'];
 		trace?: never;
 	};
+	'/v1/notifications/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get a notification.
+		 * @description For the page an email's "remind me later" link opens (with `token`),
+		 *     and later an inbox in the apps.
+		 */
+		get: operations['get_notification'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/notifications/{id}/snooze': {
 		parameters: {
 			query?: never;
@@ -891,7 +912,8 @@ export interface paths {
 		put?: never;
 		/**
 		 * Remind me later.
-		 * @description Puts a notification off until `until`. Nothing else changes: a due
+		 * @description Puts a notification off until `until`, all of it or only some `items`
+		 *     (e.g. one of several due parts). Nothing else changes: a due
 		 *     service rule stays due. At that time the notification comes again on the
 		 *     user's channels as a new notification with the current state (e.g. only
 		 *     the rules still due, with their usage by then), or not at all if nothing
@@ -899,7 +921,12 @@ export interface paths {
 		 *     a session or with the `token` from a link in the delivered message.
 		 */
 		post: operations['snooze_notification'];
-		delete?: never;
+		/**
+		 * Undo "remind me later".
+		 * @description For the undo in the confirmation toast: the notification no longer
+		 *     comes again. `409 already_resurfaced` once it came back.
+		 */
+		delete: operations['unsnooze_notification'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -1458,6 +1485,25 @@ export interface components {
 			/** @description When it was taken apart. */
 			at: components['schemas']['Timestamp'];
 		};
+		/** @description One due service rule. */
+		DueItem: {
+			/**
+			 * Format: uuid
+			 * @description The rule, to look at it again when the user snoozed the reminder.
+			 *     Missing in reminders from before snoozing existed.
+			 */
+			rule_id?: string | null;
+			component: string;
+			/** @description The bike the component hangs on, if any. */
+			bike?: string | null;
+			/** @description Service kind, e.g. `sealant_refresh`. */
+			kind: string;
+			/**
+			 * @description E.g. `520 of 500 km, 12 of 30 days since 1 Mar 2027`, in the user's
+			 *     unit system.
+			 */
+			details: string;
+		};
 		/** @description Merge patch of the shared fields: absent keeps, `null` clears. */
 		FieldsPatch: {
 			name?: string | null;
@@ -1739,6 +1785,14 @@ export interface components {
 			initial_moving_time?: number;
 			notes?: string | null;
 		};
+		/**
+		 * @description What happened, without any channel in mind. Stored as JSON, tagged
+		 *     by kind.
+		 */
+		Notification: components['schemas']['ServiceDue'] & {
+			/** @enum {string} */
+			kind: 'service_due';
+		};
 		/** @description The user's notification settings. */
 		NotificationSettings: {
 			/** @description Each channel as a whole. */
@@ -1748,6 +1802,29 @@ export interface components {
 			 *     channel itself is enabled; clients show it as off otherwise.
 			 */
 			kinds: components['schemas']['Kinds'];
+		};
+		/** @description A notification sent to the user. */
+		NotificationView: {
+			/** Format: uuid */
+			id: string;
+			/**
+			 * @description What it says, tagged by `kind`. For `service_due`, `items` lists the
+			 *     rules, each with its `rule_id` to snooze it alone.
+			 */
+			content: components['schemas']['Notification'];
+			created_at: components['schemas']['Timestamp'];
+			/** @description Whether it can be put off ("remind me later"). */
+			snoozable: boolean;
+			snoozed_until?: components['schemas']['Timestamp'] | null;
+			/** @description Which items come again; `null`: all. */
+			snoozed_items?: string[] | null;
+			resurfaced_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * Format: int64
+			 * @description How many times this was snoozed before (it repeats a snoozed one,
+			 *     which repeated ...). Clients can drop presets they offer only once.
+			 */
+			snooze_count: number;
 		};
 		/**
 		 * @description What happened to one ride (or one file that could not be read).
@@ -2324,6 +2401,10 @@ export interface components {
 			/** @description Measurements taken at this service. */
 			measurements: components['schemas']['Measurement'][];
 		};
+		/** @description One or more service rules of a user that became due. */
+		ServiceDue: {
+			items: components['schemas']['DueItem'][];
+		};
 		/** @description A measurement taken at the service, at the service's time. */
 		ServiceMeasurement: {
 			kind: components['schemas']['MeasurementKind'];
@@ -2418,6 +2499,11 @@ export interface components {
 			 */
 			until: components['schemas']['Timestamp'];
 			/**
+			 * @description Only these items come again (for `service_due`: rule ids from
+			 *     `content.items`); the user dealt with the others. Default: all.
+			 */
+			items?: string[] | null;
+			/**
 			 * @description The token from a link in a delivered message (e.g. the email's
 			 *     "remind me later" link), instead of a session.
 			 */
@@ -2434,6 +2520,8 @@ export interface components {
 			kind: string;
 			/** @description When it comes again, if it still applies then. */
 			snoozed_until: components['schemas']['Timestamp'];
+			/** @description Which items come again; `null`: all. */
+			snoozed_items?: string[] | null;
 		};
 		/**
 		 * @description Where an activity came from.
@@ -6371,6 +6459,59 @@ export interface operations {
 			};
 		};
 	};
+	get_notification: {
+		parameters: {
+			query?: {
+				/** @description The token from a link in the delivered message, instead of a session. */
+				token?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The notification */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['NotificationView'];
+				};
+			};
+			/** @description Neither a valid session nor a valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	snooze_notification: {
 		parameters: {
 			query?: never;
@@ -6423,8 +6564,68 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `invalid_until` */
+			/** @description `invalid_until` or `invalid_items` */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	unsnooze_notification: {
+		parameters: {
+			query?: {
+				/** @description The token from a link in the delivered message, instead of a session. */
+				token?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No longer snoozed */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Neither a valid session nor a valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `already_resurfaced` */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

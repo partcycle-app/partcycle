@@ -4729,13 +4729,95 @@
         }
       }
     },
+    "/v1/notifications/{id}": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Get a notification.",
+        "description": "For the page an email's \"remind me later\" link opens (with `token`),\nand later an inbox in the apps.",
+        "operationId": "get_notification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Notification id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from a link in the delivered message, instead of a session.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Neither a valid session nor a valid `token`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/v1/notifications/{id}/snooze": {
       "post": {
         "tags": [
           "notifications"
         ],
         "summary": "Remind me later.",
-        "description": "Puts a notification off until `until`. Nothing else changes: a due\nservice rule stays due. At that time the notification comes again on the\nuser's channels as a new notification with the current state (e.g. only\nthe rules still due, with their usage by then), or not at all if nothing\napplies any more. Snoozing again before then moves the time. Works with\na session or with the `token` from a link in the delivered message.",
+        "description": "Puts a notification off until `until`, all of it or only some `items`\n(e.g. one of several due parts). Nothing else changes: a due\nservice rule stays due. At that time the notification comes again on the\nuser's channels as a new notification with the current state (e.g. only\nthe rules still due, with their usage by then), or not at all if nothing\napplies any more. Snoozing again before then moves the time. Works with\na session or with the `token` from a link in the delivered message.",
         "operationId": "snooze_notification",
         "parameters": [
           {
@@ -4801,7 +4883,90 @@
             }
           },
           "422": {
-            "description": "`invalid_until`",
+            "description": "`invalid_until` or `invalid_items`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Undo \"remind me later\".",
+        "description": "For the undo in the confirmation toast: the notification no longer\ncomes again. `409 already_resurfaced` once it came back.",
+        "operationId": "unsnooze_notification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Notification id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from a link in the delivered message, instead of a session.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No longer snoozed"
+          },
+          "401": {
+            "description": "Neither a valid session nor a valid `token`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_resurfaced`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6080,6 +6245,43 @@
           }
         }
       },
+      "DueItem": {
+        "type": "object",
+        "description": "One due service rule.",
+        "required": [
+          "component",
+          "kind",
+          "details"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The rule, to look at it again when the user snoozed the reminder.\nMissing in reminders from before snoozing existed."
+          },
+          "component": {
+            "type": "string"
+          },
+          "bike": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bike the component hangs on, if any."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Service kind, e.g. `sealant_refresh`."
+          },
+          "details": {
+            "type": "string",
+            "description": "E.g. `520 of 500 km, 12 of 30 days since 1 Mar 2027`, in the user's\nunit system."
+          }
+        }
+      },
       "FieldsPatch": {
         "type": "object",
         "description": "Merge patch of the shared fields: absent keeps, `null` clears.",
@@ -6792,6 +6994,34 @@
           }
         }
       },
+      "Notification": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceDue",
+                "description": "Service rules that became due."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "service_due"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Service rules that became due."
+          }
+        ],
+        "description": "What happened, without any channel in mind. Stored as JSON, tagged\nby kind."
+      },
       "NotificationSettings": {
         "type": "object",
         "description": "The user's notification settings.",
@@ -6807,6 +7037,72 @@
           "kinds": {
             "$ref": "#/components/schemas/Kinds",
             "description": "Each kind of notification per channel. Applies only while the\nchannel itself is enabled; clients show it as off otherwise."
+          }
+        }
+      },
+      "NotificationView": {
+        "type": "object",
+        "description": "A notification sent to the user.",
+        "required": [
+          "id",
+          "content",
+          "created_at",
+          "snoozable",
+          "snooze_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "$ref": "#/components/schemas/Notification",
+            "description": "What it says, tagged by `kind`. For `service_due`, `items` lists the\nrules, each with its `rule_id` to snooze it alone."
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "snoozable": {
+            "type": "boolean",
+            "description": "Whether it can be put off (\"remind me later\")."
+          },
+          "snoozed_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it comes again, if snoozed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snoozed_items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Which items come again; `null`: all."
+          },
+          "resurfaced_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it came again (or was found to no longer apply)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snooze_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many times this was snoozed before (it repeats a snoozed one,\nwhich repeated ...). Clients can drop presets they offer only once."
           }
         }
       },
@@ -8135,6 +8431,21 @@
           }
         }
       },
+      "ServiceDue": {
+        "type": "object",
+        "description": "One or more service rules of a user that became due.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DueItem"
+            }
+          }
+        }
+      },
       "ServiceMeasurement": {
         "type": "object",
         "description": "A measurement taken at the service, at the service's time.",
@@ -8338,6 +8649,17 @@
             "$ref": "#/components/schemas/Timestamp",
             "description": "When to be reminded again: 15 minutes to 30 days ahead, in whole\nseconds. Clients offer presets such as tomorrow morning or in three\ndays, in the user's time zone."
           },
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only these items come again (for `service_due`: rule ids from\n`content.items`); the user dealt with the others. Default: all."
+          },
           "token": {
             "type": [
               "string",
@@ -8368,6 +8690,17 @@
           "snoozed_until": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When it comes again, if it still applies then."
+          },
+          "snoozed_items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Which items come again; `null`: all."
           }
         }
       },

@@ -5,6 +5,9 @@
 ALTER TABLE notification
     -- When to show it again; a job is scheduled for that time.
     ADD COLUMN snoozed_until timestamptz,
+    -- Only these of its items come again (e.g. the rule ids of a
+    -- service_due reminder); NULL: all of them.
+    ADD COLUMN snoozed_items uuid[],
     -- When it was shown again (or found to no longer apply). A notification
     -- comes back once; the new one can be snoozed in turn.
     ADD COLUMN resurfaced_at timestamptz,

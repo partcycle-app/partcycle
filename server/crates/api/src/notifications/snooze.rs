@@ -37,32 +37,38 @@ pub enum SnoozeError {
     AlreadyResurfaced,
     /// `until` is less than [`MIN_DELAY`] or more than [`MAX_DELAY`] ahead.
     InvalidUntil,
+    /// `items` is empty or names something the notification does not list.
+    InvalidItems,
 }
 
 /// A notification put off until later.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snoozed {
     pub id: Uuid,
     pub kind: Kind,
     pub until: OffsetDateTime,
+    /// The items that come again; `None`: all.
+    pub items: Option<Vec<Uuid>>,
 }
 
 /// Puts `user_id`'s notification `id` off until `until` (whole seconds),
-/// inside `tx`. A later call before that time moves it.
+/// inside `tx`: all its items, or only `items` (see
+/// [`Notification::item_ids`]). A later call before that time replaces it.
 pub async fn snooze(
     tx: &mut Transaction<'_, Postgres>,
     jobs: &riverqueue::Client,
     user_id: Uuid,
     id: Uuid,
     until: OffsetDateTime,
+    items: Option<Vec<Uuid>>,
     now: OffsetDateTime,
 ) -> anyhow::Result<Result<Snoozed, SnoozeError>> {
     let until = until.replace_nanosecond(0)?;
     if until < now + MIN_DELAY || until > now + MAX_DELAY {
         return Ok(Err(SnoozeError::InvalidUntil));
     }
-    let row: Option<(String, Option<OffsetDateTime>)> = sqlx::query_as(
-        "SELECT kind, resurfaced_at FROM notification
+    let row: Option<(String, SqlJson<Notification>, Option<OffsetDateTime>)> = sqlx::query_as(
+        "SELECT kind, content, resurfaced_at FROM notification
          WHERE id = $1 AND user_id = $2
          FOR UPDATE",
     )
@@ -70,7 +76,7 @@ pub async fn snooze(
     .bind(user_id)
     .fetch_optional(&mut **tx)
     .await?;
-    let Some((kind, resurfaced_at)) = row else {
+    let Some((kind, SqlJson(content), resurfaced_at)) = row else {
         return Ok(Err(SnoozeError::NotFound));
     };
     let Some(kind) = Kind::ALL.into_iter().find(|k| k.as_str() == kind) else {
@@ -82,9 +88,19 @@ pub async fn snooze(
     if resurfaced_at.is_some() {
         return Ok(Err(SnoozeError::AlreadyResurfaced));
     }
-    sqlx::query("UPDATE notification SET snoozed_until = $2 WHERE id = $1")
+    let mut items = items;
+    if let Some(items) = &mut items {
+        let listed = content.item_ids();
+        items.sort_unstable();
+        items.dedup();
+        if items.is_empty() || items.iter().any(|i| !listed.contains(i)) {
+            return Ok(Err(SnoozeError::InvalidItems));
+        }
+    }
+    sqlx::query("UPDATE notification SET snoozed_until = $2, snoozed_items = $3 WHERE id = $1")
         .bind(id)
         .bind(until)
+        .bind(items.as_deref())
         .execute(&mut **tx)
         .await?;
     let at = riverqueue::jiff::Timestamp::from_second(until.unix_timestamp())?;
@@ -95,7 +111,96 @@ pub async fn snooze(
     .opts(InsertOpts::default().with_scheduled_at(at))
     .tx(&mut *tx)
     .await?;
-    Ok(Ok(Snoozed { id, kind, until }))
+    Ok(Ok(Snoozed {
+        id,
+        kind,
+        until,
+        items,
+    }))
+}
+
+/// A notification as the user sees it when deciding about it, e.g. on the
+/// page an email's "remind me later" link opens.
+#[derive(Debug, Clone)]
+pub struct View {
+    pub id: Uuid,
+    pub content: Notification,
+    pub created_at: OffsetDateTime,
+    pub snoozed_until: Option<OffsetDateTime>,
+    pub snoozed_items: Option<Vec<Uuid>>,
+    pub resurfaced_at: Option<OffsetDateTime>,
+    /// How many times what it says was snoozed before it (the chain of
+    /// `snoozed_from`).
+    pub snooze_count: i64,
+}
+
+/// `user_id`'s notification `id`.
+pub async fn view(db: &PgPool, user_id: Uuid, id: Uuid) -> sqlx::Result<Option<View>> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        content: SqlJson<Notification>,
+        created_at: OffsetDateTime,
+        snoozed_until: Option<OffsetDateTime>,
+        snoozed_items: Option<Vec<Uuid>>,
+        resurfaced_at: Option<OffsetDateTime>,
+        snooze_count: i64,
+    }
+    let row: Option<Row> = sqlx::query_as(
+        "WITH RECURSIVE chain (id, depth) AS (
+             SELECT snoozed_from, 1 FROM notification WHERE id = $1 AND user_id = $2
+           UNION ALL
+             SELECT n.snoozed_from, c.depth + 1
+             FROM chain c JOIN notification n ON n.id = c.id
+             WHERE c.depth < 100
+         )
+         SELECT n.content, n.created_at, n.snoozed_until, n.snoozed_items, n.resurfaced_at,
+                (SELECT count(*) FROM chain WHERE id IS NOT NULL) AS snooze_count
+         FROM notification n
+         WHERE n.id = $1 AND n.user_id = $2",
+    )
+    .bind(id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|r| View {
+        id,
+        content: r.content.0,
+        created_at: r.created_at,
+        snoozed_until: r.snoozed_until,
+        snoozed_items: r.snoozed_items,
+        resurfaced_at: r.resurfaced_at,
+        snooze_count: r.snooze_count,
+    }))
+}
+
+/// Undoes a snooze of `user_id`'s notification `id`: it no longer comes
+/// again (its pending job finds nothing to do). Fine if it was not snoozed.
+pub async fn unsnooze(
+    db: &PgPool,
+    user_id: Uuid,
+    id: Uuid,
+) -> sqlx::Result<Result<(), SnoozeError>> {
+    let row: Option<Option<OffsetDateTime>> = sqlx::query_scalar(
+        "WITH target AS (
+             SELECT id, resurfaced_at FROM notification
+             WHERE id = $1 AND user_id = $2
+             FOR UPDATE
+         ), cleared AS (
+             UPDATE notification n SET snoozed_until = NULL, snoozed_items = NULL
+             FROM target t
+             WHERE n.id = t.id AND t.resurfaced_at IS NULL
+         )
+         SELECT resurfaced_at FROM target",
+    )
+    .bind(id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    Ok(match row {
+        None => Err(SnoozeError::NotFound),
+        Some(Some(_)) => Err(SnoozeError::AlreadyResurfaced),
+        Some(None) => Ok(()),
+    })
 }
 
 /// The user and notification a link token from a delivered message stands
@@ -142,10 +247,11 @@ async fn refresh(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
     notification: &Notification,
+    only: Option<&[Uuid]>,
     now: OffsetDateTime,
 ) -> anyhow::Result<Option<Notification>> {
     Ok(match notification {
-        Notification::ServiceDue(due) => reminders::still_due(tx, user_id, due, now)
+        Notification::ServiceDue(due) => reminders::still_due(tx, user_id, due, only, now)
             .await?
             .map(Notification::ServiceDue),
     })
@@ -200,10 +306,11 @@ pub async fn resurface(
         user_id: Uuid,
         content: SqlJson<Notification>,
         snoozed_until: Option<OffsetDateTime>,
+        snoozed_items: Option<Vec<Uuid>>,
         resurfaced_at: Option<OffsetDateTime>,
     }
     let row: Option<Row> = sqlx::query_as(
-        "SELECT user_id, content, snoozed_until, resurfaced_at FROM notification
+        "SELECT user_id, content, snoozed_until, snoozed_items, resurfaced_at FROM notification
          WHERE id = $1
          FOR UPDATE",
     )
@@ -214,6 +321,7 @@ pub async fn resurface(
         user_id,
         content: SqlJson(notification),
         snoozed_until,
+        snoozed_items,
         resurfaced_at,
     }) = row
     else {
@@ -227,7 +335,15 @@ pub async fn resurface(
         .bind(now)
         .execute(&mut *tx)
         .await?;
-    let created = match refresh(&mut tx, user_id, &notification, now).await? {
+    let created = match refresh(
+        &mut tx,
+        user_id,
+        &notification,
+        snoozed_items.as_deref(),
+        now,
+    )
+    .await?
+    {
         Some(fresh) => Some(
             Notifier::create_from(&mut tx, jobs, user_id, &fresh, Some(args.notification_id))
                 .await?,

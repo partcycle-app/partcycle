@@ -175,16 +175,23 @@ async fn due_items(
         .collect())
 }
 
-/// A snoozed reminder as it would be at `now`: the rules of `due` that
-/// still send reminders and are still due, with their usage by then.
-/// `None` if none is (serviced, deferred, muted or deleted meanwhile).
+/// A snoozed reminder as it would be at `now`: the rules of `due` (only
+/// those in `only`, if given) that still send reminders and are still due,
+/// with their usage by then. `None` if none is (serviced, deferred, muted
+/// or deleted meanwhile).
 pub async fn still_due(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
     due: &ServiceDue,
+    only: Option<&[Uuid]>,
     now: OffsetDateTime,
 ) -> sqlx::Result<Option<ServiceDue>> {
-    let wanted: Vec<Uuid> = due.items.iter().filter_map(|i| i.rule_id).collect();
+    let wanted: Vec<Uuid> = due
+        .items
+        .iter()
+        .filter_map(|i| i.rule_id)
+        .filter(|id| only.is_none_or(|only| only.contains(id)))
+        .collect();
     if wanted.is_empty() {
         return Ok(None);
     }

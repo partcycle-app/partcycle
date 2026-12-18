@@ -109,7 +109,7 @@ impl Kind {
 
 /// What happened, without any channel in mind. Stored as JSON, tagged
 /// by kind.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Notification {
     /// Service rules that became due.
@@ -120,6 +120,14 @@ impl Notification {
     pub fn kind(&self) -> Kind {
         match self {
             Self::ServiceDue(_) => Kind::ServiceDue,
+        }
+    }
+
+    /// The ids of the things it lists, which the user can snooze one by
+    /// one (for `service_due`: the rules).
+    pub fn item_ids(&self) -> Vec<Uuid> {
+        match self {
+            Self::ServiceDue(due) => due.items.iter().filter_map(|i| i.rule_id).collect(),
         }
     }
 }

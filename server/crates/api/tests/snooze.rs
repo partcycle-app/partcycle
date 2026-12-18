@@ -46,8 +46,8 @@ async fn ride(db: &PgPool, bike: &str, at: &str, km: i64) {
     .unwrap();
 }
 
-/// A chain due for waxing, its reminder created and emailed. Returns the
-/// chain, the notification and the token from the email's link.
+/// A chain due for waxing and cleaning, its reminder created and emailed.
+/// Returns the chain, the notification and the token from the email's link.
 async fn reminded(client: &Client, db: &PgPool) -> (Value, Uuid, String) {
     client.migrate_jobs().await;
     let bike = client.create("/v1/bikes", json!({"name": "Gravel"})).await;
@@ -64,6 +64,13 @@ async fn reminded(client: &Client, db: &PgPool) -> (Value, Uuid, String) {
         .create(
             "/v1/service-rules",
             json!({"component_id": id(&chain), "kind": "wax", "interval_distance": 500_000,
+                   "starts_at": "2025-06-01T00:00:00Z"}),
+        )
+        .await;
+    client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "kind": "clean", "interval_distance": 300_000,
                    "starts_at": "2025-06-01T00:00:00Z"}),
         )
         .await;
@@ -192,12 +199,14 @@ async fn nothing_comes_back_once_serviced(db: PgPool) {
         None
     );
 
-    client
-        .create(
-            "/v1/services",
-            json!({"component_id": id(&chain), "kind": "wax", "performed_at": rfc3339(now)}),
-        )
-        .await;
+    for kind in ["wax", "clean"] {
+        client
+            .create(
+                "/v1/services",
+                json!({"component_id": id(&chain), "kind": kind, "performed_at": rfc3339(now)}),
+            )
+            .await;
+    }
     let args = Resurface {
         notification_id: notification,
         until,
@@ -235,4 +244,84 @@ async fn checks_time_owner_and_kind(db: PgPool) {
     let reply = client.post(&path, json!({"until": tomorrow})).await;
     assert_eq!(reply.status, StatusCode::CONFLICT);
     assert_eq!(reply.code(), "not_snoozable");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn single_parts_and_undo(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_, notification, token) = reminded(&client, &db).await;
+    let path = format!("/v1/notifications/{notification}");
+    let snooze = format!("{path}/snooze");
+
+    // The page behind the email link reads it with the token.
+    let anonymous = client.anonymous();
+    assert_eq!(
+        anonymous.get(&path).await.status,
+        axum::http::StatusCode::UNAUTHORIZED
+    );
+    let view = anonymous.get(&format!("{path}?token={token}")).await;
+    assert_eq!(view.status, StatusCode::OK, "{:?}", view.body);
+    assert_eq!(view.body["content"]["kind"], "service_due");
+    assert_eq!(view.body["snoozable"], true);
+    assert_eq!(view.body["snooze_count"], 0);
+    let items = view.body["content"]["items"].as_array().unwrap().clone();
+    assert_eq!(items.len(), 2);
+    let clean = items.iter().find(|i| i["kind"] == "clean").unwrap()["rule_id"].clone();
+
+    let now = OffsetDateTime::now_utc();
+    let until = (now + Duration::days(1)).replace_nanosecond(0).unwrap();
+    for (items, code) in [
+        (json!([]), "invalid_items"),
+        (json!([Uuid::nil()]), "invalid_items"),
+    ] {
+        let reply = client
+            .post(&snooze, json!({"until": rfc3339(until), "items": items}))
+            .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(reply.code(), code);
+    }
+
+    // Undo from the toast: nothing comes back.
+    let reply = client.post(&snooze, json!({"until": rfc3339(until)})).await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    assert_eq!(
+        anonymous
+            .delete(&format!("{snooze}?token={token}"))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(client.get(&path).await.body["snoozed_until"], Value::Null);
+    let args = Resurface {
+        notification_id: notification,
+        until,
+    };
+    assert_eq!(
+        resurface(&db, client.jobs(), &args, until).await.unwrap(),
+        None
+    );
+
+    // Only the cleaning comes back.
+    let reply = client
+        .post(&snooze, json!({"until": rfc3339(until), "items": [clean]}))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    assert_eq!(reply.body["snoozed_items"], json!([clean]));
+    let fresh = resurface(&db, client.jobs(), &args, until)
+        .await
+        .unwrap()
+        .unwrap();
+    let again = client.get(&format!("/v1/notifications/{fresh}")).await.body;
+    assert_eq!(again["snooze_count"], 1);
+    let items = again["content"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["rule_id"], clean);
+
+    let other = client.other_user("other@example.com").await;
+    assert_eq!(other.get(&path).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        client.delete(&snooze).await.status,
+        StatusCode::CONFLICT,
+        "came back already"
+    );
 }
