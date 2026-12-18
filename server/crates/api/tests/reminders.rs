@@ -290,3 +290,58 @@ async fn jobs_send_the_email(db: PgPool) {
     assert_eq!(sent[before].subject, "Maintenance due: wax (Chain A)");
     assert!(pending(&db).await.is_empty());
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn no_email_when_the_user_turned_it_off(db: PgPool) {
+    const SETTINGS: &str = "/v1/users/me/notification-settings";
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    due_chain(&client, &db).await;
+    let (mailer, outbox) = Mailer::memory();
+    let now = datetime!(2027-03-20 08:00 UTC);
+
+    // Email as a whole off: the notification is kept, but not sent, and the
+    // rule counts as reminded.
+    client
+        .patch(SETTINGS, json!({"channels": {"email": {"enabled": false}}}))
+        .await;
+    assert_eq!(send_due(&client, &db, &mailer, now).await, 1);
+    assert!(outbox.lock().unwrap().is_empty());
+    let deliveries: i64 = sqlx::query_scalar("SELECT count(*) FROM notification_delivery")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(deliveries, 0);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn turning_a_kind_off_drops_queued_emails(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    due_chain(&client, &db).await;
+    let (mailer, outbox) = Mailer::memory();
+    let now = datetime!(2027-03-20 08:00 UTC);
+
+    assert_eq!(
+        api::reminders::queue_due(&db, client.jobs(), now)
+            .await
+            .unwrap(),
+        1
+    );
+    let queued = pending(&db).await;
+    assert_eq!(queued.len(), 1);
+    client
+        .patch(
+            "/v1/users/me/notification-settings",
+            json!({"kinds": {"service_due": {"email": false}}}),
+        )
+        .await;
+    assert!(
+        !Notifier::new(db.clone(), vec![EmailTransport::new(mailer.clone()).into()])
+            .deliver(queued[0], Channel::Email)
+            .await
+            .unwrap()
+    );
+    assert!(outbox.lock().unwrap().is_empty());
+    assert!(pending(&db).await.is_empty());
+}

@@ -34,7 +34,8 @@ pub(super) fn mail(due: &ServiceDue) -> Mail {
     body.push_str(&format!(
         "\nRecord the service in {PRODUCT_NAME} to reset the reminder. \
          You will not get another one for it until then.\n\
-         To stop these emails for a rule, turn off its reminder in {PRODUCT_NAME}.\n"
+         To stop these emails for a rule, turn off its reminder in {PRODUCT_NAME}; \
+         for all maintenance emails, change your notification settings.\n"
     ));
     Mail { subject, body }
 }

@@ -16,6 +16,7 @@ use time::{OffsetDateTime, macros::format_description};
 use uuid::Uuid;
 
 use crate::{
+    auth::UnitSystem,
     notifications::{Notification, Notifier, ServiceDue, service_due::DueItem},
     service_rules::{self, Filter, RuleRow, RuleStatus},
 };
@@ -139,6 +140,10 @@ async fn remind(
 
     let ids: Vec<Uuid> = rules.iter().map(|r| r.row.component_id).collect();
     let names = places(&mut tx, &ids).await?;
+    let units: UnitSystem = sqlx::query_scalar("SELECT unit_system FROM app_user WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
     let items = rules
         .iter()
         .map(|r| {
@@ -147,7 +152,7 @@ async fn remind(
                 component,
                 bike,
                 kind: r.row.kind.clone(),
-                details: details(&r.row, &r.status, now),
+                details: details(&r.row, &r.status, units, now),
             }
         })
         .collect();
@@ -194,11 +199,15 @@ async fn places(
         .collect())
 }
 
-/// What a rule used of each of its intervals.
-fn details(row: &RuleRow, status: &RuleStatus, now: OffsetDateTime) -> String {
+/// What a rule used of each of its intervals, distances in `units`.
+fn details(row: &RuleRow, status: &RuleStatus, units: UnitSystem, now: OffsetDateTime) -> String {
     let mut parts = Vec::new();
     if let Some(d) = row.interval_distance {
-        parts.push(format!("{} of {} km", km(status.distance), km(d)));
+        let (used, limit, unit) = match units {
+            UnitSystem::Metric => (km(status.distance), km(d), "km"),
+            UnitSystem::Imperial => (miles(status.distance), miles(d), "mi"),
+        };
+        parts.push(format!("{used} of {limit} {unit}"));
     }
     if let Some(t) = row.interval_moving_time {
         parts.push(format!(
@@ -224,6 +233,11 @@ fn details(row: &RuleRow, status: &RuleStatus, now: OffsetDateTime) -> String {
 /// Metres as whole kilometres, rounded.
 fn km(metres: i64) -> i64 {
     (metres + 500).div_euclid(1000)
+}
+
+/// Metres as whole miles (1609.344 m), rounded.
+fn miles(metres: i64) -> i64 {
+    (metres * 1000 + 804_672).div_euclid(1_609_344)
 }
 
 #[cfg(test)]
@@ -259,8 +273,22 @@ mod tests {
             .intervals()
             .status(r.counted_from, None, r.distance, 0, now);
         assert_eq!(
-            details(&r, &status, now),
+            details(&r, &status, UnitSystem::Metric, now),
             "520 of 500 km, 11 of 30 days since 1 Mar 2027"
         );
+        assert_eq!(
+            details(&r, &status, UnitSystem::Imperial, now),
+            "323 of 311 mi, 11 of 30 days since 1 Mar 2027"
+        );
+    }
+
+    #[test]
+    fn rounds_miles() {
+        assert_eq!(miles(0), 0);
+        assert_eq!(miles(804), 0);
+        assert_eq!(miles(805), 1);
+        assert_eq!(miles(1_609), 1);
+        assert_eq!(miles(1_609_344), 1_000);
+        assert_eq!(miles(500_000), 311);
     }
 }
