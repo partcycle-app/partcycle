@@ -403,13 +403,7 @@ async fn create_rule(
     JsonBody(req): JsonBody<CreateRule>,
 ) -> Result<(StatusCode, Json<ServiceRule>), ApiError> {
     let mut tx = state.db.begin().await?;
-    let component_type: String =
-        sqlx::query_scalar("SELECT type FROM component WHERE id = $1 AND user_id = $2")
-            .bind(req.component_id)
-            .bind(auth.user_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(ApiError::invalid("unknown_component"))?;
+    owned_component_type(&mut tx, auth.user_id, req.component_id).await?;
     let (mut kind, mut intervals) = (
         req.kind,
         Intervals {
@@ -419,14 +413,20 @@ async fn create_rule(
         },
     );
     if let Some(template) = &req.template {
-        let t = load_templates(&mut tx, None)
+        let known: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM service_rule_template WHERE key = $1)",
+        )
+        .bind(template)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !known {
+            return Err(ApiError::invalid("unknown_template"));
+        }
+        let t = templates_for_component(&mut tx, req.component_id)
             .await?
             .into_iter()
             .find(|t| &t.key == template)
-            .ok_or(ApiError::invalid("unknown_template"))?;
-        if t.component_type != component_type {
-            return Err(ApiError::invalid("template_mismatch"));
-        }
+            .ok_or(ApiError::invalid("template_mismatch"))?;
         kind.get_or_insert(t.kind);
         if intervals.distance.is_none()
             && intervals.moving_time.is_none()
@@ -630,6 +630,11 @@ pub struct RuleTemplate {
     pub interval_days: Option<i32>,
     /// Where the interval comes from, e.g. the maker's service guide.
     pub source_url: String,
+    /// The catalog entry whose maker intervals replace the template's for
+    /// this component: the product of its latest service of this kind
+    /// (e.g. the drip wax used) or else the component's own model. Only
+    /// with `component_id`.
+    pub based_on: Option<Uuid>,
 }
 
 async fn load_templates(
@@ -638,7 +643,7 @@ async fn load_templates(
 ) -> sqlx::Result<Vec<RuleTemplate>> {
     sqlx::query_as(
         "SELECT key, component_type, kind, interval_distance, interval_moving_time,
-                interval_days, source_url
+                interval_days, source_url, NULL::uuid AS based_on
          FROM service_rule_template
          WHERE $1::text IS NULL OR component_type = $1
          ORDER BY component_type, position, key",
@@ -648,11 +653,58 @@ async fn load_templates(
     .await
 }
 
+/// The templates for one component, with intervals from the catalog where
+/// it has some: the product of the latest service of the template's kind
+/// wins over the component's own catalog entry, which wins over the template.
+async fn templates_for_component(
+    db: &mut PgConnection,
+    component_id: Uuid,
+) -> sqlx::Result<Vec<RuleTemplate>> {
+    sqlx::query_as(
+        "SELECT t.key, t.component_type, t.kind,
+                CASE WHEN o.catalog_item_id IS NULL THEN t.interval_distance
+                     ELSE o.interval_distance END AS interval_distance,
+                CASE WHEN o.catalog_item_id IS NULL THEN t.interval_moving_time
+                     ELSE o.interval_moving_time END AS interval_moving_time,
+                CASE WHEN o.catalog_item_id IS NULL THEN t.interval_days
+                     ELSE o.interval_days END AS interval_days,
+                COALESCE(o.source_url, t.source_url) AS source_url,
+                o.catalog_item_id AS based_on
+         FROM component c
+         JOIN service_rule_template t ON t.component_type = c.type
+         LEFT JOIN LATERAL (
+             SELECT * FROM (
+                 SELECT i.*, 1 AS rank
+                 FROM catalog_item_interval i
+                 JOIN LATERAL (
+                     SELECT e.product_id FROM service_event e
+                     WHERE e.component_id = c.id AND e.kind = t.kind
+                     ORDER BY e.performed_at DESC, e.id DESC LIMIT 1
+                 ) latest ON latest.product_id = i.catalog_item_id
+                 WHERE i.template = t.key
+                 UNION ALL
+                 SELECT i.*, 2 AS rank
+                 FROM catalog_item_interval i
+                 WHERE i.catalog_item_id = c.catalog_item_id AND i.template = t.key
+             ) candidates
+             ORDER BY rank LIMIT 1
+         ) o ON true
+         WHERE c.id = $1
+         ORDER BY t.position, t.key",
+    )
+    .bind(component_id)
+    .fetch_all(db)
+    .await
+}
+
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct TemplateFilter {
     /// Only templates for this component type, e.g. `chain`.
     component_type: Option<String>,
+    /// Only templates for this bike or component, with the intervals its
+    /// catalog entries give (see `based_on`).
+    component_id: Option<Uuid>,
 }
 
 /// List suggested service rules.
@@ -667,17 +719,46 @@ struct TemplateFilter {
     params(TemplateFilter),
     responses(
         (status = 200, description = "Templates by component type", body = Page<RuleTemplate>),
-        (status = 422, description = "`invalid_query`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid_query` or `unknown_component`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn list_templates(
     State(state): State<AppState>,
-    _auth: CurrentUser,
+    auth: CurrentUser,
     QueryParams(filter): QueryParams<TemplateFilter>,
 ) -> Result<Json<Page<RuleTemplate>>, ApiError> {
     let mut db = state.db.acquire().await?;
-    let templates = load_templates(&mut db, filter.component_type.as_deref()).await?;
+    let templates = match filter.component_id {
+        None => load_templates(&mut db, filter.component_type.as_deref()).await?,
+        Some(id) => {
+            owned_component_type(&mut db, auth.user_id, id).await?;
+            templates_for_component(&mut db, id)
+                .await?
+                .into_iter()
+                .filter(|t| {
+                    filter
+                        .component_type
+                        .as_ref()
+                        .is_none_or(|c| &t.component_type == c)
+                })
+                .collect()
+        }
+    };
     Ok(Json(Page::single(templates)))
+}
+
+/// The type of a bike or component of the user, else `unknown_component`.
+async fn owned_component_type(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    component_id: Uuid,
+) -> Result<String, ApiError> {
+    sqlx::query_scalar("SELECT type FROM component WHERE id = $1 AND user_id = $2")
+        .bind(component_id)
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?
+        .ok_or(ApiError::invalid("unknown_component"))
 }
 
 #[cfg(test)]

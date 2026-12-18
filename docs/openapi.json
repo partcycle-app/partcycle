@@ -1040,6 +1040,274 @@
         }
       }
     },
+    "/v1/catalog/types": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "List catalog types and their subtypes.",
+        "description": "A small fixed list, always on one page.",
+        "operationId": "list_catalog_types",
+        "responses": {
+          "200": {
+            "description": "All catalog types",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CatalogType"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/interface-kinds": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "List interface kinds and their standards.",
+        "description": "The vocabulary of catalog `interfaces`, e.g. bearing sizes, axles and\nfreehub bodies. A small fixed list, always on one page.",
+        "operationId": "list_interface_kinds",
+        "responses": {
+          "200": {
+            "description": "All interface kinds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_InterfaceKindEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/items": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "List or search catalog entries.",
+        "description": "Sorted by brand and model. Used for autocomplete when a part is added:\n`?type=bearing&q=6902`.",
+        "operationId": "list_catalog_items",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Only entries of this catalog type, e.g. `bearing`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subtype",
+            "in": "query",
+            "description": "Only entries of this subtype, e.g. `cartridge`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search in brand and model, or an exact manufacturer part number.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "interface",
+            "in": "query",
+            "description": "Only entries whose own interface has this standard, as\n`kind:standard`, e.g. `bearing_size:6902`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "generic",
+            "in": "query",
+            "description": "Only generic entries (`true`) or only real products (`false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching entries by brand and model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CatalogItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/items/{id}": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Get a catalog entry.",
+        "operationId": "get_catalog_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Catalog entry id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/mounts": {
       "post": {
         "tags": [
@@ -3500,6 +3768,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "component_id",
+            "in": "query",
+            "description": "Only templates for this bike or component, with the intervals its\ncatalog entries give (see `based_on`).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -3524,7 +3802,7 @@
             }
           },
           "422": {
-            "description": "`invalid_query`",
+            "description": "`invalid_query` or `unknown_component`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4849,6 +5127,109 @@
           }
         }
       },
+      "CatalogItem": {
+        "type": "object",
+        "description": "A model or consumable in the catalog.",
+        "required": [
+          "id",
+          "type",
+          "brand",
+          "model",
+          "generic",
+          "verified",
+          "specs",
+          "interfaces",
+          "service_intervals"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "description": "Catalog type, see `/v1/catalog/types`.",
+            "example": "bearing"
+          },
+          "subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "cartridge"
+          },
+          "brand": {
+            "type": "string",
+            "example": "Generic"
+          },
+          "model": {
+            "type": "string",
+            "example": "6902 cartridge bearing"
+          },
+          "mpn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manufacturer part number."
+          },
+          "generic": {
+            "type": "boolean",
+            "description": "A stand-in for any part of this kind rather than one maker's product."
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "Checked by us; unverified entries are suggestions by users."
+          },
+          "specs": {
+            "type": "object",
+            "description": "Further type specific data, e.g. `{\"bore_mm\": 15}`."
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Interface"
+            },
+            "description": "Interface standards: the part's own (`slot` is `null`) and those it\noffers to parts mounted in its slots. Several of one kind mean \"any of\"."
+          },
+          "service_intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceInterval"
+            },
+            "description": "Default service intervals from the maker. They replace the template's\nwhen a rule is created from it for a component of this model, or for\none last serviced with this product."
+          }
+        }
+      },
+      "CatalogType": {
+        "type": "object",
+        "description": "A kind of catalog entry with its subtypes.",
+        "required": [
+          "key",
+          "subtypes"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "bearing"
+          },
+          "component_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants.",
+            "example": "bearing"
+          },
+          "subtypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`."
+          }
+        }
+      },
       "ChannelSetting": {
         "type": "object",
         "required": [
@@ -5925,6 +6306,83 @@
           }
         }
       },
+      "Interface": {
+        "type": "object",
+        "required": [
+          "kind",
+          "standard"
+        ],
+        "properties": {
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for the part itself, else a slot of its component type.",
+            "example": null
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InterfaceKind"
+          },
+          "standard": {
+            "type": "string",
+            "example": "6902"
+          }
+        }
+      },
+      "InterfaceKind": {
+        "type": "string",
+        "description": "A kind of interface between parts. Fixed in code: the compatibility\ncheck will match on it. The standards of each kind are data.",
+        "enum": [
+          "bearing_size",
+          "axle",
+          "wheel_size",
+          "freehub_body",
+          "chain_speed",
+          "rotor_mount",
+          "rotor_size",
+          "bb_shell",
+          "headset_upper",
+          "headset_lower"
+        ]
+      },
+      "InterfaceKindEntry": {
+        "type": "object",
+        "description": "An interface kind with its standards.",
+        "required": [
+          "key",
+          "standards"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/InterfaceKind"
+          },
+          "standards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterfaceStandard"
+            },
+            "description": "In display order."
+          }
+        }
+      },
+      "InterfaceStandard": {
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "6902"
+          },
+          "label": {
+            "type": "string",
+            "example": "6902 (15 × 28 × 7)"
+          }
+        }
+      },
       "KindChannels": {
         "type": "object",
         "description": "Whether a kind goes out on each channel.",
@@ -6574,6 +7032,145 @@
           }
         }
       },
+      "Page_CatalogItem": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A model or consumable in the catalog.",
+              "required": [
+                "id",
+                "type",
+                "brand",
+                "model",
+                "generic",
+                "verified",
+                "specs",
+                "interfaces",
+                "service_intervals"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Catalog type, see `/v1/catalog/types`.",
+                  "example": "bearing"
+                },
+                "subtype": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "example": "cartridge"
+                },
+                "brand": {
+                  "type": "string",
+                  "example": "Generic"
+                },
+                "model": {
+                  "type": "string",
+                  "example": "6902 cartridge bearing"
+                },
+                "mpn": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Manufacturer part number."
+                },
+                "generic": {
+                  "type": "boolean",
+                  "description": "A stand-in for any part of this kind rather than one maker's product."
+                },
+                "verified": {
+                  "type": "boolean",
+                  "description": "Checked by us; unverified entries are suggestions by users."
+                },
+                "specs": {
+                  "type": "object",
+                  "description": "Further type specific data, e.g. `{\"bore_mm\": 15}`."
+                },
+                "interfaces": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Interface"
+                  },
+                  "description": "Interface standards: the part's own (`slot` is `null`) and those it\noffers to parts mounted in its slots. Several of one kind mean \"any of\"."
+                },
+                "service_intervals": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceInterval"
+                  },
+                  "description": "Default service intervals from the maker. They replace the template's\nwhen a rule is created from it for a component of this model, or for\none last serviced with this product."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_CatalogType": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A kind of catalog entry with its subtypes.",
+              "required": [
+                "key",
+                "subtypes"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "example": "bearing"
+                },
+                "component_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants.",
+                  "example": "bearing"
+                },
+                "subtypes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Page_Component": {
         "type": "object",
         "required": [
@@ -6745,6 +7342,44 @@
                     "$ref": "#/components/schemas/Slot"
                   },
                   "description": "Places on a component of this type where other components are\nmounted, in display order. Each holds one component at a time."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_InterfaceKindEntry": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "An interface kind with its standards.",
+              "required": [
+                "key",
+                "standards"
+              ],
+              "properties": {
+                "key": {
+                  "$ref": "#/components/schemas/InterfaceKind"
+                },
+                "standards": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InterfaceStandard"
+                  },
+                  "description": "In display order."
                 }
               }
             }
@@ -6961,6 +7596,14 @@
                 "source_url": {
                   "type": "string",
                   "description": "Where the interval comes from, e.g. the maker's service guide."
+                },
+                "based_on": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "The catalog entry whose maker intervals replace the template's for\nthis component: the product of its latest service of this kind\n(e.g. the drip wax used) or else the component's own model. Only\nwith `component_id`."
                 }
               }
             }
@@ -7419,6 +8062,14 @@
           "source_url": {
             "type": "string",
             "description": "Where the interval comes from, e.g. the maker's service guide."
+          },
+          "based_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The catalog entry whose maker intervals replace the template's for\nthis component: the product of its latest service of this kind\n(e.g. the drip wax used) or else the component's own model. Only\nwith `component_id`."
           }
         }
       },
@@ -7473,6 +8124,46 @@
               "$ref": "#/components/schemas/Measurement"
             },
             "description": "Measurements taken at this service."
+          }
+        }
+      },
+      "ServiceInterval": {
+        "type": "object",
+        "required": [
+          "template",
+          "source_url"
+        ],
+        "properties": {
+          "template": {
+            "type": "string",
+            "description": "The service rule template it refines, e.g. `chain_wax`.",
+            "example": "chain_wax"
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres."
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds."
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "source_url": {
+            "type": "string"
           }
         }
       },
@@ -7638,7 +8329,8 @@
         "description": "A place on a parent component that takes one component of one type.",
         "required": [
           "key",
-          "component_type"
+          "component_type",
+          "interface_kinds"
         ],
         "properties": {
           "key": {
@@ -7650,6 +8342,13 @@
             "type": "string",
             "description": "The type of component that fits.",
             "example": "bearing"
+          },
+          "interface_kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterfaceKind"
+            },
+            "description": "Interface kinds that must match for a part to fit, e.g.\n`bearing_size`: the parent offers a standard for this slot, the\npart has one of its own (see `/v1/catalog/items`). Not checked yet."
           }
         }
       },
@@ -8378,6 +9077,10 @@
     {
       "name": "component-types",
       "description": "Kinds of components and the slots they offer"
+    },
+    {
+      "name": "catalog",
+      "description": "Shared parts catalog: models, generic parts, interface standards and maker service intervals"
     },
     {
       "name": "bikes",
