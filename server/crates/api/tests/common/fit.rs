@@ -1,7 +1,12 @@
 //! A minimal FIT encoder for tests: file id, one session and a few
 //! track records, little endian, with valid CRCs.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test crate uses only some helpers")]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "encodes small, known test values"
+)]
 
 /// Seconds between the Unix epoch and the FIT epoch (1989-12-31T00:00:00Z).
 const FIT_EPOCH: i64 = 631_065_600;

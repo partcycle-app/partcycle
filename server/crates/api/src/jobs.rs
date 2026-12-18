@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use riverqueue::{
-    Client, QueueConfig, Workers,
+    Client, MaintenanceConfig, QueueConfig, Workers,
     migrate::PostgresMigrator,
     periodic::{IntervalSchedule, PeriodicJob, PeriodicJobOpts},
 };
@@ -16,12 +16,15 @@ use crate::{
     config::ImportConfig,
     integrations::{Integrations, sync},
     mail::Mailer,
-    reminders, strava_imports,
+    notifications, reminders, strava_imports,
 };
 
 /// Queue of the import jobs. Its worker count caps how many imports run at
 /// once on one machine.
 pub const IMPORT_QUEUE: &str = "imports";
+
+/// Age at which a `running` job counts as lost with its machine.
+pub const RESCUE_AFTER: std::time::Duration = std::time::Duration::from_mins(35);
 
 /// Creates or updates River's own tables (`river_job`, ...). River tracks
 /// its schema version itself, apart from our migrations.
@@ -48,17 +51,25 @@ pub fn client(
         integrations,
     })?;
     workers.add(sync::SyncDueWorker { db: db.clone() })?;
-    workers.add(reminders::ReminderWorker {
-        db: db.clone(),
-        mailer,
+    workers.add(reminders::ReminderWorker { db: db.clone() })?;
+    workers.add(notifications::DeliverWorker {
+        notifier: notifications::Notifier::new(
+            db.clone(),
+            vec![notifications::EmailTransport::new(mailer).into()],
+        ),
     })?;
     Client::builder(db)
         .workers(workers)
+        // Jobs running when the app died stay `running` until rescued and
+        // retried. Shortly above the longest job timeout (Strava export:
+        // 30 min), so a crashed import does not wait an hour.
+        .maintenance(MaintenanceConfig::default().with_rescue_after(RESCUE_AFTER))
         .queue(IMPORT_QUEUE, QueueConfig::new(imports.workers))
         .queue(sync::QUEUE, QueueConfig::new(4))
         .queue(reminders::QUEUE, QueueConfig::new(1))
+        .queue(notifications::QUEUE, QueueConfig::new(4))
         .periodic_job(PeriodicJob::with_options(
-            IntervalSchedule::new(std::time::Duration::from_secs(60 * 60))?,
+            IntervalSchedule::new(std::time::Duration::from_hours(1))?,
             || sync::SyncDue {},
             PeriodicJobOpts::new()
                 .with_id("integration_sync_due")

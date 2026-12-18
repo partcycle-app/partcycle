@@ -1,5 +1,10 @@
 //! Components, mounts and the move/unmount/replace actions through the HTTP API.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use axum::http::StatusCode;

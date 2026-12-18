@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
+use crate::fields::saturating_i64;
 use crate::{
     AppState,
     activities::{self, ActivityType, Clash, NewActivity, Point},
@@ -33,7 +34,10 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 /// Multipart form of an upload.
 #[derive(ToSchema)]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "only describes the upload in the OpenAPI document"
+)]
 struct ImportFiles {
     /// One part per file: FIT, GPX or TCX, optionally gzipped (`.fit.gz`).
     /// The format is detected from the content.
@@ -240,10 +244,10 @@ async fn store(
                 .as_deref()
                 .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect()),
             started_at: summary.started_at,
-            distance: summary.distance.round() as i64,
-            moving_time: summary.moving_time.round() as i64,
-            elapsed_time: summary.elapsed_time.max(summary.moving_time).round() as i64,
-            elevation: summary.elevation.map(|e| e.round() as i64),
+            distance: saturating_i64(summary.distance.round()),
+            moving_time: saturating_i64(summary.moving_time.round()),
+            elapsed_time: saturating_i64(summary.elapsed_time.max(summary.moving_time).round()),
+            elevation: summary.elevation.map(|e| saturating_i64(e.round())),
             start: summary.start.map(Point::from),
             source: parsed.format.into(),
             external_id: Some(external_id.clone()),
@@ -252,12 +256,9 @@ async fn store(
             device_name: None,
         }
         .validated();
-        let new = match new {
-            Ok(new) => new,
-            Err(_) => {
-                results.push(result(Outcome::Failed, None, Some("invalid_values")));
-                continue;
-            }
+        let Ok(new) = new else {
+            results.push(result(Outcome::Failed, None, Some("invalid_values")));
+            continue;
         };
         match activities::find_clash(db, user_id, &new, None).await? {
             Clash::Duplicate(existing) => {

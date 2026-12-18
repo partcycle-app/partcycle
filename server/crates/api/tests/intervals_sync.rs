@@ -1,6 +1,11 @@
 //! Syncing rides from Intervals.icu: gear mapping, the overlap rule, updates,
 //! withheld Strava rides and what the user threw away.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use std::time::Duration;
@@ -153,7 +158,7 @@ async fn linking_reads_the_bikes_for_the_mapping(db: PgPool) {
         40.0,
     )]);
     assert_eq!(s.sync(true).await, Report::default());
-    assert!(s.activities().await.is_empty());
+    assert_eq!(s.activities().await, Vec::<Value>::new());
     let early = s
         .client
         .post("/v1/integrations/intervals/sync", json!({}))

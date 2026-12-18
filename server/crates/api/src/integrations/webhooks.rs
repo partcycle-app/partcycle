@@ -1,7 +1,7 @@
 //! Webhooks from providers: a ride was uploaded, analysed or changed.
 //!
 //! The provider posts to `/v1/webhooks/{provider}` and retries until it gets
-//! a 2xx. Its [`Service`](super::Service) checks the call and names the
+//! a 2xx. Its [`Service`] checks the call and names the
 //! accounts; we queue an incremental sync for each active link among them.
 //! The sync reads the last days anyway, so the event's details do not
 //! matter, and bursts of events (upload, then analysis a minute later) fold

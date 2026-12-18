@@ -1,5 +1,10 @@
 //! Importing FIT, GPX and TCX files through `POST /v1/activities/import`.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use std::io::Write;
@@ -19,6 +24,7 @@ fn gpx(start_hour: u32, kind: &str) -> Vec<u8> {
 }
 
 /// Ten points on 2027-03-<day>, 5 s apart, starting at `start_hour`.
+#[expect(clippy::format_collect, reason = "test data, speed does not matter")]
 fn gpx_on(day: u32, start_hour: u32, kind: &str) -> Vec<u8> {
     let pts: String = (0..10)
         .map(|i| {

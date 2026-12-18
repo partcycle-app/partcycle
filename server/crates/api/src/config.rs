@@ -19,6 +19,10 @@ pub struct Config {
     pub smtp_url: Option<String>,
     pub mail_from: String,
     pub cookie_secure: bool,
+    /// How long running jobs get to finish when the app stops, before they
+    /// are cancelled and handed out again. Keep it below the platform's
+    /// kill timeout.
+    pub job_stop_timeout: std::time::Duration,
     pub imports: ImportConfig,
     pub integrations: Integrations,
 }
@@ -51,8 +55,7 @@ impl ImportConfig {
     fn from_env() -> anyhow::Result<Self> {
         let mut config = Self::with_spool_dir(
             std::env::var_os("SPOOL_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| std::env::temp_dir().join("flint-spool")),
+                .map_or_else(|| std::env::temp_dir().join("flint-spool"), PathBuf::from),
         );
         if let Ok(v) = std::env::var("STRAVA_IMPORT_MAX_BYTES") {
             config.max_export_bytes = v
@@ -87,12 +90,22 @@ impl Config {
             Ok(other) => anyhow::bail!("COOKIE_SECURE must be true or false, got {other:?}"),
         };
 
+        let job_stop_timeout = match env("JOB_STOP_TIMEOUT_SECS") {
+            None => std::time::Duration::from_secs(15),
+            Some(v) => std::time::Duration::from_secs(
+                v.trim()
+                    .parse()
+                    .context("JOB_STOP_TIMEOUT_SECS must be a whole number of seconds")?,
+            ),
+        };
+
         Ok(Self {
             database_url,
             listen_addr,
             smtp_url,
             mail_from,
             cookie_secure,
+            job_stop_timeout,
             imports: ImportConfig::from_env()?,
             integrations: integrations_from_env()?,
         })

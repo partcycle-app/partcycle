@@ -1,7 +1,7 @@
 //! Test client for the resource endpoints: logs a user in and sends
 //! authenticated JSON requests.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test crate uses only some helpers")]
 
 pub mod fit;
 pub mod intervals;
@@ -107,6 +107,16 @@ impl Client {
             handle.wait_ready().await.unwrap();
             *runner = Some(handle);
         }
+    }
+
+    /// The app's job client, for inserting jobs as the app does.
+    pub fn jobs(&self) -> &riverqueue::Client {
+        &self.jobs.state.jobs
+    }
+
+    /// Emails the app sent so far, login codes included.
+    pub fn sent(&self) -> Vec<Email> {
+        self.outbox.lock().unwrap().clone()
     }
 
     /// Files waiting in the spool folder.

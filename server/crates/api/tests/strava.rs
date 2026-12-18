@@ -1,5 +1,10 @@
 //! Importing a Strava bulk export: upload, review the bikes, apply.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use std::{
@@ -479,4 +484,45 @@ async fn refuses_exports_over_the_limit(db: PgPool) {
     assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(reply.code(), "payload_too_large");
     assert_eq!(client.spooled_files(), 0);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn gives_up_on_exports_that_crashed_the_reader(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    let reply = client
+        .upload(
+            "/v1/strava-imports",
+            &[("file", Some("export.zip"), &standard_export())],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{:?}", reply.body);
+    let id = reply.body["id"].as_str().unwrap().to_owned();
+    // As River leaves it after two attempts died with the app: the next is
+    // the last, and River would discard a third crash without telling us.
+    sqlx::query(
+        "UPDATE river_job SET attempt = 2, metadata = '{\"river:rescue_count\": 2}'
+         WHERE kind = 'read_strava_export'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    client.start_jobs().await;
+    for _ in 0..400 {
+        let import = client.get(&format!("/v1/strava-imports/{id}")).await.body;
+        if import["status"] != "processing" {
+            assert_eq!(import["status"], "failed");
+            assert_eq!(import["error"], "internal");
+            for _ in 0..40 {
+                if client.spooled_files() == 0 {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            panic!("spooled export left behind");
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("import {id} still processing");
 }

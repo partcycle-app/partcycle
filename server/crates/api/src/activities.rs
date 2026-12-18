@@ -21,6 +21,7 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
+use crate::fields::saturating_i64;
 use crate::{
     AppState,
     auth::CurrentUser,
@@ -357,8 +358,8 @@ impl NewActivity {
         .bind(&self.name)
         .bind(self.started_at)
         .bind(self.distance)
-        .bind(self.moving_time as i32)
-        .bind(self.elevation.map(|e| e as i32))
+        .bind(self.moving_time)
+        .bind(self.elevation)
         .bind(self.start.map(|p| p.lat))
         .bind(self.start.map(|p| p.lon))
         .bind(self.source.as_str())
@@ -417,7 +418,7 @@ pub fn same_ride(
     let union = (a.1.max(b.1) - a.0.min(b.0)).as_seconds_f64();
     let time_ok = union <= 0.0 || intersection / union >= SAME_RIDE_MIN_OVERLAP;
     let diff = (a.2 - b.2).abs();
-    let allowed = ((a.2.max(b.2) as f64 * SAME_RIDE_MAX_DISTANCE_DIFF) as i64)
+    let allowed = saturating_i64(a.2.max(b.2) as f64 * SAME_RIDE_MAX_DISTANCE_DIFF)
         .max(SAME_RIDE_MAX_DISTANCE_DIFF_M);
     time_ok && diff <= allowed
 }
@@ -827,8 +828,8 @@ async fn update_activity(
     .bind(&new.name)
     .bind(new.started_at)
     .bind(new.distance)
-    .bind(new.moving_time as i32)
-    .bind(new.elevation.map(|e| e as i32))
+    .bind(new.moving_time)
+    .bind(new.elevation)
     .bind(new.start.map(|p| p.lat))
     .bind(new.start.map(|p| p.lon))
     .bind(new.ended_at())

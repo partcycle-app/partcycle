@@ -23,7 +23,9 @@ use axum::{
     extract::{DefaultBodyLimit, Multipart, State, multipart::MultipartRejection},
     http::StatusCode,
 };
-use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
+use riverqueue::{
+    BoxError, Job, JobArgs, WorkCancelled, WorkContext, WorkOutcome, Worker, WorkerTimeout,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json as SqlJson};
 use time::{Duration, OffsetDateTime};
@@ -31,6 +33,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
+use crate::fields::saturating_i64;
 use crate::{
     AppState,
     activities::{self, Clash, NewActivity, Source},
@@ -122,7 +125,8 @@ pub struct StravaImport {
     pub status: ImportStatus,
     /// When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,
     /// `upload_lost` (the server restarted before reading it; upload again)
-    /// or `internal`.
+    /// or `internal` (reading it crashed the server twice or took over 30
+    /// minutes).
     pub error: Option<String>,
     /// Present while `processing`.
     pub progress: Option<ImportProgress>,
@@ -208,8 +212,11 @@ async fn classify(
             continue;
         }
         let start = ride.started_at;
-        let end = start + Duration::seconds(ride.elapsed_time.max(ride.moving_time).round() as i64);
-        let distance = ride.distance.round() as i64;
+        let end = start
+            + Duration::seconds(saturating_i64(
+                ride.elapsed_time.max(ride.moving_time).round(),
+            ));
+        let distance = saturating_i64(ride.distance.round());
         // Sorted by start: everything after `end` cannot overlap.
         let upto = existing.partition_point(|e| e.0 < end || (e.0 == end && start == end));
         let overlapping: Vec<_> = existing[..upto]
@@ -272,7 +279,10 @@ async fn to_response(
                         model: b.model.clone(),
                         strava_gear_id: b.gear_id.clone(),
                         rides: mine.len(),
-                        distance: mine.iter().map(|r| r.distance.round() as i64).sum(),
+                        distance: mine
+                            .iter()
+                            .map(|r| saturating_i64(r.distance.round()))
+                            .sum(),
                         first_ride_at: mine.iter().map(|r| r.started_at).min().map(Timestamp),
                         last_ride_at: mine.iter().map(|r| r.started_at).max().map(Timestamp),
                         suggested_bike_id: suggest(b),
@@ -308,7 +318,10 @@ async fn to_response(
 
 /// Multipart form of an export upload.
 #[derive(ToSchema)]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "only describes the upload in the OpenAPI document"
+)]
 struct UploadExport {
     /// The ZIP from Strava's "Download your account data", as is.
     #[schema(value_type = String, format = Binary)]
@@ -408,7 +421,10 @@ async fn create_import(
     let path = spool_path(&state.imports.spool_dir, id);
     file.persist(&path).map_err(|err| err.error)?;
     if let Err(err) = tx.commit().await {
-        let _ = std::fs::remove_file(&path);
+        // The job never sees the file; a leftover is only disk space.
+        if let Err(remove) = std::fs::remove_file(&path) {
+            tracing::warn!(error = %remove, path = %path.display(), "spooled export not removed");
+        }
         return Err(err.into());
     }
 
@@ -441,20 +457,57 @@ pub struct ReadExportWorker {
     pub config: Arc<ImportConfig>,
 }
 
+/// How long reading one export may take. Generous: a big export on a small
+/// machine takes minutes.
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(30);
+
 impl Worker<ReadExport> for ReadExportWorker {
-    type Error = sqlx::Error;
+    type Error = BoxError;
 
     fn timeout(&self, _job: &Job<ReadExport>) -> WorkerTimeout {
-        // Generous: a big export on a small machine takes minutes.
-        WorkerTimeout::After(std::time::Duration::from_secs(30 * 60))
+        WorkerTimeout::After(READ_TIMEOUT)
     }
 
     async fn work(
         &self,
-        _context: WorkContext,
+        context: WorkContext,
         job: Job<ReadExport>,
-    ) -> Result<WorkOutcome, sqlx::Error> {
+    ) -> Result<WorkOutcome, BoxError> {
         let id = job.args.import_id;
+        let last = job.row.attempt >= job.row.max_attempts;
+        // Attempts that died with the process (rescued by River). If such
+        // an attempt was the last one, River discards the job without us
+        // and the import would stay `processing` until it expires.
+        let crashes: i32 = job
+            .row
+            .metadata
+            .get(riverqueue::METADATA_KEY_RESCUE_COUNT)
+            .ok()
+            .flatten()
+            .unwrap_or(0);
+        if last && crashes > 0 {
+            // Likely the export itself (memory), so do not try a last time.
+            tracing::error!(%id, crashes, "Strava export crashed the reader before; giving up");
+            fail(&self.db, id, "internal").await?;
+            remove_spooled(&spool_path(&self.config.spool_dir, id));
+            return Ok(WorkOutcome::Complete);
+        }
+        let result = self.read(id, &context).await;
+        let cancelled = result
+            .as_ref()
+            .is_err_and(|err| WorkCancelled::is_in_chain(err.as_ref()));
+        if result.is_err() && last && !cancelled {
+            // River discards the job now: settle the import first.
+            fail(&self.db, id, "internal").await?;
+            remove_spooled(&spool_path(&self.config.spool_dir, id));
+        }
+        result
+    }
+}
+
+impl ReadExportWorker {
+    async fn read(&self, id: Uuid, context: &WorkContext) -> Result<WorkOutcome, BoxError> {
+        let started = tokio::time::Instant::now();
         let path = spool_path(&self.config.spool_dir, id);
         let exists: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM strava_import WHERE id = $1 AND status = 'processing')",
@@ -481,13 +534,26 @@ impl Worker<ReadExport> for ReadExportWorker {
         let read = loop {
             tokio::select! {
                 result = &mut read => break result,
+                () = context.cancellation_token().cancelled() => {
+                    if started.elapsed() + std::time::Duration::from_secs(1) >= READ_TIMEOUT {
+                        // Too big for this machine: another try ends the same.
+                        tracing::error!(%id, "reading a Strava export timed out");
+                        fail(&self.db, id, "internal").await?;
+                        remove_spooled(&path);
+                        return Ok(WorkOutcome::Complete);
+                    }
+                    // The app is stopping: River hands the job out again
+                    // without counting this attempt. The parse thread ends
+                    // with the process.
+                    return Err(WorkCancelled.into());
+                }
                 _ = tick.tick() => {
                     sqlx::query(
                         "UPDATE strava_import SET files_total = $2, files_done = $3 WHERE id = $1",
                     )
                     .bind(id)
-                    .bind(progress.total.load(Ordering::Relaxed) as i32)
-                    .bind(progress.done.load(Ordering::Relaxed) as i32)
+                    .bind(count(progress.total.load(Ordering::Relaxed)))
+                    .bind(count(progress.done.load(Ordering::Relaxed)))
                     .execute(&self.db)
                     .await?;
                 }
@@ -504,8 +570,8 @@ impl Worker<ReadExport> for ReadExportWorker {
                 .bind(id)
                 .bind(SqlJson(&export.bikes))
                 .bind(SqlJson(&export.rides))
-                .bind(export.not_rides as i32)
-                .bind(export.unreadable as i32)
+                .bind(count(export.not_rides))
+                .bind(count(export.unreadable))
                 .execute(&self.db)
                 .await?;
             }
@@ -534,7 +600,7 @@ pub fn clean_spool(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    let day = std::time::Duration::from_secs(24 * 60 * 60);
+    let day = std::time::Duration::from_hours(24);
     for entry in entries.flatten() {
         let old = entry
             .metadata()
@@ -547,11 +613,14 @@ pub fn clean_spool(dir: &Path) {
 }
 
 async fn fail(db: &PgPool, id: Uuid, code: &str) -> sqlx::Result<()> {
-    sqlx::query("UPDATE strava_import SET status = 'failed', error = $2 WHERE id = $1")
-        .bind(id)
-        .bind(code)
-        .execute(db)
-        .await?;
+    sqlx::query(
+        "UPDATE strava_import SET status = 'failed', error = $2
+         WHERE id = $1 AND status = 'processing'",
+    )
+    .bind(id)
+    .bind(code)
+    .execute(db)
+    .await?;
     Ok(())
 }
 
@@ -787,10 +856,10 @@ async fn apply_import(
                 .as_deref()
                 .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect()),
             started_at: ride.started_at,
-            distance: ride.distance.round() as i64,
-            moving_time: ride.moving_time.round() as i64,
-            elapsed_time: ride.elapsed_time.max(ride.moving_time).round() as i64,
-            elevation: ride.elevation.map(|e| e.round() as i64),
+            distance: saturating_i64(ride.distance.round()),
+            moving_time: saturating_i64(ride.moving_time.round()),
+            elapsed_time: saturating_i64(ride.elapsed_time.max(ride.moving_time).round()),
+            elevation: ride.elevation.map(|e| saturating_i64(e.round())),
             start: ride.start.map(Into::into),
             source: Source::Strava,
             external_id: Some(ride.external_id.clone()),
@@ -866,4 +935,9 @@ async fn create_bike(
         .execute(&mut *db)
         .await?;
     Ok(id)
+}
+
+/// A count for an `int4` column; no export comes near `i32::MAX` files.
+fn count(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
 }

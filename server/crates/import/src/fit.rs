@@ -79,7 +79,10 @@ mod sub_sport {
 /// Maps FIT `sport` and `sub_sport` to an activity type, `None` for
 /// anything that is not ridden on a bike. A missing sport counts as a ride.
 pub fn activity_type(sport: Option<u8>, sub: Option<u8>) -> Option<RideType> {
-    use sub_sport::*;
+    use sub_sport::{
+        CYCLOCROSS, DOWNHILL, E_BIKE_ENDURO, E_BIKE_FITNESS, E_BIKE_MOUNTAIN, GRAVEL_CYCLING,
+        INDOOR_CYCLING, MOUNTAIN, SPIN, VIRTUAL_ACTIVITY,
+    };
     let indoor = matches!(sub, Some(INDOOR_CYCLING | VIRTUAL_ACTIVITY | SPIN));
     match sport {
         None => Some(RideType::Ride),
@@ -129,19 +132,28 @@ impl Definition {
     /// A number with the base type's "invalid" value filtered out.
     fn number(&self, data: &[u8], num: u8) -> Option<f64> {
         let f = self.field(num)?;
-        let raw = data.get(usize::from(f.offset)..usize::from(f.offset) + usize::from(f.size))?;
+        let raw = data
+            .get(usize::from(f.offset)..)?
+            .get(..usize::from(f.size))?;
         read_number(raw, f.base, self.big_endian)
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "integers up to 32 bits are exact in an f64, and `as` saturates"
+    )]
     fn uint(&self, data: &[u8], num: u8) -> Option<u32> {
-        // Integers up to 32 bits are exact in an f64.
         self.number(data, num).map(|n| n as u32)
     }
 }
 
 /// Whether a field of a message is read at all.
 fn wanted(global: u16, num: u8) -> bool {
-    use session::*;
+    use session::{
+        ASCENT, DISTANCE, ELAPSED_TIME, MOVING_TIME, SPORT, START_LAT, START_LON, START_TIME,
+        SUB_SPORT, TIMER_TIME,
+    };
     num == TIMESTAMP
         || match global {
             SESSION => matches!(
@@ -211,8 +223,11 @@ fn walk(
 ) -> Result<(), FileError> {
     let mut rest = bytes;
     while is_fit(rest) {
-        let header_size = usize::from(rest[0]);
-        let data_size = u32::from_le_bytes(rest[4..8].try_into().expect("4 bytes"));
+        let Some(&[header_size, _, _, _, s0, s1, s2, s3]) = rest.first_chunk::<8>() else {
+            break;
+        };
+        let header_size = usize::from(header_size);
+        let data_size = u32::from_le_bytes([s0, s1, s2, s3]);
         if header_size < 12 {
             return Err(FileError::Invalid);
         }
@@ -246,12 +261,15 @@ fn walk_records(
             let ts = last_timestamp.map(|last| {
                 let mut ts = (last & !0x1F) | offset;
                 if offset < last & 0x1F {
-                    ts += 0x20;
+                    ts = ts.wrapping_add(0x20);
                 }
                 ts
             });
             last_timestamp = ts.or(last_timestamp);
-            let def = defs[local].as_ref().ok_or(FileError::Invalid)?;
+            let def = defs
+                .get(local)
+                .and_then(Option::as_ref)
+                .ok_or(FileError::Invalid)?;
             let Some((content, tail)) = data.split_at_checked(def.size) else {
                 break; // cut short
             };
@@ -263,16 +281,17 @@ fn walk_records(
             // Definition message.
             let local = usize::from(header & 0x0F);
             let developer = header & 0x20 != 0;
-            let Some((fixed, tail)) = data.split_at_checked(5) else {
+            let Some((&[_, architecture, g0, g1, count], tail)) = data.split_first_chunk::<5>()
+            else {
                 break;
             };
-            let big_endian = fixed[1] == 1;
+            let big_endian = architecture == 1;
             let global = if big_endian {
-                u16::from_be_bytes([fixed[2], fixed[3]])
+                u16::from_be_bytes([g0, g1])
             } else {
-                u16::from_le_bytes([fixed[2], fixed[3]])
+                u16::from_le_bytes([g0, g1])
             };
-            let count = usize::from(fixed[4]);
+            let count = usize::from(count);
             let Some((field_defs, mut tail)) = tail.split_at_checked(count * 3) else {
                 break;
             };
@@ -281,8 +300,8 @@ fn walk_records(
                 big_endian,
                 ..Definition::default()
             };
-            for f in field_defs.as_chunks::<3>().0 {
-                let (num, size, base) = (f[0], f[1], f[2] & 0x1F);
+            for &[num, size, base] in field_defs.as_chunks::<3>().0 {
+                let base = base & 0x1F;
                 if wanted(global, num) {
                     def.fields.push(Field {
                         num,
@@ -291,7 +310,7 @@ fn walk_records(
                         base,
                     });
                 }
-                def.size += usize::from(size);
+                def.size = def.size.saturating_add(usize::from(size));
             }
             if developer {
                 let Some((&count, rest)) = tail.split_first() else {
@@ -300,20 +319,26 @@ fn walk_records(
                 let Some((dev_defs, rest)) = rest.split_at_checked(usize::from(count) * 3) else {
                     break;
                 };
-                def.size += dev_defs
+                def.size = dev_defs
                     .as_chunks::<3>()
                     .0
                     .iter()
-                    .map(|f| usize::from(f[1]))
-                    .sum::<usize>();
+                    .fold(def.size, |size, &[_, field_size, _]| {
+                        size.saturating_add(usize::from(field_size))
+                    });
                 tail = rest;
             }
             data = tail;
-            defs[local] = Some(def);
+            if let Some(slot) = defs.get_mut(local) {
+                *slot = Some(def);
+            }
         } else {
             // Data message with a normal header.
             let local = usize::from(header & 0x0F);
-            let def = defs[local].as_ref().ok_or(FileError::Invalid)?;
+            let def = defs
+                .get(local)
+                .and_then(Option::as_ref)
+                .ok_or(FileError::Invalid)?;
             let Some((content, tail)) = data.split_at_checked(def.size) else {
                 break;
             };
@@ -331,7 +356,7 @@ fn walk_records(
 }
 
 fn datetime(fit_seconds: u32) -> Option<OffsetDateTime> {
-    OffsetDateTime::from_unix_timestamp(i64::from(fit_seconds) + FIT_EPOCH).ok()
+    OffsetDateTime::from_unix_timestamp(i64::from(fit_seconds).checked_add(FIT_EPOCH)?).ok()
 }
 
 /// Semicircles (2^31 = 180°) to degrees.
@@ -352,7 +377,10 @@ fn point(lat: Option<f64>, lon: Option<f64>) -> Option<Point> {
 }
 
 pub fn parse(bytes: &[u8]) -> Result<Vec<Summary>, FileError> {
-    use session::*;
+    use session::{
+        ASCENT, DISTANCE, ELAPSED_TIME, MOVING_TIME, SPORT, START_LAT, START_LON, START_TIME,
+        SUB_SPORT, TIMER_TIME,
+    };
 
     let mut summaries = Vec::new();
     let mut missing_start = false;
@@ -377,7 +405,10 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Summary>, FileError> {
                 elapsed_time: elapsed.or(timer).unwrap_or(0.0),
                 elevation: n(ASCENT),
                 start,
-                r#type: activity_type(n(SPORT).map(|s| s as u8), n(SUB_SPORT).map(|s| s as u8)),
+                r#type: activity_type(
+                    def.uint(data, SPORT).and_then(|s| u8::try_from(s).ok()),
+                    def.uint(data, SUB_SPORT).and_then(|s| u8::try_from(s).ok()),
+                ),
                 name: None,
             },
         ));
@@ -407,7 +438,12 @@ fn fill_start_from_track(bytes: &[u8], summaries: &mut [Summary]) -> Result<(), 
     let mut open: Vec<(i64, &mut Option<Point>)> = summaries
         .iter_mut()
         .filter(|s| s.start.is_none())
-        .map(|s| (s.started_at.unix_timestamp() - FIT_EPOCH, &mut s.start))
+        .map(|s| {
+            (
+                s.started_at.unix_timestamp().saturating_sub(FIT_EPOCH),
+                &mut s.start,
+            )
+        })
         .collect();
     walk(bytes, &[RECORD], |def, data, ts| {
         let Some(ts) = ts else { return };

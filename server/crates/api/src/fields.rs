@@ -13,6 +13,17 @@ use utoipa::{
 
 use crate::error::ApiError;
 
+/// Converts metres or seconds from a file or a provider to a whole number,
+/// truncating toward zero. `as` saturates at the `i64` bounds and turns NaN
+/// into 0, which is what we want for such values; round first where needed.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "saturating float to integer conversion is intended"
+)]
+pub fn saturating_i64(x: f64) -> i64 {
+    x as i64
+}
+
 /// A point in time, RFC 3339 on the wire, normalised to UTC in responses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Timestamp(pub OffsetDateTime);

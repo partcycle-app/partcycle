@@ -1,6 +1,17 @@
 //! The FIT decoder against an encoder that uses the less common parts of
 //! the format, and cross-checked against `fitparser` on its sample files.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "encodes small, known test values"
+)]
+#![allow(clippy::float_cmp, reason = "tests compare values that decode exactly")]
+
 use fitparser::{Value, profile::MesgNum};
 use import::{RideType, Summary, fit};
 use time::OffsetDateTime;
@@ -88,15 +99,15 @@ impl Writer {
                 V::U8(_, v) => self.data.push(v),
                 V::U16(_, v) => {
                     self.data
-                        .extend(if be { v.to_be_bytes() } else { v.to_le_bytes() })
+                        .extend(if be { v.to_be_bytes() } else { v.to_le_bytes() });
                 }
                 V::U32(_, v) => {
                     self.data
-                        .extend(if be { v.to_be_bytes() } else { v.to_le_bytes() })
+                        .extend(if be { v.to_be_bytes() } else { v.to_le_bytes() });
                 }
                 V::I32(_, v) => {
                     self.data
-                        .extend(if be { v.to_be_bytes() } else { v.to_le_bytes() })
+                        .extend(if be { v.to_be_bytes() } else { v.to_le_bytes() });
                 }
             }
         }

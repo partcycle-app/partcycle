@@ -1,3 +1,11 @@
+#![cfg_attr(
+    test,
+    allow(
+        clippy::float_cmp,
+        reason = "tests compare values that compute exactly"
+    )
+)]
+
 pub mod activities;
 pub mod auth;
 pub mod bikes;
@@ -12,6 +20,8 @@ pub mod integrations;
 pub mod jobs;
 pub mod mail;
 pub mod mounts;
+pub mod notification_settings;
+pub mod notifications;
 pub mod openapi;
 pub mod pagination;
 pub mod reminders;
