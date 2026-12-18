@@ -342,7 +342,9 @@ from files or other services. A second export later only adds what is new.
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,
-   `unknown_csv_layout`, `upload_lost` (upload again). The
+   `unknown_csv_layout`, `upload_lost` (upload again), `internal` (the
+   server could not finish reading it: it crashed while reading it twice,
+   or it took over 30 minutes). The
    `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
    rides) with ride count, distance, first and last ride and a
    `suggested_bike_id` (same Strava gear id as before, or the same name), and
