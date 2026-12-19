@@ -26,6 +26,7 @@ function rule(patch: Partial<ServiceRule>, status: Partial<RuleStatus> = {}): Se
 		kind: 'wax',
 		notify: true,
 		deferral: 'allowed',
+		push_back_unit: 'distance',
 		starts_at: '2026-01-01T00:00:00Z',
 		created_at: '2026-01-01T00:00:00Z',
 		...patch,
@@ -57,22 +58,21 @@ function part(id: string, patch: Partial<Component> = {}): Component {
 }
 
 describe('sheetKinds', () => {
-	it('offers the kinds of the type and Measure where the type is measured', () => {
-		expect(sheetKinds('chain', [])).toEqual(['wax', 'lube', 'clean', 'measure']);
-		expect(sheetKinds('bike', [])).toEqual(['clean', 'brake_bleed', 'check', 'overhaul']);
-	});
-
-	it('adds the kinds the rules wait for, but never replace', () => {
-		expect(sheetKinds('cassette', [{ kind: 'overhaul' }, { kind: 'replace' }])).toEqual([
-			'clean',
-			'check',
-			'overhaul'
+	it('offers the kinds of the type, without replace, and Measure where measured alone', () => {
+		expect(
+			sheetKinds({ service_kinds: ['wax', 'lube', 'clean', 'replace'], measure_alone: true })
+		).toEqual(['wax', 'lube', 'clean', 'measure']);
+		expect(sheetKinds({ service_kinds: ['pad_check', 'replace'], measure_alone: false })).toEqual([
+			'pad_check'
 		]);
 	});
 });
 
 describe('defaultKind', () => {
-	const kinds = sheetKinds('chain', []);
+	const kinds = sheetKinds({
+		service_kinds: ['wax', 'lube', 'clean', 'replace'],
+		measure_alone: true
+	});
 
 	it('takes the requested kind when it is offered', () => {
 		expect(defaultKind(kinds, [], 'lube')).toBe('lube');
@@ -140,7 +140,7 @@ describe('push back', () => {
 		]);
 		expect(deferralPresets(km, 'imperial')[0]?.amount).toBe(160_934);
 
-		const days = rule({ kind: 'sealant_refresh', interval_days: 90 }, { limiting: 'days' });
+		const days = rule({ kind: 'sealant_refresh', interval_days: 90, push_back_unit: 'days' });
 		expect(deferralPresets(days, 'metric').map((p) => p.label)).toEqual([
 			'+1 week',
 			'+2 weeks',
@@ -151,8 +151,8 @@ describe('push back', () => {
 
 	it('limits brakes to half an interval per cycle', () => {
 		const brakes = rule(
-			{ kind: 'brake_bleed', deferral: 'limited', interval_days: 120 },
-			{ limiting: 'days', deferred: { count: 1, distance: 0, moving_time: 0, days: 30 } }
+			{ kind: 'brake_bleed', deferral: 'limited', interval_days: 120, push_back_unit: 'days' },
+			{ deferred: { count: 1, distance: 0, moving_time: 0, days: 30 } }
 		);
 		expect(deferralBudget(brakes)).toBe(30);
 		expect(deferralPresets(brakes, 'metric').map((p) => [p.label, p.disabled])).toEqual([
@@ -165,8 +165,8 @@ describe('push back', () => {
 
 	it('previews the next due point, catching up an overdue rule first', () => {
 		const overdue = rule(
-			{ interval_days: 90 },
-			{ limiting: 'days', due_by: '2026-12-15T12:00:00Z', due: true }
+			{ interval_days: 90, push_back_unit: 'days' },
+			{ due_by: '2026-12-15T12:00:00Z', due: true }
 		);
 		expect(nextDue(overdue, 14, 'metric', now)).toEqual({
 			value: 'Jan 2, 2027',

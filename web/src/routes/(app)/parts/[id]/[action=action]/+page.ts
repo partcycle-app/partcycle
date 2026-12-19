@@ -7,7 +7,7 @@ import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 	const path = { id: params.id };
-	const [component, rules, bikes, parts] = await Promise.all([
+	const [component, rules, bikes, parts, types] = await Promise.all([
 		api.GET('/v1/components/{id}', { fetch, params: { path } }),
 		allPages(() => api.GET('/v1/service-rules', { fetch })),
 		allPages((cursor) =>
@@ -15,8 +15,18 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 		),
 		allPages((cursor) =>
 			api.GET('/v1/components', { fetch, params: { query: { limit: 200, cursor } } })
-		)
+		),
+		// Which service kinds fit which part, and what is measured on it.
+		allPages(() => api.GET('/v1/component-types', { fetch }))
 	]);
+	const typeOf = (key: string) => {
+		const type = types.find((t) => t.key === key);
+		return {
+			service_kinds: type?.service_kinds ?? [],
+			measurement: type?.measurement ?? null,
+			measure_alone: type?.measure_alone ?? false
+		};
+	};
 
 	const { user } = await parent();
 	const own = rules.filter((r) => r.component_id === params.id);
@@ -38,6 +48,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 					mount: null
 				},
 				bike: { id: bike.id, name: bike.name },
+				componentType: typeOf('bike'),
 				rules: own,
 				stock: [],
 				children: [],
@@ -75,6 +86,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 			mount: part.mount ?? null
 		},
 		bike: bike === null ? null : { id: bike.id, name: bike.name },
+		componentType: typeOf(part.type),
 		rules: own,
 		stock: stockFor(part, parts),
 		children: buildSubtree(part.id, parts, rules, user.unit_system, new Date()),

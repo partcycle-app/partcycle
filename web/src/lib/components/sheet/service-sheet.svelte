@@ -29,7 +29,6 @@
 		defaultKind,
 		kindLabel,
 		latestMeasurement,
-		measurementOf,
 		nextDue,
 		parseMeasurement,
 		sheetKinds,
@@ -46,8 +45,11 @@
 	type ServiceRule = components['schemas']['ServiceRule'];
 	type Wear = components['schemas']['Wear'];
 
+	type ComponentType = components['schemas']['ComponentType'];
+
 	let {
 		subject,
+		componentType,
 		rules,
 		stock,
 		requested,
@@ -55,6 +57,7 @@
 		ondone
 	}: {
 		subject: { id: string; type: string; wear: Wear[]; mounted: boolean };
+		componentType: Pick<ComponentType, 'service_kinds' | 'measurement' | 'measure_alone'>;
 		rules: ServiceRule[];
 		stock: Component[];
 		requested: string | null;
@@ -63,7 +66,7 @@
 	} = $props();
 
 	const now = new Date();
-	const kinds = $derived(sheetKinds(subject.type, rules));
+	const kinds = $derived(sheetKinds(componentType));
 	// The preselection is read once; the user changes it from there.
 	// svelte-ignore state_referenced_locally
 	let kind: SheetKind = $state(defaultKind(kinds, rules, requested));
@@ -74,7 +77,7 @@
 	const checking = $derived(pushable && mode === 'checked');
 
 	// Measurement field.
-	const measurement = $derived(measurementOf(subject.type));
+	const measurement = $derived(componentType.measurement ?? null);
 	const latest = $derived(
 		measurement === null ? null : latestMeasurement(subject.wear, measurement)
 	);
@@ -98,7 +101,7 @@
 		}
 		if (preset === 'custom') {
 			const n = Number.parseFloat(custom.replace(',', '.'));
-			return Number.isFinite(n) && n > 0 ? customAmount(rule.status.limiting, n, units) : null;
+			return Number.isFinite(n) && n > 0 ? customAmount(rule.push_back_unit, n, units) : null;
 		}
 		return presets[preset]?.amount ?? null;
 	});
@@ -218,7 +221,7 @@
 		const next = nextDue(rule, amount, units, now);
 		return {
 			message:
-				rule.status.limiting === 'days'
+				rule.push_back_unit === 'days'
 					? `Pushed back to ${next.value}`
 					: `Pushed back · ${next.value} left`,
 			undo: () => api.DELETE('/v1/service-rule-deferrals/{id}', { params: { path: { id } } })
@@ -267,7 +270,7 @@
 			{#if preset === 'custom'}
 				<div class="flex items-center gap-2">
 					<label for="custom" class="sr-only">
-						Push back by, in {customUnit(rule.status.limiting, units)}
+						Push back by, in {customUnit(rule.push_back_unit, units)}
 					</label>
 					<input
 						id="custom"
@@ -276,16 +279,16 @@
 						placeholder="0"
 						class="min-h-12 w-28 rounded-lg border-[1.5px] border-border-strong bg-background px-3 text-center font-mono text-lead font-bold tabular-nums"
 					/>
-					<span class="text-muted-foreground">{customUnit(rule.status.limiting, units)}</span>
+					<span class="text-muted-foreground">{customUnit(rule.push_back_unit, units)}</span>
 				</div>
 			{/if}
 			{#if budget !== null}
 				<p class="text-small text-muted-foreground">
 					Brakes can be pushed back by at most half an interval per cycle:
 					<span class="font-mono tabular-nums">
-						{rule.status.limiting === 'distance'
+						{rule.push_back_unit === 'distance'
 							? formatDistance(budget, units)
-							: rule.status.limiting === 'days'
+							: rule.push_back_unit === 'days'
 								? `${String(budget)} days`
 								: `${String(Math.round(budget / 3600))} h`}
 					</span>

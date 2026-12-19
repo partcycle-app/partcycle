@@ -43,6 +43,7 @@ function rule(
 		interval_distance: 500_000,
 		notify: true,
 		deferral: 'allowed',
+		push_back_unit: 'distance',
 		starts_at: '2026-01-01T00:00:00Z',
 		created_at: '2026-01-01T00:00:00Z',
 		status: {

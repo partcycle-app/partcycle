@@ -39,49 +39,18 @@ export function kindLabel(kind: SheetKind): string {
 	return kindLabels[kind];
 }
 
-/**
- * The service kinds that make sense per component type, most common first.
- * `replace` is never offered here: swapping a part has its own sheet.
- */
-const kindsByType: Record<string, ServiceKind[]> = {
-	bike: ['clean', 'brake_bleed', 'check', 'overhaul'],
-	chain: ['wax', 'lube', 'clean'],
-	cassette: ['clean', 'check'],
-	tire: ['sealant_refresh', 'check'],
-	pads: ['pad_check'],
-	rotor: ['clean', 'check'],
-	front_wheel: ['truing', 'hub_service', 'check'],
-	rear_wheel: ['truing', 'hub_service', 'check'],
-	freehub: ['freehub_service', 'clean'],
-	bearing: ['check', 'overhaul'],
-	bottom_bracket: ['check', 'overhaul'],
-	headset: ['check', 'overhaul']
-};
-
-/** The measurement taken on a component type, if any (fixed by the API). */
-const measurementByType: Record<string, MeasurementKind> = {
-	chain: 'chain_elongation',
-	tire: 'tread_depth',
-	pads: 'pad_thickness',
-	rotor: 'rotor_thickness'
-};
-
-export function measurementOf(type: string): MeasurementKind | null {
-	return measurementByType[type] ?? null;
-}
+type ComponentType = components['schemas']['ComponentType'];
 
 /**
- * The chips for a part: the kinds of its type, plus any kind one of its
- * rules waits for, plus "Measure" where the type has a measurement.
+ * The chips for a part, from its component type (`/v1/component-types`):
+ * the service kinds that fit it, except `replace` (swapping has its own
+ * sheet), plus "Measure" where the type's measurement is taken on its own.
  */
-export function sheetKinds(type: string, rules: Pick<ServiceRule, 'kind'>[]): SheetKind[] {
-	const kinds: SheetKind[] = [...(kindsByType[type] ?? ['check', 'clean', 'overhaul'])];
-	for (const rule of rules) {
-		if (rule.kind !== 'replace' && !kinds.includes(rule.kind)) {
-			kinds.push(rule.kind);
-		}
-	}
-	if (measurementOf(type) !== null) {
+export function sheetKinds(
+	type: Pick<ComponentType, 'service_kinds' | 'measure_alone'>
+): SheetKind[] {
+	const kinds: SheetKind[] = type.service_kinds.filter((k) => k !== 'replace');
+	if (type.measure_alone) {
 		kinds.push('measure');
 	}
 	return kinds;
@@ -189,7 +158,7 @@ type Interval = components['schemas']['Interval'];
 export interface Preset {
 	/** "+250 km", "+2 weeks" */
 	label: string;
-	/** In the unit of the rule's limiting interval: metres, seconds or days. */
+	/** In the rule's push-back unit: metres, seconds or days. */
 	amount: number;
 	/** Over the push-back budget of a limited rule (brake bleed). */
 	disabled: boolean;
@@ -197,7 +166,7 @@ export interface Preset {
 
 const metresPerMile = 1609.344;
 
-/** The unit a custom push-back is typed in, for a rule's limiting interval. */
+/** The unit a custom push-back is typed in, for a rule's push-back unit. */
 export function customUnit(interval: Interval, units: UnitSystem): string {
 	switch (interval) {
 		case 'distance':
@@ -226,7 +195,8 @@ export function deferralBudget(rule: ServiceRule): number | null {
 	if (rule.deferral !== 'limited') {
 		return null;
 	}
-	const { limiting, deferred } = rule.status;
+	const limiting = rule.push_back_unit;
+	const { deferred } = rule.status;
 	const [interval, used] =
 		limiting === 'distance'
 			? [rule.interval_distance, deferred.distance]
@@ -241,14 +211,14 @@ export function deferralBudget(rule: ServiceRule): number | null {
 }
 
 /**
- * Push-back presets in the unit of the rule's limiting interval (never
- * percent): weeks and months for days, km or mi for distance, hours for
- * moving time. Brakes get longer steps.
+ * Push-back presets in the rule's `push_back_unit` (never percent): weeks
+ * and months for days, km or mi for distance, hours for moving time.
+ * Brakes get longer steps.
  */
 export function deferralPresets(rule: ServiceRule, units: UnitSystem): Preset[] {
 	const budget = deferralBudget(rule);
 	const presets: Omit<Preset, 'disabled'>[] = [];
-	switch (rule.status.limiting) {
+	switch (rule.push_back_unit) {
 		case 'distance': {
 			const unit = units === 'imperial' ? 'mi' : 'km';
 			const factor = units === 'imperial' ? metresPerMile : 1000;
@@ -271,12 +241,12 @@ export function deferralPresets(rule: ServiceRule, units: UnitSystem): Preset[] 
 	return presets.map((p) => ({ ...p, disabled: budget !== null && p.amount > budget }));
 }
 
-/** The request body for pushing `rule` back by `amount` (in its limiting unit). */
+/** The request body for pushing `rule` back by `amount` (in its push-back unit). */
 export function deferralBody(
 	rule: ServiceRule,
 	amount: number
 ): { extend_distance?: number; extend_moving_time?: number; extend_days?: number } {
-	switch (rule.status.limiting) {
+	switch (rule.push_back_unit) {
 		case 'distance':
 			return { extend_distance: amount };
 		case 'moving_time':
@@ -298,7 +268,7 @@ export function nextDue(
 	now: Date
 ): { value: string; detail: string } {
 	const { status } = rule;
-	switch (status.limiting) {
+	switch (rule.push_back_unit) {
 		case 'distance': {
 			const left = Math.max(status.remaining_distance ?? 0, 0) + amount;
 			return { value: `~${formatDistance(left, units)}`, detail: 'left' };

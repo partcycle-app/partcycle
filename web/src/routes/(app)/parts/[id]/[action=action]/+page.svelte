@@ -72,6 +72,7 @@
 	{#if data.action === 'service'}
 		<ServiceSheet
 			subject={{ ...subject, mounted }}
+			componentType={data.componentType}
 			rules={data.rules}
 			stock={data.stock}
 			requested={data.kind}
