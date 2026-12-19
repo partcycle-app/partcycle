@@ -248,11 +248,11 @@ async fn corrects_lists_and_hides_from_others(db: PgPool) {
     let patched = client
         .patch(
             &format!("/v1/services/{}", id(&overhaul)),
-            json!({"kind": "hub_service", "notes": "new bearings"}),
+            json!({"kind": "clean", "notes": "new bearings"}),
         )
         .await;
     assert_eq!(patched.status, StatusCode::OK);
-    assert_eq!(patched.body["kind"], "hub_service");
+    assert_eq!(patched.body["kind"], "clean");
     assert_eq!(patched.body["notes"], "new bearings");
     let cleared = client
         .patch(
@@ -261,7 +261,16 @@ async fn corrects_lists_and_hides_from_others(db: PgPool) {
         )
         .await;
     assert_eq!(cleared.body["notes"], Value::Null);
-    assert_eq!(cleared.body["kind"], "hub_service");
+    assert_eq!(cleared.body["kind"], "clean");
+    // A kind that does not fit the bike.
+    let unfit = client
+        .patch(
+            &format!("/v1/services/{}", id(&overhaul)),
+            json!({"kind": "wax"}),
+        )
+        .await;
+    assert_eq!(unfit.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(unfit.code(), "kind_not_allowed");
 
     let m = client
         .create(

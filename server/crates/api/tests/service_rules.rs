@@ -169,14 +169,14 @@ async fn lists_most_urgent_first_and_filters(db: PgPool) {
     let check = client
         .create(
             "/v1/service-rules",
-            json!({"component_id": id(&chain), "kind": "check", "interval_distance": 100_000, "starts_at": start}),
+            json!({"component_id": id(&chain), "kind": "clean", "interval_distance": 100_000, "starts_at": start}),
         )
         .await;
     // Days only: long overdue since it counts from 2020.
     let overhaul = client
         .create(
             "/v1/service-rules",
-            json!({"component_id": id(&bike), "kind": "overhaul", "interval_days": 365,
+            json!({"component_id": id(&bike), "kind": "brake_bleed", "interval_days": 365,
                    "starts_at": "2020-01-01T00:00:00Z", "notify": false}),
         )
         .await;
@@ -191,7 +191,7 @@ async fn lists_most_urgent_first_and_filters(db: PgPool) {
         .iter()
         .map(|r| r["kind"].as_str().unwrap())
         .collect();
-    assert_eq!(order, ["overhaul", "check", "wax"]);
+    assert_eq!(order, ["brake_bleed", "clean", "wax"]);
     assert_eq!(all.body["next_cursor"], Value::Null);
 
     let due = client.get("/v1/service-rules?due=true").await;
@@ -223,6 +223,16 @@ async fn validates_updates_and_deletes_rules(db: PgPool) {
             "invalid_interval",
         ),
         (
+            json!({"component_id": chain_id, "kind": "wax", "interval_days": 30}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "unit_interval_missing",
+        ),
+        (
+            json!({"component_id": chain_id, "kind": "truing", "interval_distance": 1000}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "kind_not_allowed",
+        ),
+        (
             json!({"component_id": chain_id, "kind": "Wax!", "interval_days": 30}),
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_body",
@@ -247,7 +257,7 @@ async fn validates_updates_and_deletes_rules(db: PgPool) {
     let again = client
         .post(
             "/v1/service-rules",
-            json!({"component_id": chain_id, "kind": "wax", "interval_days": 30}),
+            json!({"component_id": chain_id, "kind": "wax", "interval_distance": 300_000}),
         )
         .await;
     assert_eq!(again.status, StatusCode::CONFLICT);
@@ -257,19 +267,31 @@ async fn validates_updates_and_deletes_rules(db: PgPool) {
     let patched = client
         .patch(
             &path,
-            json!({"interval_distance": null, "interval_moving_time": 72_000, "notify": false}),
+            json!({"interval_distance": 400_000, "interval_moving_time": 72_000, "notify": false}),
         )
         .await;
     assert_eq!(patched.status, StatusCode::OK, "{:?}", patched.body);
-    assert_eq!(patched.body["interval_distance"], Value::Null);
+    assert_eq!(patched.body["interval_distance"], 400_000);
     assert_eq!(patched.body["interval_moving_time"], 72_000);
     assert_eq!(patched.body["notify"], false);
+    assert_eq!(patched.body["push_back_unit"], "distance");
     assert_eq!(patched.body["status"]["remaining_moving_time"], 72_000);
 
+    // Waxing is pushed back in km, so the rule keeps its km interval.
+    let no_km = client
+        .patch(&path, json!({"interval_distance": null}))
+        .await;
+    assert_eq!(no_km.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(no_km.code(), "unit_interval_missing");
     let emptied = client
-        .patch(&path, json!({"interval_moving_time": null}))
+        .patch(
+            &path,
+            json!({"interval_distance": null, "interval_moving_time": null}),
+        )
         .await;
     assert_eq!(emptied.code(), "no_interval");
+    let unfit = client.patch(&path, json!({"kind": "brake_bleed"})).await;
+    assert_eq!(unfit.code(), "kind_not_allowed");
 
     let other = client.other_user("other@example.com").await;
     assert_eq!(other.get(&path).await.status, StatusCode::NOT_FOUND);
@@ -436,7 +458,7 @@ async fn catalog_intervals_replace_template_intervals(db: PgPool) {
         .map(|t| t["key"].as_str().unwrap())
         .collect();
     assert_eq!(keys, ["rear_wheel_true", "rear_wheel_hub_service"]);
-    assert_eq!(wheel_templates["items"][0]["interval_days"], 180);
+    assert_eq!(wheel_templates["items"][0]["interval_days"], Value::Null);
     assert_eq!(wheel_templates["items"][0]["interval_distance"], 3_200_000);
 
     let other = client.other_user("other@example.com").await;
