@@ -67,11 +67,14 @@ Where status shows up:
   the row. Lists are sorted by urgency.
 - **Icon-only chip** in dense rows (part tree): the icon keeps an accessible
   label (`role="img"`, `aria-label="OK"`).
+- **Group chips** on the part tree: a group (Drivetrain, Rear wheel, …) shows
+  the worst status among its parts plus a count of the others that need
+  attention ("Tire soon +1"), in the due style as soon as any part is due.
 - **Markers on the bike drawing** (bike overview): Due = coral filled pill with
-  label, Soon = dashed pill, OK = small blue ring with a check. Each marker
-  has a 34 px hit area and an accessible label ("Chain: due"); the list below
-  the drawing repeats everything that needs attention, so nobody has to hit a
-  small marker.
+  label, Soon = dashed pill, OK = small blue ring with a check. Wheel markers
+  sit on the spokes at hub height. Each marker has a 34 px hit area and an
+  accessible label ("Chain: due"); the part tree below the drawing repeats
+  everything that needs attention, so nobody has to hit a small marker.
 
 ## Typography
 
@@ -96,7 +99,7 @@ Where status shows up:
   amber fill with dark text; selectable cards (templates, rides to keep) show
   an amber outline. Tabs use an amber underline.
 - Mobile: airy cards, one action per row, touch targets ≥ 44 px.
-- Desktop: denser tables for the part tree; same tokens.
+- Desktop: denser rows in the part tree; same tokens.
 
 ## Icons and actions
 
@@ -112,9 +115,11 @@ buttons and rows, `lg` 24 px in the tab bar and FAB.
   (arrows-left-right), Mount (plus-circle), Unmount (minus-circle), Import
   (upload-simple), Add part (plus), Save (check), Continue / Send code (arrow after the label).
 - **Icon only** for actions everyone knows: close (x), sync, stepper − / +,
-  account (user), FAB (plus), and **Done** (round check button that confirms a
-  due or soon task). Icon-only buttons always have an `aria-label` and a
-  44 px target.
+  account (user), FAB (plus) and the row menu (dots-three). Icon-only buttons
+  always have an `aria-label` and a 44 px target.
+- **No quick check buttons on rows.** A due or soon task is never confirmed
+  from a list with a bare check icon; the action is labelled where it happens
+  (see *Tasks* below).
 - **Leading icons** in settings rows and in the desktop navigation; a
   caret-right at the end of rows that open a page.
 - Don't overload: one icon per button, no icons on status-free text, tabs
@@ -125,11 +130,24 @@ buttons and rows, `lg` 24 px in the tab bar and FAB.
 - **Log service sheet**: bottom sheet over `scrim`; type chips (Wax, Clean,
   Lube, Measure), the due one preselected; optional measurement with a
   stepper; Save as the full-width primary button.
-- **Done on tasks**: a round check button on every due/soon row and rule
-  card; it opens the service sheet with the right type preselected.
-- **Bike page**: one header (name, model, km and hours on the right) and four
-  tabs: Overview (drawing + what needs attention), Parts (tree), Timeline,
-  Rides. The garage opens a bike on Overview; desktop uses the same tabs.
+- **Tasks**: tapping a part row opens the part's detail page. Its rule cards
+  carry a labelled action for the due or soon task (wrench + "Wax",
+  "Top up", …) that opens the service sheet with the right type preselected.
+- **Row menu** (dots-three, also on long press or right click): the shortcut
+  for rows that would otherwise need a trip to the detail page. Part rows
+  offer Log service, Swap part, Unmount and Open part.
+- **Bike page**: one header (name, model, km and hours on the right) and
+  three tabs: Overview, Log, Rides. The garage opens a bike on Overview;
+  desktop uses the same tabs.
+  - **Overview** shows the bike drawing with its markers and, directly
+    under it, the part tree. Groups (Drivetrain, Rear wheel, Front wheel,
+    Brakes, Cockpit, Frame) start collapsed; groups with a due or soon part
+    start open and move to the top. Tapping a group chip on the drawing
+    opens that group and scrolls to it; a chip for a single part opens the
+    part.
+  - **Log** lists services, mounts and swaps, newest first.
+  - **Desktop**: drawing and part tree side by side, the latest Log entries
+    below them.
 - **Counts on bike cards** say "2 tasks"; the chip shows the worst status.
 - **Choosing between items** (e.g. overlapping rides): tap the card to pick
   it, no extra "Keep" buttons; an undo toast ("Kept Morning Gravel · Undo")
