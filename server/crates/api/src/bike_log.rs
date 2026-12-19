@@ -1,15 +1,15 @@
-//! The log of a bike: everything that happened on it and on the parts below
-//! it, newest first, so a bike's log screen needs one call per page.
+//! The log of a bike: the history of the bike and of every part mounted on
+//! it now, newest first, so a bike's log screen needs one call per page.
 //!
-//! A part counts for the bike only while it hung below it: a chain that
-//! rotates between two bikes shows its waxing in the log of the bike it was
-//! on at the time. The intervals come from walking the mount history down
-//! from the bike, like usage does upwards (see [`crate::usage`]).
+//! The history belongs to the parts and travels with them: a chain that
+//! moves from the gravel bike to the MTB brings its waxing along, and its
+//! entries leave the gravel bike's log. Each entry names the bike the part
+//! was on at the time, so clients can mark entries from another bike. Where
+//! a part took another's slot (what `replace` records), its mount entry is
+//! `replaced` and names the old part, so its history stays one tap away.
 //!
-//! Entries are services (with the measurements taken at them), measurements
-//! taken on their own, and mount changes. An unmount and a mount in the same
-//! slot at the same time (what `replace` records) become one `replaced`
-//! entry.
+//! Computed from services, measurements and mounts on every read; nothing
+//! is stored twice.
 
 use std::collections::HashMap;
 
@@ -51,6 +51,10 @@ pub struct LogEntry {
     /// the new part). Unique within the log together with `at`.
     pub id: Uuid,
     pub at: Timestamp,
+    /// The bike the part was on at the time (for mount changes: the bike
+    /// of the parent); `null` if it was in stock. Differs from the bike
+    /// asked for when a part brought its history from another bike.
+    pub bike: Option<LogPart>,
     #[serde(flatten)]
     pub event: LogEvent,
 }
@@ -70,7 +74,7 @@ pub enum LogEvent {
         component: LogPart,
         measurement: Measurement,
     },
-    /// A part was mounted on the bike or on a part below it.
+    /// The part was mounted on a bike or another part.
     Mounted {
         component: LogPart,
         /// The bike or part it was mounted on.
@@ -78,7 +82,7 @@ pub enum LogEvent {
         #[schema(example = "chain")]
         slot: String,
     },
-    /// A part came off the bike or off a part below it.
+    /// The part came off a bike or another part.
     Unmounted {
         component: LogPart,
         /// The bike or part it came off.
@@ -86,11 +90,12 @@ pub enum LogEvent {
         #[schema(example = "chain")]
         slot: String,
     },
-    /// A part was swapped for another one in the same place.
+    /// The part was mounted in place of another one, at the same moment
+    /// (what `replace` records).
     Replaced {
         /// The part now in the slot.
         component: LogPart,
-        /// The part that came off.
+        /// The part that came off; its history is no longer in this log.
         replaced: LogPart,
         /// The mount of the part that came off.
         replaced_mount_id: Uuid,
@@ -110,70 +115,84 @@ struct EventRow {
     slot: Option<String>,
     replaced_id: Option<Uuid>,
     replaced_mount_id: Option<Uuid>,
+    bike_id: Option<Uuid>,
 }
 
 /// The bike's events, newest first, after the cursor.
 ///
-/// `tree` holds each part below the bike with the time range it hung there
-/// (the intersection of the mount intervals up to the bike; a part that came
-/// and went twice appears twice). An event belongs to the bike if it
-/// happened within that range of its part: services, measurements and
-/// mounts at a time inside `[start, end)`, unmounts at a time inside
-/// `(start, end]`, since a part comes off at the end of the range of the
-/// part it hung on.
+/// `tree` is the bike and every part mounted below it now. Their whole
+/// history counts, wherever it happened. For each entry on the page, `up`
+/// walks the mounts that were open at that moment from the part (or, for
+/// mount changes, from the parent) to the bike it hung on then; for an
+/// unmount, the moment just before it. Nothing is stored twice: the log is
+/// computed from services, measurements and mounts on every read.
 const EVENTS_SQL: &str = "
-WITH RECURSIVE sub (component_id, valid) AS (
-    SELECT $1::uuid, tstzrange(NULL, NULL)
-  UNION ALL
-    SELECT m.child_id, s.valid * tstzrange(m.mounted_at, m.unmounted_at)
-    FROM sub s
-    JOIN mount m ON m.parent_id = s.component_id
-    WHERE s.valid && tstzrange(m.mounted_at, m.unmounted_at)
-) CYCLE component_id SET is_cycle USING visited,
-tree AS (
-    SELECT component_id, valid,
-           tstzrange(lower(valid), upper(valid), '(]') AS ending
-    FROM sub WHERE NOT is_cycle
+WITH RECURSIVE tree (component_id) AS (
+    SELECT $1::uuid
+  UNION
+    SELECT m.child_id FROM mount m
+    JOIN tree t ON m.parent_id = t.component_id
+    WHERE m.unmounted_at IS NULL
 ),
 events AS (
     SELECT 'service' AS kind, s.performed_at AS at, s.id, s.component_id,
            NULL::uuid AS parent_id, NULL::text AS slot,
-           NULL::uuid AS replaced_id, NULL::uuid AS replaced_mount_id
-    FROM service_event s
-    JOIN tree t ON t.component_id = s.component_id AND t.valid @> s.performed_at
+           NULL::uuid AS replaced_id, NULL::uuid AS replaced_mount_id,
+           s.component_id AS anchor, false AS ending
+    FROM service_event s JOIN tree t ON t.component_id = s.component_id
   UNION ALL
-    SELECT 'measurement', ms.measured_at, ms.id, ms.component_id, NULL, NULL, NULL, NULL
-    FROM measurement ms
-    JOIN tree t ON t.component_id = ms.component_id AND t.valid @> ms.measured_at
+    SELECT 'measurement', ms.measured_at, ms.id, ms.component_id, NULL, NULL, NULL, NULL,
+           ms.component_id, false
+    FROM measurement ms JOIN tree t ON t.component_id = ms.component_id
     WHERE ms.service_event_id IS NULL
   UNION ALL
     SELECT CASE WHEN o.id IS NULL THEN 'mounted' ELSE 'replaced' END,
-           m.mounted_at, m.id, m.child_id, m.parent_id, m.slot, o.child_id, o.id
+           m.mounted_at, m.id, m.child_id, m.parent_id, m.slot, o.child_id, o.id,
+           m.parent_id, false
     FROM mount m
-    JOIN tree t ON t.component_id = m.parent_id AND t.valid @> m.mounted_at
+    JOIN tree t ON t.component_id = m.child_id
     LEFT JOIN mount o
            ON o.parent_id = m.parent_id AND o.slot = m.slot AND o.unmounted_at = m.mounted_at
   UNION ALL
-    SELECT 'unmounted', m.unmounted_at, m.id, m.child_id, m.parent_id, m.slot, NULL, NULL
+    SELECT 'unmounted', m.unmounted_at, m.id, m.child_id, m.parent_id, m.slot, NULL, NULL,
+           m.parent_id, true
     FROM mount m
-    JOIN tree t ON t.component_id = m.parent_id AND t.ending @> m.unmounted_at
+    JOIN tree t ON t.component_id = m.child_id
     WHERE m.unmounted_at IS NOT NULL
-      AND NOT EXISTS (
-          SELECT 1 FROM mount n
-          WHERE n.parent_id = m.parent_id AND n.slot = m.slot AND n.mounted_at = m.unmounted_at
-      )
+),
+page AS (
+    SELECT * FROM events
+    WHERE $2::timestamptz IS NULL OR (at, id) < ($2, $3::uuid)
+    ORDER BY at DESC, id DESC
+    LIMIT $4
 )
-SELECT kind, at, id, component_id, parent_id, slot, replaced_id, replaced_mount_id
-FROM events
-WHERE $2::timestamptz IS NULL OR (at, id) < ($2, $3::uuid)
-ORDER BY at DESC, id DESC
-LIMIT $4";
+SELECT p.kind, p.at, p.id, p.component_id, p.parent_id, p.slot, p.replaced_id,
+       p.replaced_mount_id, b.bike_id
+FROM page p
+LEFT JOIN LATERAL (
+    WITH RECURSIVE up (id, depth) AS (
+        SELECT p.anchor, 0
+      UNION ALL
+        SELECT m.parent_id, up.depth + 1
+        FROM up
+        JOIN mount m ON m.child_id = up.id
+        WHERE up.depth < 32
+          AND CASE WHEN p.ending
+                   THEN tstzrange(m.mounted_at, m.unmounted_at, '(]') @> p.at
+                   ELSE tstzrange(m.mounted_at, m.unmounted_at) @> p.at END
+    )
+    SELECT c.id AS bike_id FROM up JOIN component c ON c.id = up.id
+    WHERE c.type = 'bike'
+    LIMIT 1
+) b ON true
+ORDER BY p.at DESC, p.id DESC";
 
 /// Get the log of a bike.
 ///
-/// Services, measurements and mount changes on the bike and on every part
-/// while it hung below the bike, newest first. Parts that have since moved
-/// to another bike or into stock keep their entries from their time here.
+/// Services, measurements and mount changes of the bike and of every part
+/// mounted on it now, newest first, wherever they happened. A part that
+/// comes off takes its entries along. `bike` on each entry names the bike
+/// the part was on at the time.
 #[utoipa::path(
     get,
     path = "/bikes/{id}/log",
@@ -234,7 +253,7 @@ async fn get_bike_log(
 
     let mut part_ids: Vec<Uuid> = rows
         .iter()
-        .flat_map(|r| [Some(r.component_id), r.parent_id, r.replaced_id])
+        .flat_map(|r| [Some(r.component_id), r.parent_id, r.replaced_id, r.bike_id])
         .flatten()
         .collect();
     part_ids.sort_unstable();
@@ -292,6 +311,7 @@ async fn get_bike_log(
         entries.push(LogEntry {
             id: row.id,
             at: row.at.into(),
+            bike: row.bike_id.map(|b| part(Some(b))).transpose()?,
             event,
         });
     }

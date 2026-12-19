@@ -196,9 +196,10 @@ export interface paths {
 		};
 		/**
 		 * Get the log of a bike.
-		 * @description Services, measurements and mount changes on the bike and on every part
-		 *     while it hung below the bike, newest first. Parts that have since moved
-		 *     to another bike or into stock keep their entries from their time here.
+		 * @description Services, measurements and mount changes of the bike and of every part
+		 *     mounted on it now, newest first, wherever they happened. A part that
+		 *     comes off takes its entries along. `bike` on each entry names the bike
+		 *     the part was on at the time.
 		 */
 		get: operations['get_bike_log'];
 		put?: never;
@@ -1881,6 +1882,7 @@ export interface components {
 			 */
 			id: string;
 			at: components['schemas']['Timestamp'];
+			bike?: components['schemas']['LogPart'] | null;
 		};
 		/** @description What happened, by `kind`. */
 		LogEvent:
@@ -1918,7 +1920,7 @@ export interface components {
 			| {
 					/** @description The part now in the slot. */
 					component: components['schemas']['LogPart'];
-					/** @description The part that came off. */
+					/** @description The part that came off; its history is no longer in this log. */
 					replaced: components['schemas']['LogPart'];
 					/**
 					 * Format: uuid
@@ -2415,6 +2417,7 @@ export interface components {
 				 */
 				id: string;
 				at: components['schemas']['Timestamp'];
+				bike?: components['schemas']['LogPart'] | null;
 			})[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
