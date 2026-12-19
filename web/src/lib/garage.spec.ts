@@ -51,13 +51,16 @@ function rule(
 		kind,
 		interval_distance: remainingKm === null ? null : 400_000,
 		notify: true,
+		deferral: 'allowed',
 		starts_at: '2026-01-01T00:00:00Z',
 		created_at: '2026-01-01T00:00:00Z',
 		status: {
 			counted_from: '2026-01-01T00:00:00Z',
 			distance: 0,
 			moving_time: 0,
+			deferred: { count: 0, distance: 0, moving_time: 0, days: 0 },
 			remaining_distance: remainingKm === null ? null : remainingKm * 1000,
+			limiting: 'distance',
 			progress,
 			due: progress >= 1
 		}
