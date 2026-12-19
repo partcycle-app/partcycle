@@ -4,7 +4,7 @@
 CREATE TABLE service_rule_template (
     key                   text    PRIMARY KEY CHECK (key ~ '^[a-z][a-z0-9_]*$'),
     component_type        text    NOT NULL REFERENCES component_type (key),
-    kind                  text    NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]*$'),
+    kind                  text    NOT NULL REFERENCES service_kind (key),
     interval_distance     bigint  CHECK (interval_distance > 0),     -- metres
     interval_moving_time  integer CHECK (interval_moving_time > 0),  -- seconds
     interval_days         integer CHECK (interval_days > 0),

@@ -31,25 +31,28 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 /// Parks a ride that overlaps other activities, or refreshes the entry if
-/// the same ride (source and external id) is already waiting. Returns its id.
+/// the same ride (source and external id) is already waiting. Returns its id
+/// and whether it is new (not a refresh).
 pub async fn park(
     db: &mut PgConnection,
     user_id: Uuid,
     new: &NewActivity,
-) -> Result<Uuid, ApiError> {
-    let id = sqlx::query_scalar(
+) -> Result<(Uuid, bool), ApiError> {
+    let parked = sqlx::query_as(
         "INSERT INTO activity_conflict (user_id, bike_id, type, name, started_at, ended_at,
-                                        moving_time, distance, elevation, start_lat, start_lon,
-                                        source, external_id, source_gear_id, origin, device_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                                        moving_time, distance, elevation_gain, elevation_loss,
+                                        start_lat, start_lon, source, external_id,
+                                        source_gear_id, origin, device_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $17, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT (user_id, source, external_id) DO UPDATE
          SET bike_id = EXCLUDED.bike_id, type = EXCLUDED.type, name = EXCLUDED.name,
              started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at,
              moving_time = EXCLUDED.moving_time, distance = EXCLUDED.distance,
-             elevation = EXCLUDED.elevation, start_lat = EXCLUDED.start_lat,
+             elevation_gain = EXCLUDED.elevation_gain,
+             elevation_loss = EXCLUDED.elevation_loss, start_lat = EXCLUDED.start_lat,
              start_lon = EXCLUDED.start_lon, source_gear_id = EXCLUDED.source_gear_id,
              origin = EXCLUDED.origin, device_name = EXCLUDED.device_name
-         RETURNING id",
+         RETURNING id, xmax = 0",
     )
     .bind(user_id)
     .bind(new.bike_id)
@@ -59,7 +62,7 @@ pub async fn park(
     .bind(new.ended_at())
     .bind(new.moving_time)
     .bind(new.distance)
-    .bind(new.elevation)
+    .bind(new.elevation_gain)
     .bind(new.start.map(|p| p.lat))
     .bind(new.start.map(|p| p.lon))
     .bind(new.source.as_str())
@@ -67,9 +70,10 @@ pub async fn park(
     .bind(&new.source_gear_id)
     .bind(&new.origin)
     .bind(&new.device_name)
+    .bind(new.elevation_loss)
     .fetch_one(db)
     .await?;
-    Ok(id)
+    Ok(parked)
 }
 
 /// Drops a parked entry of the same ride, e.g. once it was stored after all.
@@ -102,7 +106,10 @@ pub struct IncomingActivity {
     pub moving_time: i64,
     /// Seconds.
     pub elapsed_time: i64,
-    pub elevation: Option<i64>,
+    /// Metres climbed.
+    pub elevation_gain: Option<i64>,
+    /// Metres descended.
+    pub elevation_loss: Option<i64>,
     pub start: Option<Point>,
     pub source: Source,
     pub external_id: String,
@@ -128,7 +135,8 @@ struct ConflictRow {
     ended_at: OffsetDateTime,
     moving_time: i32,
     distance: i64,
-    elevation: Option<i32>,
+    elevation_gain: Option<i32>,
+    elevation_loss: Option<i32>,
     start_lat: Option<f64>,
     start_lon: Option<f64>,
     source: String,
@@ -151,7 +159,8 @@ impl ConflictRow {
             distance: self.distance,
             moving_time: self.moving_time.into(),
             elapsed_time: (self.ended_at - self.started_at).whole_seconds(),
-            elevation: self.elevation.map(i64::from),
+            elevation_gain: self.elevation_gain.map(i64::from),
+            elevation_loss: self.elevation_loss.map(i64::from),
             start: self
                 .start_lat
                 .zip(self.start_lon)
@@ -169,8 +178,8 @@ impl ConflictRow {
 }
 
 const CONFLICT_COLUMNS: &str = "id, bike_id, type, name, started_at, ended_at, moving_time, \
-     distance, elevation, start_lat, start_lon, source, external_id, source_gear_id, origin, device_name, \
-     created_at";
+     distance, elevation_gain, elevation_loss, start_lat, start_lon, source, external_id, \
+     source_gear_id, origin, device_name, created_at";
 
 async fn load_row(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<ConflictRow, ApiError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -205,7 +214,8 @@ async fn to_response(
             distance: new.distance,
             moving_time: new.moving_time,
             elapsed_time: new.elapsed_time,
-            elevation: new.elevation,
+            elevation_gain: new.elevation_gain,
+            elevation_loss: new.elevation_loss,
             start: new.start,
             source: new.source,
             external_id: row.external_id,

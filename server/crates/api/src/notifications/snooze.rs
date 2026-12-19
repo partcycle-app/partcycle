@@ -257,6 +257,13 @@ async fn refresh(
         Notification::PartWorn(worn) => crate::wear::still_worn(tx, user_id, worn, only)
             .await?
             .map(Notification::PartWorn),
+        Notification::ActivityConflicts(conflicts) => {
+            super::activity_conflicts::still_open(tx, user_id, conflicts, only)
+                .await?
+                .map(Notification::ActivityConflicts)
+        }
+        // Not snoozable: news that stays true.
+        Notification::ImportFinished(_) => None,
     })
 }
 

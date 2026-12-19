@@ -498,6 +498,18 @@ async fn records_and_corrects_mount_history(db: PgPool) {
         )
         .await;
     assert_eq!(first["component_id"], chain.as_str());
+    let read = client
+        .get(&format!("/v1/mounts/{}", first["id"].as_str().unwrap()))
+        .await;
+    assert_eq!(read.status, StatusCode::OK);
+    assert_eq!(read.body, first);
+    assert_eq!(
+        client
+            .get(&format!("/v1/mounts/{}", uuid::Uuid::now_v7()))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
     client
         .create(
             "/v1/mounts",

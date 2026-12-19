@@ -96,8 +96,8 @@ async fn own_limits_and_kinds_without_a_default(db: PgPool) {
 
     let other = part(&client, "tire", "Rear tyre").await;
     sqlx::query(
-        "INSERT INTO wear_limit (component_id, metric, measurement_kind, threshold)
-         VALUES ($1::uuid, 'measurement', 'tread_depth', 1.0)",
+        "INSERT INTO component_wear_limit (component_id, kind, threshold)
+         VALUES ($1::uuid, 'tread_depth', 1.0)",
     )
     .bind(id(&other))
     .execute(&db)
@@ -136,6 +136,40 @@ async fn own_limits_and_kinds_without_a_default(db: PgPool) {
     )
     .await;
     assert_eq!(notifications(&db).await.len(), 2);
+
+    // Up to 10 speeds, chains may grow to 0.75 %.
+    let hg54: Uuid = sqlx::query_scalar(
+        "SELECT id FROM catalog_item WHERE brand = 'Shimano' AND model = 'CN-HG54'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let ten = client
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "10-speed", "catalog_item_id": hg54}),
+        )
+        .await;
+    measure(
+        &client,
+        &ten,
+        "chain_elongation",
+        0.6,
+        "2025-08-01T00:00:00Z",
+    )
+    .await;
+    assert_eq!(notifications(&db).await.len(), 2);
+    measure(
+        &client,
+        &ten,
+        "chain_elongation",
+        0.75,
+        "2025-09-01T00:00:00Z",
+    )
+    .await;
+    let sent = notifications(&db).await;
+    assert_eq!(sent.len(), 3);
+    assert_eq!(sent[2]["items"][0]["limit"], 0.75);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

@@ -28,14 +28,18 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_service, update_service, delete_service))
         .routes(routes!(list_component_services))
         .routes(routes!(create_measurement))
-        .routes(routes!(update_measurement, delete_measurement))
+        .routes(routes!(
+            get_measurement,
+            update_measurement,
+            delete_measurement
+        ))
         .routes(routes!(list_component_measurements))
 }
 
-/// Longest service kind or measuring tool key.
+/// Longest measuring tool key.
 const MAX_KEY_LEN: usize = 50;
 
-/// A kind or tool key: lowercase snake case such as `wax` or `sealant_refresh`.
+/// A tool key: lowercase snake case such as `checker_tool`.
 pub(crate) fn key(raw: &str, code: &'static str) -> Result<String, ApiError> {
     let valid = raw.len() <= MAX_KEY_LEN
         && raw.starts_with(|c: char| c.is_ascii_lowercase())
@@ -46,6 +50,79 @@ pub(crate) fn key(raw: &str, code: &'static str) -> Result<String, ApiError> {
         Ok(raw.to_owned())
     } else {
         Err(ApiError::invalid(code))
+    }
+}
+
+/// What was done in a service, and what a service rule waits for. A fixed
+/// vocabulary, so a service always resets the rules it should; table
+/// `service_kind` holds the same keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum ServiceKind {
+    /// Waxing a chain (hot or drip wax).
+    Wax,
+    /// Oiling a chain.
+    Lube,
+    Clean,
+    /// Topping up or replacing tubeless sealant.
+    SealantRefresh,
+    /// Bleeding hydraulic brakes.
+    BrakeBleed,
+    /// Looking at the brake pads, with a `pad_thickness` measurement where
+    /// measured.
+    PadCheck,
+    /// Any other inspection.
+    Check,
+    /// Replacing the part.
+    Replace,
+    /// Checking spoke tension and truing a wheel.
+    Truing,
+    /// Servicing a wheel's hub (bearings, seals, grease).
+    HubService,
+    /// Servicing a freehub body (pawls or ratchets, grease).
+    FreehubService,
+    /// A full service, e.g. of the whole bike.
+    Overhaul,
+}
+
+impl ServiceKind {
+    pub const ALL: [Self; 12] = [
+        Self::Wax,
+        Self::Lube,
+        Self::Clean,
+        Self::SealantRefresh,
+        Self::BrakeBleed,
+        Self::PadCheck,
+        Self::Check,
+        Self::Replace,
+        Self::Truing,
+        Self::HubService,
+        Self::FreehubService,
+        Self::Overhaul,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Wax => "wax",
+            Self::Lube => "lube",
+            Self::Clean => "clean",
+            Self::SealantRefresh => "sealant_refresh",
+            Self::BrakeBleed => "brake_bleed",
+            Self::PadCheck => "pad_check",
+            Self::Check => "check",
+            Self::Replace => "replace",
+            Self::Truing => "truing",
+            Self::HubService => "hub_service",
+            Self::FreehubService => "freehub_service",
+            Self::Overhaul => "overhaul",
+        }
+    }
+
+    /// Whether the kind looks at wear (an inspection or a replacement), so
+    /// a measurement can stand in for it.
+    pub fn inspects_wear(self) -> bool {
+        matches!(self, Self::Replace | Self::Check | Self::PadCheck)
     }
 }
 
@@ -102,13 +179,19 @@ impl MeasurementKind {
 
     /// The value at which the part is worn out and should be replaced,
     /// from maker guidance; `None` where makers give none (tyres: judge by
-    /// wear indicators and cuts). Users can set their own per component.
-    pub fn default_limit(self) -> Option<f64> {
+    /// wear indicators and cuts). `chain_speeds` is the chain's speed count
+    /// if known (from its catalog model). Users can set their own per
+    /// component.
+    pub fn default_limit(self, chain_speeds: Option<i32>) -> Option<f64> {
         match self {
-            // Chain, Park Tool: 0.5 % for 11-speed and more (0.75 % for 10
-            // and fewer); the stricter value, since speeds are not known
-            // yet. Pads, Shimano: 0.5 mm of pad material.
-            Self::ChainElongation | Self::PadThickness => Some(0.5),
+            // Park Tool: 0.5 % for 11-speed and more, 0.75 % for 10 and
+            // fewer; the stricter value when the speeds are not known.
+            Self::ChainElongation => match chain_speeds {
+                Some(speeds) if speeds <= 10 => Some(0.75),
+                _ => Some(0.5),
+            },
+            // Shimano: 0.5 mm of pad material.
+            Self::PadThickness => Some(0.5),
             Self::TreadDepth => None,
             // Shimano: replace at 1.5 mm.
             Self::RotorThickness => Some(1.5),
@@ -177,7 +260,7 @@ pub struct Measurement {
 }
 
 const MEASUREMENT_COLUMNS: &str = "m.id, m.component_id, m.service_event_id, m.kind, \
-     m.value::float8 AS value, m.unit, m.tool, m.notes, m.measured_at, m.created_at";
+     m.value::float8 AS value, m.tool, m.notes, m.measured_at, m.created_at";
 
 #[derive(sqlx::FromRow)]
 struct MeasurementRow {
@@ -186,7 +269,6 @@ struct MeasurementRow {
     service_event_id: Option<Uuid>,
     kind: String,
     value: f64,
-    unit: String,
     tool: Option<String>,
     notes: Option<String>,
     measured_at: OffsetDateTime,
@@ -203,7 +285,7 @@ impl MeasurementRow {
             service_id: self.service_event_id,
             kind,
             value: self.value,
-            unit: self.unit,
+            unit: kind.unit().to_owned(),
             tool: self.tool,
             notes: self.notes,
             measured_at: self.measured_at.into(),
@@ -217,10 +299,8 @@ impl MeasurementRow {
 pub struct Service {
     pub id: Uuid,
     pub component_id: Uuid,
-    /// What was done, e.g. `wax`, `lube`, `clean`, `bleed`, `sealant_refresh`.
-    /// Service rules of the same kind count from here.
-    #[schema(example = "wax")]
-    pub kind: String,
+    /// What was done. Service rules of the same kind count from here.
+    pub kind: ServiceKind,
     pub performed_at: Timestamp,
     /// The consumable used, e.g. the wax (a catalog entry).
     pub product_id: Option<Uuid>,
@@ -237,7 +317,7 @@ const SERVICE_COLUMNS: &str =
 struct ServiceRow {
     id: Uuid,
     component_id: Uuid,
-    kind: String,
+    kind: ServiceKind,
     performed_at: OffsetDateTime,
     product_id: Option<Uuid>,
     notes: Option<String>,
@@ -410,8 +490,8 @@ impl NewMeasurementValues {
     ) -> Result<Uuid, ApiError> {
         Ok(sqlx::query_scalar(
             "INSERT INTO measurement (component_id, service_event_id, measured_at, kind,
-                                      value, unit, tool, notes)
-             VALUES ($1, $2, $3, $4, round($5::float8::numeric, 3), $6, $7, $8)
+                                      value, tool, notes)
+             VALUES ($1, $2, $3, $4, round($5::float8::numeric, 3), $6, $7)
              RETURNING id",
         )
         .bind(component_id)
@@ -419,7 +499,6 @@ impl NewMeasurementValues {
         .bind(at)
         .bind(self.kind.as_str())
         .bind(self.value)
-        .bind(self.kind.unit())
         .bind(&self.tool)
         .bind(&self.notes)
         .fetch_one(db)
@@ -444,9 +523,7 @@ struct ServiceMeasurement {
 struct CreateService {
     /// The bike or component that was serviced.
     component_id: Uuid,
-    /// Lowercase snake case, e.g. `wax`, `lube`, `clean`, `bleed`.
-    #[schema(example = "wax")]
-    kind: String,
+    kind: ServiceKind,
     performed_at: Timestamp,
     /// A consumable from the catalog, e.g. the wax used.
     #[serde(default)]
@@ -469,7 +546,7 @@ struct CreateService {
     request_body = CreateService,
     responses(
         (status = 201, description = "Recorded", body = Service),
-        (status = 422, description = "Validation failed, e.g. `unknown_component`, `invalid_kind`, `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_component`, `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_service(
@@ -477,7 +554,7 @@ async fn create_service(
     auth: CurrentUser,
     JsonBody(req): JsonBody<CreateService>,
 ) -> Result<(StatusCode, Json<Service>), ApiError> {
-    let kind = key(&req.kind, "invalid_kind")?;
+    let kind = req.kind;
     let notes = fields::optional_text(req.notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
     let mut tx = state.db.begin().await?;
     let r#type = component_type(&mut tx, auth.user_id, req.component_id)
@@ -503,7 +580,7 @@ async fn create_service(
     )
     .bind(req.component_id)
     .bind(req.performed_at.0)
-    .bind(&kind)
+    .bind(kind)
     .bind(req.product_id)
     .bind(&notes)
     .fetch_one(&mut *tx)
@@ -541,8 +618,7 @@ async fn get_service(
 
 #[derive(Debug, Deserialize, ToSchema)]
 struct UpdateService {
-    #[schema(example = "wax")]
-    kind: Option<String>,
+    kind: Option<ServiceKind>,
     /// Measurements taken at the service keep their own time.
     performed_at: Option<Timestamp>,
     #[serde(default, deserialize_with = "nullable")]
@@ -563,7 +639,7 @@ struct UpdateService {
     responses(
         (status = 200, description = "Updated", body = Service),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed, e.g. `invalid_kind` or `unknown_product`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_product`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn update_service(
@@ -575,7 +651,7 @@ async fn update_service(
     let mut tx = state.db.begin().await?;
     let mut service = load_service(&mut tx, auth.user_id, id, true).await?;
     if let Some(kind) = req.kind {
-        service.kind = key(&kind, "invalid_kind")?;
+        service.kind = kind;
     }
     if let Some(at) = req.performed_at {
         service.performed_at = at;
@@ -592,7 +668,7 @@ async fn update_service(
          WHERE id = $1",
     )
     .bind(id)
-    .bind(&service.kind)
+    .bind(service.kind)
     .bind(service.performed_at.0)
     .bind(service.product_id)
     .bind(&service.notes)
@@ -639,7 +715,7 @@ async fn delete_service(
 #[into_params(parameter_in = Query)]
 struct ServiceFilter {
     /// Only services of this kind, e.g. `wax`.
-    kind: Option<String>,
+    kind: Option<ServiceKind>,
 }
 
 /// Checks that the component belongs to the user (`404` otherwise).
@@ -682,7 +758,7 @@ async fn list_component_services(
          LIMIT $5"
     )))
     .bind(id)
-    .bind(&filter.kind)
+    .bind(filter.kind)
     .bind(after.map(|(at, _)| at))
     .bind(after.map(|(_, id)| id))
     .bind(i64::from(limit) + 1)
@@ -694,17 +770,19 @@ async fn list_component_services(
     })))
 }
 
-/// Loads a measurement of the user's components and locks it.
+/// Loads a measurement of the user's components, with `lock` locking it.
 async fn load_measurement(
     db: &mut PgConnection,
     user_id: Uuid,
     id: Uuid,
+    lock: bool,
 ) -> Result<Measurement, ApiError> {
     let row: MeasurementRow = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {MEASUREMENT_COLUMNS} FROM measurement m
          JOIN component c ON c.id = m.component_id
          WHERE m.id = $1 AND c.user_id = $2
-         FOR UPDATE OF m"
+         {}",
+        if lock { "FOR UPDATE OF m" } else { "" }
     )))
     .bind(id)
     .bind(user_id)
@@ -769,9 +847,31 @@ async fn create_measurement(
         &[values.kind],
     )
     .await?;
-    let measurement = load_measurement(&mut tx, auth.user_id, id).await?;
+    let measurement = load_measurement(&mut tx, auth.user_id, id, true).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(measurement)))
+}
+
+/// Get a measurement.
+#[utoipa::path(
+    get,
+    path = "/measurements/{id}",
+    tag = "measurements",
+    params(("id" = Uuid, Path, description = "Measurement id")),
+    responses(
+        (status = 200, description = "The measurement", body = Measurement),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn get_measurement(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+) -> Result<Json<Measurement>, ApiError> {
+    let mut db = state.db.acquire().await?;
+    Ok(Json(
+        load_measurement(&mut db, auth.user_id, id, false).await?,
+    ))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -807,7 +907,7 @@ async fn update_measurement(
     JsonBody(req): JsonBody<UpdateMeasurement>,
 ) -> Result<Json<Measurement>, ApiError> {
     let mut tx = state.db.begin().await?;
-    let mut m = load_measurement(&mut tx, auth.user_id, id).await?;
+    let mut m = load_measurement(&mut tx, auth.user_id, id, true).await?;
     if let Some(value) = req.value {
         m.value = m.kind.check_value(value)?;
     }
@@ -832,7 +932,7 @@ async fn update_measurement(
     .bind(&m.notes)
     .execute(&mut *tx)
     .await?;
-    let m = load_measurement(&mut tx, auth.user_id, id).await?;
+    let m = load_measurement(&mut tx, auth.user_id, id, true).await?;
     tx.commit().await?;
     Ok(Json(m))
 }

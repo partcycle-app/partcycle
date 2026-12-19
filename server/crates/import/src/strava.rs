@@ -49,7 +49,10 @@ pub struct ExportRide {
     /// Seconds, pauses included.
     #[serde(default)]
     pub elapsed_time: f64,
-    pub elevation: Option<f64>,
+    /// Metres climbed.
+    pub elevation_gain: Option<f64>,
+    /// Metres descended.
+    pub elevation_loss: Option<f64>,
     pub start: Option<Point>,
 }
 
@@ -150,7 +153,8 @@ struct Columns {
     distance: usize,
     /// Whether `distance` is in kilometres (older exports) instead of metres.
     distance_km: bool,
-    elevation: Option<usize>,
+    elevation_gain: Option<usize>,
+    elevation_loss: Option<usize>,
 }
 
 /// Current layout, the same in every language.
@@ -207,7 +211,9 @@ impl Columns {
             elapsed_time: elapsed.last().copied().or(positional(15)),
             distance: distance.ok_or(ExportError::UnknownLayout)?,
             distance_km,
-            elevation: first(&["Elevation Gain", "Höhenzunahme", "Höhenmeter"]).or(positional(20)),
+            elevation_gain: first(&["Elevation Gain", "Höhenzunahme", "Höhenmeter"])
+                .or(positional(20)),
+            elevation_loss: first(&["Elevation Loss", "Höhenabnahme"]).or(positional(21)),
         })
     }
 }
@@ -324,7 +330,8 @@ struct Row {
     distance: Option<f64>,
     moving_time: Option<f64>,
     elapsed_time: Option<f64>,
-    elevation: Option<f64>,
+    elevation_gain: Option<f64>,
+    elevation_loss: Option<f64>,
 }
 
 fn csv_reader(bytes: &[u8]) -> csv::Reader<&[u8]> {
@@ -386,7 +393,8 @@ pub fn read<S>(
             ),
             moving_time: num(Some(cols.moving_time)),
             elapsed_time: num(cols.elapsed_time),
-            elevation: num(cols.elevation),
+            elevation_gain: num(cols.elevation_gain),
+            elevation_loss: num(cols.elevation_loss),
         });
     }
 
@@ -455,7 +463,12 @@ pub fn read<S>(
                 .or(file.as_ref().map(|f| f.elapsed_time))
                 .unwrap_or(0.0)
                 .max(moving_time),
-            elevation: row.elevation.or(file.as_ref().and_then(|f| f.elevation)),
+            elevation_gain: row
+                .elevation_gain
+                .or(file.as_ref().and_then(|f| f.elevation_gain)),
+            elevation_loss: row
+                .elevation_loss
+                .or(file.as_ref().and_then(|f| f.elevation_loss)),
             start: file.and_then(|f| f.start),
         });
     }
@@ -581,7 +594,8 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
         assert_eq!(road.distance, 93131.53125);
         assert_eq!(road.moving_time, 16590.0);
         assert_eq!(road.elapsed_time, 23198.0);
-        assert_eq!(road.elevation, Some(820.0));
+        assert_eq!(road.elevation_gain, Some(820.0));
+        assert_eq!(road.elevation_loss, Some(857.0));
         assert_eq!(road.gear.as_deref(), Some("2021 Cannondale Synapse"));
         assert_eq!(road.start, None);
 
@@ -626,7 +640,7 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
         assert_eq!(ride.distance, 30500.0);
         assert_eq!(ride.moving_time, 3800.0);
         // Elevation gain found by position in the current layout.
-        assert_eq!(ride.elevation, Some(310.0));
+        assert_eq!(ride.elevation_gain, Some(310.0));
         assert_eq!(export.bikes[0].key, "Renner");
     }
 
@@ -646,7 +660,8 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
         let ride = &export.rides[0];
         assert_eq!(ride.distance, 5060.0);
         assert_eq!(ride.moving_time, 1284.0);
-        assert_eq!(ride.elevation, Some(41.03));
+        assert_eq!(ride.elevation_gain, Some(41.03));
+        assert_eq!(ride.elevation_loss, None);
     }
 
     #[test]

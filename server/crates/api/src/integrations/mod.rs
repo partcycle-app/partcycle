@@ -71,7 +71,7 @@ impl Integrations {
     fn cipher(&self) -> Result<&Cipher, ApiError> {
         self.cipher
             .as_ref()
-            .ok_or(ApiError::conflict("integrations_not_configured"))
+            .ok_or(ApiError::not_configured("integrations_not_configured"))
     }
 
     /// The ways users can link `provider` on this server; empty: not at all.
@@ -323,9 +323,10 @@ pub enum ConnectionStatus {
 /// A bike as the provider knows it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ProviderBike {
-    /// The provider's gear id, e.g. Intervals' `b12345`.
+    /// The provider's gear id, e.g. Intervals' `b12345`; refer to the bike
+    /// by it in the setup.
     #[schema(example = "b12345")]
-    pub id: String,
+    pub key: String,
     pub name: Option<String>,
     pub retired: bool,
     /// Metres, as the provider counts them.
@@ -431,7 +432,7 @@ async fn load_connection(
                 names.iter().find(|(_, n)| *n == name).map(|(id, _)| *id)
             });
             ProviderBike {
-                id: g.id.clone(),
+                key: g.id.clone(),
                 name: g.name.clone(),
                 retired: g.retired,
                 distance: g.distance.map(|d| saturating_i64(d.round())),
@@ -537,7 +538,7 @@ struct Authorization {
     responses(
         (status = 201, description = "Started; valid for ten minutes", body = Authorization),
         (status = 404, description = "`not_found`: unknown provider", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`integrations_not_configured`, or `oauth_not_configured`: this server has no OAuth app for the provider", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`integrations_not_configured`: this server has no `TOKEN_ENCRYPTION_KEY`; `oauth_not_configured`: no OAuth app for the provider", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_authorization(
@@ -566,7 +567,7 @@ async fn start_oauth(
 ) -> Result<(StatusCode, Json<Authorization>), ApiError> {
     state.integrations.cipher()?;
     if !service.oauth_enabled() {
-        return Err(ApiError::conflict("oauth_not_configured"));
+        return Err(ApiError::not_configured("oauth_not_configured"));
     }
 
     let flow_state = hex::encode(rand::random::<[u8; 32]>());
@@ -574,7 +575,7 @@ async fn start_oauth(
     let challenge = crypto::base64url(&Sha256::digest(verifier.as_bytes()));
     let url = service
         .authorize_url(&flow_state, &challenge)
-        .ok_or(ApiError::conflict("oauth_not_configured"))?;
+        .ok_or(ApiError::not_configured("oauth_not_configured"))?;
 
     let mut tx = state.db.begin().await?;
     sqlx::query("DELETE FROM integration_authorization WHERE expires_at < now()")
@@ -646,9 +647,10 @@ enum LinkRequest {
     responses(
         (status = 200, description = "Linked", body = Connection),
         (status = 404, description = "`not_found`: unknown provider", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`integrations_not_configured`, `oauth_not_configured`, `api_key_not_allowed`, or `account_already_linked` (linked to another user)", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`api_key_not_allowed`, or `account_already_linked` (linked to another user)", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`invalid_state` (unknown, expired or someone else's), `provider_rejected` (code or key refused), or `invalid_body`", body = Problem, content_type = "application/problem+json"),
         (status = 502, description = "`provider_unavailable`: the provider did not answer properly; try again", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`integrations_not_configured` or `oauth_not_configured`: this server is not set up for it", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn put_integration(
@@ -687,7 +689,7 @@ async fn link(
             code,
         } => {
             if !service.oauth_enabled() {
-                return Err(ApiError::conflict("oauth_not_configured"));
+                return Err(ApiError::not_configured("oauth_not_configured"));
             }
             // Single use: the state goes whether the exchange works or not.
             let verifier: Option<String> = sqlx::query_scalar(

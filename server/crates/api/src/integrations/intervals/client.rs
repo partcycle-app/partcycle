@@ -88,6 +88,9 @@ pub struct Activity {
     /// Metres.
     #[serde(default)]
     pub total_elevation_gain: Option<f64>,
+    /// Metres.
+    #[serde(default)]
+    pub total_elevation_loss: Option<f64>,
     #[serde(default)]
     pub trainer: Option<bool>,
     #[serde(default)]
@@ -117,7 +120,7 @@ impl Activity {
 
 /// The fields we ask for in activity lists: less to send and to parse.
 pub const ACTIVITY_FIELDS: &str = "id,start_date,type,name,distance,moving_time,elapsed_time,\
-total_elevation_gain,trainer,gear,source,device_name,_note";
+total_elevation_gain,total_elevation_loss,trainer,gear,source,device_name,_note";
 
 /// OAuth app registered with Intervals.icu.
 #[derive(Debug, Clone)]

@@ -33,14 +33,12 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_component, update_component, delete_component))
 }
 
-/// A kind of component and its defaults.
+/// A kind of component and where other components mount on it.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ComponentType {
     /// Stable identifier, e.g. `chain` or `rear_wheel`.
     #[schema(example = "rear_wheel")]
     pub key: String,
-    /// Default wear limit in metres, `null` if the type has no distance-based limit.
-    pub default_limit: Option<i64>,
     /// Activity types that count towards usage.
     pub counted_activity_types: Vec<String>,
     /// Places on a component of this type where other components are
@@ -76,11 +74,10 @@ async fn list_component_types(
     State(state): State<AppState>,
     _auth: CurrentUser,
 ) -> Result<Json<Page<ComponentType>>, ApiError> {
-    let rows: Vec<(String, Option<i64>, Vec<String>)> = sqlx::query_as(
-        "SELECT key, default_limit, counted_activity_types FROM component_type ORDER BY key",
-    )
-    .fetch_all(&state.db)
-    .await?;
+    let rows: Vec<(String, Vec<String>)> =
+        sqlx::query_as("SELECT key, counted_activity_types FROM component_type ORDER BY key")
+            .fetch_all(&state.db)
+            .await?;
     let slots: Vec<(String, String, String, Vec<String>)> = sqlx::query_as(
         "SELECT parent_type, key, child_type, interface_kinds FROM slot
          ORDER BY parent_type, position",
@@ -100,14 +97,11 @@ async fn list_component_types(
     }
     let types = rows
         .into_iter()
-        .map(
-            |(key, default_limit, counted_activity_types)| ComponentType {
-                slots: by_parent.remove(&key).unwrap_or_default(),
-                key,
-                default_limit,
-                counted_activity_types,
-            },
-        )
+        .map(|(key, counted_activity_types)| ComponentType {
+            slots: by_parent.remove(&key).unwrap_or_default(),
+            key,
+            counted_activity_types,
+        })
         .collect();
     Ok(Json(Page::single(types)))
 }

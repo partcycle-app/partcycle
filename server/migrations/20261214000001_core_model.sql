@@ -15,25 +15,23 @@ CREATE TABLE app_user (
 
 CREATE UNIQUE INDEX app_user_email_key ON app_user (lower(email));
 
--- Catalog of component kinds with defaults. Keys are stable identifiers used in code.
+-- Kinds of components. Keys are stable identifiers used in code. Whether a
+-- part is worn out is decided by measurements (see measurement), not by
+-- distance.
 CREATE TABLE component_type (
     key                     text   PRIMARY KEY,
-    -- Default wear limit in metres, null if the type has no distance-based limit.
-    default_limit           bigint,
-    -- Slots this type can occupy on its parent, empty if it mounts without a slot.
-    allowed_slots           text[] NOT NULL DEFAULT '{}',
-    -- Activity types that count towards this type's usage (e.g. tyres ignore indoor rides).
+    -- Activity types that count towards this type's usage (e.g. tyres ignore
+    -- indoor rides; e-bikes wear chains, cassettes and tyres like any ride).
     counted_activity_types  text[] NOT NULL
 );
 
-INSERT INTO component_type (key, default_limit, allowed_slots, counted_activity_types) VALUES
-    ('bike',     NULL,      '{}',             '{ride,gravel_ride,mtb_ride,virtual_ride}'),
-    ('wheelset', NULL,      '{}',             '{ride,gravel_ride,mtb_ride,virtual_ride}'),
-    ('chain',    3000000,   '{}',             '{ride,gravel_ride,mtb_ride,virtual_ride}'),
-    ('cassette', 10000000,  '{}',             '{ride,gravel_ride,mtb_ride,virtual_ride}'),
-    ('tire',     4000000,   '{front,rear}',   '{ride,gravel_ride,mtb_ride}'),
-    ('rotor',    NULL,      '{front,rear}',   '{ride,gravel_ride,mtb_ride}'),
-    ('pads',     NULL,      '{front,rear}',   '{ride,gravel_ride,mtb_ride}');
+INSERT INTO component_type (key, counted_activity_types) VALUES
+    ('bike',     '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride,virtual_ride}'),
+    ('chain',    '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride,virtual_ride}'),
+    ('cassette', '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride,virtual_ride}'),
+    ('tire',     '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}'),
+    ('rotor',    '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}'),
+    ('pads',     '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}');
 
 CREATE TABLE component (
     id                uuid        PRIMARY KEY DEFAULT uuidv7(),
@@ -45,8 +43,8 @@ CREATE TABLE component (
     purchased_at      date,
     price             numeric(10, 2),
     -- Usage before the first imported activity (metres / seconds).
-    initial_distance  bigint      NOT NULL DEFAULT 0 CHECK (initial_distance >= 0),
-    initial_hours     integer     NOT NULL DEFAULT 0 CHECK (initial_hours >= 0),
+    initial_distance     bigint      NOT NULL DEFAULT 0 CHECK (initial_distance >= 0),
+    initial_moving_time  bigint      NOT NULL DEFAULT 0 CHECK (initial_moving_time >= 0),
     retired_at        timestamptz,
     notes             text,
     created_at        timestamptz NOT NULL DEFAULT now()
@@ -71,7 +69,8 @@ CREATE TABLE mount (
     id            uuid        PRIMARY KEY DEFAULT uuidv7(),
     child_id      uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
     parent_id     uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
-    slot          text,
+    -- A slot of the parent's type (table slot, see the slots migration).
+    slot          text        NOT NULL,
     mounted_at    timestamptz NOT NULL,
     unmounted_at  timestamptz,
 
@@ -87,11 +86,11 @@ CREATE TABLE mount (
         parent_id WITH =,
         slot WITH =,
         tstzrange(mounted_at, unmounted_at) WITH &&
-    ) WHERE (slot IS NOT NULL)
+    )
 );
 
--- Cycles (a component hanging below itself) and slot validity against
--- component_type.allowed_slots are checked by the application.
+-- Cycles (a component hanging below itself) and that the slot exists on the
+-- parent's type and takes the child's type are checked by the application.
 
 CREATE INDEX mount_parent_idx ON mount (parent_id);
 
@@ -104,10 +103,11 @@ CREATE TABLE activity (
     started_at   timestamptz      NOT NULL,
     moving_time  integer          NOT NULL CHECK (moving_time >= 0),  -- seconds
     distance     bigint           NOT NULL CHECK (distance >= 0),     -- metres
-    elevation    integer,                                             -- metres
+    elevation_gain  integer,                                          -- metres climbed
+    elevation_loss  integer,                                          -- metres descended
     start_lat    double precision,
     start_lon    double precision,
-    source       text             NOT NULL,  -- manual, fit, gpx, strava, intervals
+    source       text             NOT NULL,  -- manual, fit, gpx, tcx, strava, intervals
     external_id  text,
     created_at   timestamptz      NOT NULL DEFAULT now(),
 

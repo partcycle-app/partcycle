@@ -160,12 +160,9 @@ async fn email_link_snoozes_and_it_comes_back_with_the_current_state(db: PgPool)
         .await
         .unwrap();
     assert_eq!(content["items"][0]["kind"], "wax");
-    assert!(
-        content["items"][0]["details"]
-            .as_str()
-            .unwrap()
-            .starts_with("520 of 500 km")
-    );
+    // The current state: the rides since the snooze count.
+    assert_eq!(content["items"][0]["distance"], 520_000);
+    assert_eq!(content["items"][0]["interval_distance"], 500_000);
 
     // Once only.
     assert_eq!(

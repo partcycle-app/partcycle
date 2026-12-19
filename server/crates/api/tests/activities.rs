@@ -49,7 +49,8 @@ async fn creates_reads_and_counts_towards_the_bike(db: PgPool) {
                 "started_at": "2027-03-01T18:00:00+01:00",
                 "distance": 42_000,
                 "moving_time": 6_000,
-                "elevation": 510,
+                "elevation_gain": 510,
+                "elevation_loss": 480,
                 "start": { "lat": 47.99, "lon": 7.85 },
             }),
         )
@@ -57,6 +58,7 @@ async fn creates_reads_and_counts_towards_the_bike(db: PgPool) {
     // Omitted bike_id: the default bike.
     assert_eq!(created["bike_id"], bike.as_str());
     assert_eq!(created["name"], "Feierabendrunde");
+    assert_eq!(created["elevation_loss"], 480);
     assert_eq!(created["started_at"], "2027-03-01T17:00:00Z");
     assert_eq!(created["source"], "manual");
     assert_eq!(created["external_id"], Value::Null);
@@ -124,18 +126,23 @@ async fn reassigns_and_unassigns(db: PgPool) {
     let edited = client
         .patch(
             &path,
-            json!({ "type": "mtb_ride", "name": "Trails", "elevation": 300, "distance": 21_000 }),
+            json!({ "type": "mtb_ride", "name": "Trails", "elevation_gain": 300, "elevation_loss": 280, "distance": 21_000 }),
         )
         .await;
     assert_eq!(edited.status, StatusCode::OK);
     assert_eq!(edited.body["type"], "mtb_ride");
     assert_eq!(edited.body["name"], "Trails");
-    assert_eq!(edited.body["elevation"], 300);
+    assert_eq!(edited.body["elevation_gain"], 300);
+    assert_eq!(edited.body["elevation_loss"], 280);
     let cleared = client
-        .patch(&path, json!({ "name": null, "elevation": null }))
+        .patch(
+            &path,
+            json!({ "name": null, "elevation_gain": null, "elevation_loss": null }),
+        )
         .await;
     assert_eq!(cleared.body["name"], Value::Null);
-    assert_eq!(cleared.body["elevation"], Value::Null);
+    assert_eq!(cleared.body["elevation_gain"], Value::Null);
+    assert_eq!(cleared.body["elevation_loss"], Value::Null);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -224,7 +231,8 @@ async fn validates_fields(db: PgPool) {
         (json!({ "distance": -1 }), "invalid_distance"),
         (json!({ "moving_time": -1 }), "invalid_moving_time"),
         (json!({ "elapsed_time": 10 }), "invalid_elapsed_time"),
-        (json!({ "elevation": -5 }), "invalid_elevation"),
+        (json!({ "elevation_gain": -5 }), "invalid_elevation"),
+        (json!({ "elevation_loss": -5 }), "invalid_elevation"),
         (
             json!({ "start": { "lat": 91.0, "lon": 0.0 } }),
             "invalid_start",

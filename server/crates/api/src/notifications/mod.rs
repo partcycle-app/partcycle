@@ -22,7 +22,9 @@
 //! transport can let its receiver drop by the notification's id (for email,
 //! the Message-ID).
 
+pub mod activity_conflicts;
 pub mod email;
+pub mod import_finished;
 pub mod part_worn;
 pub mod service_due;
 pub mod snooze;
@@ -35,7 +37,9 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction, types::Json as SqlJson};
 use uuid::Uuid;
 
 pub use self::{
+    activity_conflicts::ActivityConflicts,
     email::EmailTransport,
+    import_finished::ImportFinished,
     part_worn::PartWorn,
     service_due::ServiceDue,
     snooze::{Resurface, ResurfaceWorker},
@@ -63,8 +67,9 @@ impl Channel {
 }
 
 /// What a notification is about; users turn kinds on and off per channel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = NotificationKind)]
 pub enum Kind {
     /// Service rules that became due.
     ServiceDue,
@@ -122,6 +127,10 @@ pub enum Notification {
     ServiceDue(ServiceDue),
     /// Parts a measurement shows worn out.
     PartWorn(PartWorn),
+    /// Rides a background import parked because they overlap others.
+    ActivityConflicts(ActivityConflicts),
+    /// An import finished reading.
+    ImportFinished(ImportFinished),
 }
 
 impl Notification {
@@ -129,6 +138,8 @@ impl Notification {
         match self {
             Self::ServiceDue(_) => Kind::ServiceDue,
             Self::PartWorn(_) => Kind::PartWorn,
+            Self::ActivityConflicts(_) => Kind::ActivityConflicts,
+            Self::ImportFinished(_) => Kind::ImportFinished,
         }
     }
 
@@ -136,8 +147,10 @@ impl Notification {
     /// one (for `service_due`: the rules).
     pub fn item_ids(&self) -> Vec<Uuid> {
         match self {
-            Self::ServiceDue(due) => due.items.iter().filter_map(|i| i.rule_id).collect(),
+            Self::ServiceDue(due) => due.items.iter().map(|i| i.rule_id).collect(),
             Self::PartWorn(worn) => worn.items.iter().map(|i| i.component_id).collect(),
+            Self::ActivityConflicts(c) => c.items.iter().map(|i| i.conflict_id).collect(),
+            Self::ImportFinished(_) => Vec::new(),
         }
     }
 }
@@ -219,6 +232,7 @@ impl Notifier {
         struct Row {
             user_id: Uuid,
             email: String,
+            unit_system: crate::auth::UnitSystem,
             content: SqlJson<Notification>,
             delivered_at: Option<time::OffsetDateTime>,
             // The user's settings right now, `None` where at the default.
@@ -226,7 +240,7 @@ impl Notifier {
             kind_enabled: Option<bool>,
         }
         let row: Option<Row> = sqlx::query_as(
-            "SELECT u.id AS user_id, u.email, n.content, d.delivered_at,
+            "SELECT u.id AS user_id, u.email, u.unit_system, n.content, d.delivered_at,
                     cs.enabled AS channel_enabled, ks.enabled AS kind_enabled
              FROM notification_delivery d
              JOIN notification n ON n.id = d.notification_id
@@ -244,6 +258,7 @@ impl Notifier {
         let Some(Row {
             user_id,
             email,
+            unit_system,
             content: SqlJson(notification),
             delivered_at,
             channel_enabled,
@@ -275,7 +290,11 @@ impl Notifier {
             .iter()
             .find(|t| t.channel() == channel)
             .with_context(|| format!("no transport for channel {}", channel.as_str()))?;
-        let to = Recipient { user_id, email };
+        let to = Recipient {
+            user_id,
+            email,
+            unit_system,
+        };
         let actions = Actions {
             snooze_token: if notification.kind().snoozable() {
                 Some(snooze::new_link_token(&self.db, notification_id, channel).await?)

@@ -75,6 +75,12 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, code)
     }
 
+    /// 503: this server is not set up for the feature (missing
+    /// configuration), whatever the request.
+    pub fn not_configured(code: &'static str) -> Self {
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, code)
+    }
+
     /// 409 with the given code and the ids it clashes with.
     pub fn conflicting(code: &'static str, conflicts: Vec<Uuid>) -> Self {
         Self::Conflicting { code, conflicts }

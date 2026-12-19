@@ -27,7 +27,7 @@ use riverqueue::{
     BoxError, Job, JobArgs, WorkCancelled, WorkContext, WorkOutcome, Worker, WorkerTimeout,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool, types::Json as SqlJson};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction, types::Json as SqlJson};
 use time::{Duration, OffsetDateTime};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -38,11 +38,16 @@ use crate::{
     AppState,
     activities::{self, Clash, NewActivity, Source},
     auth::CurrentUser,
+    bike_mapping::{BikeMapping, MappingAction},
     components::{Fields, NewFields},
     config::ImportConfig,
     conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
     fields::{MAX_NAME_LEN, Timestamp},
+    notifications::{
+        Notification, Notifier,
+        import_finished::{ImportFinished, ImportOutcome, ImportSource},
+    },
 };
 use import::strava::{self, ExportBike, ExportRide};
 
@@ -474,6 +479,7 @@ impl Worker<ReadExport> for ReadExportWorker {
         job: Job<ReadExport>,
     ) -> Result<WorkOutcome, BoxError> {
         let id = job.args.import_id;
+        let jobs = context.client().ok_or("job context without client")?;
         let last = job.row.attempt >= job.row.max_attempts;
         // Attempts that died with the process (rescued by River). If such
         // an attempt was the last one, River discards the job without us
@@ -488,17 +494,17 @@ impl Worker<ReadExport> for ReadExportWorker {
         if last && crashes > 0 {
             // Likely the export itself (memory), so do not try a last time.
             tracing::error!(%id, crashes, "Strava export crashed the reader before; giving up");
-            fail(&self.db, id, "internal").await?;
+            fail(&self.db, jobs, id, "internal").await?;
             remove_spooled(&spool_path(&self.config.spool_dir, id));
             return Ok(WorkOutcome::Complete);
         }
-        let result = self.read(id, &context).await;
+        let result = self.read(id, jobs, &context).await;
         let cancelled = result
             .as_ref()
             .is_err_and(|err| WorkCancelled::is_in_chain(err.as_ref()));
         if result.is_err() && last && !cancelled {
             // River discards the job now: settle the import first.
-            fail(&self.db, id, "internal").await?;
+            fail(&self.db, jobs, id, "internal").await?;
             remove_spooled(&spool_path(&self.config.spool_dir, id));
         }
         result
@@ -506,7 +512,12 @@ impl Worker<ReadExport> for ReadExportWorker {
 }
 
 impl ReadExportWorker {
-    async fn read(&self, id: Uuid, context: &WorkContext) -> Result<WorkOutcome, BoxError> {
+    async fn read(
+        &self,
+        id: Uuid,
+        jobs: &riverqueue::Client,
+        context: &WorkContext,
+    ) -> Result<WorkOutcome, BoxError> {
         let started = tokio::time::Instant::now();
         let path = spool_path(&self.config.spool_dir, id);
         let exists: bool = sqlx::query_scalar(
@@ -521,7 +532,7 @@ impl ReadExportWorker {
             return Ok(WorkOutcome::Complete);
         }
         if !path.exists() {
-            fail(&self.db, id, "upload_lost").await?;
+            fail(&self.db, jobs, id, "upload_lost").await?;
             return Ok(WorkOutcome::Complete);
         }
 
@@ -538,7 +549,7 @@ impl ReadExportWorker {
                     if started.elapsed() + std::time::Duration::from_secs(1) >= READ_TIMEOUT {
                         // Too big for this machine: another try ends the same.
                         tracing::error!(%id, "reading a Strava export timed out");
-                        fail(&self.db, id, "internal").await?;
+                        fail(&self.db, jobs, id, "internal").await?;
                         remove_spooled(&path);
                         return Ok(WorkOutcome::Complete);
                     }
@@ -561,24 +572,34 @@ impl ReadExportWorker {
         };
         match read {
             Ok(Ok(export)) => {
-                sqlx::query(
+                let mut tx = self.db.begin().await?;
+                let user_id: Option<Uuid> = sqlx::query_scalar(
                     "UPDATE strava_import
                      SET status = 'ready', bikes = $2, rides = $3, not_rides = $4,
                          unreadable = $5
-                     WHERE id = $1",
+                     WHERE id = $1 AND status = 'processing'
+                     RETURNING user_id",
                 )
                 .bind(id)
                 .bind(SqlJson(&export.bikes))
                 .bind(SqlJson(&export.rides))
                 .bind(count(export.not_rides))
                 .bind(count(export.unreadable))
-                .execute(&self.db)
+                .fetch_optional(&mut *tx)
                 .await?;
+                if let Some(user_id) = user_id {
+                    let outcome = ImportOutcome::Ready {
+                        bikes: i64::try_from(export.bikes.len()).unwrap_or(i64::MAX),
+                        rides: i64::try_from(export.rides.len()).unwrap_or(i64::MAX),
+                    };
+                    notify(&mut tx, jobs, user_id, id, outcome).await?;
+                }
+                tx.commit().await?;
             }
-            Ok(Err(err)) => fail(&self.db, id, err.code()).await?,
+            Ok(Err(err)) => fail(&self.db, jobs, id, err.code()).await?,
             Err(err) => {
                 tracing::error!(error = ?err, %id, "reading a Strava export panicked");
-                fail(&self.db, id, "internal").await?;
+                fail(&self.db, jobs, id, "internal").await?;
             }
         }
         remove_spooled(&path);
@@ -612,15 +633,42 @@ pub fn clean_spool(dir: &Path) {
     }
 }
 
-async fn fail(db: &PgPool, id: Uuid, code: &str) -> sqlx::Result<()> {
-    sqlx::query(
+/// Marks the import failed with error `code` and tells the user.
+async fn fail(db: &PgPool, jobs: &riverqueue::Client, id: Uuid, code: &str) -> anyhow::Result<()> {
+    let mut tx = db.begin().await?;
+    let user_id: Option<Uuid> = sqlx::query_scalar(
         "UPDATE strava_import SET status = 'failed', error = $2
-         WHERE id = $1 AND status = 'processing'",
+         WHERE id = $1 AND status = 'processing'
+         RETURNING user_id",
     )
     .bind(id)
     .bind(code)
-    .execute(db)
+    .fetch_optional(&mut *tx)
     .await?;
+    if let Some(user_id) = user_id {
+        let outcome = ImportOutcome::Failed {
+            error: code.to_owned(),
+        };
+        notify(&mut tx, jobs, user_id, id, outcome).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Tells the user that reading import `id` ended.
+async fn notify(
+    tx: &mut Transaction<'_, Postgres>,
+    jobs: &riverqueue::Client,
+    user_id: Uuid,
+    id: Uuid,
+    outcome: ImportOutcome,
+) -> anyhow::Result<()> {
+    let notification = Notification::ImportFinished(ImportFinished {
+        import_id: id,
+        source: ImportSource::StravaExport,
+        outcome,
+    });
+    Notifier::create(tx, jobs, user_id, &notification).await?;
     Ok(())
 }
 
@@ -671,32 +719,6 @@ async fn delete_import(
         return Err(ApiError::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// What to do with the rides of one Strava bike.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum MappingAction {
-    /// Put them on the existing bike `bike_id`.
-    Assign,
-    /// Create a bike from the export (name, brand, model) and put them on it.
-    Create,
-    /// Import them without a bike.
-    Unassigned,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-struct BikeMapping {
-    /// `key` of a bike in the import summary.
-    key: String,
-    action: MappingAction,
-    /// With `assign`: the app bike.
-    #[serde(default)]
-    bike_id: Option<Uuid>,
-    /// With `create`: create the bike retired, just after its last ride
-    /// (for bikes that are gone).
-    #[serde(default)]
-    retired: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -859,7 +881,8 @@ async fn apply_import(
             distance: saturating_i64(ride.distance.round()),
             moving_time: saturating_i64(ride.moving_time.round()),
             elapsed_time: saturating_i64(ride.elapsed_time.max(ride.moving_time).round()),
-            elevation: ride.elevation.map(|e| saturating_i64(e.round())),
+            elevation_gain: ride.elevation_gain.map(|e| saturating_i64(e.round())),
+            elevation_loss: ride.elevation_loss.map(|e| saturating_i64(e.round())),
             start: ride.start.map(Into::into),
             source: Source::Strava,
             external_id: Some(ride.external_id.clone()),

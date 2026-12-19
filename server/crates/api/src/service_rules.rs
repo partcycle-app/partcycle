@@ -24,7 +24,7 @@ use crate::{
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Timestamp, nullable},
     pagination::Page,
-    services::{MeasurementKind, key},
+    services::{MeasurementKind, ServiceKind},
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -45,9 +45,8 @@ pub struct ServiceRule {
     pub id: Uuid,
     /// The bike or component it applies to.
     pub component_id: Uuid,
-    /// The service kind that resets it, e.g. `wax`.
-    #[schema(example = "wax")]
-    pub kind: String,
+    /// The service kind that resets it.
+    pub kind: ServiceKind,
     /// Metres.
     #[schema(example = 500_000)]
     pub interval_distance: Option<i64>,
@@ -92,9 +91,8 @@ impl DeferralPolicy {
     /// and the measurement that tells whether the part is still fine.
     /// Wear that only a tool shows must be measured; pads and tyres can be
     /// judged by eye, so the user may defer or measure.
-    pub fn of(component_type: &str, kind: &str) -> (Self, Option<MeasurementKind>) {
-        let measurable = kind == "replace" || kind == "check" || kind.ends_with("_check");
-        if measurable
+    pub fn of(component_type: &str, kind: ServiceKind) -> (Self, Option<MeasurementKind>) {
+        if kind.inspects_wear()
             && let Some(m) = MeasurementKind::ALL
                 .into_iter()
                 .find(|m| m.component_type() == component_type)
@@ -107,7 +105,7 @@ impl DeferralPolicy {
             return (policy, Some(m));
         }
         match kind {
-            "brake_bleed" => (Self::Limited, None),
+            ServiceKind::BrakeBleed => (Self::Limited, None),
             _ => (Self::Allowed, None),
         }
     }
@@ -274,7 +272,7 @@ pub(crate) struct RuleRow {
     pub user_id: Uuid,
     pub component_id: Uuid,
     pub component_type: String,
-    pub kind: String,
+    pub kind: ServiceKind,
     pub interval_distance: Option<i64>,
     pub interval_moving_time: Option<i32>,
     pub interval_days: Option<i32>,
@@ -322,7 +320,7 @@ impl RuleRow {
     }
 
     pub fn policy(&self) -> (DeferralPolicy, Option<MeasurementKind>) {
-        DeferralPolicy::of(&self.component_type, &self.kind)
+        DeferralPolicy::of(&self.component_type, self.kind)
     }
 
     pub fn into_rule(self, now: OffsetDateTime) -> ServiceRule {
@@ -513,11 +511,10 @@ struct CreateRule {
     #[serde(default)]
     #[schema(example = "chain_wax")]
     template: Option<String>,
-    /// The service kind that resets the rule, lowercase snake case, e.g. `wax`.
-    /// Required without a template.
+    /// The service kind that resets the rule. Required without a template
+    /// (`422 no_kind`).
     #[serde(default)]
-    #[schema(example = "wax")]
-    kind: Option<String>,
+    kind: Option<ServiceKind>,
     /// Metres.
     #[serde(default)]
     #[schema(example = 500_000, minimum = 1)]
@@ -550,7 +547,7 @@ struct CreateRule {
     responses(
         (status = 201, description = "Created", body = ServiceRule),
         (status = 409, description = "`rule_exists`: the component already has a rule of this kind", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed: `unknown_component`, `invalid_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_rule(
@@ -595,7 +592,7 @@ async fn create_rule(
             };
         }
     }
-    let kind = key(kind.as_deref().unwrap_or_default(), "invalid_kind")?;
+    let kind = kind.ok_or(ApiError::invalid("no_kind"))?;
     let intervals = intervals.validate()?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO service_rule (component_id, kind, interval_distance, interval_moving_time,
@@ -604,7 +601,7 @@ async fn create_rule(
          RETURNING id",
     )
     .bind(req.component_id)
-    .bind(&kind)
+    .bind(kind)
     .bind(intervals.distance)
     .bind(intervals.moving_time)
     .bind(intervals.days)
@@ -640,8 +637,7 @@ async fn get_rule(
 
 #[derive(Debug, Deserialize, ToSchema)]
 struct UpdateRule {
-    #[schema(example = "wax")]
-    kind: Option<String>,
+    kind: Option<ServiceKind>,
     /// `null` removes the interval; at least one must remain.
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<i64>)]
@@ -667,7 +663,7 @@ struct UpdateRule {
         (status = 200, description = "Updated", body = ServiceRule),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
         (status = 409, description = "`rule_exists`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`invalid_kind`, `no_interval` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`no_interval` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn update_rule(
@@ -678,7 +674,7 @@ async fn update_rule(
 ) -> Result<Json<ServiceRule>, ApiError> {
     let mut tx = state.db.begin().await?;
     let (mut kind, distance, moving_time, days, mut notify, mut starts_at): (
-        String,
+        ServiceKind,
         Option<i64>,
         Option<i32>,
         Option<i32>,
@@ -697,7 +693,7 @@ async fn update_rule(
     .await?
     .ok_or_else(ApiError::not_found)?;
     if let Some(k) = req.kind {
-        kind = key(&k, "invalid_kind")?;
+        kind = k;
     }
     let intervals = Intervals {
         distance: req.interval_distance.unwrap_or(distance),
@@ -724,7 +720,7 @@ async fn update_rule(
          WHERE id = $1",
     )
     .bind(id)
-    .bind(&kind)
+    .bind(kind)
     .bind(intervals.distance)
     .bind(intervals.moving_time)
     .bind(intervals.days)
@@ -777,8 +773,7 @@ pub struct RuleTemplate {
     pub key: String,
     #[schema(example = "chain")]
     pub component_type: String,
-    #[schema(example = "wax")]
-    pub kind: String,
+    pub kind: ServiceKind,
     /// Metres.
     pub interval_distance: Option<i64>,
     /// Seconds.
@@ -1002,22 +997,22 @@ mod tests {
     #[test]
     fn policy_by_kind_of_rule() {
         assert_eq!(
-            DeferralPolicy::of("tire", "sealant_refresh"),
+            DeferralPolicy::of("tire", ServiceKind::SealantRefresh),
             (DeferralPolicy::Allowed, None)
         );
         assert_eq!(
-            DeferralPolicy::of("bike", "brake_bleed"),
+            DeferralPolicy::of("bike", ServiceKind::BrakeBleed),
             (DeferralPolicy::Limited, None)
         );
         assert_eq!(
-            DeferralPolicy::of("chain", "replace"),
+            DeferralPolicy::of("chain", ServiceKind::Replace),
             (
                 DeferralPolicy::MeasureInstead,
                 Some(MeasurementKind::ChainElongation)
             )
         );
         assert_eq!(
-            DeferralPolicy::of("rotor", "replace"),
+            DeferralPolicy::of("rotor", ServiceKind::Replace),
             (
                 DeferralPolicy::MeasureInstead,
                 Some(MeasurementKind::RotorThickness)
@@ -1025,16 +1020,16 @@ mod tests {
         );
         // Pads and tyres can be judged by eye: defer or measure.
         assert_eq!(
-            DeferralPolicy::of("pads", "pad_check"),
+            DeferralPolicy::of("pads", ServiceKind::PadCheck),
             (DeferralPolicy::Allowed, Some(MeasurementKind::PadThickness))
         );
         assert_eq!(
-            DeferralPolicy::of("tire", "replace"),
+            DeferralPolicy::of("tire", ServiceKind::Replace),
             (DeferralPolicy::Allowed, Some(MeasurementKind::TreadDepth))
         );
         // Nothing to measure on a cassette: the user's judgement counts.
         assert_eq!(
-            DeferralPolicy::of("cassette", "replace"),
+            DeferralPolicy::of("cassette", ServiceKind::Replace),
             (DeferralPolicy::Allowed, None)
         );
     }

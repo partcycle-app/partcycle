@@ -15,11 +15,10 @@ use std::collections::{BTreeMap, HashMap};
 use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
-use time::{OffsetDateTime, macros::format_description};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    auth::UnitSystem,
     notifications::{Notification, Notifier, ServiceDue, service_due::DueItem},
     service_rules::{self, Filter, RuleRow, RuleStatus},
 };
@@ -135,7 +134,7 @@ async fn remind(
         return Ok(false);
     }
 
-    let items = due_items(&mut tx, user_id, &rules, now).await?;
+    let items = due_items(&mut tx, &rules, now).await?;
     Notifier::create(
         &mut tx,
         jobs,
@@ -147,29 +146,41 @@ async fn remind(
     Ok(true)
 }
 
-/// The notification items for `rules` of `user_id`.
+/// The notification items for `rules`.
 async fn due_items(
     tx: &mut Transaction<'_, Postgres>,
-    user_id: Uuid,
     rules: &[DueRule],
     now: OffsetDateTime,
 ) -> sqlx::Result<Vec<DueItem>> {
     let ids: Vec<Uuid> = rules.iter().map(|r| r.row.component_id).collect();
     let names = places(tx, &ids).await?;
-    let units: UnitSystem = sqlx::query_scalar("SELECT unit_system FROM app_user WHERE id = $1")
-        .bind(user_id)
-        .fetch_one(&mut **tx)
-        .await?;
     Ok(rules
         .iter()
         .map(|r| {
             let (component, bike) = names.get(&r.row.component_id).cloned().unwrap_or_default();
+            let deferred = r.status.deferred;
             DueItem {
-                rule_id: Some(r.row.id),
+                rule_id: r.row.id,
+                component_id: r.row.component_id,
                 component,
                 bike,
-                kind: r.row.kind.clone(),
-                details: details(&r.row, &r.status, units, now),
+                kind: r.row.kind,
+                counted_from: r.row.counted_from.into(),
+                distance: r.status.distance,
+                moving_time: r.status.moving_time,
+                days: (now - r.row.counted_from).whole_days().max(0),
+                interval_distance: r
+                    .row
+                    .interval_distance
+                    .map(|d| d.saturating_add(deferred.distance)),
+                interval_moving_time: r
+                    .row
+                    .interval_moving_time
+                    .map(|t| i64::from(t).saturating_add(deferred.moving_time)),
+                interval_days: r
+                    .row
+                    .interval_days
+                    .map(|d| i64::from(d).saturating_add(deferred.days)),
             }
         })
         .collect())
@@ -189,7 +200,7 @@ pub async fn still_due(
     let wanted: Vec<Uuid> = due
         .items
         .iter()
-        .filter_map(|i| i.rule_id)
+        .map(|i| i.rule_id)
         .filter(|id| only.is_none_or(|only| only.contains(id)))
         .collect();
     if wanted.is_empty() {
@@ -208,7 +219,7 @@ pub async fn still_due(
     if rules.is_empty() {
         return Ok(None);
     }
-    let items = due_items(tx, user_id, &rules, now).await?;
+    let items = due_items(tx, &rules, now).await?;
     Ok(Some(ServiceDue { items }))
 }
 
@@ -242,105 +253,4 @@ pub(crate) async fn places(
         .into_iter()
         .map(|(id, name, bike)| (id, (name, bike)))
         .collect())
-}
-
-/// What a rule used of each of its intervals (with deferrals added),
-/// distances in `units`.
-fn details(row: &RuleRow, status: &RuleStatus, units: UnitSystem, now: OffsetDateTime) -> String {
-    let deferred = status.deferred;
-    let mut parts = Vec::new();
-    if let Some(d) = row.interval_distance {
-        let d = d.saturating_add(deferred.distance);
-        let (used, limit, unit) = match units {
-            UnitSystem::Metric => (km(status.distance), km(d), "km"),
-            UnitSystem::Imperial => (miles(status.distance), miles(d), "mi"),
-        };
-        parts.push(format!("{used} of {limit} {unit}"));
-    }
-    if let Some(t) = row.interval_moving_time {
-        parts.push(format!(
-            "{} of {} h",
-            status.moving_time / 3600,
-            i64::from(t).saturating_add(deferred.moving_time) / 3600
-        ));
-    }
-    if let Some(d) = row.interval_days {
-        let days = (now - row.counted_from).whole_days().max(0);
-        let limit = i64::from(d).saturating_add(deferred.days);
-        parts.push(format!("{days} of {limit} days"));
-    }
-    let since = row
-        .counted_from
-        .to_offset(time::UtcOffset::UTC)
-        .format(format_description!(
-            "[day padding:none] [month repr:short] [year]"
-        ))
-        .unwrap_or_default();
-    format!("{} since {since}", parts.join(", "))
-}
-
-/// Metres as whole kilometres, rounded.
-fn km(metres: i64) -> i64 {
-    (metres + 500).div_euclid(1000)
-}
-
-/// Metres as whole miles (1609.344 m), rounded.
-fn miles(metres: i64) -> i64 {
-    (metres * 1000 + 804_672).div_euclid(1_609_344)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use time::macros::datetime;
-
-    fn row() -> RuleRow {
-        RuleRow {
-            id: Uuid::nil(),
-            user_id: Uuid::nil(),
-            component_id: Uuid::nil(),
-            component_type: "tire".into(),
-            kind: "sealant_refresh".into(),
-            interval_distance: Some(500_000),
-            interval_moving_time: None,
-            interval_days: Some(30),
-            notify: true,
-            reminded_from: None,
-            starts_at: datetime!(2027-03-01 10:00 UTC),
-            created_at: datetime!(2027-03-01 10:00 UTC),
-            counted_from: datetime!(2027-03-01 10:00 UTC),
-            last_service_id: None,
-            distance: 520_400,
-            moving_time: 0,
-            deferred_count: 0,
-            deferred_distance: 0,
-            deferred_moving_time: 0,
-            deferred_days: 0,
-        }
-    }
-
-    #[test]
-    fn describes_each_interval() {
-        let r = row();
-        let now = datetime!(2027-03-13 09:00 UTC);
-        let status = r.status(now);
-        assert_eq!(
-            details(&r, &status, UnitSystem::Metric, now),
-            "520 of 500 km, 11 of 30 days since 1 Mar 2027"
-        );
-        assert_eq!(
-            details(&r, &status, UnitSystem::Imperial, now),
-            "323 of 311 mi, 11 of 30 days since 1 Mar 2027"
-        );
-    }
-
-    #[test]
-    fn rounds_miles() {
-        assert_eq!(miles(0), 0);
-        assert_eq!(miles(804), 0);
-        assert_eq!(miles(805), 1);
-        assert_eq!(miles(1_609), 1);
-        assert_eq!(miles(1_609_344), 1_000);
-        assert_eq!(miles(500_000), 311);
-    }
 }

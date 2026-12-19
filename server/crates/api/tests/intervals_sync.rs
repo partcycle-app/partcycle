@@ -78,6 +78,7 @@ impl Setup {
     async fn sync(&self, full: bool) -> Report {
         sync::sync(
             &self.db,
+            self.client.jobs(),
             &self.fake.config(),
             Provider::Intervals,
             self.user_id,
@@ -118,7 +119,7 @@ fn ride(id: &str, start: &str, kind: &str, gear: Option<&str>, km: f64) -> Value
     let mut a = json!({
         "id": id, "start_date": start, "type": kind, "name": format!("Ride {id}"),
         "distance": km * 1000.0, "moving_time": 3600, "elapsed_time": 3700,
-        "total_elevation_gain": 321.4, "source": "GARMIN_CONNECT", "device_name": "Edge 1050",
+        "total_elevation_gain": 321.4, "total_elevation_loss": 318.6, "source": "GARMIN_CONNECT", "device_name": "Edge 1050",
     });
     if let Some(g) = gear {
         a["gear"] = json!({ "id": g, "name": "whatever", "distance": 1 });
@@ -142,7 +143,7 @@ async fn linking_reads_the_bikes_for_the_mapping(db: PgPool) {
     let gear = got["gear"].as_array().unwrap();
     // Only bikes: no components, no shoes.
     assert_eq!(gear.len(), 2);
-    assert_eq!(gear[0]["id"], "b1");
+    assert_eq!(gear[0]["key"], "b1");
     assert_eq!(gear[0]["distance"], 1235);
     assert_eq!(gear[0]["bike_id"], json!(null));
     assert_eq!(gear[0]["suggested_bike_id"], json!(gravel));
@@ -195,8 +196,8 @@ async fn sync_stores_rides_by_the_mapping(db: PgPool) {
     let res = s
         .setup(json!({
             "bikes": [
-                { "gear_id": "b1", "action": "assign", "bike_id": gravel },
-                { "gear_id": "b2", "action": "create", "retired": true },
+                { "key": "b1", "action": "assign", "bike_id": gravel },
+                { "key": "b2", "action": "create", "retired": true },
             ],
             "without_gear": commuter,
         }))
@@ -227,7 +228,8 @@ async fn sync_stores_rides_by_the_mapping(db: PgPool) {
     assert_eq!(list[0]["distance"], 40000);
     assert_eq!(list[0]["moving_time"], 3600);
     assert_eq!(list[0]["elapsed_time"], 3700);
-    assert_eq!(list[0]["elevation"], 321);
+    assert_eq!(list[0]["elevation_gain"], 321);
+    assert_eq!(list[0]["elevation_loss"], 319);
     assert_eq!(list[0]["started_at"], "2026-11-01T08:00:00Z");
     assert_eq!(list[0]["origin"], "GARMIN_CONNECT");
     assert_eq!(list[0]["device_name"], "Edge 1050");
@@ -270,8 +272,8 @@ async fn edits_at_intervals_follow_unless_moved_by_hand(db: PgPool) {
         ride("a2", "2026-11-02T08:00:00Z", "Ride", Some("b1"), 20.0),
     ]);
     s.setup(json!({ "bikes": [
-        { "gear_id": "b1", "action": "assign", "bike_id": gravel },
-        { "gear_id": "b2", "action": "assign", "bike_id": old },
+        { "key": "b1", "action": "assign", "bike_id": gravel },
+        { "key": "b2", "action": "assign", "bike_id": old },
     ]}))
     .await;
     s.sync(true).await;
@@ -304,7 +306,7 @@ async fn edits_at_intervals_follow_unless_moved_by_hand(db: PgPool) {
 async fn new_gear_waits_unassigned_until_mapped(db: PgPool) {
     let s = Setup::new(db).await;
     let gravel = s.bike("Gravel").await;
-    s.setup(json!({ "bikes": [{ "gear_id": "b1", "action": "assign", "bike_id": gravel }] }))
+    s.setup(json!({ "bikes": [{ "key": "b1", "action": "assign", "bike_id": gravel }] }))
         .await;
     {
         let mut data = s.fake.data.lock().unwrap();
@@ -327,20 +329,20 @@ async fn new_gear_waits_unassigned_until_mapped(db: PgPool) {
         .as_array()
         .unwrap()
         .iter()
-        .find(|g| g["id"] == "b3")
+        .find(|g| g["key"] == "b3")
         .unwrap()
         .clone();
     assert_eq!(b3["unassigned_rides"], 1);
 
     let res = s
-        .setup(json!({ "bikes": [{ "gear_id": "b3", "action": "create" }] }))
+        .setup(json!({ "bikes": [{ "key": "b3", "action": "create" }] }))
         .await;
     assert_eq!(res.status, StatusCode::ACCEPTED);
     let road = res.body["gear"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|g| g["id"] == "b3")
+        .find(|g| g["key"] == "b3")
         .unwrap()["bike_id"]
         .clone();
     assert!(road.is_string());
@@ -379,9 +381,26 @@ async fn overlap_rule_applies_and_dismissed_rides_stay_gone(db: PgPool) {
         (1, 1, 1)
     );
 
-    // Dropping the conflict and deleting a3 sticks across syncs.
+    // The new conflict comes with a notification, once: syncing again
+    // refreshes the entry without telling the user again.
     let conflicts = s.client.get("/v1/activity-conflicts").await.body;
     let conflict = conflicts["items"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(s.sync(true).await.conflicts, 1);
+    let notifications: Vec<(String, Value)> =
+        sqlx::query_as("SELECT kind, content FROM notification")
+            .fetch_all(&s.db)
+            .await
+            .unwrap();
+    let [(kind, content)] = notifications.as_slice() else {
+        panic!("{notifications:?}");
+    };
+    assert_eq!(kind, "activity_conflicts");
+    assert_eq!(content["source"], "intervals");
+    assert_eq!(content["items"][0]["conflict_id"], json!(conflict));
+    assert_eq!(content["items"][0]["name"], "Ride a2");
+    assert_eq!(content["items"][0]["distance"], 30000);
+
+    // Dropping the conflict and deleting a3 sticks across syncs.
     assert_eq!(
         s.client
             .delete(&format!("/v1/activity-conflicts/{conflict}"))
@@ -448,22 +467,22 @@ async fn revoked_access_stops_syncing(db: PgPool) {
 async fn setup_validates_the_mapping(db: PgPool) {
     let s = Setup::new(db).await;
     let unknown = s
-        .setup(json!({ "bikes": [{ "gear_id": "s1", "action": "create" }] }))
+        .setup(json!({ "bikes": [{ "key": "s1", "action": "create" }] }))
         .await;
-    assert_eq!(unknown.code(), "unknown_gear");
+    assert_eq!(unknown.code(), "unknown_bike_key");
     let twice = s
         .setup(json!({ "bikes": [
-            { "gear_id": "b1", "action": "create" },
-            { "gear_id": "b1", "action": "unassigned" },
+            { "key": "b1", "action": "create" },
+            { "key": "b1", "action": "unassigned" },
         ]}))
         .await;
-    assert_eq!(twice.code(), "duplicate_gear");
+    assert_eq!(twice.code(), "duplicate_bike_key");
     let no_bike = s
-        .setup(json!({ "bikes": [{ "gear_id": "b1", "action": "assign" }] }))
+        .setup(json!({ "bikes": [{ "key": "b1", "action": "assign" }] }))
         .await;
     assert_eq!(no_bike.code(), "invalid_body");
     let foreign = s
-        .setup(json!({ "bikes": [{ "gear_id": "b1", "action": "assign", "bike_id": Uuid::now_v7() }] }))
+        .setup(json!({ "bikes": [{ "key": "b1", "action": "assign", "bike_id": Uuid::now_v7() }] }))
         .await;
     assert_eq!(foreign.code(), "unknown_bike");
 

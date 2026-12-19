@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::services::MeasurementKind;
+
 /// One or more parts of a user that reached their wear limit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PartWorn {
@@ -17,8 +19,8 @@ pub struct WornItem {
     pub component: String,
     /// The bike the part hangs on, if any.
     pub bike: Option<String>,
-    /// The measurement, e.g. `pad_thickness`.
-    pub measurement: String,
+    /// What was measured.
+    pub measurement: MeasurementKind,
     /// The measured value, in `unit`.
     pub value: f64,
     /// The wear limit it reached, in `unit`.

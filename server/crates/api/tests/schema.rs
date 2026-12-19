@@ -259,7 +259,7 @@ async fn service_events_record_product_and_cascade(db: PgPool) {
     .execute(&db)
     .await
     .unwrap_err();
-    assert_constraint(err, "service_event_kind_check");
+    assert_constraint(err, "service_event_kind_fkey");
 
     sqlx::query("DELETE FROM component WHERE id = $1")
         .bind(c)
@@ -312,8 +312,8 @@ async fn measurements_keep_history(db: PgPool) {
         (datetime!(2027-03-20 18:00 UTC), "0.25"),
     ] {
         sqlx::query(
-            "INSERT INTO measurement (component_id, measured_at, kind, value, unit, tool)
-             VALUES ($1, $2, 'chain_elongation', $3::numeric, 'percent', 'reference_chain')",
+            "INSERT INTO measurement (component_id, measured_at, kind, value, tool)
+             VALUES ($1, $2, 'chain_elongation', $3::numeric, 'reference_chain')",
         )
         .bind(c)
         .bind(at)
@@ -335,8 +335,8 @@ async fn measurements_keep_history(db: PgPool) {
     assert_eq!(latest, "0.25");
 
     let err = sqlx::query(
-        "INSERT INTO measurement (component_id, measured_at, kind, value, unit)
-         VALUES ($1, now(), 'chain_elongation', -1, 'percent')",
+        "INSERT INTO measurement (component_id, measured_at, kind, value)
+         VALUES ($1, now(), 'chain_elongation', -1)",
     )
     .bind(c)
     .execute(&db)
@@ -350,45 +350,31 @@ async fn wear_limit_rules(db: PgPool) {
     let u = user(&db, "rider@example.com").await;
     let c = chain(&db, u).await;
 
-    let insert = |metric: &'static str, kind: Option<&'static str>, threshold: &'static str| {
+    let insert = |kind: &'static str, threshold: &'static str| {
         sqlx::query(
-            "INSERT INTO wear_limit (component_id, metric, measurement_kind, threshold)
-             VALUES ($1, $2, $3, $4::numeric)",
+            "INSERT INTO component_wear_limit (component_id, kind, threshold)
+             VALUES ($1, $2, $3::numeric)",
         )
         .bind(c)
-        .bind(metric)
         .bind(kind)
         .bind(threshold)
     };
 
-    insert("distance", None, "4000000")
-        .execute(&db)
-        .await
-        .unwrap();
-    insert("measurement", Some("chain_elongation"), "0.5")
+    insert("chain_elongation", "0.5")
         .execute(&db)
         .await
         .unwrap();
 
-    // One limit per metric, also when measurement_kind is null.
-    let err = insert("distance", None, "5000000")
+    // One own limit per measurement kind.
+    let err = insert("chain_elongation", "0.75")
         .execute(&db)
         .await
         .unwrap_err();
-    assert_constraint(err, "wear_limit_component_metric_key");
+    assert_constraint(err, "component_wear_limit_pkey");
 
-    let err = insert("measurement", None, "0.75")
-        .execute(&db)
-        .await
-        .unwrap_err();
-    assert_constraint(err, "wear_limit_measurement_kind");
+    let err = insert("distance", "1").execute(&db).await.unwrap_err();
+    assert_constraint(err, "component_wear_limit_kind_fkey");
 
-    let err = insert("distance", Some("chain_elongation"), "1")
-        .execute(&db)
-        .await
-        .unwrap_err();
-    assert_constraint(err, "wear_limit_measurement_kind");
-
-    let err = insert("fun", None, "1").execute(&db).await.unwrap_err();
-    assert_constraint(err, "wear_limit_metric_check");
+    let err = insert("tread_depth", "0").execute(&db).await.unwrap_err();
+    assert_constraint(err, "component_wear_limit_threshold_check");
 }

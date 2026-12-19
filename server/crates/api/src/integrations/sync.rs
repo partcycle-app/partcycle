@@ -32,6 +32,10 @@ use crate::{
     activities::{self, Clash, NewActivity},
     conflicts,
     error::ApiError,
+    notifications::{
+        Notification, Notifier,
+        activity_conflicts::{ActivityConflicts, ConflictItem},
+    },
 };
 
 /// Queue of the sync jobs: network-bound, apart from the CPU-heavy imports.
@@ -144,10 +148,11 @@ impl Worker<IntegrationSync> for SyncWorker {
             user_id,
             full,
         } = job.args;
+        let jobs = context.client().ok_or("job context without client")?;
         // Rides are stored in one transaction at the end, so stopping
         // anywhere leaves nothing half done.
         let result = tokio::select! {
-            result = sync(&self.db, &self.integrations, provider, user_id, full) => result,
+            result = sync(&self.db, jobs, &self.integrations, provider, user_id, full) => result,
             () = context.cancellation_token().cancelled() => return Err(WorkCancelled.into()),
         };
         let err = match result {
@@ -216,8 +221,11 @@ fn api(err: ApiError) -> anyhow::Error {
 }
 
 /// Syncs one user's rides from `provider`. `None` if not linked (any more).
+/// Rides it newly parks as conflicts come with an `activity_conflicts`
+/// notification, inserted through `jobs`.
 pub async fn sync(
     db: &PgPool,
+    jobs: &riverqueue::Client,
     integrations: &Integrations,
     provider: Provider,
     user_id: Uuid,
@@ -227,6 +235,7 @@ pub async fn sync(
         Provider::Intervals => {
             sync_from(
                 db,
+                jobs,
                 integrations,
                 &integrations.intervals,
                 provider,
@@ -240,6 +249,7 @@ pub async fn sync(
 
 async fn sync_from(
     db: &PgPool,
+    jobs: &riverqueue::Client,
     integrations: &Integrations,
     service: &impl Service,
     provider: Provider,
@@ -336,8 +346,18 @@ async fn sync_from(
         gear: &mapping,
         without_gear,
     };
+    let mut parked = Vec::new();
     for ride in rides {
-        store(&mut tx, user_id, provider, ride, &rule, &mut report).await?;
+        if let Some(item) = store(&mut tx, user_id, provider, ride, &rule, &mut report).await? {
+            parked.push(item);
+        }
+    }
+    if !parked.is_empty() {
+        let notification = Notification::ActivityConflicts(ActivityConflicts {
+            source: provider.source(),
+            items: parked,
+        });
+        Notifier::create(&mut tx, jobs, user_id, &notification).await?;
     }
     sqlx::query(
         "UPDATE integration SET synced_at = $3, sync_error = NULL
@@ -403,7 +423,8 @@ impl Mapping<'_> {
     }
 }
 
-/// Stores or updates one ride.
+/// Stores or updates one ride. Returns the conflict entry if it parked the
+/// ride anew.
 async fn store(
     db: &mut PgConnection,
     user_id: Uuid,
@@ -411,11 +432,11 @@ async fn store(
     mut ride: NewActivity,
     mapping: &Mapping<'_>,
     report: &mut Report,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Option<ConflictItem>> {
     ride.bike_id = mapping.bike_for(ride.source_gear_id.as_deref());
     let Ok(ride) = ride.validated() else {
         report.invalid += 1;
-        return Ok(());
+        return Ok(None);
     };
 
     let existing: Option<(Uuid, Option<Uuid>, Option<String>)> = sqlx::query_as(
@@ -430,7 +451,7 @@ async fn store(
     if let Some((id, bike_id, old_gear)) = existing {
         update(db, user_id, id, bike_id, old_gear, &ride, mapping).await?;
         report.updated += 1;
-        return Ok(());
+        return Ok(None);
     }
 
     match activities::find_clash(db, user_id, &ride, None)
@@ -439,8 +460,16 @@ async fn store(
     {
         Clash::Duplicate(_) => report.duplicates += 1,
         Clash::Overlap(_) => {
-            conflicts::park(db, user_id, &ride).await.map_err(api)?;
+            let (conflict_id, new) = conflicts::park(db, user_id, &ride).await.map_err(api)?;
             report.conflicts += 1;
+            if new {
+                return Ok(Some(ConflictItem {
+                    conflict_id,
+                    name: ride.name.clone(),
+                    started_at: ride.started_at.into(),
+                    distance: ride.distance,
+                }));
+            }
         }
         Clash::None => {
             ride.insert(db, user_id).await.map_err(api)?;
@@ -448,7 +477,7 @@ async fn store(
             report.created += 1;
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Brings a ride we have up to date with the provider. The bike changes
@@ -478,7 +507,8 @@ async fn update(
     sqlx::query(
         "UPDATE activity
          SET bike_id = $2, type = $3, name = $4, distance = $5, moving_time = $6,
-             elevation = $7, source_gear_id = $8, origin = $12, device_name = $13,
+             elevation_gain = $7, source_gear_id = $8, origin = $12, device_name = $13,
+             elevation_loss = $14,
              started_at = CASE WHEN $9 THEN $10 ELSE started_at END,
              ended_at = CASE WHEN $9 THEN $11 ELSE ended_at END
          WHERE id = $1",
@@ -489,13 +519,14 @@ async fn update(
     .bind(&new.name)
     .bind(new.distance)
     .bind(new.moving_time)
-    .bind(new.elevation)
+    .bind(new.elevation_gain)
     .bind(&new.source_gear_id)
     .bind(times_fit)
     .bind(new.started_at)
     .bind(new.ended_at())
     .bind(&new.origin)
     .bind(&new.device_name)
+    .bind(new.elevation_loss)
     .execute(db)
     .await?;
     Ok(())

@@ -130,7 +130,7 @@ async fn validates_services_and_measurements(db: PgPool) {
     let cases = [
         (
             json!({"component_id": id(&chain), "kind": "Wax", "performed_at": at}),
-            "invalid_kind",
+            "invalid_body",
         ),
         (
             json!({"component_id": id(&chain), "kind": "wax", "performed_at": at, "product_id": chain_model}),
@@ -178,6 +178,11 @@ async fn validates_services_and_measurements(db: PgPool) {
         )
         .await;
     assert_eq!(tread["unit"], "mm");
+    let read = client
+        .get(&format!("/v1/measurements/{}", id(&tread)))
+        .await;
+    assert_eq!(read.status, StatusCode::OK);
+    assert_eq!(read.body, tread);
     let reply = client
         .post(
             "/v1/measurements",
@@ -243,11 +248,11 @@ async fn corrects_lists_and_hides_from_others(db: PgPool) {
     let patched = client
         .patch(
             &format!("/v1/services/{}", id(&overhaul)),
-            json!({"kind": "full_service", "notes": "new bearings"}),
+            json!({"kind": "hub_service", "notes": "new bearings"}),
         )
         .await;
     assert_eq!(patched.status, StatusCode::OK);
-    assert_eq!(patched.body["kind"], "full_service");
+    assert_eq!(patched.body["kind"], "hub_service");
     assert_eq!(patched.body["notes"], "new bearings");
     let cleared = client
         .patch(
@@ -256,7 +261,7 @@ async fn corrects_lists_and_hides_from_others(db: PgPool) {
         )
         .await;
     assert_eq!(cleared.body["notes"], Value::Null);
-    assert_eq!(cleared.body["kind"], "full_service");
+    assert_eq!(cleared.body["kind"], "hub_service");
 
     let m = client
         .create(

@@ -15,41 +15,17 @@ use super::{
 use crate::{
     AppState, activities,
     auth::CurrentUser,
+    bike_mapping::{BikeMapping, MappingAction},
     components::{Fields, NewFields},
     error::{ApiError, JsonBody, Problem},
     fields::{Day, MAX_NAME_LEN},
 };
 
-/// What to do with the rides of one of the provider's bikes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum MappingAction {
-    /// Put them on the existing bike `bike_id`.
-    Assign,
-    /// Create a bike named like the provider's and put them on it.
-    Create,
-    /// Leave them without a bike.
-    Unassigned,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub(super) struct GearMapping {
-    /// `id` of a bike in the connection's `gear`.
-    gear_id: String,
-    action: MappingAction,
-    /// With `assign`: the app bike.
-    #[serde(default)]
-    bike_id: Option<Uuid>,
-    /// With `create`: create the bike retired (for bikes that are gone).
-    #[serde(default)]
-    retired: bool,
-}
-
 #[derive(Debug, Deserialize, ToSchema)]
 pub(super) struct Setup {
     /// The provider's bikes not listed keep their current mapping (none at
     /// first: their rides stay unassigned).
-    bikes: Vec<GearMapping>,
+    bikes: Vec<BikeMapping>,
     /// Bike for rides without gear at the provider; `null`: unassigned.
     #[serde(default)]
     without_gear: Option<Uuid>,
@@ -72,7 +48,7 @@ pub(super) struct Setup {
     responses(
         (status = 202, description = "Saved; the sync runs in the background", body = Connection),
         (status = 404, description = "`not_found`: unknown provider or no account linked", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`unknown_gear`, `duplicate_gear`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`)", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`)", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 pub(super) async fn setup_integration(
@@ -100,11 +76,11 @@ pub(super) async fn setup_integration(
     let known: HashMap<&str, &RemoteBike> = gear.iter().map(|g| (g.id.as_str(), g)).collect();
     let mut seen = HashSet::new();
     for m in &req.bikes {
-        if !known.contains_key(m.gear_id.as_str()) {
-            return Err(ApiError::invalid("unknown_gear"));
+        if !known.contains_key(m.key.as_str()) {
+            return Err(ApiError::invalid("unknown_bike_key"));
         }
-        if !seen.insert(m.gear_id.as_str()) {
-            return Err(ApiError::invalid("duplicate_gear"));
+        if !seen.insert(m.key.as_str()) {
+            return Err(ApiError::invalid("duplicate_bike_key"));
         }
         match (m.action, m.bike_id) {
             (MappingAction::Assign, None) => return Err(ApiError::invalid("invalid_body")),
@@ -121,7 +97,7 @@ pub(super) async fn setup_integration(
             MappingAction::Unassigned => None,
             MappingAction::Assign => m.bike_id,
             MappingAction::Create => {
-                Some(create_bike(&mut tx, user_id, known[m.gear_id.as_str()], m.retired).await?)
+                Some(create_bike(&mut tx, user_id, known[m.key.as_str()], m.retired).await?)
             }
         };
         // One gear per bike and one bike per gear.
@@ -132,7 +108,7 @@ pub(super) async fn setup_integration(
                AND (bp.{column} = $2 OR c.id = $3)"
         )))
         .bind(user_id)
-        .bind(&m.gear_id)
+        .bind(&m.key)
         .bind(bike_id)
         .execute(&mut *tx)
         .await?;
@@ -142,7 +118,7 @@ pub(super) async fn setup_integration(
                  ON CONFLICT (component_id) DO UPDATE SET {column} = EXCLUDED.{column}"
             )))
             .bind(bike)
-            .bind(&m.gear_id)
+            .bind(&m.key)
             .execute(&mut *tx)
             .await?;
         }
@@ -154,8 +130,8 @@ pub(super) async fn setup_integration(
         )
         .bind(user_id)
         .bind(source)
-        .bind(&m.gear_id)
-        .bind(old.get(&m.gear_id).copied())
+        .bind(&m.key)
+        .bind(old.get(&m.key).copied())
         .bind(bike_id)
         .execute(&mut *tx)
         .await?;

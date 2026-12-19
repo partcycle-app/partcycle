@@ -159,6 +159,7 @@ fn session(start: i64, sport: u8, sub: u8, pos: Option<(f64, f64)>) -> Vec<V> {
         V::U32(8, 3_600_000),
         V::U32(9, 3_012_345),
         V::U16(22, 420),
+        V::U16(23, 410),
         V::U8(5, sport),
         V::U8(6, sub),
     ];
@@ -198,7 +199,8 @@ fn reads_session_totals_little_and_big_endian() {
         assert!((r.distance - 30_123.45).abs() < 1e-6);
         assert_eq!(r.moving_time, 3600.0);
         assert_eq!(r.elapsed_time, 3700.0);
-        assert_eq!(r.elevation, Some(420.0));
+        assert_eq!(r.elevation_gain, Some(420.0));
+        assert_eq!(r.elevation_loss, Some(410.0));
         assert_eq!(r.r#type, Some(RideType::GravelRide));
         let p = r.start.unwrap();
         assert!((p.lat - 47.99).abs() < 1e-6 && (p.lon - 7.85).abs() < 1e-6);
@@ -309,8 +311,17 @@ fn broken_files() {
 // ---------------------------------------------------------------------------
 // Cross-check against fitparser.
 
-/// Start, distance, moving time, elapsed time, ascent, start position.
-type Totals = (i64, f64, f64, f64, Option<f64>, Option<(f64, f64)>);
+/// Start, distance, moving time, elapsed time, ascent, descent, start
+/// position.
+type Totals = (
+    i64,
+    f64,
+    f64,
+    f64,
+    Option<f64>,
+    Option<f64>,
+    Option<(f64, f64)>,
+);
 
 /// Sessions as fitparser reads them, mapped the same way.
 fn reference(bytes: &[u8]) -> Vec<Totals> {
@@ -322,7 +333,7 @@ fn reference(bytes: &[u8]) -> Vec<Totals> {
         .map(|r| {
             let (mut start, mut dist, mut timer, mut elapsed, mut moving, mut ascent) =
                 (0, None, None, None, None, None);
-            let (mut lat, mut lon) = (None, None);
+            let (mut descent, mut lat, mut lon) = (None, None, None);
             for f in r.fields() {
                 let v = f.value();
                 match f.name() {
@@ -336,6 +347,7 @@ fn reference(bytes: &[u8]) -> Vec<Totals> {
                     "total_elapsed_time" => elapsed = num(v),
                     "total_moving_time" => moving = num(v),
                     "total_ascent" => ascent = num(v),
+                    "total_descent" => descent = num(v),
                     "start_position_lat" => lat = num(v),
                     "start_position_long" => lon = num(v),
                     _ => {}
@@ -348,6 +360,7 @@ fn reference(bytes: &[u8]) -> Vec<Totals> {
                 moving.or(timer).or(elapsed).unwrap_or(0.0),
                 elapsed.or(timer).unwrap_or(0.0),
                 ascent,
+                descent,
                 lat.zip(lon).map(|(a, b)| (deg(a), deg(b))),
             )
         })
@@ -363,8 +376,9 @@ fn assert_same(name: &str, bytes: &[u8]) {
         assert!((o.distance - t.1).abs() < 1e-6, "{name}: distance");
         assert!((o.moving_time - t.2).abs() < 1e-6, "{name}: moving");
         assert!((o.elapsed_time - t.3).abs() < 1e-6, "{name}: elapsed");
-        assert_eq!(o.elevation, t.4, "{name}: ascent");
-        if let Some((lat, lon)) = t.5 {
+        assert_eq!(o.elevation_gain, t.4, "{name}: ascent");
+        assert_eq!(o.elevation_loss, t.5, "{name}: descent");
+        if let Some((lat, lon)) = t.6 {
             let p = o.start.expect("start position");
             assert!(
                 (p.lat - lat).abs() < 1e-9 && (p.lon - lon).abs() < 1e-9,

@@ -1,8 +1,8 @@
 //! Telling users when a measurement shows a part is worn out, e.g. brake
 //! pads at 0.5 mm of pad material or a chain at 0.5 % elongation.
 //!
-//! Each measurement kind has a limit: the component's own (`wear_limit`
-//! with metric `measurement`) or else the maker default
+//! Each measurement kind has a limit: the component's own
+//! (`component_wear_limit`) or else the maker default
 //! ([`MeasurementKind::default_limit`]). When a new measurement is the
 //! latest of its kind and reaches the limit for the first time on that
 //! part, a `part_worn` notification is created in the same transaction.
@@ -22,21 +22,26 @@ use crate::{
     services::MeasurementKind,
 };
 
-/// The limit for `kind` on `component_id`.
+/// The limit for `kind` on `component_id`: its own, else the maker default
+/// (for chains by the speeds of the chain's catalog model).
 async fn limit(
     db: &mut PgConnection,
     component_id: Uuid,
     kind: MeasurementKind,
 ) -> sqlx::Result<Option<f64>> {
-    let own: Option<f64> = sqlx::query_scalar(
-        "SELECT threshold::float8 FROM wear_limit
-         WHERE component_id = $1 AND metric = 'measurement' AND measurement_kind = $2",
+    let (own, speeds): (Option<f64>, Option<i32>) = sqlx::query_as(
+        "SELECT (SELECT threshold::float8 FROM component_wear_limit
+                 WHERE component_id = c.id AND kind = $2),
+                (SELECT max(i.standard::int) FROM catalog_item_interface i
+                 WHERE i.catalog_item_id = c.catalog_item_id
+                   AND i.slot IS NULL AND i.kind = 'chain_speed')
+         FROM component c WHERE c.id = $1",
     )
     .bind(component_id)
     .bind(kind.as_str())
-    .fetch_optional(db)
+    .fetch_one(db)
     .await?;
-    Ok(own.or(kind.default_limit()))
+    Ok(own.or(kind.default_limit(speeds)))
 }
 
 /// The measurements of `kind` on `component_id`, newest first.
@@ -132,7 +137,7 @@ async fn items(
                 component_id,
                 component,
                 bike,
-                measurement: kind.as_str().to_owned(),
+                measurement: kind,
                 value,
                 limit,
                 unit: kind.unit().to_owned(),
@@ -155,9 +160,7 @@ pub async fn still_worn(
         if only.is_some_and(|only| !only.contains(&item.component_id)) {
             continue;
         }
-        let Some(kind) = MeasurementKind::parse(&item.measurement) else {
-            continue;
-        };
+        let kind = item.measurement;
         let in_use: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM component
                             WHERE id = $1 AND user_id = $2 AND retired_at IS NULL)",

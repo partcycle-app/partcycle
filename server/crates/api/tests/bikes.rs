@@ -39,7 +39,7 @@ async fn lists_component_types(db: PgPool) {
         .iter()
         .find(|t| t["key"] == "tire")
         .unwrap();
-    assert_eq!(tire["default_limit"], 4_000_000);
+    assert!(tire.get("default_limit").is_none(), "{tire}");
     assert_eq!(tire["slots"], json!([]));
 
     let rear = reply.body["items"]

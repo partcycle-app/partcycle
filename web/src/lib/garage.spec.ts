@@ -41,7 +41,7 @@ function part(id: string, name: string, parent: string | null): Component {
 function rule(
 	id: string,
 	componentId: string,
-	kind: string,
+	kind: ServiceRule['kind'],
 	progress: number,
 	remainingKm: number | null
 ): ServiceRule {
