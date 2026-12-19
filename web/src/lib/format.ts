@@ -22,3 +22,33 @@ export function formatHours(seconds: number): string {
 export function daysBetween(from: Date, to: Date): number {
 	return Math.trunc((to.getTime() - from.getTime()) / 86_400_000);
 }
+
+/** Moving time as hours and minutes, e.g. "2 h 05 min" or "45 min". */
+export function formatDuration(seconds: number): string {
+	const minutes = Math.round(seconds / 60);
+	const hours = Math.floor(minutes / 60);
+	const rest = minutes % 60;
+	return hours === 0
+		? `${String(rest)} min`
+		: `${String(hours)} h ${String(rest).padStart(2, '0')} min`;
+}
+
+const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const shortDateYear = new Intl.DateTimeFormat('en-US', {
+	month: 'short',
+	day: 'numeric',
+	year: 'numeric'
+});
+const monthYear = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
+
+/** "Dec 10" this year, "Dec 10, 2025" before, in the device's time zone. */
+export function formatShortDate(date: Date, now: Date = new Date()): string {
+	return date.getFullYear() === now.getFullYear()
+		? shortDate.format(date)
+		: shortDateYear.format(date);
+}
+
+/** "Mar 2026", e.g. for a purchase date. */
+export function formatMonthYear(date: Date): string {
+	return monthYear.format(date);
+}

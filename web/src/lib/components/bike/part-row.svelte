@@ -1,0 +1,93 @@
+<!-- One part in a tree: status, name and what needs doing, the row menu as shortcut. -->
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import {
+		ArrowRightIcon,
+		ArrowsLeftRightIcon,
+		DotsThreeIcon,
+		MinusCircleIcon,
+		WrenchIcon
+	} from 'phosphor-svelte';
+	import type { PartRow } from '#lib/bike.js';
+	import { StatusIcon } from '#lib/components/status/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { cn } from '#lib/utils.js';
+
+	let { row, class: className }: { row: PartRow; class?: string } = $props();
+</script>
+
+<li class={cn('flex items-center gap-3 border-b py-1', className)}>
+	<StatusIcon status={row.status} />
+	{#if row.isBike}
+		<div class="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
+			<p class="truncate font-semibold">{row.name}</p>
+			<p class="truncate text-small text-muted-foreground">{row.detail}</p>
+		</div>
+	{:else}
+		<a
+			href={resolve('/(app)/parts/[id]', { id: row.id })}
+			class="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:underline"
+		>
+			<span class="truncate font-semibold">{row.name}</span>
+			<span class="truncate text-small text-muted-foreground">{row.detail}</span>
+		</a>
+	{/if}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger
+			aria-label={`Actions: ${row.name}`}
+			class="flex size-11 flex-none items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-selected data-[state=open]:text-foreground"
+		>
+			<DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end">
+			<DropdownMenu.Item>
+				{#snippet child({ props })}
+					<a
+						{...props}
+						href={resolve('/(app)/parts/[id]/[action=action]', {
+							id: row.id,
+							action: 'service'
+						})}
+					>
+						<WrenchIcon aria-hidden="true" />Log service
+					</a>
+				{/snippet}
+			</DropdownMenu.Item>
+			{#if !row.isBike}
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<a
+							{...props}
+							href={resolve('/(app)/parts/[id]/[action=action]', {
+								id: row.id,
+								action: 'swap'
+							})}
+						>
+							<ArrowsLeftRightIcon aria-hidden="true" />Swap part
+						</a>
+					{/snippet}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<a
+							{...props}
+							href={resolve('/(app)/parts/[id]/[action=action]', {
+								id: row.id,
+								action: 'unmount'
+							})}
+						>
+							<MinusCircleIcon aria-hidden="true" />Unmount
+						</a>
+					{/snippet}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<a {...props} href={resolve('/(app)/parts/[id]', { id: row.id })}>
+							<ArrowRightIcon aria-hidden="true" />Open part
+						</a>
+					{/snippet}
+				</DropdownMenu.Item>
+			{/if}
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+</li>

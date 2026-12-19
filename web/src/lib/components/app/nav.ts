@@ -6,6 +6,8 @@ export interface NavItem {
 	route: '/(app)' | '/(app)/rides' | '/(app)/parts' | '/(app)/more';
 	/** Path prefix that marks the item as current. */
 	path: '/' | '/rides' | '/parts' | '/more';
+	/** More prefixes that belong to the item (bike pages sit under Garage). */
+	also?: string[];
 	label: string;
 	icon: Component<ComponentProps<typeof HouseIcon>>;
 	/** More's filled glyph reads as a block, so it stays bold when active. */
@@ -13,7 +15,14 @@ export interface NavItem {
 }
 
 export const navItems: NavItem[] = [
-	{ route: '/(app)', path: '/', label: 'Garage', icon: HouseIcon, activeWeight: 'fill' },
+	{
+		route: '/(app)',
+		path: '/',
+		also: ['/bikes/'],
+		label: 'Garage',
+		icon: HouseIcon,
+		activeWeight: 'fill'
+	},
 	{ route: '/(app)/rides', path: '/rides', label: 'Rides', icon: PathIcon, activeWeight: 'fill' },
 	{
 		route: '/(app)/parts',
@@ -26,5 +35,8 @@ export const navItems: NavItem[] = [
 ];
 
 export function isActive(item: NavItem, pathname: string): boolean {
+	if (item.also?.some((prefix) => pathname.startsWith(prefix)) === true) {
+		return true;
+	}
 	return item.path === '/' ? pathname === '/' : pathname.startsWith(item.path);
 }
