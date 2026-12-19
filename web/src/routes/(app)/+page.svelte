@@ -51,14 +51,26 @@
 			</h2>
 			<ul class="rounded-lg border bg-card">
 				{#each tasks as task (task.ruleId)}
-					<li class="flex items-center gap-3 border-b p-3 last:border-b-0">
-						<StatusIcon status={task.status} />
-						<div class="min-w-0 flex-1">
-							<p class="truncate font-semibold">{task.title}</p>
-							<p class="text-small text-muted-foreground">
-								{[task.bikeName, task.detail].filter(Boolean).join(' · ')}
-							</p>
-						</div>
+					<li class="border-b last:border-b-0">
+						<a
+							href={'part' in task.target
+								? resolve('/(app)/parts/[id]', { id: task.target.part })
+								: resolve('/(app)/bikes/[id]', { id: task.target.bike })}
+							class="flex items-center gap-3 p-3 hover:bg-accent"
+						>
+							<StatusIcon status={task.status} />
+							<div class="min-w-0 flex-1">
+								<p class="truncate font-semibold">{task.title}</p>
+								<p class="text-small text-muted-foreground">
+									{[task.bikeName, task.detail].filter(Boolean).join(' · ')}
+								</p>
+							</div>
+							<CaretRightIcon
+								size={18}
+								class="flex-none text-muted-foreground"
+								aria-hidden="true"
+							/>
+						</a>
 					</li>
 				{/each}
 			</ul>
@@ -79,21 +91,26 @@
 		{:else}
 			<ul class="flex flex-col gap-2">
 				{#each bikes as bike (bike.id)}
-					<li class="flex items-center gap-3 rounded-lg border bg-card p-3">
-						<div
-							class="flex h-13 w-18 flex-none items-center justify-center rounded-lg border bg-background text-muted-foreground"
+					<li>
+						<a
+							href={resolve('/(app)/bikes/[id]', { id: bike.id })}
+							class="flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-accent"
 						>
-							<BicycleIcon size={32} aria-hidden="true" />
-						</div>
-						<div class="min-w-0 flex-1">
-							<p class="truncate text-lead font-bold">{bike.name}</p>
-							<p class="font-mono text-small text-muted-foreground tabular-nums">
-								{bike.tasks === 0
-									? bike.distance
-									: `${bike.distance} · ${String(bike.tasks)} ${bike.tasks === 1 ? 'task' : 'tasks'}`}
-							</p>
-						</div>
-						<StatusChip status={bike.status} />
+							<div
+								class="flex h-13 w-18 flex-none items-center justify-center rounded-lg border bg-background text-muted-foreground"
+							>
+								<BicycleIcon size={32} aria-hidden="true" />
+							</div>
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-lead font-bold">{bike.name}</p>
+								<p class="font-mono text-small text-muted-foreground tabular-nums">
+									{bike.tasks === 0
+										? bike.distance
+										: `${bike.distance} · ${String(bike.tasks)} ${bike.tasks === 1 ? 'task' : 'tasks'}`}
+								</p>
+							</div>
+							<StatusChip status={bike.status} />
+						</a>
 					</li>
 				{/each}
 			</ul>

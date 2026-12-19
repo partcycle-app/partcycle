@@ -12,6 +12,8 @@ export const soonFrom = 0.8;
 
 export interface Task {
 	ruleId: string;
+	/** Where the task leads: the part's page, or the bike's for rules on the bike itself. */
+	target: { part: string } | { bike: string };
 	/** e.g. "Wax Chain B" */
 	title: string;
 	bikeName: string | null;
@@ -142,6 +144,9 @@ export function buildGarage(
 		const part = partById.get(rule.component_id);
 		tasks.push({
 			ruleId: rule.id,
+			target: bikeById.has(rule.component_id)
+				? { bike: rule.component_id }
+				: { part: rule.component_id },
 			title: taskTitle(rule.kind, part?.name ?? null),
 			bikeName: bike?.name ?? null,
 			detail: ruleDetail(rule, units, now),
