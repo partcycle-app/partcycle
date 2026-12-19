@@ -1,5 +1,13 @@
 import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
+
+// Our font sizes (layout.css `--text-*`), so tailwind-merge sees `text-small`
+// as a size and keeps it next to a colour such as `text-primary-foreground`.
+const twMerge = extendTailwindMerge({
+	extend: {
+		theme: { text: ['label', 'small', 'body', 'lead', 'title', 'heading', 'figure'] }
+	}
+});
 
 /** Joins class names and lets later Tailwind classes win over earlier ones. */
 export function cn(...inputs: ClassValue[]): string {

@@ -1,0 +1,95 @@
+import { error } from '@sveltejs/kit';
+import { api, problemOf } from '#lib/api/client.js';
+import { allPages } from '#lib/api/pages.js';
+import { buildSubtree } from '#lib/bike.js';
+import { stockFor } from '#lib/service.js';
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = async ({ fetch, params, parent, url }) => {
+	const path = { id: params.id };
+	const [component, rules, bikes, parts, types] = await Promise.all([
+		api.GET('/v1/components/{id}', { fetch, params: { path } }),
+		allPages(() => api.GET('/v1/service-rules', { fetch })),
+		allPages((cursor) =>
+			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
+		),
+		allPages((cursor) =>
+			api.GET('/v1/components', { fetch, params: { query: { limit: 200, cursor } } })
+		),
+		// Which service kinds fit which part, and what is measured on it.
+		allPages(() => api.GET('/v1/component-types', { fetch }))
+	]);
+	const typeOf = (key: string) => {
+		const type = types.find((t) => t.key === key);
+		return {
+			service_kinds: type?.service_kinds ?? [],
+			measurement: type?.measurement ?? null,
+			measure_alone: type?.measure_alone ?? false
+		};
+	};
+
+	const { user } = await parent();
+	const own = rules.filter((r) => r.component_id === params.id);
+	const kind = url.searchParams.get('kind');
+
+	if (component.data === undefined) {
+		// Rules on the bike itself (brake bleed) log their service here too.
+		const bike = bikes.find((b) => b.id === params.id);
+		if (bike !== undefined && params.action === 'service') {
+			return {
+				action: params.action,
+				subject: {
+					id: bike.id,
+					name: bike.name,
+					type: 'bike',
+					isBike: true,
+					usage: bike.usage,
+					wear: [],
+					mount: null
+				},
+				bike: { id: bike.id, name: bike.name },
+				componentType: typeOf('bike'),
+				rules: own,
+				stock: [],
+				children: [],
+				kind
+			};
+		}
+		const problem = problemOf(component);
+		error(problem.status === 404 ? 404 : 500, problem.detail ?? problem.title);
+	}
+
+	const part = component.data;
+	const bikeById = new Map(bikes.map((b) => [b.id, b]));
+	const partById = new Map(parts.map((p) => [p.id, p]));
+
+	// Walk up the mount tree to the bike (a tire hangs on a wheel on a bike).
+	let bike = null;
+	let current = part.mount?.parent_id;
+	for (let depth = 0; depth < 16 && current !== undefined; depth += 1) {
+		bike = bikeById.get(current) ?? null;
+		if (bike !== null) {
+			break;
+		}
+		current = partById.get(current)?.mount?.parent_id;
+	}
+
+	return {
+		action: params.action,
+		subject: {
+			id: part.id,
+			name: part.name,
+			type: part.type,
+			isBike: false,
+			usage: part.usage,
+			wear: part.wear,
+			mount: part.mount ?? null
+		},
+		bike: bike === null ? null : { id: bike.id, name: bike.name },
+		componentType: typeOf(part.type),
+		rules: own,
+		stock: stockFor(part, parts),
+		children: buildSubtree(part.id, parts, rules, user.unit_system, new Date()),
+		kind
+	};
+};

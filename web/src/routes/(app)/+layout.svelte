@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { isActive, navItems } from '#lib/components/app/nav.js';
+	import Toaster from '#lib/components/app/toaster.svelte';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 
@@ -62,3 +63,5 @@
 		{/each}
 	</nav>
 </div>
+
+<Toaster />
