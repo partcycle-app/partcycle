@@ -1811,6 +1811,11 @@ export interface components {
 		Kinds: {
 			/** @description Service rules that became due. Default: on. */
 			service_due: components['schemas']['KindChannels'];
+			/**
+			 * @description A measurement shows a part is worn out (e.g. brake pads at 0.5 mm).
+			 *     Default: on.
+			 */
+			part_worn: components['schemas']['KindChannels'];
 			/** @description Imported rides that overlap others and wait to be resolved. Default: on. */
 			activity_conflicts: components['schemas']['KindChannels'];
 			/** @description A long-running import, such as a Strava export, finished. Default: off. */
@@ -1952,10 +1957,15 @@ export interface components {
 		 * @description What happened, without any channel in mind. Stored as JSON, tagged
 		 *     by kind.
 		 */
-		Notification: components['schemas']['ServiceDue'] & {
-			/** @enum {string} */
-			kind: 'service_due';
-		};
+		Notification:
+			| (components['schemas']['ServiceDue'] & {
+					/** @enum {string} */
+					kind: 'service_due';
+			  })
+			| (components['schemas']['PartWorn'] & {
+					/** @enum {string} */
+					kind: 'part_worn';
+			  });
 		/** @description The user's notification settings. */
 		NotificationSettings: {
 			/** @description Each channel as a whole. */
@@ -2449,6 +2459,10 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
+		/** @description One or more parts of a user that reached their wear limit. */
+		PartWorn: {
+			items: components['schemas']['WornItem'][];
+		};
 		/** @description A position in WGS 84 degrees. */
 		Point: {
 			/**
@@ -2938,6 +2952,7 @@ export interface components {
 		};
 		UpdateKinds: {
 			service_due?: components['schemas']['UpdateKindChannels'] | null;
+			part_worn?: components['schemas']['UpdateKindChannels'] | null;
 			activity_conflicts?: components['schemas']['UpdateKindChannels'] | null;
 			import_finished?: components['schemas']['UpdateKindChannels'] | null;
 		};
@@ -3016,6 +3031,28 @@ export interface components {
 			id: string;
 			email: string;
 			unit_system: components['schemas']['UnitSystem'];
+		};
+		/** @description One worn part. */
+		WornItem: {
+			/** Format: uuid */
+			component_id: string;
+			component: string;
+			/** @description The bike the part hangs on, if any. */
+			bike?: string | null;
+			/** @description The measurement, e.g. `pad_thickness`. */
+			measurement: string;
+			/**
+			 * Format: double
+			 * @description The measured value, in `unit`.
+			 */
+			value: number;
+			/**
+			 * Format: double
+			 * @description The wear limit it reached, in `unit`.
+			 */
+			limit: number;
+			/** @description `mm` or `percent`. */
+			unit: string;
 		};
 	};
 	responses: never;

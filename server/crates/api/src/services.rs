@@ -100,6 +100,30 @@ impl MeasurementKind {
         }
     }
 
+    /// The value at which the part is worn out and should be replaced,
+    /// from maker guidance; `None` where makers give none (tyres: judge by
+    /// wear indicators and cuts). Users can set their own per component.
+    pub fn default_limit(self) -> Option<f64> {
+        match self {
+            // Chain, Park Tool: 0.5 % for 11-speed and more (0.75 % for 10
+            // and fewer); the stricter value, since speeds are not known
+            // yet. Pads, Shimano: 0.5 mm of pad material.
+            Self::ChainElongation | Self::PadThickness => Some(0.5),
+            Self::TreadDepth => None,
+            // Shimano: replace at 1.5 mm.
+            Self::RotorThickness => Some(1.5),
+        }
+    }
+
+    /// Whether `value` is at or past `limit`: elongation grows with wear,
+    /// thicknesses shrink.
+    pub fn worn(self, value: f64, limit: f64) -> bool {
+        match self {
+            Self::ChainElongation => value >= limit,
+            Self::TreadDepth | Self::PadThickness | Self::RotorThickness => value <= limit,
+        }
+    }
+
     /// Whether wear shows to the eye well enough to judge the part without
     /// measuring (pad material, tread); chain elongation and rotor
     /// thickness need a tool.
@@ -117,7 +141,7 @@ impl MeasurementKind {
         }
     }
 
-    fn parse(raw: &str) -> Option<Self> {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|k| k.as_str() == raw)
     }
 
@@ -452,6 +476,8 @@ async fn create_service(
         m.insert(&mut tx, req.component_id, Some(id), req.performed_at.0)
             .await?;
     }
+    let kinds: Vec<MeasurementKind> = measurements.iter().map(|m| m.kind).collect();
+    crate::wear::check(&mut tx, &state.jobs, auth.user_id, req.component_id, &kinds).await?;
     let service = load_service(&mut tx, auth.user_id, id, false).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(service)))
@@ -699,6 +725,14 @@ async fn create_measurement(
     let id = values
         .insert(&mut tx, req.component_id, None, req.measured_at.0)
         .await?;
+    crate::wear::check(
+        &mut tx,
+        &state.jobs,
+        auth.user_id,
+        req.component_id,
+        &[values.kind],
+    )
+    .await?;
     let measurement = load_measurement(&mut tx, auth.user_id, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(measurement)))

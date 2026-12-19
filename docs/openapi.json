@@ -7123,6 +7123,7 @@
         "description": "One entry per kind of notification.",
         "required": [
           "service_due",
+          "part_worn",
           "activity_conflicts",
           "import_finished"
         ],
@@ -7130,6 +7131,10 @@
           "service_due": {
             "$ref": "#/components/schemas/KindChannels",
             "description": "Service rules that became due. Default: on."
+          },
+          "part_worn": {
+            "$ref": "#/components/schemas/KindChannels",
+            "description": "A measurement shows a part is worn out (e.g. brake pads at 0.5 mm).\nDefault: on."
           },
           "activity_conflicts": {
             "$ref": "#/components/schemas/KindChannels",
@@ -7474,6 +7479,29 @@
               }
             ],
             "description": "Service rules that became due."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PartWorn",
+                "description": "Parts a measurement shows worn out."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "part_worn"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Parts a measurement shows worn out."
           }
         ],
         "description": "What happened, without any channel in mind. Stored as JSON, tagged\nby kind."
@@ -8722,6 +8750,21 @@
           }
         }
       },
+      "PartWorn": {
+        "type": "object",
+        "description": "One or more parts of a user that reached their wear limit.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WornItem"
+            }
+          }
+        }
+      },
       "Point": {
         "type": "object",
         "description": "A position in WGS 84 degrees.",
@@ -9829,6 +9872,16 @@
               }
             ]
           },
+          "part_worn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateKindChannels"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "activity_conflicts": {
             "oneOf": [
               {
@@ -10099,6 +10152,52 @@
           },
           "unit_system": {
             "$ref": "#/components/schemas/UnitSystem"
+          }
+        }
+      },
+      "WornItem": {
+        "type": "object",
+        "description": "One worn part.",
+        "required": [
+          "component_id",
+          "component",
+          "measurement",
+          "value",
+          "limit",
+          "unit"
+        ],
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "component": {
+            "type": "string"
+          },
+          "bike": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bike the part hangs on, if any."
+          },
+          "measurement": {
+            "type": "string",
+            "description": "The measurement, e.g. `pad_thickness`."
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "The measured value, in `unit`."
+          },
+          "limit": {
+            "type": "number",
+            "format": "double",
+            "description": "The wear limit it reached, in `unit`."
+          },
+          "unit": {
+            "type": "string",
+            "description": "`mm` or `percent`."
           }
         }
       }

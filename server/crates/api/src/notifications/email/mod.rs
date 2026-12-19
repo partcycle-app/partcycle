@@ -1,6 +1,7 @@
 //! The email channel: renders each kind of notification as a plain-text
 //! email of its own (one module per kind) and sends it with the [`Mailer`].
 
+mod part_worn;
 mod service_due;
 
 use uuid::Uuid;
@@ -61,6 +62,7 @@ impl Transport for EmailTransport {
         let snooze = self.snooze_link(id, actions);
         let Mail { subject, body } = match notification {
             Notification::ServiceDue(due) => service_due::mail(due, snooze.as_deref()),
+            Notification::PartWorn(worn) => part_worn::mail(worn, snooze.as_deref()),
         };
         self.mailer
             .send(Email {

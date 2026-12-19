@@ -214,7 +214,7 @@ pub async fn still_due(
 
 /// Each component's name and the name of the bike it currently hangs on
 /// (through any number of levels), if any.
-async fn places(
+pub(crate) async fn places(
     db: &mut PgConnection,
     ids: &[Uuid],
 ) -> sqlx::Result<HashMap<Uuid, (String, Option<String>)>> {

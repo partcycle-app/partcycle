@@ -254,6 +254,9 @@ async fn refresh(
         Notification::ServiceDue(due) => reminders::still_due(tx, user_id, due, only, now)
             .await?
             .map(Notification::ServiceDue),
+        Notification::PartWorn(worn) => crate::wear::still_worn(tx, user_id, worn, only)
+            .await?
+            .map(Notification::PartWorn),
     })
 }
 

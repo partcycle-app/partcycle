@@ -144,6 +144,7 @@ comes as another key next to it.
   "channels": {"email": {"enabled": true}},
   "kinds": {
     "service_due": {"email": true},
+    "part_worn": {"email": true},
     "activity_conflicts": {"email": true},
     "import_finished": {"email": false}
   }
@@ -157,7 +158,7 @@ comes as another key next to it.
   still stored, just not sent. Turning a channel or kind off also stops
   notifications already queued for it.
 - Channels default to on. Kinds the user has to act on (`service_due`,
-  `activity_conflicts`) default to on, mere news (`import_finished`) to off.
+  `part_worn`, `activity_conflicts`) default to on, mere news (`import_finished`) to off.
   Only changes are stored, so new kinds start at their default.
 - `PATCH` is a JSON merge patch and returns all settings; `null` resets a
   setting to its default. Unknown channels, kinds or fields are
@@ -168,7 +169,8 @@ comes as another key next to it.
 `POST /v1/notifications/{id}/snooze {"until": ..., "items": [...]?}` puts
 a notification off until `until` (15 minutes to 30 days ahead;
 `422 invalid_until`): all of it, or only some `items` (for `service_due`
-the `rule_id`s of `content.items`; `422 invalid_items` for others). The
+the `rule_id`s of `content.items`, for `part_worn` their `component_id`s;
+`422 invalid_items` for others). The
 user dealt with the rest. Nothing else changes: a due service rule stays
 due (to push the rule itself back, see [deferrals](#service-rules)). At
 that time the notification comes again on the user's channels as a new
@@ -178,7 +180,7 @@ any more. Snoozing again before then replaces the time and items; once it
 came back, `409 already_resurfaced` (snooze the new one).
 `DELETE /v1/notifications/{id}/snooze` undoes it (the undo in the
 confirmation toast). Kinds to act on (`service_due`,
-`activity_conflicts`) can be snoozed, news cannot (`409 not_snoozable`).
+`part_worn`, `activity_conflicts`) can be snoozed, news cannot (`409 not_snoozable`).
 
 `GET /v1/notifications/{id}` returns `content` (tagged by `kind`, the
 items with their ids), `snoozable`, `snoozed_until`, `snoozed_items`,
@@ -420,6 +422,17 @@ in percent; clients do that arithmetic. `pad_thickness` is the friction
 material only, without the backing plate, since plates differ between
 pads: measured with a caliper as pad with plate minus plate alone, which
 clients can ask for as two values and subtract.
+
+**Worn out.** Each kind has a wear limit: the component's own (stored per
+component, no API yet) or the maker default: `chain_elongation` 0.5 %
+(Park Tool, 11-speed and more), `pad_thickness` 0.5 mm (Shimano),
+`rotor_thickness` 1.5 mm (Shimano); `tread_depth` has none. When a new
+measurement (alone or with a service) is the latest of its kind and
+reaches the limit for the first time on that part, the user gets a
+`part_worn` notification (on by default, can be snoozed per part). Later
+measurements while still worn send nothing; a snoozed one comes back only
+while the part is in use and still worn. Corrections (`PATCH`) do not
+notify.
 
 - `POST /v1/measurements` records one without a service.
 - `GET /v1/components/{id}/measurements` lists them, newest first (filter
