@@ -23,6 +23,7 @@
 //! the Message-ID).
 
 pub mod email;
+pub mod part_worn;
 pub mod service_due;
 pub mod snooze;
 mod transport;
@@ -35,6 +36,7 @@ use uuid::Uuid;
 
 pub use self::{
     email::EmailTransport,
+    part_worn::PartWorn,
     service_due::ServiceDue,
     snooze::{Resurface, ResurfaceWorker},
     transport::{Actions, AnyTransport, Recipient, Transport},
@@ -66,6 +68,8 @@ impl Channel {
 pub enum Kind {
     /// Service rules that became due.
     ServiceDue,
+    /// A measurement shows a part is worn out.
+    PartWorn,
     /// Imported rides overlap others and wait for the user to resolve them.
     ActivityConflicts,
     /// A long-running import (e.g. a Strava export) finished.
@@ -74,8 +78,9 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order settings list them.
-    pub const ALL: [Self; 3] = [
+    pub const ALL: [Self; 4] = [
         Self::ServiceDue,
+        Self::PartWorn,
         Self::ActivityConflicts,
         Self::ImportFinished,
     ];
@@ -83,6 +88,7 @@ impl Kind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ServiceDue => "service_due",
+            Self::PartWorn => "part_worn",
             Self::ActivityConflicts => "activity_conflicts",
             Self::ImportFinished => "import_finished",
         }
@@ -92,7 +98,7 @@ impl Kind {
     /// things to act on can, mere news cannot.
     pub fn snoozable(self) -> bool {
         match self {
-            Self::ServiceDue | Self::ActivityConflicts => true,
+            Self::ServiceDue | Self::PartWorn | Self::ActivityConflicts => true,
             Self::ImportFinished => false,
         }
     }
@@ -101,7 +107,7 @@ impl Kind {
     /// Things the user has to act on are; mere news is not.
     pub fn on_by_default(self) -> bool {
         match self {
-            Self::ServiceDue | Self::ActivityConflicts => true,
+            Self::ServiceDue | Self::PartWorn | Self::ActivityConflicts => true,
             Self::ImportFinished => false,
         }
     }
@@ -114,12 +120,15 @@ impl Kind {
 pub enum Notification {
     /// Service rules that became due.
     ServiceDue(ServiceDue),
+    /// Parts a measurement shows worn out.
+    PartWorn(PartWorn),
 }
 
 impl Notification {
     pub fn kind(&self) -> Kind {
         match self {
             Self::ServiceDue(_) => Kind::ServiceDue,
+            Self::PartWorn(_) => Kind::PartWorn,
         }
     }
 
@@ -128,6 +137,7 @@ impl Notification {
     pub fn item_ids(&self) -> Vec<Uuid> {
         match self {
             Self::ServiceDue(due) => due.items.iter().filter_map(|i| i.rule_id).collect(),
+            Self::PartWorn(worn) => worn.items.iter().map(|i| i.component_id).collect(),
         }
     }
 }

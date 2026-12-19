@@ -33,6 +33,7 @@ pub mod service_rules;
 pub mod services;
 pub mod strava_imports;
 pub mod usage;
+pub mod wear;
 
 /// Product name shown to users. This is a codename for now; keep every
 /// user-facing mention behind this constant so a rename touches one place.
