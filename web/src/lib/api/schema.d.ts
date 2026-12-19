@@ -706,6 +706,63 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/service-rules/{id}/deferrals': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List the inspections that pushed a rule back.
+		 * @description All deferrals of the rule's component and kind, newest first, also
+		 *     those of earlier cycles (before `status.counted_from`). A rule is
+		 *     deferred a few times per cycle at most, so this is a single page.
+		 */
+		get: operations['list_deferrals'];
+		put?: never;
+		/**
+		 * Push a service rule back after checking the part.
+		 * @description Records an inspection of the component ("checked, still fine") and
+		 *     pushes the rule's due point back for its current cycle by fixed amounts
+		 *     in the units of its intervals (e.g. `extend_distance` for a km rule).
+		 *     Every interval of the rule moves, and one that is overdue first catches
+		 *     up to now, so the rule is no longer due afterwards. The next service of
+		 *     the rule's kind starts a fresh cycle without the extension. The rule is
+		 *     reminded again when it becomes due again.
+		 *
+		 *     Allowed for rules whose `deferral` is `allowed`; `limited` rules
+		 *     (safety-relevant work such as bleeding brakes) can move at most half of
+		 *     each interval per cycle; for `measure_instead` rules record the
+		 *     measurement named in `measured_by`.
+		 */
+		post: operations['create_deferral'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/service-rule-deferrals/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Delete a deferral, e.g. one recorded by mistake.
+		 * @description The rule it pushed back is due as before again.
+		 */
+		delete: operations['delete_deferral'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/strava-imports/{id}': {
 		parameters: {
 			query?: never;
@@ -1272,6 +1329,23 @@ export interface components {
 			catalog_item_id?: string | null;
 			mount?: components['schemas']['InitialMount'] | null;
 		};
+		CreateDeferral: {
+			/**
+			 * Format: int64
+			 * @description Metres. Intervals of the rule that are left out move by the same
+			 *     share of their length as the largest one given.
+			 */
+			extend_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds.
+			 */
+			extend_moving_time?: number | null;
+			/** Format: int32 */
+			extend_days?: number | null;
+			/** @description What the inspection found, e.g. "tread still fine, no cuts". */
+			notes?: string | null;
+		};
 		CreateLoginCode: {
 			email: string;
 		};
@@ -1371,6 +1445,11 @@ export interface components {
 			code: string;
 			unit_system?: components['schemas']['UnitSystem'] | null;
 		};
+		/** @description A new deferral with the rule's state after it. */
+		CreatedDeferral: components['schemas']['Deferral'] & {
+			/** @description The rule, now pushed back. */
+			rule: components['schemas']['ServiceRule'];
+		};
 		/** @description The mount a component currently hangs on (open, without end). */
 		CurrentMount: {
 			/** Format: uuid */
@@ -1386,6 +1465,90 @@ export interface components {
 		 * @example 2027-03-01
 		 */
 		Day: string;
+		/** @description An inspection after which the user pushed a rule's due point back. */
+		Deferral: {
+			/** Format: uuid */
+			id: string;
+			/**
+			 * Format: uuid
+			 * @description The bike or component that was inspected.
+			 */
+			component_id: string;
+			/**
+			 * @description The service kind of the rule it pushed back, e.g. `sealant_refresh`.
+			 * @example sealant_refresh
+			 */
+			kind: string;
+			inspected_at: components['schemas']['Timestamp'];
+			/**
+			 * Format: int64
+			 * @description Metres added to the distance interval for the current cycle. Where
+			 *     the rule was overdue, this includes the overdue part, so the new due
+			 *     point lies ahead of the inspection.
+			 */
+			extend_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds added to the moving time interval.
+			 */
+			extend_moving_time?: number | null;
+			/**
+			 * Format: int32
+			 * @description Days added to the days interval.
+			 */
+			extend_days?: number | null;
+			/**
+			 * Format: int64
+			 * @description The rule's intervals at the inspection.
+			 */
+			interval_distance?: number | null;
+			/** Format: int32 */
+			interval_moving_time?: number | null;
+			/** Format: int32 */
+			interval_days?: number | null;
+			/**
+			 * Format: int64
+			 * @description Metres ridden in the cycle up to the inspection.
+			 */
+			used_distance: number;
+			/**
+			 * Format: int64
+			 * @description Seconds ridden in the cycle up to the inspection.
+			 */
+			used_moving_time: number;
+			notes?: string | null;
+			created_at: components['schemas']['Timestamp'];
+		};
+		/**
+		 * @description Whether a rule's due point may be pushed back after an inspection.
+		 *     Decided by the kind of rule (component type and service kind), not per
+		 *     component.
+		 * @enum {string}
+		 */
+		DeferralPolicy: 'allowed' | 'limited' | 'measure_instead';
+		/** @description How far deferrals pushed a rule's due point back in its current cycle. */
+		Deferred: {
+			/**
+			 * Format: int64
+			 * @description Number of deferrals since `counted_from`.
+			 */
+			count: number;
+			/**
+			 * Format: int64
+			 * @description Metres added to the distance interval.
+			 */
+			distance: number;
+			/**
+			 * Format: int64
+			 * @description Seconds added to the moving time interval.
+			 */
+			moving_time: number;
+			/**
+			 * Format: int64
+			 * @description Days added to the days interval.
+			 */
+			days: number;
+		};
 		DisassembleComponent: {
 			/** @description When it was taken apart. */
 			at: components['schemas']['Timestamp'];
@@ -1564,6 +1727,11 @@ export interface components {
 			/** @example 6902 (15 × 28 × 7) */
 			label: string;
 		};
+		/**
+		 * @description One of a rule's intervals.
+		 * @enum {string}
+		 */
+		Interval: 'distance' | 'moving_time' | 'days';
 		/** @description Whether a kind goes out on each channel. */
 		KindChannels: {
 			email: boolean;
@@ -1950,6 +2118,63 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
+		Page_Deferral: {
+			items: {
+				/** Format: uuid */
+				id: string;
+				/**
+				 * Format: uuid
+				 * @description The bike or component that was inspected.
+				 */
+				component_id: string;
+				/**
+				 * @description The service kind of the rule it pushed back, e.g. `sealant_refresh`.
+				 * @example sealant_refresh
+				 */
+				kind: string;
+				inspected_at: components['schemas']['Timestamp'];
+				/**
+				 * Format: int64
+				 * @description Metres added to the distance interval for the current cycle. Where
+				 *     the rule was overdue, this includes the overdue part, so the new due
+				 *     point lies ahead of the inspection.
+				 */
+				extend_distance?: number | null;
+				/**
+				 * Format: int32
+				 * @description Seconds added to the moving time interval.
+				 */
+				extend_moving_time?: number | null;
+				/**
+				 * Format: int32
+				 * @description Days added to the days interval.
+				 */
+				extend_days?: number | null;
+				/**
+				 * Format: int64
+				 * @description The rule's intervals at the inspection.
+				 */
+				interval_distance?: number | null;
+				/** Format: int32 */
+				interval_moving_time?: number | null;
+				/** Format: int32 */
+				interval_days?: number | null;
+				/**
+				 * Format: int64
+				 * @description Metres ridden in the cycle up to the inspection.
+				 */
+				used_distance: number;
+				/**
+				 * Format: int64
+				 * @description Seconds ridden in the cycle up to the inspection.
+				 */
+				used_moving_time: number;
+				notes?: string | null;
+				created_at: components['schemas']['Timestamp'];
+			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
 		Page_InterfaceKindEntry: {
 			items: {
 				key: components['schemas']['InterfaceKind'];
@@ -2111,6 +2336,12 @@ export interface components {
 				/** @description Counting starts here until the first service of this kind. */
 				starts_at: components['schemas']['Timestamp'];
 				created_at: components['schemas']['Timestamp'];
+				/**
+				 * @description Whether the user may push the due point back after checking the part
+				 *     (`POST /v1/service-rules/{id}/deferrals`).
+				 */
+				deferral: components['schemas']['DeferralPolicy'];
+				measured_by?: components['schemas']['MeasurementKind'] | null;
 				status: components['schemas']['RuleStatus'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
@@ -2229,6 +2460,8 @@ export interface components {
 			 * @description Seconds ridden since `counted_from`.
 			 */
 			moving_time: number;
+			/** @description Pushed back by deferrals in this cycle; added to the intervals below. */
+			deferred: components['schemas']['Deferred'];
 			/**
 			 * Format: int64
 			 * @description Metres left until due, negative when overdue; `null` without a
@@ -2242,6 +2475,11 @@ export interface components {
 			 */
 			remaining_moving_time?: number | null;
 			due_by?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description The interval closest to due (largest share used up). Clients offer
+			 *     deferral presets in its unit: kilometres, hours or weeks.
+			 */
+			limiting: components['schemas']['Interval'];
 			/**
 			 * Format: double
 			 * @description The largest share of an interval used up: `0.8` is 80 %, `1.0` and
@@ -2372,6 +2610,12 @@ export interface components {
 			/** @description Counting starts here until the first service of this kind. */
 			starts_at: components['schemas']['Timestamp'];
 			created_at: components['schemas']['Timestamp'];
+			/**
+			 * @description Whether the user may push the due point back after checking the part
+			 *     (`POST /v1/service-rules/{id}/deferrals`).
+			 */
+			deferral: components['schemas']['DeferralPolicy'];
+			measured_by?: components['schemas']['MeasurementKind'] | null;
 			status: components['schemas']['RuleStatus'];
 		};
 		Session: {
@@ -5554,6 +5798,176 @@ export interface operations {
 			};
 			/** @description `invalid_query` or `unknown_component` */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_deferrals: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Rule id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deferrals, newest first */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_Deferral'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_deferral: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Rule id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CreateDeferral'];
+			};
+		};
+		responses: {
+			/** @description Recorded; with the rule's new state */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CreatedDeferral'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes` */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_deferral: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Deferral id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};

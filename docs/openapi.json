@@ -3824,6 +3824,219 @@
         }
       }
     },
+    "/v1/service-rules/{id}/deferrals": {
+      "get": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "List the inspections that pushed a rule back.",
+        "description": "All deferrals of the rule's component and kind, newest first, also\nthose of earlier cycles (before `status.counted_from`). A rule is\ndeferred a few times per cycle at most, so this is a single page.",
+        "operationId": "list_deferrals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deferrals, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Deferral"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Push a service rule back after checking the part.",
+        "description": "Records an inspection of the component (\"checked, still fine\") and\npushes the rule's due point back for its current cycle by fixed amounts\nin the units of its intervals (e.g. `extend_distance` for a km rule).\nEvery interval of the rule moves, and one that is overdue first catches\nup to now, so the rule is no longer due afterwards. The next service of\nthe rule's kind starts a fresh cycle without the extension. The rule is\nreminded again when it becomes due again.\n\nAllowed for rules whose `deferral` is `allowed`; `limited` rules\n(safety-relevant work such as bleeding brakes) can move at most half of\neach interval per cycle; for `measure_instead` rules record the\nmeasurement named in `measured_by`.",
+        "operationId": "create_deferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeferral"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Recorded; with the rule's new state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedDeferral"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-rule-deferrals/{id}": {
+      "delete": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Delete a deferral, e.g. one recorded by mistake.",
+        "description": "The rule it pushed back is due as before again.",
+        "operationId": "delete_deferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deferral id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/strava-imports/{id}": {
       "get": {
         "tags": [
@@ -5657,6 +5870,44 @@
           }
         ]
       },
+      "CreateDeferral": {
+        "type": "object",
+        "properties": {
+          "extend_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres. Intervals of the rule that are left out move by the same\nshare of their length as the largest one given.",
+            "minimum": 1
+          },
+          "extend_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds.",
+            "minimum": 1
+          },
+          "extend_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 1
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the inspection found, e.g. \"tread still fine, no cuts\"."
+          }
+        }
+      },
       "CreateLoginCode": {
         "type": "object",
         "required": [
@@ -5892,6 +6143,26 @@
           }
         }
       },
+      "CreatedDeferral": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Deferral"
+          },
+          {
+            "type": "object",
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "$ref": "#/components/schemas/ServiceRule",
+                "description": "The rule, now pushed back."
+              }
+            }
+          }
+        ],
+        "description": "A new deferral with the rule's state after it."
+      },
       "CurrentMount": {
         "type": "object",
         "description": "The mount a component currently hangs on (open, without end).",
@@ -5925,6 +6196,144 @@
         "examples": [
           "2027-03-01"
         ]
+      },
+      "Deferral": {
+        "type": "object",
+        "description": "An inspection after which the user pushed a rule's due point back.",
+        "required": [
+          "id",
+          "component_id",
+          "kind",
+          "inspected_at",
+          "used_distance",
+          "used_moving_time",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "component_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The bike or component that was inspected."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The service kind of the rule it pushed back, e.g. `sealant_refresh`.",
+            "example": "sealant_refresh"
+          },
+          "inspected_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "extend_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres added to the distance interval for the current cycle. Where\nthe rule was overdue, this includes the overdue part, so the new due\npoint lies ahead of the inspection."
+          },
+          "extend_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds added to the moving time interval."
+          },
+          "extend_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days added to the days interval."
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The rule's intervals at the inspection."
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "used_distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres ridden in the cycle up to the inspection."
+          },
+          "used_moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds ridden in the cycle up to the inspection."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "DeferralPolicy": {
+        "type": "string",
+        "description": "Whether a rule's due point may be pushed back after an inspection.\nDecided by the kind of rule (component type and service kind), not per\ncomponent.",
+        "enum": [
+          "allowed",
+          "limited",
+          "measure_instead"
+        ]
+      },
+      "Deferred": {
+        "type": "object",
+        "description": "How far deferrals pushed a rule's due point back in its current cycle.",
+        "required": [
+          "count",
+          "distance",
+          "moving_time",
+          "days"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of deferrals since `counted_from`."
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres added to the distance interval."
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds added to the moving time interval."
+          },
+          "days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days added to the days interval."
+          }
+        }
       },
       "DisassembleComponent": {
         "type": "object",
@@ -6382,6 +6791,15 @@
             "example": "6902 (15 × 28 × 7)"
           }
         }
+      },
+      "Interval": {
+        "type": "string",
+        "description": "One of a rule's intervals.",
+        "enum": [
+          "distance",
+          "moving_time",
+          "days"
+        ]
       },
       "KindChannels": {
         "type": "object",
@@ -7355,6 +7773,121 @@
           }
         }
       },
+      "Page_Deferral": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "An inspection after which the user pushed a rule's due point back.",
+              "required": [
+                "id",
+                "component_id",
+                "kind",
+                "inspected_at",
+                "used_distance",
+                "used_moving_time",
+                "created_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "component_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The bike or component that was inspected."
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "The service kind of the rule it pushed back, e.g. `sealant_refresh`.",
+                  "example": "sealant_refresh"
+                },
+                "inspected_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "extend_distance": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Metres added to the distance interval for the current cycle. Where\nthe rule was overdue, this includes the overdue part, so the new due\npoint lies ahead of the inspection."
+                },
+                "extend_moving_time": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "Seconds added to the moving time interval."
+                },
+                "extend_days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "Days added to the days interval."
+                },
+                "interval_distance": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "The rule's intervals at the inspection."
+                },
+                "interval_moving_time": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "interval_days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "used_distance": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Metres ridden in the cycle up to the inspection."
+                },
+                "used_moving_time": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Seconds ridden in the cycle up to the inspection."
+                },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Page_InterfaceKindEntry": {
         "type": "object",
         "required": [
@@ -7707,6 +8240,7 @@
                 "notify",
                 "starts_at",
                 "created_at",
+                "deferral",
                 "status"
               ],
               "properties": {
@@ -7758,6 +8292,21 @@
                 },
                 "created_at": {
                   "$ref": "#/components/schemas/Timestamp"
+                },
+                "deferral": {
+                  "$ref": "#/components/schemas/DeferralPolicy",
+                  "description": "Whether the user may push the due point back after checking the part\n(`POST /v1/service-rules/{id}/deferrals`)."
+                },
+                "measured_by": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MeasurementKind",
+                      "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads, tyres) the part can also be judged by eye, so measuring\nis offered next to \"checked, still fine\"."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "status": {
                   "$ref": "#/components/schemas/RuleStatus"
@@ -7949,6 +8498,8 @@
           "counted_from",
           "distance",
           "moving_time",
+          "deferred",
+          "limiting",
           "progress",
           "due"
         ],
@@ -7974,6 +8525,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Seconds ridden since `counted_from`."
+          },
+          "deferred": {
+            "$ref": "#/components/schemas/Deferred",
+            "description": "Pushed back by deferrals in this cycle; added to the intervals below."
           },
           "remaining_distance": {
             "type": [
@@ -8001,6 +8556,10 @@
                 "type": "null"
               }
             ]
+          },
+          "limiting": {
+            "$ref": "#/components/schemas/Interval",
+            "description": "The interval closest to due (largest share used up). Clients offer\ndeferral presets in its unit: kilometres, hours or weeks."
           },
           "progress": {
             "type": "number",
@@ -8208,6 +8767,7 @@
           "notify",
           "starts_at",
           "created_at",
+          "deferral",
           "status"
         ],
         "properties": {
@@ -8259,6 +8819,21 @@
           },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "deferral": {
+            "$ref": "#/components/schemas/DeferralPolicy",
+            "description": "Whether the user may push the due point back after checking the part\n(`POST /v1/service-rules/{id}/deferrals`)."
+          },
+          "measured_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasurementKind",
+                "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads, tyres) the part can also be judged by eye, so measuring\nis offered next to \"checked, still fine\"."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/RuleStatus"

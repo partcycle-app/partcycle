@@ -59,13 +59,21 @@ pub enum MeasurementKind {
     ChainElongation,
     /// Remaining tread depth of a tyre in millimetres.
     TreadDepth,
-    /// Brake pad thickness in millimetres.
+    /// Brake pad friction material in millimetres, without the backing
+    /// plate (pad with plate minus plate alone), since plates differ.
     PadThickness,
     /// Brake rotor thickness in millimetres.
     RotorThickness,
 }
 
 impl MeasurementKind {
+    pub const ALL: [Self; 4] = [
+        Self::ChainElongation,
+        Self::TreadDepth,
+        Self::PadThickness,
+        Self::RotorThickness,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ChainElongation => "chain_elongation",
@@ -92,6 +100,13 @@ impl MeasurementKind {
         }
     }
 
+    /// Whether wear shows to the eye well enough to judge the part without
+    /// measuring (pad material, tread); chain elongation and rotor
+    /// thickness need a tool.
+    pub fn visible(self) -> bool {
+        matches!(self, Self::PadThickness | Self::TreadDepth)
+    }
+
     /// Largest plausible value, to catch typos such as a missing comma.
     fn max(self) -> f64 {
         match self {
@@ -103,14 +118,7 @@ impl MeasurementKind {
     }
 
     fn parse(raw: &str) -> Option<Self> {
-        [
-            Self::ChainElongation,
-            Self::TreadDepth,
-            Self::PadThickness,
-            Self::RotorThickness,
-        ]
-        .into_iter()
-        .find(|k| k.as_str() == raw)
+        Self::ALL.into_iter().find(|k| k.as_str() == raw)
     }
 
     fn check_value(self, value: f64) -> Result<f64, ApiError> {

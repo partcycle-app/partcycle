@@ -82,13 +82,7 @@ pub async fn queue_due(
 
     let mut by_user: BTreeMap<Uuid, Vec<DueRule>> = BTreeMap::new();
     for row in rows {
-        let status = row.intervals().status(
-            row.counted_from,
-            row.last_service_id,
-            row.distance,
-            row.moving_time,
-            now,
-        );
+        let status = row.status(now);
         let reminded = row.reminded_from == Some(row.counted_from);
         if status.due && !reminded {
             by_user
@@ -199,10 +193,13 @@ async fn places(
         .collect())
 }
 
-/// What a rule used of each of its intervals, distances in `units`.
+/// What a rule used of each of its intervals (with deferrals added),
+/// distances in `units`.
 fn details(row: &RuleRow, status: &RuleStatus, units: UnitSystem, now: OffsetDateTime) -> String {
+    let deferred = status.deferred;
     let mut parts = Vec::new();
     if let Some(d) = row.interval_distance {
+        let d = d.saturating_add(deferred.distance);
         let (used, limit, unit) = match units {
             UnitSystem::Metric => (km(status.distance), km(d), "km"),
             UnitSystem::Imperial => (miles(status.distance), miles(d), "mi"),
@@ -213,12 +210,13 @@ fn details(row: &RuleRow, status: &RuleStatus, units: UnitSystem, now: OffsetDat
         parts.push(format!(
             "{} of {} h",
             status.moving_time / 3600,
-            i64::from(t) / 3600
+            i64::from(t).saturating_add(deferred.moving_time) / 3600
         ));
     }
     if let Some(d) = row.interval_days {
         let days = (now - row.counted_from).whole_days().max(0);
-        parts.push(format!("{days} of {d} days"));
+        let limit = i64::from(d).saturating_add(deferred.days);
+        parts.push(format!("{days} of {limit} days"));
     }
     let since = row
         .counted_from
@@ -250,6 +248,7 @@ mod tests {
             id: Uuid::nil(),
             user_id: Uuid::nil(),
             component_id: Uuid::nil(),
+            component_type: "tire".into(),
             kind: "sealant_refresh".into(),
             interval_distance: Some(500_000),
             interval_moving_time: None,
@@ -262,6 +261,10 @@ mod tests {
             last_service_id: None,
             distance: 520_400,
             moving_time: 0,
+            deferred_count: 0,
+            deferred_distance: 0,
+            deferred_moving_time: 0,
+            deferred_days: 0,
         }
     }
 
@@ -269,9 +272,7 @@ mod tests {
     fn describes_each_interval() {
         let r = row();
         let now = datetime!(2027-03-13 09:00 UTC);
-        let status = r
-            .intervals()
-            .status(r.counted_from, None, r.distance, 0, now);
+        let status = r.status(now);
         assert_eq!(
             details(&r, &status, UnitSystem::Metric, now),
             "520 of 500 km, 11 of 30 days since 1 Mar 2027"

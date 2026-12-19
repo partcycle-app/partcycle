@@ -14,6 +14,7 @@ pub mod components;
 pub mod config;
 pub mod conflicts;
 pub mod crypto;
+pub mod deferrals;
 pub mod error;
 pub mod fields;
 pub mod file_import;
