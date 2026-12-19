@@ -14,7 +14,7 @@ use crate::{
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::Timestamp,
     notifications::{
-        Notification,
+        Kind, Notification,
         snooze::{self, SnoozeError},
     },
 };
@@ -161,9 +161,7 @@ struct SnoozeRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SnoozedNotification {
     pub id: Uuid,
-    /// Its kind, e.g. `service_due`.
-    #[schema(example = "service_due")]
-    pub kind: String,
+    pub kind: Kind,
     /// When it comes again, if it still applies then.
     pub snoozed_until: Timestamp,
     /// Which items come again; `null`: all.
@@ -223,7 +221,7 @@ async fn snooze_notification(
     tx.commit().await?;
     Ok(Json(SnoozedNotification {
         id: snoozed.id,
-        kind: snoozed.kind.as_str().to_owned(),
+        kind: snoozed.kind,
         snoozed_until: snoozed.until.into(),
         snoozed_items: snoozed.items,
     }))

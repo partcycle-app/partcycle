@@ -1,6 +1,8 @@
 //! The email channel: renders each kind of notification as a plain-text
 //! email of its own (one module per kind) and sends it with the [`Mailer`].
 
+mod activity_conflicts;
+mod import_finished;
 mod part_worn;
 mod service_due;
 
@@ -61,8 +63,14 @@ impl Transport for EmailTransport {
     ) -> anyhow::Result<()> {
         let snooze = self.snooze_link(id, actions);
         let Mail { subject, body } = match notification {
-            Notification::ServiceDue(due) => service_due::mail(due, snooze.as_deref()),
+            Notification::ServiceDue(due) => {
+                service_due::mail(due, to.unit_system, snooze.as_deref())
+            }
             Notification::PartWorn(worn) => part_worn::mail(worn, snooze.as_deref()),
+            Notification::ActivityConflicts(conflicts) => {
+                activity_conflicts::mail(conflicts, to.unit_system, snooze.as_deref())
+            }
+            Notification::ImportFinished(finished) => import_finished::mail(finished),
         };
         self.mailer
             .send(Email {
@@ -82,4 +90,14 @@ fn one_line(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
+}
+
+/// Metres as whole kilometres, rounded.
+fn km(metres: i64) -> i64 {
+    (metres + 500).div_euclid(1000)
+}
+
+/// Metres as whole miles (1609.344 m), rounded.
+fn miles(metres: i64) -> i64 {
+    (metres * 1000 + 804_672).div_euclid(1_609_344)
 }

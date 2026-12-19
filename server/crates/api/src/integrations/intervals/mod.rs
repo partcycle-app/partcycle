@@ -215,8 +215,11 @@ fn remote(a: client::Activity) -> Remote {
         distance: saturating_i64(a.distance.unwrap_or(0.0).round()),
         moving_time,
         elapsed_time: a.elapsed_time.unwrap_or(moving_time).max(moving_time),
-        elevation: a
+        elevation_gain: a
             .total_elevation_gain
+            .map(|e| saturating_i64(e.round().max(0.0))),
+        elevation_loss: a
+            .total_elevation_loss
             .map(|e| saturating_i64(e.round().max(0.0))),
         start: None,
         source: Source::Intervals,

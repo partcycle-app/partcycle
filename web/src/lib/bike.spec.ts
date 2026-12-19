@@ -30,7 +30,12 @@ function node(
 	};
 }
 
-function rule(id: string, componentId: string, kind: string, progress: number): ServiceRule {
+function rule(
+	id: string,
+	componentId: string,
+	kind: ServiceRule['kind'],
+	progress: number
+): ServiceRule {
 	return {
 		id,
 		component_id: componentId,
@@ -78,7 +83,7 @@ const rules = [
 	rule('r1', 'chain', 'wax', 1.02),
 	rule('r2', 'tire', 'replace', 0.85),
 	rule('r3', 'cassette', 'replace', 0.82),
-	rule('r4', 'front', 'front_wheel_true', 0.2),
+	rule('r4', 'front', 'truing', 0.2),
 	rule('other', 'someone-else', 'wax', 1.5)
 ];
 

@@ -8,15 +8,6 @@ ALTER TABLE activity
     -- since the overlap constraint below needs a plain column.
     ADD COLUMN ended_at timestamptz NOT NULL;
 
--- E-bikes wear chains, cassettes and tyres like any other ride.
-UPDATE component_type
-SET counted_activity_types = counted_activity_types || '{e_bike_ride}'::text[]
-WHERE 'ride' = ANY (counted_activity_types);
-
-UPDATE component_type
-SET counted_activity_types = counted_activity_types || '{e_mtb_ride}'::text[]
-WHERE 'mtb_ride' = ANY (counted_activity_types);
-
 ALTER TABLE activity
     ADD CONSTRAINT activity_type_known CHECK (
         type IN ('ride', 'gravel_ride', 'mtb_ride', 'e_bike_ride', 'e_mtb_ride', 'virtual_ride')
@@ -29,7 +20,7 @@ ALTER TABLE activity
     ADD CONSTRAINT activity_external_id_present CHECK (
         (source = 'manual') = (external_id IS NULL)
     ),
-    ADD CONSTRAINT activity_elevation_non_negative CHECK (elevation >= 0),
+    ADD CONSTRAINT activity_elevation_non_negative CHECK (elevation_gain >= 0 AND elevation_loss >= 0),
     ADD CONSTRAINT activity_start_complete CHECK (
         (start_lat IS NULL) = (start_lon IS NULL)
         AND start_lat BETWEEN -90 AND 90

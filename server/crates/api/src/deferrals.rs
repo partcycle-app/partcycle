@@ -29,6 +29,7 @@ use crate::{
         self, DeferralPolicy, Filter, Intervals, MAX_DAYS, MAX_DISTANCE, MAX_MOVING_TIME,
         RuleStatus, ServiceRule,
     },
+    services::ServiceKind,
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -43,9 +44,8 @@ pub struct Deferral {
     pub id: Uuid,
     /// The bike or component that was inspected.
     pub component_id: Uuid,
-    /// The service kind of the rule it pushed back, e.g. `sealant_refresh`.
-    #[schema(example = "sealant_refresh")]
-    pub kind: String,
+    /// The service kind of the rule it pushed back.
+    pub kind: ServiceKind,
     pub inspected_at: Timestamp,
     /// Metres added to the distance interval for the current cycle. Where
     /// the rule was overdue, this includes the overdue part, so the new due
@@ -80,7 +80,7 @@ pub struct CreatedDeferral {
 struct DeferralRow {
     id: Uuid,
     component_id: Uuid,
-    kind: String,
+    kind: ServiceKind,
     inspected_at: OffsetDateTime,
     extend_distance: Option<i64>,
     extend_moving_time: Option<i32>,
@@ -367,7 +367,7 @@ async fn create_deferral(
          RETURNING {COLUMNS}"
     )))
     .bind(row.component_id)
-    .bind(&row.kind)
+    .bind(row.kind)
     .bind(now)
     .bind(extension.distance)
     .bind(to_i32(extension.moving_time)?)

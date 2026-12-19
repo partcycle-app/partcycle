@@ -62,6 +62,7 @@ pub struct Ride {
     pub distance_m: f64,
     pub timer_s: f64,
     pub ascent_m: u16,
+    pub descent_m: u16,
     /// FIT enums: cycling = 2, running = 1, e_biking = 21.
     pub sport: u8,
     /// gravel_cycling = 46, mountain = 8, road = 7, virtual_activity = 58.
@@ -76,6 +77,7 @@ impl Default for Ride {
             distance_m: 42_195.5,
             timer_s: 5_400.0,
             ascent_m: 650,
+            descent_m: 640,
             sport: 2,
             sub_sport: 46,
             start_point: Some((47.99, 7.85)),
@@ -118,6 +120,7 @@ pub fn encode(rides: &[Ride]) -> Vec<u8> {
                 u32f(8, (ride.timer_s * 1000.0) as u32),
                 u32f(9, (ride.distance_m * 100.0) as u32),
                 (22, 2, 0x84, ride.ascent_m.to_le_bytes().to_vec()),
+                (23, 2, 0x84, ride.descent_m.to_le_bytes().to_vec()),
                 (5, 1, 0x00, vec![ride.sport]),
                 (6, 1, 0x00, vec![ride.sub_sport]),
             ],

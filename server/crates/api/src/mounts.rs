@@ -34,7 +34,7 @@ use crate::{
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create_mount))
-        .routes(routes!(update_mount, delete_mount))
+        .routes(routes!(get_mount, update_mount, delete_mount))
         .routes(routes!(list_component_mounts))
         .routes(routes!(mount_component))
         .routes(routes!(unmount_component))
@@ -83,11 +83,17 @@ impl From<MountRow> for Mount {
 const MOUNT_COLUMNS: &str =
     "m.id, m.child_id AS component_id, m.parent_id, m.slot, m.mounted_at, m.unmounted_at";
 
-/// Loads a mount of the user's components and locks it.
-async fn load_mount(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<MountRow, ApiError> {
+/// Loads a mount of the user's components, with `lock` locking it.
+async fn load_mount(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+    lock: bool,
+) -> Result<MountRow, ApiError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {MOUNT_COLUMNS} FROM mount m JOIN component c ON c.id = m.child_id
-         WHERE m.id = $1 AND c.user_id = $2 FOR UPDATE OF m"
+         WHERE m.id = $1 AND c.user_id = $2 {}",
+        if lock { "FOR UPDATE OF m" } else { "" }
     )))
     .bind(id)
     .bind(user_id)
@@ -298,6 +304,28 @@ async fn create_mount(
     Ok((StatusCode::CREATED, Json(mount)))
 }
 
+/// Get a mount.
+#[utoipa::path(
+    get,
+    path = "/mounts/{id}",
+    tag = "mounts",
+    params(("id" = Uuid, Path, description = "Mount id")),
+    responses(
+        (status = 200, description = "The mount", body = Mount),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn get_mount(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+) -> Result<Json<Mount>, ApiError> {
+    let mut db = state.db.acquire().await?;
+    Ok(Json(
+        load_mount(&mut db, auth.user_id, id, false).await?.into(),
+    ))
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 struct UpdateMount {
     slot: Option<String>,
@@ -329,7 +357,7 @@ async fn update_mount(
     JsonBody(req): JsonBody<UpdateMount>,
 ) -> Result<Json<Mount>, ApiError> {
     let mut tx = state.db.begin().await?;
-    let row = load_mount(&mut tx, auth.user_id, id).await?;
+    let row = load_mount(&mut tx, auth.user_id, id, true).await?;
     let plan = Planned {
         child: row.component_id,
         parent: row.parent_id,

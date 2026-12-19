@@ -7,7 +7,9 @@ CREATE TABLE notification (
     user_id     uuid        NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
     -- What happened, e.g. 'service_due'; content holds the details, in the
     -- shape of notifications::Content.
-    kind        text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]*$'),
+    kind        text        NOT NULL CHECK (
+        kind IN ('service_due', 'part_worn', 'activity_conflicts', 'import_finished')
+    ),
     content     jsonb       NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now()
 );

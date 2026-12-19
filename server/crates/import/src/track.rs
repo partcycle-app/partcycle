@@ -1,4 +1,4 @@
-//! GPX and TCX: XML track formats. Distance, moving time and elevation gain
+//! GPX and TCX: XML track formats. Distance, moving time, elevation gain and loss
 //! are computed from the track points; TCX lap totals win where present.
 
 use quick_xml::{
@@ -107,9 +107,10 @@ impl Track {
         (distance, moving)
     }
 
-    /// Sum of climbs, ignoring wiggles below [`ELEVATION_HYSTERESIS`].
-    fn elevation_gain(&self) -> Option<f64> {
-        let mut gain = 0.0;
+    /// Sums of climbs and descents, ignoring wiggles below
+    /// [`ELEVATION_HYSTERESIS`].
+    fn elevation(&self) -> Option<(f64, f64)> {
+        let (mut gain, mut loss) = (0.0, 0.0);
         let mut any = false;
         for segment in &self.segments {
             let mut reference: Option<f64> = None;
@@ -121,12 +122,15 @@ impl Track {
                         gain += ele - r;
                         reference = Some(ele);
                     }
-                    Some(r) if ele <= r - ELEVATION_HYSTERESIS => reference = Some(ele),
+                    Some(r) if ele <= r - ELEVATION_HYSTERESIS => {
+                        loss += r - ele;
+                        reference = Some(ele);
+                    }
                     Some(_) => {}
                 }
             }
         }
-        any.then_some(gain)
+        any.then_some((gain, loss))
     }
 }
 
@@ -270,12 +274,14 @@ fn summary(
         .last_time()
         .map_or(0.0, |end| (end - started_at).as_seconds_f64())
         .max(moving_time);
+    let elevation = track.elevation();
     Ok(Summary {
         started_at,
         elapsed_time,
         distance,
         moving_time,
-        elevation: track.elevation_gain(),
+        elevation_gain: elevation.map(|(gain, _)| gain),
+        elevation_loss: elevation.map(|(_, loss)| loss),
         start: track.start(),
         r#type: type_from_text(sport.unwrap_or("")),
         name,
@@ -487,6 +493,25 @@ mod tests {
     }
 
     #[test]
+    fn climbs_and_descents_ignore_noise() {
+        let point = |ele: f64| TrackPoint {
+            ele: Some(ele),
+            ..TrackPoint::default()
+        };
+        let track = Track {
+            segments: vec![
+                [100.0, 110.0, 108.0, 95.0, 96.5, 90.0]
+                    .into_iter()
+                    .map(point)
+                    .collect(),
+            ],
+        };
+        // Up 10, down 20 (108 and 96.5 are noise).
+        assert_eq!(track.elevation(), Some((10.0, 20.0)));
+        assert_eq!(Track::default().elevation(), None);
+    }
+
+    #[test]
     fn gpx_summary() {
         let s = parse_gpx(&gpx()).unwrap();
         assert_eq!(s.started_at, datetime!(2027-03-01 10:00:20 UTC));
@@ -497,7 +522,8 @@ mod tests {
         assert_eq!(s.moving_time, 120.0);
         assert_eq!(s.elapsed_time, 240.0);
         // 300 -> 305 -> 312 -> (310.5 is noise) -> 320
-        assert_eq!(s.elevation, Some(20.0));
+        assert_eq!(s.elevation_gain, Some(20.0));
+        assert_eq!(s.elevation_loss, Some(0.0));
         assert_eq!(
             s.start,
             Some(Point {
@@ -553,7 +579,8 @@ mod tests {
         assert_eq!(ride.started_at, datetime!(2027-03-01 10:00:00 UTC));
         assert_eq!(ride.distance, 16_000.0);
         assert_eq!(ride.moving_time, 2_400.5);
-        assert_eq!(ride.elevation, Some(10.0));
+        assert_eq!(ride.elevation_gain, Some(10.0));
+        assert_eq!(ride.elevation_loss, Some(0.0));
         assert_eq!(
             ride.start,
             Some(Point {

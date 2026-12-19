@@ -226,7 +226,7 @@ async fn unconfigured_server_refuses_linking(db: PgPool) {
     let started = client
         .post("/v1/integrations/intervals/authorizations", json!({}))
         .await;
-    assert_eq!(started.status, StatusCode::CONFLICT);
+    assert_eq!(started.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(started.code(), "integrations_not_configured");
 
     let fake = FakeIntervals::start().await;
@@ -237,6 +237,7 @@ async fn unconfigured_server_refuses_linking(db: PgPool) {
     let started = keyless
         .post("/v1/integrations/intervals/authorizations", json!({}))
         .await;
+    assert_eq!(started.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(started.code(), "oauth_not_configured");
 }
 

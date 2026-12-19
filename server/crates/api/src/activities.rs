@@ -1,8 +1,8 @@
 //! Activities: one slim summary per ride.
 //!
 //! Only what usage and wear weighting need is stored: start time, distance,
-//! moving time, elevation gain, type, bike, start point and where the ride came
-//! from. Tracks, streams and source files are never kept. Usage of bikes and
+//! moving time, elevation gain and loss, type, bike, start point and where
+//! the ride came from. Tracks, streams and source files are never kept. Usage of bikes and
 //! components is computed from these rows on read (see [`crate::usage`]).
 //!
 //! A user's activities never overlap in time: one person rides one bike at a
@@ -205,7 +205,9 @@ pub struct Activity {
     /// `[started_at, started_at + elapsed_time)`.
     pub elapsed_time: i64,
     /// Metres climbed.
-    pub elevation: Option<i64>,
+    pub elevation_gain: Option<i64>,
+    /// Metres descended.
+    pub elevation_loss: Option<i64>,
     /// First recorded position, used for the weather at the ride.
     pub start: Option<Point>,
     pub source: Source,
@@ -233,7 +235,8 @@ struct ActivityRow {
     ended_at: OffsetDateTime,
     distance: i64,
     moving_time: i32,
-    elevation: Option<i32>,
+    elevation_gain: Option<i32>,
+    elevation_loss: Option<i32>,
     start_lat: Option<f64>,
     start_lon: Option<f64>,
     source: String,
@@ -256,7 +259,8 @@ impl ActivityRow {
             distance: self.distance,
             moving_time: self.moving_time.into(),
             elapsed_time: (self.ended_at - self.started_at).whole_seconds(),
-            elevation: self.elevation.map(i64::from),
+            elevation_gain: self.elevation_gain.map(i64::from),
+            elevation_loss: self.elevation_loss.map(i64::from),
             start: self
                 .start_lat
                 .zip(self.start_lon)
@@ -274,7 +278,7 @@ impl ActivityRow {
 }
 
 const ACTIVITY_COLUMNS: &str = "a.id, a.bike_id, a.type, a.name, a.started_at, a.ended_at, a.distance, \
-     a.moving_time, a.elevation, a.start_lat, a.start_lon, a.source, a.external_id, a.origin, a.device_name, a.created_at";
+     a.moving_time, a.elevation_gain, a.elevation_loss, a.start_lat, a.start_lon, a.source, a.external_id, a.origin, a.device_name, a.created_at";
 
 pub(crate) async fn load_activity(
     db: &mut PgConnection,
@@ -302,7 +306,8 @@ pub struct NewActivity {
     pub distance: i64,
     pub moving_time: i64,
     pub elapsed_time: i64,
-    pub elevation: Option<i64>,
+    pub elevation_gain: Option<i64>,
+    pub elevation_loss: Option<i64>,
     pub start: Option<Point>,
     pub source: Source,
     pub external_id: Option<String>,
@@ -328,9 +333,10 @@ impl NewActivity {
         if !(self.moving_time..=MAX_MOVING_TIME).contains(&self.elapsed_time) {
             return Err(ApiError::invalid("invalid_elapsed_time"));
         }
-        if self
-            .elevation
-            .is_some_and(|e| !(0..=MAX_ELEVATION).contains(&e))
+        if [self.elevation_gain, self.elevation_loss]
+            .into_iter()
+            .flatten()
+            .any(|e| !(0..=MAX_ELEVATION).contains(&e))
         {
             return Err(ApiError::invalid("invalid_elevation"));
         }
@@ -347,9 +353,11 @@ impl NewActivity {
     pub async fn insert(&self, db: &mut PgConnection, user_id: Uuid) -> Result<Uuid, ApiError> {
         let id = sqlx::query_scalar(
             "INSERT INTO activity (user_id, bike_id, type, name, started_at, ended_at, distance,
-                                   moving_time, elevation, start_lat, start_lon, source,
-                                   external_id, source_gear_id, origin, device_name)
-             VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $9, $10, $11, $12, $14, $15, $16)
+                                   moving_time, elevation_gain, elevation_loss, start_lat,
+                                   start_lon, source, external_id, source_gear_id, origin,
+                                   device_name)
+             VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $17, $9, $10, $11, $12, $14, $15,
+                     $16)
              RETURNING id",
         )
         .bind(user_id)
@@ -359,7 +367,7 @@ impl NewActivity {
         .bind(self.started_at)
         .bind(self.distance)
         .bind(self.moving_time)
-        .bind(self.elevation)
+        .bind(self.elevation_gain)
         .bind(self.start.map(|p| p.lat))
         .bind(self.start.map(|p| p.lon))
         .bind(self.source.as_str())
@@ -368,6 +376,7 @@ impl NewActivity {
         .bind(&self.source_gear_id)
         .bind(&self.origin)
         .bind(&self.device_name)
+        .bind(self.elevation_loss)
         .fetch_one(db)
         .await
         .map_err(overlap_error)?;
@@ -648,7 +657,11 @@ struct CreateActivity {
     /// Metres climbed.
     #[serde(default)]
     #[schema(minimum = 0)]
-    elevation: Option<i64>,
+    elevation_gain: Option<i64>,
+    /// Metres descended.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    elevation_loss: Option<i64>,
     #[serde(default)]
     start: Option<Point>,
     /// `true` deletes the activities this one overlaps instead of failing
@@ -687,7 +700,8 @@ async fn create_activity(
         distance: req.distance,
         moving_time: req.moving_time,
         elapsed_time: req.elapsed_time.unwrap_or(req.moving_time),
-        elevation: req.elevation,
+        elevation_gain: req.elevation_gain,
+        elevation_loss: req.elevation_loss,
         start: req.start,
         source: Source::Manual,
         external_id: None,
@@ -751,7 +765,10 @@ struct UpdateActivity {
     elapsed_time: Option<i64>,
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<i64>, minimum = 0)]
-    elevation: Option<Option<i64>>,
+    elevation_gain: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<i64>, minimum = 0)]
+    elevation_loss: Option<Option<i64>>,
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Point>)]
     start: Option<Option<Point>>,
@@ -795,7 +812,8 @@ async fn update_activity(
                 .elapsed_time
                 .max(req.moving_time.unwrap_or(stored.moving_time))
         }),
-        elevation: req.elevation.unwrap_or(stored.elevation),
+        elevation_gain: req.elevation_gain.unwrap_or(stored.elevation_gain),
+        elevation_loss: req.elevation_loss.unwrap_or(stored.elevation_loss),
         start: req.start.unwrap_or(stored.start),
         source: stored.source,
         external_id: stored.external_id,
@@ -819,7 +837,8 @@ async fn update_activity(
     sqlx::query(
         "UPDATE activity
          SET bike_id = $2, type = $3, name = $4, started_at = $5, distance = $6,
-             moving_time = $7, elevation = $8, start_lat = $9, start_lon = $10, ended_at = $11
+             moving_time = $7, elevation_gain = $8, start_lat = $9, start_lon = $10,
+             ended_at = $11, elevation_loss = $12
          WHERE id = $1",
     )
     .bind(id)
@@ -829,10 +848,11 @@ async fn update_activity(
     .bind(new.started_at)
     .bind(new.distance)
     .bind(new.moving_time)
-    .bind(new.elevation)
+    .bind(new.elevation_gain)
     .bind(new.start.map(|p| p.lat))
     .bind(new.start.map(|p| p.lon))
     .bind(new.ended_at())
+    .bind(new.elevation_loss)
     .execute(&mut *tx)
     .await
     .map_err(overlap_error)?;

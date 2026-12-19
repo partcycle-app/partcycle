@@ -68,6 +68,7 @@ Errors:
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
 | `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`provider_unavailable`) |
+| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server |
 
 ## Bodies
 
@@ -169,8 +170,9 @@ comes as another key next to it.
 `POST /v1/notifications/{id}/snooze {"until": ..., "items": [...]?}` puts
 a notification off until `until` (15 minutes to 30 days ahead;
 `422 invalid_until`): all of it, or only some `items` (for `service_due`
-the `rule_id`s of `content.items`, for `part_worn` their `component_id`s;
-`422 invalid_items` for others). The
+the `rule_id`s of `content.items`, for `part_worn` their `component_id`s,
+for `activity_conflicts` their `conflict_id`s; `422 invalid_items` for
+others). The
 user dealt with the rest. Nothing else changes: a due service rule stays
 due (to push the rule itself back, see [deferrals](#service-rules)). At
 that time the notification comes again on the user's channels as a new
@@ -183,9 +185,25 @@ confirmation toast). Kinds to act on (`service_due`,
 `part_worn`, `activity_conflicts`) can be snoozed, news cannot (`409 not_snoozable`).
 
 `GET /v1/notifications/{id}` returns `content` (tagged by `kind`, the
-items with their ids), `snoozable`, `snoozed_until`, `snoozed_items`,
+items with their ids; see [Kinds](#notification-kinds)), `snoozable`, `snoozed_until`, `snoozed_items`,
 `resurfaced_at` and `snooze_count` (how often what it says was snoozed
 before).
+
+#### Notification kinds
+
+Content is data, never text: each channel words it in the user's language
+and units (the email uses the user's `unit_system`).
+
+| Kind | When | `content` |
+| --- | --- | --- |
+| `service_due` | Hourly reminder job, see [Reminders](#service-rules) | `items`: `rule_id`, `component_id`, `component`, `bike`, `kind`, `counted_from`, `distance`, `moving_time`, `days` used and the `interval_distance`, `interval_moving_time`, `interval_days` (deferrals included) |
+| `part_worn` | A measurement reaches the wear limit, see [Measurements](#measurements) | `items`: `component_id`, `component`, `bike`, `measurement`, `value`, `limit`, `unit` |
+| `activity_conflicts` | A background sync (Intervals.icu) parks rides it has not parked before | `source`, `items`: `conflict_id`, `name`, `started_at`, `distance` |
+| `import_finished` | A Strava export finished reading | `import_id`, `source` (`strava_export`), `outcome`: `{"status": "ready", "bikes", "rides"}` or `{"status": "failed", "error"}` |
+
+Uploads and the Strava apply step answer with their conflicts directly, so
+they send no `activity_conflicts`. A snoozed `activity_conflicts` comes
+back with the entries still open.
 
 Presets are the client's, because they depend on the channel and the
 user's time zone; the API only takes the resulting time. Suggested:
@@ -257,7 +275,7 @@ Moving a part to another bike is `unmount` then `mount`, and both may use the
 same `at`: mount intervals are half-open, so a ride starting at exactly that
 time counts once, for the new place.
 
-`/v1/mounts` (`POST`, `PATCH`, `DELETE`) records and corrects history;
+`/v1/mounts` (`POST`, `GET`, `PATCH`, `DELETE`) records and corrects history;
 `GET /v1/components/{id}/mounts` lists it, newest first.
 
 Every mount names a slot of the parent. Slots are defined per parent type
@@ -306,10 +324,24 @@ services point to (`catalog_item_id`, `product_id`).
 ### Services
 
 A service is maintenance done on a bike or component at a point in time:
-`kind` (lowercase snake case: `wax`, `lube`, `clean`, `bleed`,
-`sealant_refresh` …), `performed_at`, an optional `product_id` (a
+`kind`, `performed_at`, an optional `product_id` (a
 consumable from the catalog such as the wax used; `unknown_product`,
 `product_not_consumable`) and `notes`.
+
+Service kinds are a fixed list (unknown ones are `422 invalid_body`):
+
+| Kind | What |
+| --- | --- |
+| `wax`, `lube` | Chain treatment |
+| `clean` | Cleaning (drivetrain, bike) |
+| `sealant_refresh` | Tubeless sealant topped up or replaced |
+| `brake_bleed` | Hydraulic brakes bled |
+| `pad_check` | Brake pads inspected |
+| `check` | Any other inspection |
+| `replace` | The part replaced (on rules: when to replace it) |
+| `truing` | Wheel trued, spoke tension checked |
+| `hub_service`, `freehub_service` | Hub or freehub cleaned and greased |
+| `overhaul` | Full service (suspension, bottom bracket …) |
 
 - `POST /v1/services` records one. `measurements` in the same body are
   taken at the service, e.g. chain elongation when waxing, and get its time.
@@ -325,7 +357,8 @@ the chain every 500 km": `kind` (the service kind that resets it) and up to
 three intervals, `interval_distance` (metres), `interval_moving_time`
 (seconds) and `interval_days`. It is due at whichever is reached first
 (`no_interval` without any). One rule per component and kind
-(`409 rule_exists`).
+(`409 rule_exists`). A rule without `kind` and without `template` is
+`422 no_kind`.
 
 A rule counts from the latest service of its kind on the component; before
 the first one from `starts_at` (default: when it was created). Usage since
@@ -352,7 +385,7 @@ nothing is created automatically. `POST /v1/service-rules` with
 `"template": "chain_wax"` takes `kind` and the intervals from it; intervals
 in the request replace all of the template's (`unknown_template`,
 `template_mismatch` for another component type). Wheels get
-`*_wheel_true` (check spoke tension and true: 180 days or 3,200 km) and
+`*_wheel_true` (kind `truing`: check spoke tension and true, 180 days or 3,200 km) and
 `*_wheel_hub_service` (yearly), freehubs `freehub_service` (every 6 months).
 
 With `component_id` the list holds the templates for that component, with
@@ -390,8 +423,8 @@ service kind), shown as `deferral` on every rule:
 - `allowed`: any number of times.
 - `limited`: safety-relevant work (`brake_bleed`) moves at most half of
   each interval per cycle in total (`409 deferral_limit`).
-- `measure_instead`: wear only shows with a tool, so a `replace` or check
-  rule (`check`, `*_check`) on a chain or rotor takes a measurement
+- `measure_instead`: wear only shows with a tool, so a `replace`, `check`
+  or `pad_check` rule on a chain or rotor takes a measurement
   (`measured_by`, e.g. `chain_elongation`) instead
   (`409 measure_instead`); for a check, recorded with a service of the
   rule's kind, which resets it.
@@ -417,7 +450,8 @@ kind `service_due` and follow the user's
 ### Measurements
 
 Measured wear, the basis for the forecast later. Each `kind` belongs to one
-component type and has a fixed `unit` that the server sets:
+component type and has a fixed `unit` that follows from the kind (it is
+not stored):
 
 | Kind | Component type | Unit |
 | --- | --- | --- |
@@ -436,9 +470,11 @@ material only, without the backing plate, since plates differ between
 pads: measured with a caliper as pad with plate minus plate alone, which
 clients can ask for as two values and subtract.
 
-**Worn out.** Each kind has a wear limit: the component's own (stored per
-component, no API yet) or the maker default: `chain_elongation` 0.5 %
-(Park Tool, 11-speed and more), `pad_thickness` 0.5 mm (Shimano),
+**Worn out.** Each kind has a wear limit: the component's own (table
+`component_wear_limit`, one per component and kind, no API yet) or the
+maker default: `chain_elongation` 0.5 % for 11-speed and more, 0.75 % up
+to 10 speeds (Park Tool; the speeds come from the chain's catalog entry,
+0.5 % without one), `pad_thickness` 0.5 mm (Shimano),
 `rotor_thickness` 1.5 mm (Shimano); `tread_depth` has none. When a new
 measurement (alone or with a service) is the latest of its kind and
 reaches the limit for the first time on that part, the user gets a
@@ -447,7 +483,8 @@ measurements while still worn send nothing; a snoozed one comes back only
 while the part is in use and still worn. Corrections (`PATCH`) do not
 notify.
 
-- `POST /v1/measurements` records one without a service.
+- `POST /v1/measurements` records one without a service; `GET
+  /v1/measurements/{id}` reads one.
 - `GET /v1/components/{id}/measurements` lists them, newest first (filter
   `kind`), each with the `service_id` it was taken at, if any.
 - `PATCH`, `DELETE /v1/measurements/{id}`; the kind cannot change.
@@ -462,7 +499,8 @@ notify.
 ## Activities
 
 An activity is one ride as a slim summary: `started_at`, `distance`,
-`moving_time`, `elevation`, `type`, `bike_id`, an optional `name`, the
+`moving_time`, `elevation_gain` and `elevation_loss` (metres climbed and
+descended, `null` if unknown; descent matters for brake wear), `type`, `bike_id`, an optional `name`, the
 `start` point (for the weather later) and its `source` with `external_id`.
 Tracks, streams and imported files are never stored; files are parsed and
 discarded. Usage of bikes and components is computed from these rows.
@@ -508,8 +546,8 @@ them without one; otherwise they go to the default bike.
 Files are parsed and dropped. A FIT file yields one ride per session (so a
 multisport file gives its cycling legs); a TCX file one per `<Activity>`; a GPX
 file one ride. GPX distance, moving time (legs faster than 3.6 km/h) and
-elevation gain (3 m hysteresis) are computed from the track; FIT session
-totals and TCX lap totals are taken as recorded. Non-cycling sports are
+elevation gain and loss (3 m hysteresis) are computed from the track; FIT
+session totals and TCX lap totals (time, distance) are taken as recorded. Non-cycling sports are
 skipped. `external_id` is the SHA-256 of the decompressed file.
 
 The response is `200` with counts and one result per ride or unreadable file:
@@ -555,7 +593,10 @@ from files or other services. A second export later only adds what is new.
    `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
    rides) with ride count, distance, first and last ride and a
    `suggested_bike_id` (same Strava gear id as before, or the same name), and
-   counts rides, `already_imported`, `conflicts`, `without_gear`, `not_rides`.
+   counts rides, `already_imported`, `conflicts`, `without_gear`,
+   `not_rides`, `unreadable` (original files that could not be read).
+   Reading the export ends with an `import_finished` notification (off by
+   default), so the user may leave meanwhile.
 3. `POST /v1/strava-imports/{id}/apply` with one mapping per Strava bike that
    has rides: `{"key", "action": "assign", "bike_id"}`, `{"key", "action":
    "create", "retired": false}` or `{"key", "action": "unassigned"}`, plus
@@ -573,7 +614,7 @@ types are localised: columns are found by English or German name, otherwise
 by position in the current layout. CSV dates are UTC; where an original file
 exists it supplies the exact start time and the start point. Distance, moving
 and elapsed time and elevation come from the CSV's raw columns (metres,
-seconds). Activity types in an unknown language fall back to the original
+seconds; elevation gain and loss). Activity types in an unknown language fall back to the original
 file; without one, such rows are left out rather than risk a run on a bike.
 
 ### Integrations
@@ -585,7 +626,7 @@ automatically. Each provider has its own resource under
 this server offers to link it (`methods`: `oauth`, `api_key`; empty: not
 offered) and the user's `connection` (`null`: not linked). An unknown
 provider is a `404`. One-off imports such as the Strava export are not
-integrations; they stay under `/v1/imports`.
+integrations; they have resources of their own (`/v1/strava-imports`).
 
 A user links one account per provider, and an account links to one user
 (`409 account_already_linked`). Linking goes through OAuth with PKCE:
@@ -603,8 +644,8 @@ A user links one account per provider, and an account links to one user
 Where the server allows it (self-hosting), `PUT /v1/integrations/{provider}
 {"method": "api_key", "api_key"}` links with a personal API key instead
 (`409 api_key_not_allowed` otherwise). A server without
-`TOKEN_ENCRYPTION_KEY` answers `409 integrations_not_configured`, one
-without an OAuth app for the provider `409 oauth_not_configured`. When the
+`TOKEN_ENCRYPTION_KEY` answers `503 integrations_not_configured`, one
+without an OAuth app for the provider `503 oauth_not_configured`. When the
 provider does not answer properly: `502 provider_unavailable`.
 
 `GET /v1/integrations/{provider}` shows the linked account (`provider`,
@@ -620,19 +661,20 @@ until the user maps the bikes with `POST /v1/integrations/{provider}/setup`
 → `202`:
 
 ```json
-{"bikes": [{"gear_id": "b1", "action": "assign", "bike_id": "..."},
-           {"gear_id": "b2", "action": "create", "retired": true},
-           {"gear_id": "b3", "action": "unassigned"}],
+{"bikes": [{"key": "b1", "action": "assign", "bike_id": "..."},
+           {"key": "b2", "action": "create", "retired": true},
+           {"key": "b3", "action": "unassigned"}],
  "without_gear": "<bike id or null>", "history_from": "2025-01-01"}
 ```
 
-Each bike shows a `suggested_bike_id` (same name) while unmapped. The link
+The mapping has the same shape as the Strava import's: `key` is the bike's
+`key` in `gear` (the provider's gear id). Each bike shows a `suggested_bike_id` (same name) while unmapped. The link
 turns `active` and a full sync from `history_from` (`null`: everything) runs
 in the background. Mapping again later, e.g. for a new bike, moves the rides
 that sit where the old mapping put them or nowhere; rides moved by hand
 stay. A ride's bike: mapped gear → that bike, no gear → `without_gear`,
 unmapped gear → none (the bike's `unassigned_rides` counts them). Codes:
-`unknown_gear`, `duplicate_gear`, `unknown_bike`.
+`unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`.
 
 New rides arrive by webhook: the provider posts to `POST /v1/webhooks/{provider}`
 (public, checked by the provider's shared secret: `403 invalid_webhook_secret`;
@@ -647,7 +689,8 @@ Rides follow the overlap rule (duplicates skipped, overlaps parked in
 (name, numbers, type; times only if they still fit; the bike only if the
 gear changed and the ride was where the old gear put it). Rides the user
 deletes or whose conflict they drop are not brought back. Only the summary
-is stored. Rides a provider has but may not pass on are only counted
+is stored. Rides a sync parks anew come with an `activity_conflicts`
+notification. Rides a provider has but may not pass on are only counted
 (`withheld_rides`). If the provider revokes access, syncing stops with
 `sync_error: unauthorized` until the user links again.
 

@@ -11,7 +11,7 @@
 CREATE TABLE service_rule_deferral (
     id                    uuid        PRIMARY KEY DEFAULT uuidv7(),
     component_id          uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
-    kind                  text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]*$'),
+    kind                  text        NOT NULL REFERENCES service_kind (key),
     inspected_at          timestamptz NOT NULL,
     -- How far the due point moves.
     extend_distance       bigint      CHECK (extend_distance > 0),       -- metres

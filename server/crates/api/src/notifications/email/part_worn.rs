@@ -20,11 +20,14 @@ pub(super) fn mail(worn: &PartWorn, snooze: Option<&str>) -> Mail {
             Some(bike) => format!("{} on {}", item.component, bike),
             None => item.component.clone(),
         };
-        let unit = if item.unit == "percent" { " %" } else { " mm" };
+        let unit = match item.measurement.unit() {
+            "percent" => " %",
+            _ => " mm",
+        };
         body.push_str(&format!(
             "- {}: {} {}{unit} (limit {}{unit})\n",
             one_line(&place),
-            item.measurement.replace('_', " "),
+            item.measurement.as_str().replace('_', " "),
             item.value,
             item.limit,
         ));
@@ -49,7 +52,7 @@ mod tests {
             component_id: uuid::Uuid::nil(),
             component: "Front pads".into(),
             bike: Some("Gravel".into()),
-            measurement: "pad_thickness".into(),
+            measurement: crate::services::MeasurementKind::PadThickness,
             value: 0.4,
             limit: 0.5,
             unit: "mm".into(),

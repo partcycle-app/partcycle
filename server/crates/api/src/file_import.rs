@@ -247,7 +247,8 @@ async fn store(
             distance: saturating_i64(summary.distance.round()),
             moving_time: saturating_i64(summary.moving_time.round()),
             elapsed_time: saturating_i64(summary.elapsed_time.max(summary.moving_time).round()),
-            elevation: summary.elevation.map(|e| saturating_i64(e.round())),
+            elevation_gain: summary.elevation_gain.map(|e| saturating_i64(e.round())),
+            elevation_loss: summary.elevation_loss.map(|e| saturating_i64(e.round())),
             start: summary.start.map(Point::from),
             source: parsed.format.into(),
             external_id: Some(external_id.clone()),
@@ -265,7 +266,7 @@ async fn store(
                 results.push(result(Outcome::Duplicate, Some(existing), None));
             }
             Clash::Overlap(_) => {
-                let conflict = conflicts::park(db, user_id, &new).await?;
+                let (conflict, _) = conflicts::park(db, user_id, &new).await?;
                 results.push(FileResult {
                     conflict_id: Some(conflict),
                     ..result(Outcome::Conflict, None, None)

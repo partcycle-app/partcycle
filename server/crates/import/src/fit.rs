@@ -44,6 +44,8 @@ mod session {
     pub const DISTANCE: u8 = 9;
     /// Metres.
     pub const ASCENT: u8 = 22;
+    /// Metres.
+    pub const DESCENT: u8 = 23;
     /// Seconds × 1000.
     pub const MOVING_TIME: u8 = 59;
 }
@@ -151,8 +153,8 @@ impl Definition {
 /// Whether a field of a message is read at all.
 fn wanted(global: u16, num: u8) -> bool {
     use session::{
-        ASCENT, DISTANCE, ELAPSED_TIME, MOVING_TIME, SPORT, START_LAT, START_LON, START_TIME,
-        SUB_SPORT, TIMER_TIME,
+        ASCENT, DESCENT, DISTANCE, ELAPSED_TIME, MOVING_TIME, SPORT, START_LAT, START_LON,
+        START_TIME, SUB_SPORT, TIMER_TIME,
     };
     num == TIMESTAMP
         || match global {
@@ -167,6 +169,7 @@ fn wanted(global: u16, num: u8) -> bool {
                     | TIMER_TIME
                     | DISTANCE
                     | ASCENT
+                    | DESCENT
                     | MOVING_TIME
             ),
             RECORD => matches!(num, record::LAT | record::LON),
@@ -378,8 +381,8 @@ fn point(lat: Option<f64>, lon: Option<f64>) -> Option<Point> {
 
 pub fn parse(bytes: &[u8]) -> Result<Vec<Summary>, FileError> {
     use session::{
-        ASCENT, DISTANCE, ELAPSED_TIME, MOVING_TIME, SPORT, START_LAT, START_LON, START_TIME,
-        SUB_SPORT, TIMER_TIME,
+        ASCENT, DESCENT, DISTANCE, ELAPSED_TIME, MOVING_TIME, SPORT, START_LAT, START_LON,
+        START_TIME, SUB_SPORT, TIMER_TIME,
     };
 
     let mut summaries = Vec::new();
@@ -403,7 +406,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Summary>, FileError> {
                     .or(elapsed)
                     .unwrap_or(0.0),
                 elapsed_time: elapsed.or(timer).unwrap_or(0.0),
-                elevation: n(ASCENT),
+                elevation_gain: n(ASCENT),
+                elevation_loss: n(DESCENT),
                 start,
                 r#type: activity_type(
                     def.uint(data, SPORT).and_then(|s| u8::try_from(s).ok()),

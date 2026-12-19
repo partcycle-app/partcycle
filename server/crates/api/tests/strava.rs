@@ -162,9 +162,20 @@ fn bike<'a>(import: &'a Value, key: &str) -> &'a Value {
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn creates_bikes_from_the_export(db: PgPool) {
-    let client = Client::logged_in(db, "rider@example.com").await;
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
     let import = upload(&client, &standard_export()).await;
     assert_eq!(import["status"], "ready", "{import}");
+    // The user hears of it (stored; email only if they turned it on).
+    let finished: Value =
+        sqlx::query_scalar("SELECT content FROM notification WHERE kind = 'import_finished'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(
+        finished,
+        json!({"kind": "import_finished", "import_id": import["id"], "source": "strava_export",
+               "outcome": {"status": "ready", "bikes": import["summary"]["bikes"].as_array().unwrap().len(), "rides": 4}})
+    );
     let summary = &import["summary"];
     assert_eq!(summary["rides"], 4);
     assert_eq!(summary["not_rides"], 1);
@@ -390,10 +401,17 @@ async fn validates_the_mapping(db: PgPool) {
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn reports_unreadable_exports(db: PgPool) {
-    let client = Client::logged_in(db, "rider@example.com").await;
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
     let not_zip = upload(&client, b"definitely not a zip").await;
     assert_eq!(not_zip["status"], "failed");
     assert_eq!(not_zip["error"], "not_a_zip");
+    let outcome: Value = sqlx::query_scalar(
+        "SELECT content->'outcome' FROM notification WHERE kind = 'import_finished'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(outcome, json!({"status": "failed", "error": "not_a_zip"}));
     assert_eq!(not_zip["summary"], Value::Null);
 
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));

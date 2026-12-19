@@ -225,7 +225,7 @@ async fn validates_updates_and_deletes_rules(db: PgPool) {
         (
             json!({"component_id": chain_id, "kind": "Wax!", "interval_days": 30}),
             StatusCode::UNPROCESSABLE_ENTITY,
-            "invalid_kind",
+            "invalid_body",
         ),
         (
             json!({"component_id": uuid::Uuid::now_v7(), "kind": "wax", "interval_days": 30}),
@@ -359,7 +359,7 @@ async fn adopts_templates(db: PgPool) {
         ),
         (
             json!({"component_id": id(&chain), "interval_days": 30}),
-            "invalid_kind",
+            "no_kind",
         ),
     ] {
         let reply = client.post("/v1/service-rules", body).await;

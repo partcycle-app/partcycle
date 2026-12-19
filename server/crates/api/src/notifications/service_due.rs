@@ -1,8 +1,11 @@
 //! Service rules that became due (see [`crate::reminders`]). Only what
-//! happened; each channel shapes its own text from it.
+//! happened, as data; each channel shapes its own text from it, in the
+//! user's language and units.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use crate::{fields::Timestamp, services::ServiceKind};
 
 /// One or more service rules of a user that became due.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -10,19 +13,30 @@ pub struct ServiceDue {
     pub items: Vec<DueItem>,
 }
 
-/// One due service rule.
+/// One due service rule and how far it got, like the rule's `status` at
+/// the time. Intervals include deferrals.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct DueItem {
-    /// The rule, to look at it again when the user snoozed the reminder.
-    /// Missing in reminders from before snoozing existed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rule_id: Option<Uuid>,
+    /// The rule; snooze it alone with this id.
+    pub rule_id: Uuid,
+    pub component_id: Uuid,
+    /// The component's name.
     pub component: String,
-    /// The bike the component hangs on, if any.
+    /// The name of the bike the component hangs on, if any.
     pub bike: Option<String>,
-    /// Service kind, e.g. `sealant_refresh`.
-    pub kind: String,
-    /// E.g. `520 of 500 km, 12 of 30 days since 1 Mar 2027`, in the user's
-    /// unit system.
-    pub details: String,
+    pub kind: ServiceKind,
+    /// Since when the rule counts (its latest service, else `starts_at`).
+    pub counted_from: Timestamp,
+    /// Metres ridden since `counted_from`.
+    pub distance: i64,
+    /// Seconds ridden since `counted_from`.
+    pub moving_time: i64,
+    /// Whole days since `counted_from`.
+    pub days: i64,
+    /// Metres, with deferrals.
+    pub interval_distance: Option<i64>,
+    /// Seconds, with deferrals.
+    pub interval_moving_time: Option<i64>,
+    /// Days, with deferrals.
+    pub interval_days: Option<i64>,
 }

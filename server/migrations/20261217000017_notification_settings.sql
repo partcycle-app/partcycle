@@ -15,7 +15,9 @@ CREATE TABLE notification_channel_setting (
 -- kind goes out on a channel only if both the channel and this are on.
 CREATE TABLE notification_kind_setting (
     user_id  uuid    NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
-    kind     text    NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]*$'),
+    kind     text    NOT NULL CHECK (
+        kind IN ('service_due', 'part_worn', 'activity_conflicts', 'import_finished')
+    ),
     channel  text    NOT NULL CHECK (channel IN ('email')),
     enabled  boolean NOT NULL,
 

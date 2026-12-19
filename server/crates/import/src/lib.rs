@@ -73,7 +73,9 @@ pub struct Summary {
     /// Seconds from start to end, pauses included.
     pub elapsed_time: f64,
     /// Metres climbed, if the file has elevation data.
-    pub elevation: Option<f64>,
+    pub elevation_gain: Option<f64>,
+    /// Metres descended, if the file has elevation data.
+    pub elevation_loss: Option<f64>,
     pub start: Option<Point>,
     /// `None` if the activity is not a ride (a run, a swim, ...).
     pub r#type: Option<RideType>,

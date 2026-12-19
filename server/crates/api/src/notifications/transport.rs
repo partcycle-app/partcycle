@@ -5,12 +5,15 @@ use std::future::Future;
 use uuid::Uuid;
 
 use super::{Channel, EmailTransport, Notification};
+use crate::auth::UnitSystem;
 
 /// The user a notification goes to.
 #[derive(Debug, Clone)]
 pub struct Recipient {
     pub user_id: Uuid,
     pub email: String,
+    /// How the user wants distances shown in texts.
+    pub unit_system: UnitSystem,
 }
 
 /// Actions a channel can offer with a notification, channel-free.

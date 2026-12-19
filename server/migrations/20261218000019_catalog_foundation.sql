@@ -51,11 +51,6 @@ ALTER TABLE catalog_item
 CREATE UNIQUE INDEX catalog_item_brand_mpn_key
     ON catalog_item (lower(brand), lower(mpn)) WHERE mpn IS NOT NULL;
 
--- The lubricant form moves from specs into the subtype.
-UPDATE catalog_item
-SET subtype = specs->>'form', specs = specs - 'form'
-WHERE type = 'lubricant' AND specs ? 'form';
-
 -- A kind of interface between two parts, e.g. the bearing size or the
 -- freehub body.
 CREATE TABLE interface_kind (
@@ -198,12 +193,65 @@ CREATE TABLE catalog_item_interface (
 CREATE INDEX catalog_item_interface_standard_idx
     ON catalog_item_interface (kind, standard) WHERE slot IS NULL;
 
--- Chain speeds become an interface, so chains and cassettes can be matched.
-INSERT INTO catalog_item_interface (catalog_item_id, kind, standard)
-SELECT id, 'chain_speed', specs->>'speeds'
-FROM catalog_item WHERE type = 'chain' AND specs ? 'speeds';
+-- Initial catalog entries: common chains and chain lubricants. Kept small
+-- on purpose; users can suggest more later. A chain's speed is its
+-- chain_speed interface, a lubricant's form its subtype.
+CREATE TEMPORARY TABLE chain_seed (brand text, model text, speeds text) ON COMMIT DROP;
 
-UPDATE catalog_item SET specs = specs - 'speeds' WHERE type = 'chain';
+INSERT INTO chain_seed (brand, model, speeds) VALUES
+    ('Shimano', 'CN-HG54',       '10'),
+    ('Shimano', 'CN-HG95',       '10'),
+    ('Shimano', 'CN-HG601',      '11'),
+    ('Shimano', 'CN-HG701',      '11'),
+    ('Shimano', 'CN-HG901',      '11'),
+    ('Shimano', 'CN-M6100',      '12'),
+    ('Shimano', 'CN-M8100',      '12'),
+    ('Shimano', 'CN-M9100',      '12'),
+    ('SRAM',    'PC-1110',       '11'),
+    ('SRAM',    'PC-1130',       '11'),
+    ('SRAM',    'PC-1170',       '11'),
+    ('SRAM',    'NX Eagle',      '12'),
+    ('SRAM',    'GX Eagle',      '12'),
+    ('SRAM',    'X01 Eagle',     '12'),
+    ('SRAM',    'XX1 Eagle',     '12'),
+    ('SRAM',    'Rival Flattop', '12'),
+    ('SRAM',    'Force Flattop', '12'),
+    ('SRAM',    'Red Flattop',   '12'),
+    ('KMC',     'X10',           '10'),
+    ('KMC',     'X11',           '11'),
+    ('KMC',     'X12',           '12'),
+    ('YBN',     'SLA-H11',       '11');
+
+INSERT INTO catalog_item (type, brand, model, verified)
+SELECT 'chain', brand, model, true FROM chain_seed;
+
+INSERT INTO catalog_item_interface (catalog_item_id, kind, standard)
+SELECT i.id, 'chain_speed', s.speeds
+FROM chain_seed s
+JOIN catalog_item i ON i.type = 'chain' AND i.brand = s.brand AND i.model = s.model;
+
+INSERT INTO catalog_item (type, subtype, brand, model, verified) VALUES
+    ('lubricant', 'hot_wax',  'Silca',            'Secret Chain Blend',         true),
+    ('lubricant', 'drip_wax', 'Silca',            'Super Secret Chain Coating', true),
+    ('lubricant', 'hot_wax',  'Molten Speed Wax', 'Molten Speed Wax',           true),
+    ('lubricant', 'drip_wax', 'CeramicSpeed',     'UFO Drip All Conditions',    true),
+    ('lubricant', 'drip_wax', 'CeramicSpeed',     'UFO Drip Wet Conditions',    true),
+    ('lubricant', 'hot_wax',  'CeramicSpeed',     'UFO Speed Wax',              true),
+    ('lubricant', 'hot_wax',  'CeramicSpeed',     'UFO Wax Ultra Endurance',    true),
+    ('lubricant', 'hot_wax',  'Cyclowax',         'Basic Wax',                  true),
+    ('lubricant', 'hot_wax',  'Cyclowax',         'Performance Wax',            true),
+    ('lubricant', 'hot_wax',  'Cyclowax',         'Race Wax',                   true),
+    ('lubricant', 'drip_wax', 'Optimize',         'Chain Wax',                  true),
+    ('lubricant', 'drip_wax', 'Optimize',         'Graphite Chain Wax',         true),
+    ('lubricant', 'drip_wax', 'Optimize',         'Graphene Chain Wax',         true),
+    ('lubricant', 'hot_wax',  'Optimize',         'Graphite Hot Wax',           true),
+    ('lubricant', 'hot_wax',  'Optimize',         'Graphene Hot Wax',           true),
+    ('lubricant', 'drip_wax', 'Squirt',           'Long Lasting Dry Lube',      true),
+    ('lubricant', 'dry',      'Rock N Roll',      'Gold',                       true),
+    ('lubricant', 'dry',      'Finish Line',      'Dry',                        true),
+    ('lubricant', 'wet',      'Finish Line',      'Wet',                        true),
+    ('lubricant', 'dry',      'Muc-Off',          'Dry Lube',                   true),
+    ('lubricant', 'wet',      'Muc-Off',          'Wet Lube',                   true);
 
 -- Default service intervals of a catalog entry from its maker's guidance.
 -- They replace the template's intervals when a rule is created from the
@@ -231,9 +279,9 @@ VALUES
     -- Halo adds a distance: service wheels every 2,000 miles, including
     -- truing and re-tensioning
     -- (https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced).
-    ('front_wheel_true', 'front_wheel', 'true', 3200000, 180,
+    ('front_wheel_true', 'front_wheel', 'truing', 3200000, 180,
      'https://www.dtswiss.com/pmt/00/00/00/00/00/00/00/10/00/00/00/86/3/MAN_RXWXXXXXXWRXXS_WEB_ZZ_001.pdf', 1),
-    ('rear_wheel_true', 'rear_wheel', 'true', 3200000, 180,
+    ('rear_wheel_true', 'rear_wheel', 'truing', 3200000, 180,
      'https://www.dtswiss.com/pmt/00/00/00/00/00/00/00/10/00/00/00/86/3/MAN_RXWXXXXXXWRXXS_WEB_ZZ_001.pdf', 1),
     -- DT Swiss Spline wheels manual (V2022.03, section 3.1): full hub service
     -- every 12 months under normal conditions.
@@ -242,7 +290,7 @@ VALUES
     ('rear_wheel_hub_service', 'rear_wheel', 'hub_service', NULL, 365,
      'https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf', 2),
     -- Same manual: small service (freewheel body and end caps) every 6 months.
-    ('freehub_service', 'freehub', 'service', NULL, 180,
+    ('freehub_service', 'freehub', 'freehub_service', NULL, 180,
      'https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf', 1);
 
 -- CeramicSpeed: one application lasts 300 km in dry, clean conditions.

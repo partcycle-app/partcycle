@@ -317,7 +317,8 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		get?: never;
+		/** Get a mount. */
+		get: operations['get_mount'];
 		put?: never;
 		post?: never;
 		/** Delete a mount, e.g. one entered by mistake. */
@@ -633,7 +634,8 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		get?: never;
+		/** Get a measurement. */
+		get: operations['get_measurement'];
 		put?: never;
 		post?: never;
 		/** Delete a measurement. */
@@ -1071,7 +1073,12 @@ export interface components {
 			 * Format: int64
 			 * @description Metres climbed.
 			 */
-			elevation?: number | null;
+			elevation_gain?: number | null;
+			/**
+			 * Format: int64
+			 * @description Metres descended.
+			 */
+			elevation_loss?: number | null;
 			start?: components['schemas']['Point'] | null;
 			source: components['schemas']['Source'];
 			/**
@@ -1101,6 +1108,12 @@ export interface components {
 			incoming: components['schemas']['IncomingActivity'];
 			/** @description The activities it overlaps now; empty if they were deleted meanwhile. */
 			existing: components['schemas']['Activity'][];
+		};
+		/** @description New entries in the user's `/v1/activity-conflicts`, all from one import. */
+		ActivityConflicts: {
+			/** @description Where the rides came from. */
+			source: components['schemas']['Source'];
+			items: components['schemas']['ConflictItem'][];
 		};
 		/**
 		 * @description Kind of ride. Decides which components count it, e.g. tyres ignore
@@ -1173,8 +1186,12 @@ export interface components {
 			/** @description Components mounted directly on the bike, each with its own subtree. */
 			components: components['schemas']['ComponentNode'][];
 		};
+		/** @description Where the rides of one of the source's bikes go. */
 		BikeMapping: {
-			/** @description `key` of a bike in the import summary. */
+			/**
+			 * @description `key` of the bike as the source lists it (the Strava import's
+			 *     `summary.bikes`, a connection's `gear`).
+			 */
 			key: string;
 			action: components['schemas']['MappingAction'];
 			/**
@@ -1182,10 +1199,7 @@ export interface components {
 			 * @description With `assign`: the app bike.
 			 */
 			bike_id?: string | null;
-			/**
-			 * @description With `create`: create the bike retired, just after its last ride
-			 *     (for bikes that are gone).
-			 */
+			/** @description With `create`: create the bike retired (for bikes that are gone). */
 			retired?: boolean;
 		};
 		/**
@@ -1304,18 +1318,13 @@ export interface components {
 			/** @description Components currently mounted on this one. */
 			components: components['schemas']['ComponentNode'][];
 		};
-		/** @description A kind of component and its defaults. */
+		/** @description A kind of component and where other components mount on it. */
 		ComponentType: {
 			/**
 			 * @description Stable identifier, e.g. `chain` or `rear_wheel`.
 			 * @example rear_wheel
 			 */
 			key: string;
-			/**
-			 * Format: int64
-			 * @description Default wear limit in metres, `null` if the type has no distance-based limit.
-			 */
-			default_limit?: number | null;
 			/** @description Activity types that count towards usage. */
 			counted_activity_types: string[];
 			/**
@@ -1323,6 +1332,21 @@ export interface components {
 			 *     mounted, in display order. Each holds one component at a time.
 			 */
 			slots: components['schemas']['Slot'][];
+		};
+		/** @description One parked ride. */
+		ConflictItem: {
+			/**
+			 * Format: uuid
+			 * @description The entry in `/v1/activity-conflicts`.
+			 */
+			conflict_id: string;
+			name?: string | null;
+			started_at: components['schemas']['Timestamp'];
+			/**
+			 * Format: int64
+			 * @description Metres.
+			 */
+			distance: number;
 		};
 		/** @description A linked account. */
 		Connection: {
@@ -1394,7 +1418,12 @@ export interface components {
 			 * Format: int64
 			 * @description Metres climbed.
 			 */
-			elevation?: number | null;
+			elevation_gain?: number | null;
+			/**
+			 * Format: int64
+			 * @description Metres descended.
+			 */
+			elevation_loss?: number | null;
 			start?: components['schemas']['Point'] | null;
 			/**
 			 * @description `true` deletes the activities this one overlaps instead of failing
@@ -1486,12 +1515,7 @@ export interface components {
 			 * @example chain_wax
 			 */
 			template?: string | null;
-			/**
-			 * @description The service kind that resets the rule, lowercase snake case, e.g. `wax`.
-			 *     Required without a template.
-			 * @example wax
-			 */
-			kind?: string | null;
+			kind?: components['schemas']['ServiceKind'] | null;
 			/**
 			 * Format: int64
 			 * @description Metres.
@@ -1515,11 +1539,7 @@ export interface components {
 			 * @description The bike or component that was serviced.
 			 */
 			component_id: string;
-			/**
-			 * @description Lowercase snake case, e.g. `wax`, `lube`, `clean`, `bleed`.
-			 * @example wax
-			 */
-			kind: string;
+			kind: components['schemas']['ServiceKind'];
 			performed_at: components['schemas']['Timestamp'];
 			/**
 			 * Format: uuid
@@ -1565,11 +1585,8 @@ export interface components {
 			 * @description The bike or component that was inspected.
 			 */
 			component_id: string;
-			/**
-			 * @description The service kind of the rule it pushed back, e.g. `sealant_refresh`.
-			 * @example sealant_refresh
-			 */
-			kind: string;
+			/** @description The service kind of the rule it pushed back. */
+			kind: components['schemas']['ServiceKind'];
 			inspected_at: components['schemas']['Timestamp'];
 			/**
 			 * Format: int64
@@ -1644,24 +1661,55 @@ export interface components {
 			/** @description When it was taken apart. */
 			at: components['schemas']['Timestamp'];
 		};
-		/** @description One due service rule. */
+		/**
+		 * @description One due service rule and how far it got, like the rule's `status` at
+		 *     the time. Intervals include deferrals.
+		 */
 		DueItem: {
 			/**
 			 * Format: uuid
-			 * @description The rule, to look at it again when the user snoozed the reminder.
-			 *     Missing in reminders from before snoozing existed.
+			 * @description The rule; snooze it alone with this id.
 			 */
-			rule_id?: string | null;
+			rule_id: string;
+			/** Format: uuid */
+			component_id: string;
+			/** @description The component's name. */
 			component: string;
-			/** @description The bike the component hangs on, if any. */
+			/** @description The name of the bike the component hangs on, if any. */
 			bike?: string | null;
-			/** @description Service kind, e.g. `sealant_refresh`. */
-			kind: string;
+			kind: components['schemas']['ServiceKind'];
+			/** @description Since when the rule counts (its latest service, else `starts_at`). */
+			counted_from: components['schemas']['Timestamp'];
 			/**
-			 * @description E.g. `520 of 500 km, 12 of 30 days since 1 Mar 2027`, in the user's
-			 *     unit system.
+			 * Format: int64
+			 * @description Metres ridden since `counted_from`.
 			 */
-			details: string;
+			distance: number;
+			/**
+			 * Format: int64
+			 * @description Seconds ridden since `counted_from`.
+			 */
+			moving_time: number;
+			/**
+			 * Format: int64
+			 * @description Whole days since `counted_from`.
+			 */
+			days: number;
+			/**
+			 * Format: int64
+			 * @description Metres, with deferrals.
+			 */
+			interval_distance?: number | null;
+			/**
+			 * Format: int64
+			 * @description Seconds, with deferrals.
+			 */
+			interval_moving_time?: number | null;
+			/**
+			 * Format: int64
+			 * @description Days, with deferrals.
+			 */
+			interval_days?: number | null;
 		};
 		/** @description Merge patch of the shared fields: absent keeps, `null` clears. */
 		FieldsPatch: {
@@ -1701,18 +1749,6 @@ export interface components {
 			 */
 			code?: string | null;
 		};
-		GearMapping: {
-			/** @description `id` of a bike in the connection's `gear`. */
-			gear_id: string;
-			action: components['schemas']['MappingAction'];
-			/**
-			 * Format: uuid
-			 * @description With `assign`: the app bike.
-			 */
-			bike_id?: string | null;
-			/** @description With `create`: create the bike retired (for bikes that are gone). */
-			retired?: boolean;
-		};
 		/** @description Multipart form of an upload. */
 		ImportFiles: {
 			/**
@@ -1729,6 +1765,37 @@ export interface components {
 			/** @description `true` leaves the rides unassigned. */
 			unassigned?: boolean | null;
 		};
+		/** @description An import that is ready to apply or failed. */
+		ImportFinished: {
+			/**
+			 * Format: uuid
+			 * @description The import, e.g. in `/v1/strava-imports/{id}`.
+			 */
+			import_id: string;
+			source: components['schemas']['ImportSource'];
+			outcome: components['schemas']['ImportOutcome'];
+		};
+		/** @description How reading it ended. */
+		ImportOutcome:
+			| {
+					/**
+					 * Format: int64
+					 * @description Bikes found in it.
+					 */
+					bikes: number;
+					/**
+					 * Format: int64
+					 * @description Rides found in it.
+					 */
+					rides: number;
+					/** @enum {string} */
+					status: 'ready';
+			  }
+			| {
+					error: string;
+					/** @enum {string} */
+					status: 'failed';
+			  };
 		/** @description How far reading the export has come. */
 		ImportProgress: {
 			/**
@@ -1751,6 +1818,11 @@ export interface components {
 			failed: number;
 			results: components['schemas']['FileResult'][];
 		};
+		/**
+		 * @description What was imported.
+		 * @enum {string}
+		 */
+		ImportSource: 'strava_export';
 		/** @enum {string} */
 		ImportStatus: 'processing' | 'ready' | 'failed';
 		/** @description The ride waiting to be stored, as the import read it. */
@@ -1775,8 +1847,16 @@ export interface components {
 			 * @description Seconds.
 			 */
 			elapsed_time: number;
-			/** Format: int64 */
-			elevation?: number | null;
+			/**
+			 * Format: int64
+			 * @description Metres climbed.
+			 */
+			elevation_gain?: number | null;
+			/**
+			 * Format: int64
+			 * @description Metres descended.
+			 */
+			elevation_loss?: number | null;
 			start?: components['schemas']['Point'] | null;
 			source: components['schemas']['Source'];
 			external_id: string;
@@ -1962,7 +2042,7 @@ export interface components {
 			created: boolean;
 		};
 		/**
-		 * @description What to do with the rides of one Strava bike.
+		 * @description What to do with the rides of one of the source's bikes.
 		 * @enum {string}
 		 */
 		MappingAction: 'assign' | 'create' | 'unassigned';
@@ -2076,7 +2156,20 @@ export interface components {
 			| (components['schemas']['PartWorn'] & {
 					/** @enum {string} */
 					kind: 'part_worn';
+			  })
+			| (components['schemas']['ActivityConflicts'] & {
+					/** @enum {string} */
+					kind: 'activity_conflicts';
+			  })
+			| (components['schemas']['ImportFinished'] & {
+					/** @enum {string} */
+					kind: 'import_finished';
 			  });
+		/**
+		 * @description What a notification is about; users turn kinds on and off per channel.
+		 * @enum {string}
+		 */
+		NotificationKind: 'service_due' | 'part_worn' | 'activity_conflicts' | 'import_finished';
 		/** @description The user's notification settings. */
 		NotificationSettings: {
 			/** @description Each channel as a whole. */
@@ -2148,7 +2241,12 @@ export interface components {
 				 * Format: int64
 				 * @description Metres climbed.
 				 */
-				elevation?: number | null;
+				elevation_gain?: number | null;
+				/**
+				 * Format: int64
+				 * @description Metres descended.
+				 */
+				elevation_loss?: number | null;
 				start?: components['schemas']['Point'] | null;
 				source: components['schemas']['Source'];
 				/**
@@ -2326,11 +2424,6 @@ export interface components {
 				 * @example rear_wheel
 				 */
 				key: string;
-				/**
-				 * Format: int64
-				 * @description Default wear limit in metres, `null` if the type has no distance-based limit.
-				 */
-				default_limit?: number | null;
 				/** @description Activity types that count towards usage. */
 				counted_activity_types: string[];
 				/**
@@ -2351,11 +2444,8 @@ export interface components {
 				 * @description The bike or component that was inspected.
 				 */
 				component_id: string;
-				/**
-				 * @description The service kind of the rule it pushed back, e.g. `sealant_refresh`.
-				 * @example sealant_refresh
-				 */
-				kind: string;
+				/** @description The service kind of the rule it pushed back. */
+				kind: components['schemas']['ServiceKind'];
 				inspected_at: components['schemas']['Timestamp'];
 				/**
 				 * Format: int64
@@ -2488,8 +2578,7 @@ export interface components {
 				key: string;
 				/** @example chain */
 				component_type: string;
-				/** @example wax */
-				kind: string;
+				kind: components['schemas']['ServiceKind'];
 				/**
 				 * Format: int64
 				 * @description Metres.
@@ -2522,12 +2611,8 @@ export interface components {
 				id: string;
 				/** Format: uuid */
 				component_id: string;
-				/**
-				 * @description What was done, e.g. `wax`, `lube`, `clean`, `bleed`, `sealant_refresh`.
-				 *     Service rules of the same kind count from here.
-				 * @example wax
-				 */
-				kind: string;
+				/** @description What was done. Service rules of the same kind count from here. */
+				kind: components['schemas']['ServiceKind'];
 				performed_at: components['schemas']['Timestamp'];
 				/**
 				 * Format: uuid
@@ -2551,11 +2636,8 @@ export interface components {
 				 * @description The bike or component it applies to.
 				 */
 				component_id: string;
-				/**
-				 * @description The service kind that resets it, e.g. `wax`.
-				 * @example wax
-				 */
-				kind: string;
+				/** @description The service kind that resets it. */
+				kind: components['schemas']['ServiceKind'];
 				/**
 				 * Format: int64
 				 * @description Metres.
@@ -2638,10 +2720,11 @@ export interface components {
 		/** @description A bike as the provider knows it. */
 		ProviderBike: {
 			/**
-			 * @description The provider's gear id, e.g. Intervals' `b12345`.
+			 * @description The provider's gear id, e.g. Intervals' `b12345`; refer to the bike
+			 *     by it in the setup.
 			 * @example b12345
 			 */
-			id: string;
+			key: string;
 			name?: string | null;
 			retired: boolean;
 			/**
@@ -2740,8 +2823,7 @@ export interface components {
 			key: string;
 			/** @example chain */
 			component_type: string;
-			/** @example wax */
-			kind: string;
+			kind: components['schemas']['ServiceKind'];
 			/**
 			 * Format: int64
 			 * @description Metres.
@@ -2771,12 +2853,8 @@ export interface components {
 			id: string;
 			/** Format: uuid */
 			component_id: string;
-			/**
-			 * @description What was done, e.g. `wax`, `lube`, `clean`, `bleed`, `sealant_refresh`.
-			 *     Service rules of the same kind count from here.
-			 * @example wax
-			 */
-			kind: string;
+			/** @description What was done. Service rules of the same kind count from here. */
+			kind: components['schemas']['ServiceKind'];
 			performed_at: components['schemas']['Timestamp'];
 			/**
 			 * Format: uuid
@@ -2812,6 +2890,25 @@ export interface components {
 			interval_days?: number | null;
 			source_url: string;
 		};
+		/**
+		 * @description What was done in a service, and what a service rule waits for. A fixed
+		 *     vocabulary, so a service always resets the rules it should; table
+		 *     `service_kind` holds the same keys.
+		 * @enum {string}
+		 */
+		ServiceKind:
+			| 'wax'
+			| 'lube'
+			| 'clean'
+			| 'sealant_refresh'
+			| 'brake_bleed'
+			| 'pad_check'
+			| 'check'
+			| 'replace'
+			| 'truing'
+			| 'hub_service'
+			| 'freehub_service'
+			| 'overhaul';
 		/** @description A measurement taken at the service, at the service's time. */
 		ServiceMeasurement: {
 			kind: components['schemas']['MeasurementKind'];
@@ -2833,11 +2930,8 @@ export interface components {
 			 * @description The bike or component it applies to.
 			 */
 			component_id: string;
-			/**
-			 * @description The service kind that resets it, e.g. `wax`.
-			 * @example wax
-			 */
-			kind: string;
+			/** @description The service kind that resets it. */
+			kind: components['schemas']['ServiceKind'];
 			/**
 			 * Format: int64
 			 * @description Metres.
@@ -2877,7 +2971,7 @@ export interface components {
 			 * @description The provider's bikes not listed keep their current mapping (none at
 			 *     first: their rides stay unassigned).
 			 */
-			bikes: components['schemas']['GearMapping'][];
+			bikes: components['schemas']['BikeMapping'][];
 			/**
 			 * Format: uuid
 			 * @description Bike for rides without gear at the provider; `null`: unassigned.
@@ -2926,11 +3020,7 @@ export interface components {
 		SnoozedNotification: {
 			/** Format: uuid */
 			id: string;
-			/**
-			 * @description Its kind, e.g. `service_due`.
-			 * @example service_due
-			 */
-			kind: string;
+			kind: components['schemas']['NotificationKind'];
 			/** @description When it comes again, if it still applies then. */
 			snoozed_until: components['schemas']['Timestamp'];
 			/** @description Which items come again; `null`: all. */
@@ -3056,7 +3146,9 @@ export interface components {
 			 */
 			elapsed_time?: number | null;
 			/** Format: int64 */
-			elevation?: number | null;
+			elevation_gain?: number | null;
+			/** Format: int64 */
+			elevation_loss?: number | null;
 			start?: components['schemas']['Point'] | null;
 		};
 		UpdateBike: components['schemas']['FieldsPatch'] & {
@@ -3107,8 +3199,7 @@ export interface components {
 			kinds?: components['schemas']['UpdateKinds'] | null;
 		};
 		UpdateRule: {
-			/** @example wax */
-			kind?: string | null;
+			kind?: components['schemas']['ServiceKind'] | null;
 			/**
 			 * Format: int64
 			 * @description `null` removes the interval; at least one must remain.
@@ -3122,8 +3213,7 @@ export interface components {
 			starts_at?: components['schemas']['Timestamp'] | null;
 		};
 		UpdateService: {
-			/** @example wax */
-			kind?: string | null;
+			kind?: components['schemas']['ServiceKind'] | null;
 			performed_at?: components['schemas']['Timestamp'] | null;
 			/** Format: uuid */
 			product_id?: string | null;
@@ -3209,8 +3299,8 @@ export interface components {
 			component: string;
 			/** @description The bike the part hangs on, if any. */
 			bike?: string | null;
-			/** @description The measurement, e.g. `pad_thickness`. */
-			measurement: string;
+			/** @description What was measured. */
+			measurement: components['schemas']['MeasurementKind'];
 			/**
 			 * Format: double
 			 * @description The measured value, in `unit`.
@@ -4351,6 +4441,56 @@ export interface operations {
 			};
 		};
 	};
+	get_mount: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Mount id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The mount */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Mount'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	delete_mount: {
 		parameters: {
 			query?: never;
@@ -5413,7 +5553,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_component`, `invalid_kind`, `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value` */
+			/** @description Validation failed, e.g. `unknown_component`, `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -5574,7 +5714,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `invalid_kind` or `unknown_product` */
+			/** @description Validation failed, e.g. `unknown_product` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -5598,7 +5738,7 @@ export interface operations {
 		parameters: {
 			query?: {
 				/** @description Only services of this kind, e.g. `wax`. */
-				kind?: string;
+				kind?: components['schemas']['ServiceKind'];
 				/** @description Items per page, 1 to 200. */
 				limit?: number;
 				/** @description `next_cursor` of the previous page. */
@@ -5693,6 +5833,56 @@ export interface operations {
 			};
 			/** @description Validation failed, e.g. `unknown_component`, `measurement_kind_mismatch`, `invalid_value`, `invalid_tool` */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_measurement: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Measurement id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The measurement */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Measurement'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -5980,7 +6170,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed: `unknown_component`, `invalid_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch` */
+			/** @description Validation failed: `unknown_component`, `no_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6150,7 +6340,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `invalid_kind`, `no_interval` or `invalid_interval` */
+			/** @description `no_interval` or `invalid_interval` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6729,8 +6919,8 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `integrations_not_configured`, or `oauth_not_configured`: this server has no OAuth app for the provider */
-			409: {
+			/** @description `integrations_not_configured`: this server has no `TOKEN_ENCRYPTION_KEY`; `oauth_not_configured`: no OAuth app for the provider */
+			503: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -6842,7 +7032,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `integrations_not_configured`, `oauth_not_configured`, `api_key_not_allowed`, or `account_already_linked` (linked to another user) */
+			/** @description `api_key_not_allowed`, or `account_already_linked` (linked to another user) */
 			409: {
 				headers: {
 					[name: string]: unknown;
@@ -6862,6 +7052,15 @@ export interface operations {
 			};
 			/** @description `provider_unavailable`: the provider did not answer properly; try again */
 			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `integrations_not_configured` or `oauth_not_configured`: this server is not set up for it */
+			503: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -6971,7 +7170,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `unknown_gear`, `duplicate_gear`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`) */
+			/** @description `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`) */
 			422: {
 				headers: {
 					[name: string]: unknown;

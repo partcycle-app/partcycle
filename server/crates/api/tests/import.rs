@@ -100,7 +100,8 @@ async fn imports_fit_gpx_and_gzip_to_the_default_bike(db: PgPool) {
     assert_eq!(activity["started_at"], "2027-03-01T10:20:00Z");
     assert_eq!(activity["distance"], 42_196);
     assert_eq!(activity["moving_time"], 5_400);
-    assert_eq!(activity["elevation"], 650);
+    assert_eq!(activity["elevation_gain"], 650);
+    assert_eq!(activity["elevation_loss"], 640);
     assert_eq!(activity["external_id"].as_str().unwrap().len(), 64);
     let start = &activity["start"];
     assert!(
@@ -117,7 +118,8 @@ async fn imports_fit_gpx_and_gzip_to_the_default_bike(db: PgPool) {
     assert_eq!(activity["source"], "gpx");
     assert_eq!(activity["type"], "ride");
     assert_eq!(activity["name"], "Loop");
-    assert_eq!(activity["elevation"], 36);
+    assert_eq!(activity["elevation_gain"], 36);
+    assert_eq!(activity["elevation_loss"], 0);
     assert_eq!(activity["start"], json!({ "lat": 47.0, "lon": 8.0 }));
 
     let bike = client
