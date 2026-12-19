@@ -271,26 +271,28 @@ CREATE TABLE catalog_item_interval (
     )
 );
 
--- Wheel and hub maintenance.
+-- Wheel and hub maintenance. Wheels wear by riding, not by standing in the
+-- garage, so these count distance only (Markus, 2026-12-19).
 INSERT INTO service_rule_template
     (key, component_type, kind, interval_distance, interval_days, source_url, position)
 VALUES
-    -- DT Swiss rim manual: check spoke tension, dish and wear every 6 months.
-    -- Halo adds a distance: service wheels every 2,000 miles, including
-    -- truing and re-tensioning
+    -- Halo: service wheels every 2,000 miles, including truing and
+    -- re-tensioning
     -- (https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced).
-    ('front_wheel_true', 'front_wheel', 'truing', 3200000, 180,
-     'https://www.dtswiss.com/pmt/00/00/00/00/00/00/00/10/00/00/00/86/3/MAN_RXWXXXXXXWRXXS_WEB_ZZ_001.pdf', 1),
-    ('rear_wheel_true', 'rear_wheel', 'truing', 3200000, 180,
-     'https://www.dtswiss.com/pmt/00/00/00/00/00/00/00/10/00/00/00/86/3/MAN_RXWXXXXXXWRXXS_WEB_ZZ_001.pdf', 1),
-    -- DT Swiss Spline wheels manual (V2022.03, section 3.1): full hub service
-    -- every 12 months under normal conditions.
-    ('front_wheel_hub_service', 'front_wheel', 'hub_service', NULL, 365,
+    -- DT Swiss (rim manual) gives 6 months; we keep the distance only.
+    ('front_wheel_true', 'front_wheel', 'truing', 3200000, NULL,
+     'https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced', 1),
+    ('rear_wheel_true', 'rear_wheel', 'truing', 3200000, NULL,
+     'https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced', 1),
+    -- DT Swiss gives 10,000 km for hub bearings (per Markus; their manuals
+    -- online only say 12 months for a full hub service and 6 months for the
+    -- small service of freewheel body and end caps). The freehub keeps the
+    -- same ratio: half the hub interval, 5,000 km.
+    ('front_wheel_hub_service', 'front_wheel', 'hub_service', 10000000, NULL,
      'https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf', 2),
-    ('rear_wheel_hub_service', 'rear_wheel', 'hub_service', NULL, 365,
+    ('rear_wheel_hub_service', 'rear_wheel', 'hub_service', 10000000, NULL,
      'https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf', 2),
-    -- Same manual: small service (freewheel body and end caps) every 6 months.
-    ('freehub_service', 'freehub', 'freehub_service', NULL, 180,
+    ('freehub_service', 'freehub', 'freehub_service', 5000000, NULL,
      'https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf', 1);
 
 -- CeramicSpeed: one application lasts 300 km in dry, clean conditions.

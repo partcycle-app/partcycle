@@ -26,7 +26,7 @@ use crate::{
     fields::{self, MAX_NOTES_LEN, Timestamp},
     pagination::Page,
     service_rules::{
-        self, DeferralPolicy, Filter, Intervals, MAX_DAYS, MAX_DISTANCE, MAX_MOVING_TIME,
+        self, DeferralPolicy, Filter, Interval, Intervals, MAX_DAYS, MAX_DISTANCE, MAX_MOVING_TIME,
         RuleStatus, ServiceRule,
     },
     services::ServiceKind,
@@ -285,8 +285,9 @@ impl CreateDeferral {
 /// Push a service rule back after checking the part.
 ///
 /// Records an inspection of the component ("checked, still fine") and
-/// pushes the rule's due point back for its current cycle by fixed amounts
-/// in the units of its intervals (e.g. `extend_distance` for a km rule).
+/// pushes the rule's due point back for its current cycle by a fixed amount
+/// in the rule's `push_back_unit` (`extend_distance` for waxing,
+/// `extend_days` for sealant); other units are refused (`422 wrong_unit`).
 /// Every interval of the rule moves, and one that is overdue first catches
 /// up to now, so the rule is no longer due afterwards. The next service of
 /// the rule's kind starts a fresh cycle without the extension. The rule is
@@ -306,7 +307,7 @@ impl CreateDeferral {
         (status = 201, description = "Recorded; with the rule's new state", body = CreatedDeferral),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
         (status = 409, description = "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`no_extension`, `wrong_unit` (only the rule's `push_back_unit`), `invalid_extension`, `interval_not_on_rule` or `invalid_notes`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_deferral(
@@ -339,6 +340,27 @@ async fn create_deferral(
     .ok_or_else(ApiError::not_found)?;
 
     let requested = req.requested();
+    // Push back only in the rule's unit (see `ServiceRule::push_back_unit`);
+    // the other intervals move along by the same share.
+    let unit = row
+        .intervals()
+        .push_back_unit(row.kind)
+        .unwrap_or(row.kind.push_back_units()[0]);
+    let in_unit = |u: Interval| match u {
+        Interval::Distance => requested.distance,
+        Interval::MovingTime => requested.moving_time,
+        Interval::Days => requested.days,
+    };
+    let others = [Interval::Distance, Interval::MovingTime, Interval::Days]
+        .into_iter()
+        .filter(|&u| u != unit)
+        .any(|u| in_unit(u).is_some());
+    let any = [Interval::Distance, Interval::MovingTime, Interval::Days]
+        .into_iter()
+        .any(|u| in_unit(u).is_some());
+    if any && (others || in_unit(unit).is_none()) {
+        return Err(ApiError::invalid("wrong_unit"));
+    }
     let notes = fields::optional_text(req.notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
     let (policy, _) = row.policy();
     if policy == DeferralPolicy::MeasureInstead {

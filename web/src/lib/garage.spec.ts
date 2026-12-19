@@ -52,6 +52,7 @@ function rule(
 		interval_distance: remainingKm === null ? null : 400_000,
 		notify: true,
 		deferral: 'allowed',
+		push_back_unit: 'distance',
 		starts_at: '2026-01-01T00:00:00Z',
 		created_at: '2026-01-01T00:00:00Z',
 		status: {

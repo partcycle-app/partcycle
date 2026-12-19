@@ -749,8 +749,9 @@ export interface paths {
 		/**
 		 * Push a service rule back after checking the part.
 		 * @description Records an inspection of the component ("checked, still fine") and
-		 *     pushes the rule's due point back for its current cycle by fixed amounts
-		 *     in the units of its intervals (e.g. `extend_distance` for a km rule).
+		 *     pushes the rule's due point back for its current cycle by a fixed amount
+		 *     in the rule's `push_back_unit` (`extend_distance` for waxing,
+		 *     `extend_days` for sealant); other units are refused (`422 wrong_unit`).
 		 *     Every interval of the rule moves, and one that is overdue first catches
 		 *     up to now, so the rule is no longer due afterwards. The next service of
 		 *     the rule's kind starts a fresh cycle without the extension. The rule is
@@ -1332,6 +1333,17 @@ export interface components {
 			 *     mounted, in display order. Each holds one component at a time.
 			 */
 			slots: components['schemas']['Slot'][];
+			/**
+			 * @description Service kinds that fit this type, most common first. Services and
+			 *     service rules of other kinds are refused (`422 kind_not_allowed`).
+			 */
+			service_kinds: components['schemas']['ServiceKind'][];
+			measurement?: components['schemas']['MeasurementKind'] | null;
+			/**
+			 * @description Whether clients offer to record `measurement` on its own ("Measure"
+			 *     on the service sheet). Pad thickness is taken at a pad check instead.
+			 */
+			measure_alone: boolean;
 		};
 		/** @description One parked ride. */
 		ConflictItem: {
@@ -2431,6 +2443,17 @@ export interface components {
 				 *     mounted, in display order. Each holds one component at a time.
 				 */
 				slots: components['schemas']['Slot'][];
+				/**
+				 * @description Service kinds that fit this type, most common first. Services and
+				 *     service rules of other kinds are refused (`422 kind_not_allowed`).
+				 */
+				service_kinds: components['schemas']['ServiceKind'][];
+				measurement?: components['schemas']['MeasurementKind'] | null;
+				/**
+				 * @description Whether clients offer to record `measurement` on its own ("Measure"
+				 *     on the service sheet). Pad thickness is taken at a pad check instead.
+				 */
+				measure_alone: boolean;
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -2662,6 +2685,13 @@ export interface components {
 				 */
 				deferral: components['schemas']['DeferralPolicy'];
 				measured_by?: components['schemas']['MeasurementKind'] | null;
+				/**
+				 * @description The unit the rule is pushed back in: the first unit of its kind
+				 *     (see `push_back_units` of the service kinds) that the rule has an
+				 *     interval in. `distance` for wear from riding, `days` for sealant and
+				 *     brake fluid; wheel work may follow a maker's time interval instead.
+				 */
+				push_back_unit: components['schemas']['Interval'];
 				status: components['schemas']['RuleStatus'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
@@ -2956,6 +2986,13 @@ export interface components {
 			 */
 			deferral: components['schemas']['DeferralPolicy'];
 			measured_by?: components['schemas']['MeasurementKind'] | null;
+			/**
+			 * @description The unit the rule is pushed back in: the first unit of its kind
+			 *     (see `push_back_units` of the service kinds) that the rule has an
+			 *     interval in. `distance` for wear from riding, `days` for sealant and
+			 *     brake fluid; wheel work may follow a maker's time interval instead.
+			 */
+			push_back_unit: components['schemas']['Interval'];
 			status: components['schemas']['RuleStatus'];
 		};
 		Session: {
@@ -5553,7 +5590,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_component`, `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value` */
+			/** @description Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6170,7 +6207,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed: `unknown_component`, `no_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch` */
+			/** @description Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6340,7 +6377,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `no_interval` or `invalid_interval` */
+			/** @description `kind_not_allowed`, `no_interval`, `invalid_interval` or `unit_interval_missing` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6517,7 +6554,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes` */
+			/** @description `no_extension`, `wrong_unit` (only the rule's `push_back_unit`), `invalid_extension`, `interval_not_on_rule` or `invalid_notes` */
 			422: {
 				headers: {
 					[name: string]: unknown;

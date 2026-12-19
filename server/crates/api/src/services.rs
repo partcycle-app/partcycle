@@ -20,6 +20,7 @@ use crate::{
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, MAX_NOTES_LEN, Timestamp, nullable},
     pagination::{Page, PageParams, parse_time_id, time_id_key},
+    service_rules::Interval,
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -124,6 +125,58 @@ impl ServiceKind {
     pub fn inspects_wear(self) -> bool {
         matches!(self, Self::Replace | Self::Check | Self::PadCheck)
     }
+
+    /// The service kinds that fit a component type, most common first.
+    /// Services and rules of other kinds are refused (`422
+    /// kind_not_allowed`), so a rotor is never waxed. `replace` fits every
+    /// part, not the bike itself.
+    pub fn allowed_on(component_type: &str) -> &'static [Self] {
+        use ServiceKind::{
+            BrakeBleed, Check, Clean, FreehubService, HubService, Lube, Overhaul, PadCheck,
+            Replace, SealantRefresh, Truing, Wax,
+        };
+        match component_type {
+            "bike" => &[Clean, BrakeBleed, Check, Overhaul],
+            "chain" => &[Wax, Lube, Clean, Replace],
+            "cassette" | "rotor" => &[Clean, Check, Replace],
+            "tire" => &[SealantRefresh, Check, Replace],
+            "pads" => &[PadCheck, Replace],
+            "front_wheel" | "rear_wheel" => &[Truing, HubService, Check, Replace],
+            "freehub" => &[FreehubService, Clean, Replace],
+            "bearing" | "bottom_bracket" | "headset" => &[Check, Overhaul, Replace],
+            _ => &[Check, Replace],
+        }
+    }
+
+    /// Refuses a kind that does not fit the component type.
+    pub(crate) fn check_allowed(self, component_type: &str) -> Result<(), ApiError> {
+        if Self::allowed_on(component_type).contains(&self) {
+            Ok(())
+        } else {
+            Err(ApiError::invalid("kind_not_allowed"))
+        }
+    }
+
+    /// The units a rule of this kind may count in and is pushed back in,
+    /// the main one first: distance for wear from riding, calendar days
+    /// where time alone ages it (sealant dries, brake fluid takes up
+    /// water). Wheel work counts km but may follow a maker's time interval
+    /// instead. A rule needs an interval in one of these units.
+    pub fn push_back_units(self) -> &'static [Interval] {
+        match self {
+            Self::SealantRefresh | Self::BrakeBleed => &[Interval::Days],
+            Self::Truing | Self::HubService | Self::FreehubService => {
+                &[Interval::Distance, Interval::Days]
+            }
+            Self::Wax
+            | Self::Lube
+            | Self::Clean
+            | Self::PadCheck
+            | Self::Check
+            | Self::Replace
+            | Self::Overhaul => &[Interval::Distance],
+        }
+    }
 }
 
 /// What is measured. Each kind belongs to one component type and has a
@@ -207,11 +260,18 @@ impl MeasurementKind {
         }
     }
 
-    /// Whether wear shows to the eye well enough to judge the part without
-    /// measuring (pad material, tread); chain elongation and rotor
-    /// thickness need a tool.
+    /// Whether wear shows to the eye well enough to push a check back
+    /// without measuring: pad material, by a pad check every few hundred
+    /// km. Chain elongation and rotor thickness need a tool, and tyre tread
+    /// is settled by measuring it against a limit, not by pushing back.
     pub fn visible(self) -> bool {
-        matches!(self, Self::PadThickness | Self::TreadDepth)
+        matches!(self, Self::PadThickness)
+    }
+
+    /// Whether clients offer to record it on its own; pad thickness is
+    /// taken at a pad check.
+    pub fn measured_alone(self) -> bool {
+        !matches!(self, Self::PadThickness)
     }
 
     /// Largest plausible value, to catch typos such as a missing comma.
@@ -546,7 +606,7 @@ struct CreateService {
     request_body = CreateService,
     responses(
         (status = 201, description = "Recorded", body = Service),
-        (status = 422, description = "Validation failed, e.g. `unknown_component`, `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_service(
@@ -560,6 +620,7 @@ async fn create_service(
     let r#type = component_type(&mut tx, auth.user_id, req.component_id)
         .await?
         .ok_or(ApiError::invalid("unknown_component"))?;
+    kind.check_allowed(&r#type)?;
     check_product(&mut tx, req.product_id).await?;
     let measurements = req
         .measurements
@@ -651,6 +712,10 @@ async fn update_service(
     let mut tx = state.db.begin().await?;
     let mut service = load_service(&mut tx, auth.user_id, id, true).await?;
     if let Some(kind) = req.kind {
+        let r#type = component_type(&mut tx, auth.user_id, service.component_id)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
+        kind.check_allowed(&r#type)?;
         service.kind = kind;
     }
     if let Some(at) = req.performed_at {

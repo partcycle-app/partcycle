@@ -63,9 +63,14 @@ pub struct ServiceRule {
     pub deferral: DeferralPolicy,
     /// The measurement that tells whether the part is still fine. With
     /// `deferral` `measure_instead` it replaces a deferral; with `allowed`
-    /// (brake pads, tyres) the part can also be judged by eye, so measuring
-    /// is offered next to "checked, still fine".
+    /// (brake pads) the part can also be judged by eye, so measuring is
+    /// offered next to "checked, still fine".
     pub measured_by: Option<MeasurementKind>,
+    /// The unit the rule is pushed back in: the first unit of its kind
+    /// (see `push_back_units` of the service kinds) that the rule has an
+    /// interval in. `distance` for wear from riding, `days` for sealant and
+    /// brake fluid; wheel work may follow a maker's time interval instead.
+    pub push_back_unit: Interval,
     pub status: RuleStatus,
 }
 
@@ -89,8 +94,9 @@ pub enum DeferralPolicy {
 impl DeferralPolicy {
     /// The policy for rules of `kind` on components of `component_type`,
     /// and the measurement that tells whether the part is still fine.
-    /// Wear that only a tool shows must be measured; pads and tyres can be
-    /// judged by eye, so the user may defer or measure.
+    /// Wear that only a tool shows, and tyre tread, is settled by
+    /// measuring; pads can be judged by eye, so the user may defer or
+    /// measure.
     pub fn of(component_type: &str, kind: ServiceKind) -> (Self, Option<MeasurementKind>) {
         if kind.inspects_wear()
             && let Some(m) = MeasurementKind::ALL
@@ -186,6 +192,35 @@ pub struct Intervals {
 }
 
 impl Intervals {
+    /// The interval in `unit`, if the rule has one.
+    pub fn get(self, unit: Interval) -> Option<i64> {
+        match unit {
+            Interval::Distance => self.distance,
+            Interval::MovingTime => self.moving_time.map(i64::from),
+            Interval::Days => self.days.map(i64::from),
+        }
+    }
+
+    /// The unit a rule of `kind` with these intervals is pushed back in:
+    /// the first of the kind's units the rule has an interval in.
+    pub fn push_back_unit(self, kind: ServiceKind) -> Option<Interval> {
+        kind.push_back_units()
+            .iter()
+            .copied()
+            .find(|&u| self.get(u).is_some())
+    }
+
+    /// Checks the intervals of a rule of `kind`: valid, and one in a unit
+    /// of the kind (`422 unit_interval_missing`), so the rule can always be
+    /// pushed back.
+    fn validate_for(self, kind: ServiceKind) -> Result<Self, ApiError> {
+        let valid = self.validate()?;
+        if valid.push_back_unit(kind).is_none() {
+            return Err(ApiError::invalid("unit_interval_missing"));
+        }
+        Ok(valid)
+    }
+
     fn validate(self) -> Result<Self, ApiError> {
         if self.distance.is_none() && self.moving_time.is_none() && self.days.is_none() {
             return Err(ApiError::invalid("no_interval"));
@@ -338,6 +373,12 @@ impl RuleRow {
             created_at: self.created_at.into(),
             deferral,
             measured_by,
+            push_back_unit: self
+                .intervals()
+                .push_back_unit(self.kind)
+                // Every rule is created with one; a rule from before these
+                // checks falls back to the kind's main unit.
+                .unwrap_or(self.kind.push_back_units()[0]),
             status,
         }
     }
@@ -547,7 +588,7 @@ struct CreateRule {
     responses(
         (status = 201, description = "Created", body = ServiceRule),
         (status = 409, description = "`rule_exists`: the component already has a rule of this kind", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_rule(
@@ -556,7 +597,7 @@ async fn create_rule(
     JsonBody(req): JsonBody<CreateRule>,
 ) -> Result<(StatusCode, Json<ServiceRule>), ApiError> {
     let mut tx = state.db.begin().await?;
-    owned_component_type(&mut tx, auth.user_id, req.component_id).await?;
+    let r#type = owned_component_type(&mut tx, auth.user_id, req.component_id).await?;
     let (mut kind, mut intervals) = (
         req.kind,
         Intervals {
@@ -593,7 +634,8 @@ async fn create_rule(
         }
     }
     let kind = kind.ok_or(ApiError::invalid("no_kind"))?;
-    let intervals = intervals.validate()?;
+    kind.check_allowed(&r#type)?;
+    let intervals = intervals.validate_for(kind)?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO service_rule (component_id, kind, interval_distance, interval_moving_time,
                                    interval_days, notify, starts_at)
@@ -663,7 +705,7 @@ struct UpdateRule {
         (status = 200, description = "Updated", body = ServiceRule),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
         (status = 409, description = "`rule_exists`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`no_interval` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`kind_not_allowed`, `no_interval`, `invalid_interval` or `unit_interval_missing`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn update_rule(
@@ -673,7 +715,8 @@ async fn update_rule(
     JsonBody(req): JsonBody<UpdateRule>,
 ) -> Result<Json<ServiceRule>, ApiError> {
     let mut tx = state.db.begin().await?;
-    let (mut kind, distance, moving_time, days, mut notify, mut starts_at): (
+    let (r#type, mut kind, distance, moving_time, days, mut notify, mut starts_at): (
+        String,
         ServiceKind,
         Option<i64>,
         Option<i32>,
@@ -681,7 +724,7 @@ async fn update_rule(
         bool,
         OffsetDateTime,
     ) = sqlx::query_as(
-        "SELECT r.kind, r.interval_distance, r.interval_moving_time, r.interval_days,
+        "SELECT c.type, r.kind, r.interval_distance, r.interval_moving_time, r.interval_days,
                 r.notify, r.starts_at
          FROM service_rule r JOIN component c ON c.id = r.component_id
          WHERE r.id = $1 AND c.user_id = $2
@@ -693,6 +736,7 @@ async fn update_rule(
     .await?
     .ok_or_else(ApiError::not_found)?;
     if let Some(k) = req.kind {
+        k.check_allowed(&r#type)?;
         kind = k;
     }
     let intervals = Intervals {
@@ -700,7 +744,7 @@ async fn update_rule(
         moving_time: req.interval_moving_time.unwrap_or(moving_time),
         days: req.interval_days.unwrap_or(days),
     }
-    .validate()?;
+    .validate_for(kind)?;
     if let Some(n) = req.notify {
         notify = n;
     }
@@ -1018,20 +1062,71 @@ mod tests {
                 Some(MeasurementKind::RotorThickness)
             )
         );
-        // Pads and tyres can be judged by eye: defer or measure.
+        // Pads can be judged by eye: defer or measure.
         assert_eq!(
             DeferralPolicy::of("pads", ServiceKind::PadCheck),
             (DeferralPolicy::Allowed, Some(MeasurementKind::PadThickness))
         );
+        // Tread is settled by measuring against a limit, never pushed back.
         assert_eq!(
             DeferralPolicy::of("tire", ServiceKind::Replace),
-            (DeferralPolicy::Allowed, Some(MeasurementKind::TreadDepth))
+            (
+                DeferralPolicy::MeasureInstead,
+                Some(MeasurementKind::TreadDepth)
+            )
         );
         // Nothing to measure on a cassette: the user's judgement counts.
         assert_eq!(
             DeferralPolicy::of("cassette", ServiceKind::Replace),
             (DeferralPolicy::Allowed, None)
         );
+    }
+
+    #[test]
+    fn push_back_unit_follows_the_kind() {
+        let days_only = Intervals {
+            distance: None,
+            moving_time: None,
+            days: Some(90),
+        };
+        let both = Intervals {
+            distance: Some(5_000_000),
+            ..days_only
+        };
+        assert_eq!(
+            days_only.push_back_unit(ServiceKind::SealantRefresh),
+            Some(Interval::Days)
+        );
+        // Wheel work: km first, a maker's time interval allowed.
+        assert_eq!(
+            days_only.push_back_unit(ServiceKind::HubService),
+            Some(Interval::Days)
+        );
+        assert_eq!(
+            both.push_back_unit(ServiceKind::HubService),
+            Some(Interval::Distance)
+        );
+        assert_eq!(
+            both.push_back_unit(ServiceKind::BrakeBleed),
+            Some(Interval::Days)
+        );
+        assert!(days_only.validate_for(ServiceKind::SealantRefresh).is_ok());
+        assert_eq!(
+            format!(
+                "{:?}",
+                days_only.validate_for(ServiceKind::Wax).unwrap_err()
+            ),
+            format!("{:?}", ApiError::invalid("unit_interval_missing"))
+        );
+    }
+
+    #[test]
+    fn kinds_fit_their_component_type() {
+        assert!(ServiceKind::Wax.check_allowed("chain").is_ok());
+        assert!(ServiceKind::Wax.check_allowed("rotor").is_err());
+        assert!(ServiceKind::BrakeBleed.check_allowed("bike").is_ok());
+        assert!(ServiceKind::Replace.check_allowed("bike").is_err());
+        assert!(ServiceKind::Check.check_allowed("some_future_type").is_ok());
     }
 
     #[test]

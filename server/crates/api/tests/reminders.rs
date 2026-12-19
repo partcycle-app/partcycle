@@ -172,24 +172,21 @@ async fn bundles_per_user_and_skips_muted_and_retired(db: PgPool) {
         .await;
     }
     let muted = client
-        .create("/v1/components", json!({"type": "chain", "name": "Muted"}))
+        .create("/v1/components", json!({"type": "tire", "name": "Muted"}))
         .await;
     client
         .create(
             "/v1/service-rules",
-            json!({"component_id": id(&muted), "kind": "wax", "interval_days": 1, "starts_at": old, "notify": false}),
+            json!({"component_id": id(&muted), "kind": "sealant_refresh", "interval_days": 1, "starts_at": old, "notify": false}),
         )
         .await;
     let retired = client
-        .create(
-            "/v1/components",
-            json!({"type": "chain", "name": "Retired"}),
-        )
+        .create("/v1/components", json!({"type": "tire", "name": "Retired"}))
         .await;
     client
         .create(
             "/v1/service-rules",
-            json!({"component_id": id(&retired), "kind": "wax", "interval_days": 1, "starts_at": old}),
+            json!({"component_id": id(&retired), "kind": "sealant_refresh", "interval_days": 1, "starts_at": old}),
         )
         .await;
     client

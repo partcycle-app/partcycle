@@ -2923,7 +2923,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_component`, `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`",
+            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3739,7 +3739,7 @@
             }
           },
           "422": {
-            "description": "Validation failed: `unknown_component`, `no_kind`, `no_interval`, `invalid_interval`, `unknown_template`, `template_mismatch`",
+            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3947,7 +3947,7 @@
             }
           },
           "422": {
-            "description": "`no_interval` or `invalid_interval`",
+            "description": "`kind_not_allowed`, `no_interval`, `invalid_interval` or `unit_interval_missing`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4110,7 +4110,7 @@
           "service-rules"
         ],
         "summary": "Push a service rule back after checking the part.",
-        "description": "Records an inspection of the component (\"checked, still fine\") and\npushes the rule's due point back for its current cycle by fixed amounts\nin the units of its intervals (e.g. `extend_distance` for a km rule).\nEvery interval of the rule moves, and one that is overdue first catches\nup to now, so the rule is no longer due afterwards. The next service of\nthe rule's kind starts a fresh cycle without the extension. The rule is\nreminded again when it becomes due again.\n\nAllowed for rules whose `deferral` is `allowed`; `limited` rules\n(safety-relevant work such as bleeding brakes) can move at most half of\neach interval per cycle; for `measure_instead` rules record the\nmeasurement named in `measured_by`.",
+        "description": "Records an inspection of the component (\"checked, still fine\") and\npushes the rule's due point back for its current cycle by a fixed amount\nin the rule's `push_back_unit` (`extend_distance` for waxing,\n`extend_days` for sealant); other units are refused (`422 wrong_unit`).\nEvery interval of the rule moves, and one that is overdue first catches\nup to now, so the rule is no longer due afterwards. The next service of\nthe rule's kind starts a fresh cycle without the extension. The rule is\nreminded again when it becomes due again.\n\nAllowed for rules whose `deferral` is `allowed`; `limited` rules\n(safety-relevant work such as bleeding brakes) can move at most half of\neach interval per cycle; for `measure_instead` rules record the\nmeasurement named in `measured_by`.",
         "operationId": "create_deferral",
         "parameters": [
           {
@@ -4176,7 +4176,7 @@
             }
           },
           "422": {
-            "description": "`no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes`",
+            "description": "`no_extension`, `wrong_unit` (only the rule's `push_back_unit`), `invalid_extension`, `interval_not_on_rule` or `invalid_notes`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6175,7 +6175,9 @@
         "required": [
           "key",
           "counted_activity_types",
-          "slots"
+          "slots",
+          "service_kinds",
+          "measure_alone"
         ],
         "properties": {
           "key": {
@@ -6196,6 +6198,28 @@
               "$ref": "#/components/schemas/Slot"
             },
             "description": "Places on a component of this type where other components are\nmounted, in display order. Each holds one component at a time."
+          },
+          "service_kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceKind"
+            },
+            "description": "Service kinds that fit this type, most common first. Services and\nservice rules of other kinds are refused (`422 kind_not_allowed`)."
+          },
+          "measurement": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasurementKind",
+                "description": "The wear measurement of this type, `null` if it has none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "measure_alone": {
+            "type": "boolean",
+            "description": "Whether clients offer to record `measurement` on its own (\"Measure\"\non the service sheet). Pad thickness is taken at a pad check instead."
           }
         }
       },
@@ -8891,7 +8915,9 @@
               "required": [
                 "key",
                 "counted_activity_types",
-                "slots"
+                "slots",
+                "service_kinds",
+                "measure_alone"
               ],
               "properties": {
                 "key": {
@@ -8912,6 +8938,28 @@
                     "$ref": "#/components/schemas/Slot"
                   },
                   "description": "Places on a component of this type where other components are\nmounted, in display order. Each holds one component at a time."
+                },
+                "service_kinds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceKind"
+                  },
+                  "description": "Service kinds that fit this type, most common first. Services and\nservice rules of other kinds are refused (`422 kind_not_allowed`)."
+                },
+                "measurement": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MeasurementKind",
+                      "description": "The wear measurement of this type, `null` if it has none."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "measure_alone": {
+                  "type": "boolean",
+                  "description": "Whether clients offer to record `measurement` on its own (\"Measure\"\non the service sheet). Pad thickness is taken at a pad check instead."
                 }
               }
             }
@@ -9444,6 +9492,7 @@
                 "starts_at",
                 "created_at",
                 "deferral",
+                "push_back_unit",
                 "status"
               ],
               "properties": {
@@ -9503,12 +9552,16 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/MeasurementKind",
-                      "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads, tyres) the part can also be judged by eye, so measuring\nis offered next to \"checked, still fine\"."
+                      "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads) the part can also be judged by eye, so measuring is\noffered next to \"checked, still fine\"."
                     },
                     {
                       "type": "null"
                     }
                   ]
+                },
+                "push_back_unit": {
+                  "$ref": "#/components/schemas/Interval",
+                  "description": "The unit the rule is pushed back in: the first unit of its kind\n(see `push_back_units` of the service kinds) that the rule has an\ninterval in. `distance` for wear from riding, `days` for sealant and\nbrake fluid; wheel work may follow a maker's time interval instead."
                 },
                 "status": {
                   "$ref": "#/components/schemas/RuleStatus"
@@ -10016,6 +10069,7 @@
           "starts_at",
           "created_at",
           "deferral",
+          "push_back_unit",
           "status"
         ],
         "properties": {
@@ -10075,12 +10129,16 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MeasurementKind",
-                "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads, tyres) the part can also be judged by eye, so measuring\nis offered next to \"checked, still fine\"."
+                "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads) the part can also be judged by eye, so measuring is\noffered next to \"checked, still fine\"."
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "push_back_unit": {
+            "$ref": "#/components/schemas/Interval",
+            "description": "The unit the rule is pushed back in: the first unit of its kind\n(see `push_back_units` of the service kinds) that the rule has an\ninterval in. `distance` for wear from riding, `days` for sealant and\nbrake fluid; wheel work may follow a maker's time interval instead."
           },
           "status": {
             "$ref": "#/components/schemas/RuleStatus"

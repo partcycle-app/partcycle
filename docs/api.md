@@ -343,6 +343,25 @@ Service kinds are a fixed list (unknown ones are `422 invalid_body`):
 | `hub_service`, `freehub_service` | Hub or freehub cleaned and greased |
 | `overhaul` | Full service (suspension, bottom bracket …) |
 
+Each component type allows only the kinds that fit it, fixed in code
+(`ServiceKind::allowed_on`) and listed as `service_kinds` in
+`GET /v1/component-types`; services and rules of other kinds are
+`422 kind_not_allowed` (no wax on a rotor). The same entry names the
+type's `measurement` and whether clients offer to record it on its own
+(`measure_alone`; pad thickness is taken at a `pad_check` instead).
+
+| Component type | Service kinds |
+| --- | --- |
+| `bike` | `clean`, `brake_bleed`, `check`, `overhaul` |
+| `chain` | `wax`, `lube`, `clean`, `replace` |
+| `cassette`, `rotor` | `clean`, `check`, `replace` |
+| `tire` | `sealant_refresh`, `check`, `replace` |
+| `pads` | `pad_check`, `replace` |
+| `front_wheel`, `rear_wheel` | `truing`, `hub_service`, `check`, `replace` |
+| `freehub` | `freehub_service`, `clean`, `replace` |
+| `bearing`, `bottom_bracket`, `headset` | `check`, `overhaul`, `replace` |
+| any other | `check`, `replace` |
+
 - `POST /v1/services` records one. `measurements` in the same body are
   taken at the service, e.g. chain elongation when waxing, and get its time.
 - `GET /v1/components/{id}/services` lists the history, newest first
@@ -356,7 +375,14 @@ A service rule is recurring maintenance on a bike or component, e.g. "wax
 the chain every 500 km": `kind` (the service kind that resets it) and up to
 three intervals, `interval_distance` (metres), `interval_moving_time`
 (seconds) and `interval_days`. It is due at whichever is reached first
-(`no_interval` without any). One rule per component and kind
+(`no_interval` without any). Each kind has units it counts in, the main one
+first: distance for wear from riding (`wax`, `lube`, `clean`, `pad_check`,
+`check`, `replace`, `overhaul`), days where time alone ages it
+(`sealant_refresh`, `brake_bleed`), and distance or days for wheel work
+(`truing`, `hub_service`, `freehub_service`: km by default, a maker's time
+interval allowed). A rule needs an interval in one of its kind's units
+(`422 unit_interval_missing`); the first one it has is its
+`push_back_unit`. One rule per component and kind
 (`409 rule_exists`). A rule without `kind` and without `template` is
 `422 no_kind`.
 
@@ -385,8 +411,11 @@ nothing is created automatically. `POST /v1/service-rules` with
 `"template": "chain_wax"` takes `kind` and the intervals from it; intervals
 in the request replace all of the template's (`unknown_template`,
 `template_mismatch` for another component type). Wheels get
-`*_wheel_true` (kind `truing`: check spoke tension and true, 180 days or 3,200 km) and
-`*_wheel_hub_service` (yearly), freehubs `freehub_service` (every 6 months).
+`*_wheel_true` (kind `truing`: check spoke tension and true, every 3,200 km) and
+`*_wheel_hub_service` (every 10,000 km, DT Swiss for hub bearings), freehubs
+`freehub_service` (every 5,000 km, half of it, as DT Swiss halves the time
+interval). Wheels wear by riding, not standing, so these count distance
+only.
 
 With `component_id` the list holds the templates for that component, with
 the intervals its [catalog](#catalog) entries give: the product of its
@@ -397,13 +426,12 @@ created from a template uses the same intervals.
 
 **Checked, still fine (deferrals).** When the user inspects a part and it
 is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's
-due point back for its current cycle, by fixed amounts
-(`extend_distance`, `extend_moving_time`, `extend_days`; intervals left
-out move by the same share as the largest given one). Clients offer presets
-in the unit of the interval closest to due, `status.limiting` (`distance`,
-`moving_time` or `days`): kilometres or miles for distance, hours
-for moving time (suspension), weeks or a month for days (sealant:
-`extend_days` 7, 14, 30). An
+due point back for its current cycle by a fixed amount in the rule's
+`push_back_unit` (`extend_distance`, `extend_moving_time` or
+`extend_days`; any other is `422 wrong_unit`). The rule's other intervals
+move by the same share. Clients offer presets in that unit: kilometres or
+miles for distance, weeks or months for days (sealant: `extend_days` 7,
+14, 30). An
 interval that is already overdue first catches up to now, so the rule is
 not due afterwards. Deferrals add to the intervals in `status.deferred`
 (`count`, `distance`, `moving_time`, `days`) until the next service of the
@@ -423,15 +451,16 @@ service kind), shown as `deferral` on every rule:
 - `allowed`: any number of times.
 - `limited`: safety-relevant work (`brake_bleed`) moves at most half of
   each interval per cycle in total (`409 deferral_limit`).
-- `measure_instead`: wear only shows with a tool, so a `replace`, `check`
-  or `pad_check` rule on a chain or rotor takes a measurement
+- `measure_instead`: wear only shows with a tool or is settled by a limit,
+  so a `replace`, `check` or `pad_check` rule on a chain, rotor or tyre takes a measurement
   (`measured_by`, e.g. `chain_elongation`) instead
   (`409 measure_instead`); for a check, recorded with a service of the
   rule's kind, which resets it.
 
-Brake pads and tyres can be judged by eye: such rules are `allowed` and
-still name `measured_by` (`pad_thickness`, `tread_depth`), so clients offer
-measuring next to "checked, still fine".
+Brake pads can be judged by eye: such rules are `allowed` and still name
+`measured_by` (`pad_thickness`), so clients offer measuring next to
+"checked, still fine". Tyre tread is settled by measuring against a limit
+(`tread_depth`, `measure_instead`), never pushed back.
 
 A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
 

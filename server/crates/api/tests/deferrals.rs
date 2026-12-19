@@ -173,8 +173,14 @@ async fn amounts_move_the_other_intervals_by_the_same_share(db: PgPool) {
 
     for (body, code) in [
         (json!({}), "no_extension"),
-        (json!({"extend_days": -3}), "invalid_extension"),
-        (json!({"extend_moving_time": 3600}), "interval_not_on_rule"),
+        (json!({"extend_distance": -3}), "invalid_extension"),
+        // Cleaning is pushed back in km only.
+        (json!({"extend_days": 10}), "wrong_unit"),
+        (json!({"extend_moving_time": 3600}), "wrong_unit"),
+        (
+            json!({"extend_distance": 1000, "extend_days": 10}),
+            "wrong_unit",
+        ),
         (json!({"extend_distance": 0}), "invalid_extension"),
     ] {
         let reply = client.post(&path, body.clone()).await;
