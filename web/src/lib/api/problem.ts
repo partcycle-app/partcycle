@@ -5,6 +5,8 @@ export interface Problem {
 	status: number;
 	detail?: string;
 	instance?: string;
+	/** Machine-readable error code, e.g. `invalid_code`. */
+	code?: string;
 	/** Extension members, e.g. the fields of a validation error. */
 	[extension: string]: unknown;
 }
