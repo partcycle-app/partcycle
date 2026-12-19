@@ -412,10 +412,10 @@ nothing is created automatically. `POST /v1/service-rules` with
 in the request replace all of the template's (`unknown_template`,
 `template_mismatch` for another component type). Wheels get
 `*_wheel_true` (kind `truing`: check spoke tension and true, every 3,200 km) and
-`*_wheel_hub_service` (every 5,000 km), freehubs `freehub_service` (every
-2,500 km). Wheels wear by riding, not standing, so these count distance
-only; DT Swiss gives 12 and 6 months, the km values are our own estimates
-of a year and half a year of riding.
+`*_wheel_hub_service` (every 10,000 km, DT Swiss for hub bearings), freehubs
+`freehub_service` (every 5,000 km, half of it, as DT Swiss halves the time
+interval). Wheels wear by riding, not standing, so these count distance
+only.
 
 With `component_id` the list holds the templates for that component, with
 the intervals its [catalog](#catalog) entries give: the product of its
