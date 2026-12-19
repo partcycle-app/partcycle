@@ -1,3 +1,102 @@
-<main class="grid min-h-dvh place-items-center p-6">
-	<h1 class="text-2xl font-semibold">flint</h1>
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { BicycleIcon, CaretRightIcon, StackIcon, UserIcon } from 'phosphor-svelte';
+	import { StatusChip, StatusIcon } from '#lib/components/status/index.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const tasks = $derived(data.garage.tasks);
+	const bikes = $derived(data.garage.bikes);
+	const conflicts = $derived(data.conflicts);
+</script>
+
+<svelte:head>
+	<title>Garage</title>
+</svelte:head>
+
+<main class="mx-auto flex max-w-3xl flex-col gap-4 px-5 pt-11 pb-6">
+	<header class="flex items-center justify-between">
+		<h1 class="text-heading font-heading tracking-tight">Garage</h1>
+		<a
+			href={resolve('/(app)/more')}
+			aria-label="Account and settings"
+			class="flex size-11 items-center justify-center rounded-full border-[1.5px] border-border-strong hover:bg-accent"
+		>
+			<UserIcon size={20} aria-hidden="true" />
+		</a>
+	</header>
+
+	{#if conflicts.count > 0}
+		<a
+			href={resolve('/(app)/rides')}
+			class="flex min-h-11 items-center justify-between rounded-lg border border-dashed bg-card p-3 hover:bg-accent"
+		>
+			<span class="flex items-center gap-2.5 font-semibold">
+				<StackIcon size={18} aria-hidden="true" />
+				{conflicts.count}{conflicts.more ? '+' : ''}
+				{conflicts.count === 1 && !conflicts.more ? 'ride' : 'rides'} to resolve
+			</span>
+			<CaretRightIcon size={18} class="text-muted-foreground" aria-hidden="true" />
+		</a>
+	{/if}
+
+	{#if tasks.length > 0}
+		<section class="flex flex-col gap-2" aria-labelledby="attention">
+			<h2
+				id="attention"
+				class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+			>
+				Needs attention · {tasks.length}
+			</h2>
+			<ul class="rounded-lg border bg-card">
+				{#each tasks as task (task.ruleId)}
+					<li class="flex items-center gap-3 border-b p-3 last:border-b-0">
+						<StatusIcon status={task.status} />
+						<div class="min-w-0 flex-1">
+							<p class="truncate font-semibold">{task.title}</p>
+							<p class="text-small text-muted-foreground">
+								{[task.bikeName, task.detail].filter(Boolean).join(' · ')}
+							</p>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	<section class="flex flex-col gap-2" aria-labelledby="bikes">
+		<h2
+			id="bikes"
+			class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+		>
+			Bikes · {bikes.length}
+		</h2>
+		{#if bikes.length === 0}
+			<div class="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
+				No bikes yet. Import your rides or add a bike to get started.
+			</div>
+		{:else}
+			<ul class="flex flex-col gap-2">
+				{#each bikes as bike (bike.id)}
+					<li class="flex items-center gap-3 rounded-lg border bg-card p-3">
+						<div
+							class="flex h-13 w-18 flex-none items-center justify-center rounded-lg border bg-background text-muted-foreground"
+						>
+							<BicycleIcon size={32} aria-hidden="true" />
+						</div>
+						<div class="min-w-0 flex-1">
+							<p class="truncate text-lead font-bold">{bike.name}</p>
+							<p class="font-mono text-small text-muted-foreground tabular-nums">
+								{bike.tasks === 0
+									? bike.distance
+									: `${bike.distance} · ${String(bike.tasks)} ${bike.tasks === 1 ? 'task' : 'tasks'}`}
+							</p>
+						</div>
+						<StatusChip status={bike.status} />
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
 </main>
