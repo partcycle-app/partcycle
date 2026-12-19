@@ -18,6 +18,9 @@ pub struct Config {
     /// Unset: emails (including login codes) are only written to the log.
     pub smtp_url: Option<String>,
     pub mail_from: String,
+    /// Where the web app runs (`WEB_URL`, e.g. `https://app.example.com`),
+    /// for links in emails. Unset: emails carry no links.
+    pub web_url: Option<String>,
     pub cookie_secure: bool,
     /// How long running jobs get to finish when the app stops, before they
     /// are cancelled and handed out again. Keep it below the platform's
@@ -84,6 +87,13 @@ impl Config {
         let smtp_url = std::env::var("SMTP_URL").ok().filter(|v| !v.is_empty());
         let mail_from =
             std::env::var("MAIL_FROM").unwrap_or_else(|_| "Flint <noreply@localhost>".to_owned());
+        let web_url = match env("WEB_URL") {
+            None => None,
+            Some(url) if url.starts_with("https://") || url.starts_with("http://") => {
+                Some(url.trim().trim_end_matches('/').to_owned())
+            }
+            Some(other) => anyhow::bail!("WEB_URL must be an http(s) URL, got {other:?}"),
+        };
         let cookie_secure = match std::env::var("COOKIE_SECURE").as_deref() {
             Err(_) | Ok("true" | "1") => true,
             Ok("false" | "0") => false,
@@ -104,6 +114,7 @@ impl Config {
             listen_addr,
             smtp_url,
             mail_from,
+            web_url,
             cookie_secure,
             job_stop_timeout,
             imports: ImportConfig::from_env()?,

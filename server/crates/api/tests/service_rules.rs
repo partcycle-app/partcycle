@@ -306,6 +306,7 @@ async fn adopts_templates(db: PgPool) {
             "freehub_service",
             "front_wheel_true",
             "front_wheel_hub_service",
+            "pads_check",
             "rear_wheel_true",
             "rear_wheel_hub_service",
             "tire_sealant"

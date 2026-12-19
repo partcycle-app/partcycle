@@ -6,12 +6,15 @@
 //! reminded in its current cycle. A rule's cycle
 //! starts when a service resets it (or its intervals change), so it is
 //! reminded once per cycle, however long it stays overdue.
+//!
+//! A user who snoozes the reminder gets it again later for the rules that
+//! are still due then ([`still_due`]).
 
 use std::collections::{BTreeMap, HashMap};
 
 use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use time::{OffsetDateTime, macros::format_description};
 use uuid::Uuid;
 
@@ -82,13 +85,7 @@ pub async fn queue_due(
 
     let mut by_user: BTreeMap<Uuid, Vec<DueRule>> = BTreeMap::new();
     for row in rows {
-        let status = row.intervals().status(
-            row.counted_from,
-            row.last_service_id,
-            row.distance,
-            row.moving_time,
-            now,
-        );
+        let status = row.status(now);
         let reminded = row.reminded_from == Some(row.counted_from);
         if status.due && !reminded {
             by_user
@@ -138,24 +135,7 @@ async fn remind(
         return Ok(false);
     }
 
-    let ids: Vec<Uuid> = rules.iter().map(|r| r.row.component_id).collect();
-    let names = places(&mut tx, &ids).await?;
-    let units: UnitSystem = sqlx::query_scalar("SELECT unit_system FROM app_user WHERE id = $1")
-        .bind(user_id)
-        .fetch_one(&mut *tx)
-        .await?;
-    let items = rules
-        .iter()
-        .map(|r| {
-            let (component, bike) = names.get(&r.row.component_id).cloned().unwrap_or_default();
-            DueItem {
-                component,
-                bike,
-                kind: r.row.kind.clone(),
-                details: details(&r.row, &r.status, units, now),
-            }
-        })
-        .collect();
+    let items = due_items(&mut tx, user_id, &rules, now).await?;
     Notifier::create(
         &mut tx,
         jobs,
@@ -167,9 +147,74 @@ async fn remind(
     Ok(true)
 }
 
+/// The notification items for `rules` of `user_id`.
+async fn due_items(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    rules: &[DueRule],
+    now: OffsetDateTime,
+) -> sqlx::Result<Vec<DueItem>> {
+    let ids: Vec<Uuid> = rules.iter().map(|r| r.row.component_id).collect();
+    let names = places(tx, &ids).await?;
+    let units: UnitSystem = sqlx::query_scalar("SELECT unit_system FROM app_user WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(rules
+        .iter()
+        .map(|r| {
+            let (component, bike) = names.get(&r.row.component_id).cloned().unwrap_or_default();
+            DueItem {
+                rule_id: Some(r.row.id),
+                component,
+                bike,
+                kind: r.row.kind.clone(),
+                details: details(&r.row, &r.status, units, now),
+            }
+        })
+        .collect())
+}
+
+/// A snoozed reminder as it would be at `now`: the rules of `due` (only
+/// those in `only`, if given) that still send reminders and are still due,
+/// with their usage by then. `None` if none is (serviced, deferred, muted
+/// or deleted meanwhile).
+pub async fn still_due(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    due: &ServiceDue,
+    only: Option<&[Uuid]>,
+    now: OffsetDateTime,
+) -> sqlx::Result<Option<ServiceDue>> {
+    let wanted: Vec<Uuid> = due
+        .items
+        .iter()
+        .filter_map(|i| i.rule_id)
+        .filter(|id| only.is_none_or(|only| only.contains(id)))
+        .collect();
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    let rules: Vec<DueRule> = service_rules::load(tx, Filter::UserReminders(user_id))
+        .await?
+        .into_iter()
+        .filter(|row| wanted.contains(&row.id))
+        .map(|row| DueRule {
+            status: row.status(now),
+            row,
+        })
+        .filter(|r| r.status.due)
+        .collect();
+    if rules.is_empty() {
+        return Ok(None);
+    }
+    let items = due_items(tx, user_id, &rules, now).await?;
+    Ok(Some(ServiceDue { items }))
+}
+
 /// Each component's name and the name of the bike it currently hangs on
 /// (through any number of levels), if any.
-async fn places(
+pub(crate) async fn places(
     db: &mut PgConnection,
     ids: &[Uuid],
 ) -> sqlx::Result<HashMap<Uuid, (String, Option<String>)>> {
@@ -199,10 +244,13 @@ async fn places(
         .collect())
 }
 
-/// What a rule used of each of its intervals, distances in `units`.
+/// What a rule used of each of its intervals (with deferrals added),
+/// distances in `units`.
 fn details(row: &RuleRow, status: &RuleStatus, units: UnitSystem, now: OffsetDateTime) -> String {
+    let deferred = status.deferred;
     let mut parts = Vec::new();
     if let Some(d) = row.interval_distance {
+        let d = d.saturating_add(deferred.distance);
         let (used, limit, unit) = match units {
             UnitSystem::Metric => (km(status.distance), km(d), "km"),
             UnitSystem::Imperial => (miles(status.distance), miles(d), "mi"),
@@ -213,12 +261,13 @@ fn details(row: &RuleRow, status: &RuleStatus, units: UnitSystem, now: OffsetDat
         parts.push(format!(
             "{} of {} h",
             status.moving_time / 3600,
-            i64::from(t) / 3600
+            i64::from(t).saturating_add(deferred.moving_time) / 3600
         ));
     }
     if let Some(d) = row.interval_days {
         let days = (now - row.counted_from).whole_days().max(0);
-        parts.push(format!("{days} of {d} days"));
+        let limit = i64::from(d).saturating_add(deferred.days);
+        parts.push(format!("{days} of {limit} days"));
     }
     let since = row
         .counted_from
@@ -250,6 +299,7 @@ mod tests {
             id: Uuid::nil(),
             user_id: Uuid::nil(),
             component_id: Uuid::nil(),
+            component_type: "tire".into(),
             kind: "sealant_refresh".into(),
             interval_distance: Some(500_000),
             interval_moving_time: None,
@@ -262,6 +312,10 @@ mod tests {
             last_service_id: None,
             distance: 520_400,
             moving_time: 0,
+            deferred_count: 0,
+            deferred_distance: 0,
+            deferred_moving_time: 0,
+            deferred_days: 0,
         }
     }
 
@@ -269,9 +323,7 @@ mod tests {
     fn describes_each_interval() {
         let r = row();
         let now = datetime!(2027-03-13 09:00 UTC);
-        let status = r
-            .intervals()
-            .status(r.counted_from, None, r.distance, 0, now);
+        let status = r.status(now);
         assert_eq!(
             details(&r, &status, UnitSystem::Metric, now),
             "520 of 500 km, 11 of 30 days since 1 Mar 2027"

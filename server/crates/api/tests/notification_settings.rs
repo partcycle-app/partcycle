@@ -25,6 +25,7 @@ async fn defaults_per_kind(db: PgPool) {
             "channels": {"email": {"enabled": true}},
             "kinds": {
                 "service_due": {"email": true},
+                "part_worn": {"email": true},
                 "activity_conflicts": {"email": true},
                 "import_finished": {"email": false},
             },

@@ -144,6 +144,7 @@ comes as another key next to it.
   "channels": {"email": {"enabled": true}},
   "kinds": {
     "service_due": {"email": true},
+    "part_worn": {"email": true},
     "activity_conflicts": {"email": true},
     "import_finished": {"email": false}
   }
@@ -157,11 +158,52 @@ comes as another key next to it.
   still stored, just not sent. Turning a channel or kind off also stops
   notifications already queued for it.
 - Channels default to on. Kinds the user has to act on (`service_due`,
-  `activity_conflicts`) default to on, mere news (`import_finished`) to off.
+  `part_worn`, `activity_conflicts`) default to on, mere news (`import_finished`) to off.
   Only changes are stored, so new kinds start at their default.
 - `PATCH` is a JSON merge patch and returns all settings; `null` resets a
   setting to its default. Unknown channels, kinds or fields are
   `422 invalid_body`.
+
+### Remind me later
+
+`POST /v1/notifications/{id}/snooze {"until": ..., "items": [...]?}` puts
+a notification off until `until` (15 minutes to 30 days ahead;
+`422 invalid_until`): all of it, or only some `items` (for `service_due`
+the `rule_id`s of `content.items`, for `part_worn` their `component_id`s;
+`422 invalid_items` for others). The
+user dealt with the rest. Nothing else changes: a due service rule stays
+due (to push the rule itself back, see [deferrals](#service-rules)). At
+that time the notification comes again on the user's channels as a new
+notification made from the current state, e.g. only the chosen rules that
+are still due, with their usage by then, or not at all if nothing applies
+any more. Snoozing again before then replaces the time and items; once it
+came back, `409 already_resurfaced` (snooze the new one).
+`DELETE /v1/notifications/{id}/snooze` undoes it (the undo in the
+confirmation toast). Kinds to act on (`service_due`,
+`part_worn`, `activity_conflicts`) can be snoozed, news cannot (`409 not_snoozable`).
+
+`GET /v1/notifications/{id}` returns `content` (tagged by `kind`, the
+items with their ids), `snoozable`, `snoozed_until`, `snoozed_items`,
+`resurfaced_at` and `snooze_count` (how often what it says was snoozed
+before).
+
+Presets are the client's, because they depend on the channel and the
+user's time zone; the API only takes the resulting time. Suggested:
+
+| Where | Presets |
+| --- | --- |
+| Email (link page) | Tomorrow, In 3 days, In 1 week |
+| Push | In 1 hour, Tomorrow (only while `snooze_count` is 0), In 3 days |
+
+Push action buttons snooze everything; the sheet lets the user pick
+single parts (`items`).
+
+The snooze lives in the core; channels only offer the action. An email
+links to `WEB_URL/notifications/{id}/snooze?token=...`, a web page that
+shows the parts (`GET` with `?token=`) and posts the choice with `token`
+instead of a session. The token is random per delivery (only its hash is
+stored) and works only for that notification. Push will offer the same as
+an action.
 
 ## Bikes and components
 
@@ -278,7 +320,8 @@ then follows the component through mounts and moves like all usage, with
 the component type's `counted_activity_types`. Every response carries the
 computed `status`: `counted_from`, `last_service_id`, `distance` and
 `moving_time` since then, `remaining_distance` and `remaining_moving_time`
-(negative when overdue), `due_by` for the days interval, `progress` (the
+(negative when overdue), `due_by` for the days interval, `limiting` (the
+interval closest to due), `progress` (the
 largest share of an interval used up, `1.0` = due) and `due`.
 
 - `GET /v1/service-rules` lists them most urgent first (highest
@@ -288,8 +331,10 @@ largest share of an interval used up, `1.0` = due) and `due`.
 
 **Templates.** `GET /v1/service-rule-templates` (filter `component_type`)
 lists suggested rules from maker guidance, each with its `source_url`, e.g.
-`chain_wax` (every 400 km), `tire_sealant` (every 90 days) and
-`bike_brake_bleed` (yearly). Clients offer them when a part is added;
+`chain_wax` (every 400 km), `tire_sealant` (every 90 days),
+`pads_check` (every 500 km, our own estimate: pads wear with braking, not
+time; recorded as a `pad_check` service, with a `pad_thickness`
+measurement where the user measures) and `bike_brake_bleed` (yearly). Clients offer them when a part is added;
 nothing is created automatically. `POST /v1/service-rules` with
 `"template": "chain_wax"` takes `kind` and the intervals from it; intervals
 in the request replace all of the template's (`unknown_template`,
@@ -304,12 +349,53 @@ the component's own catalog entry, which wins over the template.
 `based_on` names that entry, and `source_url` is then the maker's. A rule
 created from a template uses the same intervals.
 
+**Checked, still fine (deferrals).** When the user inspects a part and it
+is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's
+due point back for its current cycle, by fixed amounts
+(`extend_distance`, `extend_moving_time`, `extend_days`; intervals left
+out move by the same share as the largest given one). Clients offer presets
+in the unit of the interval closest to due, `status.limiting` (`distance`,
+`moving_time` or `days`): kilometres or miles for distance, hours
+for moving time (suspension), weeks or a month for days (sealant:
+`extend_days` 7, 14, 30). An
+interval that is already overdue first catches up to now, so the rule is
+not due afterwards. Deferrals add to the intervals in `status.deferred`
+(`count`, `distance`, `moving_time`, `days`) until the next service of the
+rule's kind; the intervals themselves stay. `201` returns the deferral with
+the rule's new state in `rule`.
+
+A deferral is an inspection record of the component and kind, not of the
+rule: it keeps the intervals and usage at that point (`interval_*`,
+`used_distance`, `used_moving_time`) and `notes`, and survives deleting the
+rule. That is the data to refine intervals later.
+`GET /v1/service-rules/{id}/deferrals` lists them, newest first;
+`DELETE /v1/service-rule-deferrals/{id}` undoes one.
+
+Whether a rule may move depends on the kind of rule (component type and
+service kind), shown as `deferral` on every rule:
+
+- `allowed`: any number of times.
+- `limited`: safety-relevant work (`brake_bleed`) moves at most half of
+  each interval per cycle in total (`409 deferral_limit`).
+- `measure_instead`: wear only shows with a tool, so a `replace` or check
+  rule (`check`, `*_check`) on a chain or rotor takes a measurement
+  (`measured_by`, e.g. `chain_elongation`) instead
+  (`409 measure_instead`); for a check, recorded with a service of the
+  rule's kind, which resets it.
+
+Brake pads and tyres can be judged by eye: such rules are `allowed` and
+still name `measured_by` (`pad_thickness`, `tread_depth`), so clients offer
+measuring next to "checked, still fine".
+
+A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
+
 **Reminders.** A background job checks every hour. Each user gets at most
 one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
 cycle starts at `counted_from`, so a rule is reminded once until a service
 resets it, however long it stays overdue. Changing a rule's intervals or
-`starts_at` starts a new cycle. The email is sent by a job of its own,
+`starts_at` starts a new cycle, and so does a deferral for reminders: the
+rule is reminded again once it reaches its new due point. The email is sent by a job of its own,
 retried with backoff (up to 10 tries) if the mail server fails, and goes out
 once even if the server crashes mid-run. Reminders are notifications of
 kind `service_due` and follow the user's
@@ -332,7 +418,21 @@ are `invalid_value`, a kind on the wrong component type
 `measurement_kind_mismatch`. `tool` says how it was measured
 (`checker_tool`, `reference_chain`, `caliper` …). Chain elongation from a
 comparison with a new chain is the difference in length over the full chain
-in percent; clients do that arithmetic.
+in percent; clients do that arithmetic. `pad_thickness` is the friction
+material only, without the backing plate, since plates differ between
+pads: measured with a caliper as pad with plate minus plate alone, which
+clients can ask for as two values and subtract.
+
+**Worn out.** Each kind has a wear limit: the component's own (stored per
+component, no API yet) or the maker default: `chain_elongation` 0.5 %
+(Park Tool, 11-speed and more), `pad_thickness` 0.5 mm (Shimano),
+`rotor_thickness` 1.5 mm (Shimano); `tread_depth` has none. When a new
+measurement (alone or with a service) is the latest of its kind and
+reaches the limit for the first time on that part, the user gets a
+`part_worn` notification (on by default, can be snoozed per part). Later
+measurements while still worn send nothing; a snoozed one comes back only
+while the part is in use and still worn. Corrections (`PATCH`) do not
+notify.
 
 - `POST /v1/measurements` records one without a service.
 - `GET /v1/components/{id}/measurements` lists them, newest first (filter

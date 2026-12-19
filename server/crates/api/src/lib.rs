@@ -14,6 +14,7 @@ pub mod components;
 pub mod config;
 pub mod conflicts;
 pub mod crypto;
+pub mod deferrals;
 pub mod error;
 pub mod fields;
 pub mod file_import;
@@ -22,6 +23,7 @@ pub mod jobs;
 pub mod mail;
 pub mod mounts;
 pub mod notification_settings;
+pub mod notification_snooze;
 pub mod notifications;
 pub mod openapi;
 pub mod pagination;
@@ -31,6 +33,7 @@ pub mod service_rules;
 pub mod services;
 pub mod strava_imports;
 pub mod usage;
+pub mod wear;
 
 /// Product name shown to users. This is a codename for now; keep every
 /// user-facing mention behind this constant so a rename touches one place.
@@ -76,6 +79,7 @@ impl AppState {
         cookie_secure: bool,
         imports: config::ImportConfig,
         integrations: integrations::Integrations,
+        web_url: Option<String>,
     ) -> Result<Self, riverqueue::Error> {
         let imports = std::sync::Arc::new(imports);
         let integrations = std::sync::Arc::new(integrations);
@@ -85,6 +89,7 @@ impl AppState {
                 imports.clone(),
                 integrations.clone(),
                 mailer.clone(),
+                web_url,
             )?,
             db,
             mailer,

@@ -1,22 +1,43 @@
 //! The email channel: renders each kind of notification as a plain-text
 //! email of its own (one module per kind) and sends it with the [`Mailer`].
 
+mod part_worn;
 mod service_due;
 
 use uuid::Uuid;
 
-use super::{Channel, Notification, Recipient, Transport};
+use super::{Actions, Channel, Notification, Recipient, Transport};
 use crate::mail::{Email, Mailer};
 
 /// Sends notifications as email.
 #[derive(Clone)]
 pub struct EmailTransport {
     mailer: Mailer,
+    /// Where the web app runs, for links in emails (`WEB_URL`, without a
+    /// trailing slash). Without it, emails carry no links.
+    web_url: Option<String>,
 }
 
 impl EmailTransport {
     pub fn new(mailer: Mailer) -> Self {
-        Self { mailer }
+        Self {
+            mailer,
+            web_url: None,
+        }
+    }
+
+    /// Links in emails point to the web app at `web_url`.
+    #[must_use]
+    pub fn with_web_url(mut self, web_url: Option<String>) -> Self {
+        self.web_url = web_url.map(|u| u.trim_end_matches('/').to_owned());
+        self
+    }
+
+    /// The web app page that lets the user pick when to be reminded again.
+    fn snooze_link(&self, id: Uuid, actions: &Actions) -> Option<String> {
+        let web = self.web_url.as_deref()?;
+        let token = actions.snooze_token.as_deref()?;
+        Some(format!("{web}/notifications/{id}/snooze?token={token}"))
     }
 }
 
@@ -36,9 +57,12 @@ impl Transport for EmailTransport {
         id: Uuid,
         to: &Recipient,
         notification: &Notification,
+        actions: &Actions,
     ) -> anyhow::Result<()> {
+        let snooze = self.snooze_link(id, actions);
         let Mail { subject, body } = match notification {
-            Notification::ServiceDue(due) => service_due::mail(due),
+            Notification::ServiceDue(due) => service_due::mail(due, snooze.as_deref()),
+            Notification::PartWorn(worn) => part_worn::mail(worn, snooze.as_deref()),
         };
         self.mailer
             .send(Email {

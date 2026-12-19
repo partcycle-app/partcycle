@@ -706,6 +706,63 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/service-rules/{id}/deferrals': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List the inspections that pushed a rule back.
+		 * @description All deferrals of the rule's component and kind, newest first, also
+		 *     those of earlier cycles (before `status.counted_from`). A rule is
+		 *     deferred a few times per cycle at most, so this is a single page.
+		 */
+		get: operations['list_deferrals'];
+		put?: never;
+		/**
+		 * Push a service rule back after checking the part.
+		 * @description Records an inspection of the component ("checked, still fine") and
+		 *     pushes the rule's due point back for its current cycle by fixed amounts
+		 *     in the units of its intervals (e.g. `extend_distance` for a km rule).
+		 *     Every interval of the rule moves, and one that is overdue first catches
+		 *     up to now, so the rule is no longer due afterwards. The next service of
+		 *     the rule's kind starts a fresh cycle without the extension. The rule is
+		 *     reminded again when it becomes due again.
+		 *
+		 *     Allowed for rules whose `deferral` is `allowed`; `limited` rules
+		 *     (safety-relevant work such as bleeding brakes) can move at most half of
+		 *     each interval per cycle; for `measure_instead` rules record the
+		 *     measurement named in `measured_by`.
+		 */
+		post: operations['create_deferral'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/service-rule-deferrals/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Delete a deferral, e.g. one recorded by mistake.
+		 * @description The rule it pushed back is due as before again.
+		 */
+		delete: operations['delete_deferral'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/strava-imports/{id}': {
 		parameters: {
 			query?: never;
@@ -900,6 +957,58 @@ export interface paths {
 		 *     patch); returns all of them.
 		 */
 		patch: operations['update_settings'];
+		trace?: never;
+	};
+	'/v1/notifications/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get a notification.
+		 * @description For the page an email's "remind me later" link opens (with `token`),
+		 *     and later an inbox in the apps.
+		 */
+		get: operations['get_notification'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/notifications/{id}/snooze': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Remind me later.
+		 * @description Puts a notification off until `until`, all of it or only some `items`
+		 *     (e.g. one of several due parts). Nothing else changes: a due
+		 *     service rule stays due. At that time the notification comes again on the
+		 *     user's channels as a new notification with the current state (e.g. only
+		 *     the rules still due, with their usage by then), or not at all if nothing
+		 *     applies any more. Snoozing again before then moves the time. Works with
+		 *     a session or with the `token` from a link in the delivered message.
+		 */
+		post: operations['snooze_notification'];
+		/**
+		 * Undo "remind me later".
+		 * @description For the undo in the confirmation toast: the notification no longer
+		 *     comes again. `409 already_resurfaced` once it came back.
+		 */
+		delete: operations['unsnooze_notification'];
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 }
@@ -1272,6 +1381,23 @@ export interface components {
 			catalog_item_id?: string | null;
 			mount?: components['schemas']['InitialMount'] | null;
 		};
+		CreateDeferral: {
+			/**
+			 * Format: int64
+			 * @description Metres. Intervals of the rule that are left out move by the same
+			 *     share of their length as the largest one given.
+			 */
+			extend_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds.
+			 */
+			extend_moving_time?: number | null;
+			/** Format: int32 */
+			extend_days?: number | null;
+			/** @description What the inspection found, e.g. "tread still fine, no cuts". */
+			notes?: string | null;
+		};
 		CreateLoginCode: {
 			email: string;
 		};
@@ -1371,6 +1497,11 @@ export interface components {
 			code: string;
 			unit_system?: components['schemas']['UnitSystem'] | null;
 		};
+		/** @description A new deferral with the rule's state after it. */
+		CreatedDeferral: components['schemas']['Deferral'] & {
+			/** @description The rule, now pushed back. */
+			rule: components['schemas']['ServiceRule'];
+		};
 		/** @description The mount a component currently hangs on (open, without end). */
 		CurrentMount: {
 			/** Format: uuid */
@@ -1386,9 +1517,112 @@ export interface components {
 		 * @example 2027-03-01
 		 */
 		Day: string;
+		/** @description An inspection after which the user pushed a rule's due point back. */
+		Deferral: {
+			/** Format: uuid */
+			id: string;
+			/**
+			 * Format: uuid
+			 * @description The bike or component that was inspected.
+			 */
+			component_id: string;
+			/**
+			 * @description The service kind of the rule it pushed back, e.g. `sealant_refresh`.
+			 * @example sealant_refresh
+			 */
+			kind: string;
+			inspected_at: components['schemas']['Timestamp'];
+			/**
+			 * Format: int64
+			 * @description Metres added to the distance interval for the current cycle. Where
+			 *     the rule was overdue, this includes the overdue part, so the new due
+			 *     point lies ahead of the inspection.
+			 */
+			extend_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds added to the moving time interval.
+			 */
+			extend_moving_time?: number | null;
+			/**
+			 * Format: int32
+			 * @description Days added to the days interval.
+			 */
+			extend_days?: number | null;
+			/**
+			 * Format: int64
+			 * @description The rule's intervals at the inspection.
+			 */
+			interval_distance?: number | null;
+			/** Format: int32 */
+			interval_moving_time?: number | null;
+			/** Format: int32 */
+			interval_days?: number | null;
+			/**
+			 * Format: int64
+			 * @description Metres ridden in the cycle up to the inspection.
+			 */
+			used_distance: number;
+			/**
+			 * Format: int64
+			 * @description Seconds ridden in the cycle up to the inspection.
+			 */
+			used_moving_time: number;
+			notes?: string | null;
+			created_at: components['schemas']['Timestamp'];
+		};
+		/**
+		 * @description Whether a rule's due point may be pushed back after an inspection.
+		 *     Decided by the kind of rule (component type and service kind), not per
+		 *     component.
+		 * @enum {string}
+		 */
+		DeferralPolicy: 'allowed' | 'limited' | 'measure_instead';
+		/** @description How far deferrals pushed a rule's due point back in its current cycle. */
+		Deferred: {
+			/**
+			 * Format: int64
+			 * @description Number of deferrals since `counted_from`.
+			 */
+			count: number;
+			/**
+			 * Format: int64
+			 * @description Metres added to the distance interval.
+			 */
+			distance: number;
+			/**
+			 * Format: int64
+			 * @description Seconds added to the moving time interval.
+			 */
+			moving_time: number;
+			/**
+			 * Format: int64
+			 * @description Days added to the days interval.
+			 */
+			days: number;
+		};
 		DisassembleComponent: {
 			/** @description When it was taken apart. */
 			at: components['schemas']['Timestamp'];
+		};
+		/** @description One due service rule. */
+		DueItem: {
+			/**
+			 * Format: uuid
+			 * @description The rule, to look at it again when the user snoozed the reminder.
+			 *     Missing in reminders from before snoozing existed.
+			 */
+			rule_id?: string | null;
+			component: string;
+			/** @description The bike the component hangs on, if any. */
+			bike?: string | null;
+			/** @description Service kind, e.g. `sealant_refresh`. */
+			kind: string;
+			/**
+			 * @description E.g. `520 of 500 km, 12 of 30 days since 1 Mar 2027`, in the user's
+			 *     unit system.
+			 */
+			details: string;
 		};
 		/** @description Merge patch of the shared fields: absent keeps, `null` clears. */
 		FieldsPatch: {
@@ -1564,6 +1798,11 @@ export interface components {
 			/** @example 6902 (15 × 28 × 7) */
 			label: string;
 		};
+		/**
+		 * @description One of a rule's intervals.
+		 * @enum {string}
+		 */
+		Interval: 'distance' | 'moving_time' | 'days';
 		/** @description Whether a kind goes out on each channel. */
 		KindChannels: {
 			email: boolean;
@@ -1572,6 +1811,11 @@ export interface components {
 		Kinds: {
 			/** @description Service rules that became due. Default: on. */
 			service_due: components['schemas']['KindChannels'];
+			/**
+			 * @description A measurement shows a part is worn out (e.g. brake pads at 0.5 mm).
+			 *     Default: on.
+			 */
+			part_worn: components['schemas']['KindChannels'];
 			/** @description Imported rides that overlap others and wait to be resolved. Default: on. */
 			activity_conflicts: components['schemas']['KindChannels'];
 			/** @description A long-running import, such as a Strava export, finished. Default: off. */
@@ -1709,6 +1953,19 @@ export interface components {
 			initial_moving_time?: number;
 			notes?: string | null;
 		};
+		/**
+		 * @description What happened, without any channel in mind. Stored as JSON, tagged
+		 *     by kind.
+		 */
+		Notification:
+			| (components['schemas']['ServiceDue'] & {
+					/** @enum {string} */
+					kind: 'service_due';
+			  })
+			| (components['schemas']['PartWorn'] & {
+					/** @enum {string} */
+					kind: 'part_worn';
+			  });
 		/** @description The user's notification settings. */
 		NotificationSettings: {
 			/** @description Each channel as a whole. */
@@ -1718,6 +1975,29 @@ export interface components {
 			 *     channel itself is enabled; clients show it as off otherwise.
 			 */
 			kinds: components['schemas']['Kinds'];
+		};
+		/** @description A notification sent to the user. */
+		NotificationView: {
+			/** Format: uuid */
+			id: string;
+			/**
+			 * @description What it says, tagged by `kind`. For `service_due`, `items` lists the
+			 *     rules, each with its `rule_id` to snooze it alone.
+			 */
+			content: components['schemas']['Notification'];
+			created_at: components['schemas']['Timestamp'];
+			/** @description Whether it can be put off ("remind me later"). */
+			snoozable: boolean;
+			snoozed_until?: components['schemas']['Timestamp'] | null;
+			/** @description Which items come again; `null`: all. */
+			snoozed_items?: string[] | null;
+			resurfaced_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * Format: int64
+			 * @description How many times this was snoozed before (it repeats a snoozed one,
+			 *     which repeated ...). Clients can drop presets they offer only once.
+			 */
+			snooze_count: number;
 		};
 		/**
 		 * @description What happened to one ride (or one file that could not be read).
@@ -1950,6 +2230,63 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
+		Page_Deferral: {
+			items: {
+				/** Format: uuid */
+				id: string;
+				/**
+				 * Format: uuid
+				 * @description The bike or component that was inspected.
+				 */
+				component_id: string;
+				/**
+				 * @description The service kind of the rule it pushed back, e.g. `sealant_refresh`.
+				 * @example sealant_refresh
+				 */
+				kind: string;
+				inspected_at: components['schemas']['Timestamp'];
+				/**
+				 * Format: int64
+				 * @description Metres added to the distance interval for the current cycle. Where
+				 *     the rule was overdue, this includes the overdue part, so the new due
+				 *     point lies ahead of the inspection.
+				 */
+				extend_distance?: number | null;
+				/**
+				 * Format: int32
+				 * @description Seconds added to the moving time interval.
+				 */
+				extend_moving_time?: number | null;
+				/**
+				 * Format: int32
+				 * @description Days added to the days interval.
+				 */
+				extend_days?: number | null;
+				/**
+				 * Format: int64
+				 * @description The rule's intervals at the inspection.
+				 */
+				interval_distance?: number | null;
+				/** Format: int32 */
+				interval_moving_time?: number | null;
+				/** Format: int32 */
+				interval_days?: number | null;
+				/**
+				 * Format: int64
+				 * @description Metres ridden in the cycle up to the inspection.
+				 */
+				used_distance: number;
+				/**
+				 * Format: int64
+				 * @description Seconds ridden in the cycle up to the inspection.
+				 */
+				used_moving_time: number;
+				notes?: string | null;
+				created_at: components['schemas']['Timestamp'];
+			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
 		Page_InterfaceKindEntry: {
 			items: {
 				key: components['schemas']['InterfaceKind'];
@@ -2111,10 +2448,20 @@ export interface components {
 				/** @description Counting starts here until the first service of this kind. */
 				starts_at: components['schemas']['Timestamp'];
 				created_at: components['schemas']['Timestamp'];
+				/**
+				 * @description Whether the user may push the due point back after checking the part
+				 *     (`POST /v1/service-rules/{id}/deferrals`).
+				 */
+				deferral: components['schemas']['DeferralPolicy'];
+				measured_by?: components['schemas']['MeasurementKind'] | null;
 				status: components['schemas']['RuleStatus'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
+		};
+		/** @description One or more parts of a user that reached their wear limit. */
+		PartWorn: {
+			items: components['schemas']['WornItem'][];
 		};
 		/** @description A position in WGS 84 degrees. */
 		Point: {
@@ -2229,6 +2576,8 @@ export interface components {
 			 * @description Seconds ridden since `counted_from`.
 			 */
 			moving_time: number;
+			/** @description Pushed back by deferrals in this cycle; added to the intervals below. */
+			deferred: components['schemas']['Deferred'];
 			/**
 			 * Format: int64
 			 * @description Metres left until due, negative when overdue; `null` without a
@@ -2242,6 +2591,11 @@ export interface components {
 			 */
 			remaining_moving_time?: number | null;
 			due_by?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description The interval closest to due (largest share used up). Clients offer
+			 *     deferral presets in its unit: kilometres, hours or weeks.
+			 */
+			limiting: components['schemas']['Interval'];
 			/**
 			 * Format: double
 			 * @description The largest share of an interval used up: `0.8` is 80 %, `1.0` and
@@ -2308,6 +2662,10 @@ export interface components {
 			/** @description Measurements taken at this service. */
 			measurements: components['schemas']['Measurement'][];
 		};
+		/** @description One or more service rules of a user that became due. */
+		ServiceDue: {
+			items: components['schemas']['DueItem'][];
+		};
 		ServiceInterval: {
 			/**
 			 * @description The service rule template it refines, e.g. `chain_wax`.
@@ -2372,6 +2730,12 @@ export interface components {
 			/** @description Counting starts here until the first service of this kind. */
 			starts_at: components['schemas']['Timestamp'];
 			created_at: components['schemas']['Timestamp'];
+			/**
+			 * @description Whether the user may push the due point back after checking the part
+			 *     (`POST /v1/service-rules/{id}/deferrals`).
+			 */
+			deferral: components['schemas']['DeferralPolicy'];
+			measured_by?: components['schemas']['MeasurementKind'] | null;
 			status: components['schemas']['RuleStatus'];
 		};
 		Session: {
@@ -2413,6 +2777,38 @@ export interface components {
 			 *     part has one of its own (see `/v1/catalog/items`). Not checked yet.
 			 */
 			interface_kinds: components['schemas']['InterfaceKind'][];
+		};
+		SnoozeRequest: {
+			/**
+			 * @description When to be reminded again: 15 minutes to 30 days ahead, in whole
+			 *     seconds. Clients offer presets such as tomorrow morning or in three
+			 *     days, in the user's time zone.
+			 */
+			until: components['schemas']['Timestamp'];
+			/**
+			 * @description Only these items come again (for `service_due`: rule ids from
+			 *     `content.items`); the user dealt with the others. Default: all.
+			 */
+			items?: string[] | null;
+			/**
+			 * @description The token from a link in a delivered message (e.g. the email's
+			 *     "remind me later" link), instead of a session.
+			 */
+			token?: string | null;
+		};
+		/** @description A notification put off until later. */
+		SnoozedNotification: {
+			/** Format: uuid */
+			id: string;
+			/**
+			 * @description Its kind, e.g. `service_due`.
+			 * @example service_due
+			 */
+			kind: string;
+			/** @description When it comes again, if it still applies then. */
+			snoozed_until: components['schemas']['Timestamp'];
+			/** @description Which items come again; `null`: all. */
+			snoozed_items?: string[] | null;
 		};
 		/**
 		 * @description Where an activity came from.
@@ -2556,6 +2952,7 @@ export interface components {
 		};
 		UpdateKinds: {
 			service_due?: components['schemas']['UpdateKindChannels'] | null;
+			part_worn?: components['schemas']['UpdateKindChannels'] | null;
 			activity_conflicts?: components['schemas']['UpdateKindChannels'] | null;
 			import_finished?: components['schemas']['UpdateKindChannels'] | null;
 		};
@@ -2634,6 +3031,28 @@ export interface components {
 			id: string;
 			email: string;
 			unit_system: components['schemas']['UnitSystem'];
+		};
+		/** @description One worn part. */
+		WornItem: {
+			/** Format: uuid */
+			component_id: string;
+			component: string;
+			/** @description The bike the part hangs on, if any. */
+			bike?: string | null;
+			/** @description The measurement, e.g. `pad_thickness`. */
+			measurement: string;
+			/**
+			 * Format: double
+			 * @description The measured value, in `unit`.
+			 */
+			value: number;
+			/**
+			 * Format: double
+			 * @description The wear limit it reached, in `unit`.
+			 */
+			limit: number;
+			/** @description `mm` or `percent`. */
+			unit: string;
 		};
 	};
 	responses: never;
@@ -5572,6 +5991,176 @@ export interface operations {
 			};
 		};
 	};
+	list_deferrals: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Rule id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deferrals, newest first */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_Deferral'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_deferral: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Rule id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CreateDeferral'];
+			};
+		};
+		responses: {
+			/** @description Recorded; with the rule's new state */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CreatedDeferral'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes` */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_deferral: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Deferral id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	get_import: {
 		parameters: {
 			query?: never;
@@ -6358,6 +6947,191 @@ export interface operations {
 			};
 			/** @description `invalid_body`, e.g. an unknown channel or kind */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_notification: {
+		parameters: {
+			query?: {
+				/** @description The token from a link in the delivered message, instead of a session. */
+				token?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The notification */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['NotificationView'];
+				};
+			};
+			/** @description Neither a valid session nor a valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	snooze_notification: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SnoozeRequest'];
+			};
+		};
+		responses: {
+			/** @description Snoozed */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['SnoozedNotification'];
+				};
+			};
+			/** @description Neither a valid session nor a valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_snoozable`: news such as a finished import cannot be put off; `already_resurfaced`: it came back already, snooze the new one */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `invalid_until` or `invalid_items` */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	unsnooze_notification: {
+		parameters: {
+			query?: {
+				/** @description The token from a link in the delivered message, instead of a session. */
+				token?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No longer snoozed */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Neither a valid session nor a valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `already_resurfaced` */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};
