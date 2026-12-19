@@ -23,6 +23,7 @@ pub mod jobs;
 pub mod mail;
 pub mod mounts;
 pub mod notification_settings;
+pub mod notification_snooze;
 pub mod notifications;
 pub mod openapi;
 pub mod pagination;
@@ -77,6 +78,7 @@ impl AppState {
         cookie_secure: bool,
         imports: config::ImportConfig,
         integrations: integrations::Integrations,
+        web_url: Option<String>,
     ) -> Result<Self, riverqueue::Error> {
         let imports = std::sync::Arc::new(imports);
         let integrations = std::sync::Arc::new(integrations);
@@ -86,6 +88,7 @@ impl AppState {
                 imports.clone(),
                 integrations.clone(),
                 mailer.clone(),
+                web_url,
             )?,
             db,
             mailer,

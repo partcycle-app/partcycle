@@ -14,7 +14,7 @@
 
 use axum::{
     Json,
-    extract::{FromRequestParts, State},
+    extract::{FromRequestParts, OptionalFromRequestParts, State},
     http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -63,7 +63,7 @@ fn code_hash(login_id: Uuid, code: &str) -> Vec<u8> {
     sha256(&[login_id.as_bytes(), code.as_bytes()])
 }
 
-fn token_hash(token: &str) -> Vec<u8> {
+pub(crate) fn token_hash(token: &str) -> Vec<u8> {
     sha256(&[token.as_bytes()])
 }
 
@@ -454,6 +454,28 @@ impl FromRequestParts<AppState> for CurrentUser {
             user_id,
             session_id,
         })
+    }
+}
+
+/// `Option<CurrentUser>`: `None` without any credentials, for endpoints
+/// that also take another proof (e.g. a link token). Credentials that are
+/// sent but invalid are still rejected.
+impl OptionalFromRequestParts<AppState> for CurrentUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Option<Self>, ApiError> {
+        let sent = bearer_token(parts)
+            .or_else(|| cookie_token(parts))
+            .is_some_and(|t| !t.is_empty());
+        if !sent {
+            return Ok(None);
+        }
+        <Self as FromRequestParts<AppState>>::from_request_parts(parts, state)
+            .await
+            .map(Some)
     }
 }
 

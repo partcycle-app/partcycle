@@ -163,6 +163,46 @@ comes as another key next to it.
   setting to its default. Unknown channels, kinds or fields are
   `422 invalid_body`.
 
+### Remind me later
+
+`POST /v1/notifications/{id}/snooze {"until": ..., "items": [...]?}` puts
+a notification off until `until` (15 minutes to 30 days ahead;
+`422 invalid_until`): all of it, or only some `items` (for `service_due`
+the `rule_id`s of `content.items`; `422 invalid_items` for others). The
+user dealt with the rest. Nothing else changes: a due service rule stays
+due (to push the rule itself back, see [deferrals](#service-rules)). At
+that time the notification comes again on the user's channels as a new
+notification made from the current state, e.g. only the chosen rules that
+are still due, with their usage by then, or not at all if nothing applies
+any more. Snoozing again before then replaces the time and items; once it
+came back, `409 already_resurfaced` (snooze the new one).
+`DELETE /v1/notifications/{id}/snooze` undoes it (the undo in the
+confirmation toast). Kinds to act on (`service_due`,
+`activity_conflicts`) can be snoozed, news cannot (`409 not_snoozable`).
+
+`GET /v1/notifications/{id}` returns `content` (tagged by `kind`, the
+items with their ids), `snoozable`, `snoozed_until`, `snoozed_items`,
+`resurfaced_at` and `snooze_count` (how often what it says was snoozed
+before).
+
+Presets are the client's, because they depend on the channel and the
+user's time zone; the API only takes the resulting time. Suggested:
+
+| Where | Presets |
+| --- | --- |
+| Email (link page) | Tomorrow, In 3 days, In 1 week |
+| Push | In 1 hour, Tomorrow (only while `snooze_count` is 0), In 3 days |
+
+Push action buttons snooze everything; the sheet lets the user pick
+single parts (`items`).
+
+The snooze lives in the core; channels only offer the action. An email
+links to `WEB_URL/notifications/{id}/snooze?token=...`, a web page that
+shows the parts (`GET` with `?token=`) and posts the choice with `token`
+instead of a session. The token is random per delivery (only its hash is
+stored) and works only for that notification. Push will offer the same as
+an action.
+
 ## Bikes and components
 
 Everything that can be mounted is a component, the bike included. Usage
