@@ -119,18 +119,14 @@ const COLUMNS: &str = "d.id, d.component_id, d.kind, d.inspected_at, d.extend_di
      d.extend_moving_time, d.extend_days, d.interval_distance, d.interval_moving_time,
      d.interval_days, d.used_distance, d.used_moving_time, d.notes, d.created_at";
 
-/// How far to push a rule back, as the user asked for it.
+/// How far to push a rule back, as the user asked for it: fixed amounts
+/// in the units of the rule's intervals. Intervals left out move by the
+/// largest share of the given ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Requested {
-    /// The same share of every interval, in percent.
-    Percent(i64),
-    /// Fixed amounts; intervals left out move by the largest share of the
-    /// given ones.
-    Amounts {
-        distance: Option<i64>,
-        moving_time: Option<i64>,
-        days: Option<i64>,
-    },
+struct Requested {
+    distance: Option<i64>,
+    moving_time: Option<i64>,
+    days: Option<i64>,
 }
 
 /// What a deferral adds to each interval of a rule.
@@ -167,48 +163,33 @@ impl Extension {
             intervals.moving_time.map(i64::from),
             intervals.days.map(i64::from),
         ];
-        let added: [Option<i64>; 3] = match requested {
-            Requested::Percent(p) => {
-                if !(1..=100).contains(&p) {
-                    return Err(ApiError::invalid("invalid_percent"));
-                }
-                base.map(|b| b.map(|b| mul_div_ceil(b, p, 100)))
+        let given = [requested.distance, requested.moving_time, requested.days];
+        if given.iter().all(Option::is_none) {
+            return Err(ApiError::invalid("no_extension"));
+        }
+        // The largest share of its interval among the given amounts, as a
+        // fraction amount / interval.
+        let mut share: Option<(i64, i64)> = None;
+        for (amount, interval) in given.into_iter().zip(base) {
+            let Some(amount) = amount else { continue };
+            let Some(interval) = interval else {
+                return Err(ApiError::invalid("interval_not_on_rule"));
+            };
+            if amount < 1 {
+                return Err(ApiError::invalid("invalid_extension"));
             }
-            Requested::Amounts {
-                distance,
-                moving_time,
-                days,
-            } => {
-                let given = [distance, moving_time, days];
-                if given.iter().all(Option::is_none) {
-                    return Err(ApiError::invalid("no_extension"));
-                }
-                // The largest share of its interval among the given amounts,
-                // as a fraction amount / interval.
-                let mut share: Option<(i64, i64)> = None;
-                for (amount, interval) in given.into_iter().zip(base) {
-                    let Some(amount) = amount else { continue };
-                    let Some(interval) = interval else {
-                        return Err(ApiError::invalid("interval_not_on_rule"));
-                    };
-                    if amount < 1 {
-                        return Err(ApiError::invalid("invalid_extension"));
-                    }
-                    let larger = share.is_none_or(|(a, i)| {
-                        i128::from(amount) * i128::from(i) > i128::from(a) * i128::from(interval)
-                    });
-                    if larger {
-                        share = Some((amount, interval));
-                    }
-                }
-                let (num, den) = share.unwrap_or((0, 1));
-                let mut added = [None; 3];
-                for ((slot, amount), interval) in added.iter_mut().zip(given).zip(base) {
-                    *slot = interval.map(|b| amount.unwrap_or_else(|| mul_div_ceil(b, num, den)));
-                }
-                added
+            let larger = share.is_none_or(|(a, i)| {
+                i128::from(amount) * i128::from(i) > i128::from(a) * i128::from(interval)
+            });
+            if larger {
+                share = Some((amount, interval));
             }
-        };
+        }
+        let (num, den) = share.unwrap_or((0, 1));
+        let mut added = [None; 3];
+        for ((slot, amount), interval) in added.iter_mut().zip(given).zip(base) {
+            *slot = interval.map(|b| amount.unwrap_or_else(|| mul_div_ceil(b, num, den)));
+        }
         let overdue_days = status.due_by.map_or(0, |by| {
             let late = (now - by.0).whole_seconds();
             if late < 0 { 0 } else { (late + DAY - 1) / DAY }
@@ -274,11 +255,6 @@ impl Extension {
 
 #[derive(Debug, Deserialize, ToSchema)]
 struct CreateDeferral {
-    /// Push every interval of the rule back by this share of it, 1 to 100,
-    /// e.g. `10` or `25`. Instead of the `extend_*` fields.
-    #[serde(default)]
-    #[schema(example = 25, minimum = 1, maximum = 100)]
-    percent: Option<i64>,
     /// Metres. Intervals of the rule that are left out move by the same
     /// share of their length as the largest one given.
     #[serde(default)]
@@ -297,19 +273,11 @@ struct CreateDeferral {
 }
 
 impl CreateDeferral {
-    fn requested(&self) -> Result<Requested, ApiError> {
-        let amounts = self.extend_distance.is_some()
-            || self.extend_moving_time.is_some()
-            || self.extend_days.is_some();
-        match (self.percent, amounts) {
-            (Some(p), false) => Ok(Requested::Percent(p)),
-            (None, true) => Ok(Requested::Amounts {
-                distance: self.extend_distance,
-                moving_time: self.extend_moving_time.map(i64::from),
-                days: self.extend_days.map(i64::from),
-            }),
-            (Some(_), true) => Err(ApiError::invalid("percent_and_amounts")),
-            (None, false) => Err(ApiError::invalid("no_extension")),
+    fn requested(&self) -> Requested {
+        Requested {
+            distance: self.extend_distance,
+            moving_time: self.extend_moving_time.map(i64::from),
+            days: self.extend_days.map(i64::from),
         }
     }
 }
@@ -317,8 +285,8 @@ impl CreateDeferral {
 /// Push a service rule back after checking the part.
 ///
 /// Records an inspection of the component ("checked, still fine") and
-/// pushes the rule's due point back for its current cycle, either by a
-/// share of each interval (`percent`, e.g. 10 or 25) or by fixed amounts.
+/// pushes the rule's due point back for its current cycle by fixed amounts
+/// in the units of its intervals (e.g. `extend_distance` for a km rule).
 /// Every interval of the rule moves, and one that is overdue first catches
 /// up to now, so the rule is no longer due afterwards. The next service of
 /// the rule's kind starts a fresh cycle without the extension. The rule is
@@ -337,8 +305,8 @@ impl CreateDeferral {
     responses(
         (status = 201, description = "Recorded; with the rule's new state", body = CreatedDeferral),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`measure_instead`: wear of this part is measured, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`no_extension`, `percent_and_amounts`, `invalid_percent`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_deferral(
@@ -370,7 +338,7 @@ async fn create_deferral(
     .pop()
     .ok_or_else(ApiError::not_found)?;
 
-    let requested = req.requested()?;
+    let requested = req.requested();
     let notes = fields::optional_text(req.notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
     let (policy, _) = row.policy();
     if policy == DeferralPolicy::MeasureInstead {
@@ -542,16 +510,32 @@ mod tests {
         )
     }
 
+    fn km(km: i64) -> Requested {
+        Requested {
+            distance: Some(km * 1000),
+            moving_time: None,
+            days: None,
+        }
+    }
+
+    fn days(days: i64) -> Requested {
+        Requested {
+            distance: None,
+            moving_time: None,
+            days: Some(days),
+        }
+    }
+
     fn code(err: &ApiError) -> String {
         format!("{err:?}")
     }
 
     #[test]
-    fn percent_moves_every_interval() {
+    fn one_amount_moves_every_interval() {
         let r = rule(Some(3_000_000), Some(90));
         let now = FROM + Duration::days(20);
         let s = status(r, 2_500_000, Deferred::default(), now);
-        let e = Extension::compute(r, &s, Requested::Percent(25), now).unwrap();
+        let e = Extension::compute(r, &s, km(750), now).unwrap();
         assert_eq!(
             e,
             Extension {
@@ -568,7 +552,7 @@ mod tests {
         // 400 km and 5.5 days over.
         let now = FROM + Duration::days(95) + Duration::hours(12);
         let s = status(r, 3_400_000, Deferred::default(), now);
-        let e = Extension::compute(r, &s, Requested::Percent(10), now).unwrap();
+        let e = Extension::compute(r, &s, km(300), now).unwrap();
         assert_eq!(e.distance, Some(400_000 + 300_000));
         assert_eq!(e.days, Some(6 + 9));
         let after = Deferred {
@@ -590,7 +574,7 @@ mod tests {
         let e = Extension::compute(
             r,
             &s,
-            Requested::Amounts {
+            Requested {
                 distance: Some(600_000),
                 moving_time: None,
                 days: None,
@@ -605,7 +589,7 @@ mod tests {
         let err = Extension::compute(
             r,
             &s,
-            Requested::Amounts {
+            Requested {
                 distance: None,
                 moving_time: Some(3600),
                 days: None,
@@ -621,7 +605,7 @@ mod tests {
         let r = rule(None, Some(365));
         let now = FROM + Duration::days(300);
         let s = status(r, 0, Deferred::default(), now);
-        let e = Extension::compute(r, &s, Requested::Percent(25), now).unwrap();
+        let e = Extension::compute(r, &s, days(92), now).unwrap();
         assert_eq!(e.days, Some(92));
         assert!(e.check(r, &s, DeferralPolicy::Limited).is_ok());
 
@@ -632,7 +616,7 @@ mod tests {
             days: 92,
         };
         let s = status(r, 0, before, now);
-        let e = Extension::compute(r, &s, Requested::Percent(25), now).unwrap();
+        let e = Extension::compute(r, &s, days(92), now).unwrap();
         let err = e.check(r, &s, DeferralPolicy::Limited).unwrap_err();
         assert_eq!(code(&err), code(&ApiError::conflict("deferral_limit")));
         assert!(e.check(r, &s, DeferralPolicy::Allowed).is_ok());
@@ -642,13 +626,19 @@ mod tests {
     fn rejects_bad_requests() {
         let r = rule(Some(3_000_000), None);
         let s = status(r, 0, Deferred::default(), FROM);
-        for p in [0, 101, -5] {
-            assert!(Extension::compute(r, &s, Requested::Percent(p), FROM).is_err());
+        for bad in [0, -5] {
+            assert!(Extension::compute(r, &s, km(bad), FROM).is_err());
         }
+        let none = Requested {
+            distance: None,
+            moving_time: None,
+            days: None,
+        };
+        assert!(Extension::compute(r, &s, none, FROM).is_err());
         let huge = Extension::compute(
             r,
             &s,
-            Requested::Amounts {
+            Requested {
                 distance: Some(MAX_DISTANCE + 1),
                 moving_time: None,
                 days: None,

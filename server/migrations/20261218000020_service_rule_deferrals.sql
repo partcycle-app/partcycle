@@ -36,12 +36,15 @@ CREATE INDEX service_rule_deferral_component_idx
     ON service_rule_deferral (component_id, kind, inspected_at);
 
 -- Brake pads get checked, not replaced on a schedule: SRAM says to inspect
--- them every month (more often in wet, sandy or dirty conditions) and to
+-- them regularly (more often in wet, sandy or dirty conditions) and to
 -- replace them at 3 mm total thickness (backing plate and pad); Shimano at
--- 0.5 mm of pad material. A check is recorded as a pad_check service with
--- a pad_thickness measurement, so the rule cannot be pushed back instead.
+-- 0.5 mm of pad material. Pads wear with braking, i.e. distance and
+-- descent, not with time, so the check counts kilometres. No maker gives a
+-- distance; 500 km is our own estimate, short enough for wet riding and
+-- resin pads. A check is a pad_check service, with a pad_thickness
+-- measurement where the user measures; checked by eye it can be deferred.
 INSERT INTO service_rule_template
-    (key, component_type, kind, interval_days, source_url, position)
+    (key, component_type, kind, interval_distance, source_url, position)
 VALUES
-    ('pads_check', 'pads', 'pad_check', 30,
+    ('pads_check', 'pads', 'pad_check', 500000,
      'https://support.sram.com/hc/en-us/articles/5927458875931-When-should-my-SRAM-brake-pads-be-replaced-', 1);

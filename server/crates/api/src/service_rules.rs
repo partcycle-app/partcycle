@@ -62,8 +62,10 @@ pub struct ServiceRule {
     /// Whether the user may push the due point back after checking the part
     /// (`POST /v1/service-rules/{id}/deferrals`).
     pub deferral: DeferralPolicy,
-    /// With `deferral` `measure_instead`: the measurement that tells whether
-    /// the part is still fine.
+    /// The measurement that tells whether the part is still fine. With
+    /// `deferral` `measure_instead` it replaces a deferral; with `allowed`
+    /// (brake pads, tyres) the part can also be judged by eye, so measuring
+    /// is offered next to "checked, still fine".
     pub measured_by: Option<MeasurementKind>,
     pub status: RuleStatus,
 }
@@ -79,15 +81,17 @@ pub enum DeferralPolicy {
     /// Safety-relevant (e.g. bleeding brakes): in total at most half of
     /// each interval per cycle.
     Limited,
-    /// Wear is measured objectively (e.g. chain elongation): record a
-    /// measurement instead, with a service of the rule's kind where the rule
-    /// is a check (`pad_check`).
+    /// Wear can only be told with a tool (chain checker, calliper on a
+    /// rotor): record a measurement instead, with a service of the rule's
+    /// kind where the rule is a check.
     MeasureInstead,
 }
 
 impl DeferralPolicy {
     /// The policy for rules of `kind` on components of `component_type`,
-    /// and the measurement to take instead where deferring is not allowed.
+    /// and the measurement that tells whether the part is still fine.
+    /// Wear that only a tool shows must be measured; pads and tyres can be
+    /// judged by eye, so the user may defer or measure.
     pub fn of(component_type: &str, kind: &str) -> (Self, Option<MeasurementKind>) {
         let measurable = kind == "replace" || kind == "check" || kind.ends_with("_check");
         if measurable
@@ -95,7 +99,12 @@ impl DeferralPolicy {
                 .into_iter()
                 .find(|m| m.component_type() == component_type)
         {
-            return (Self::MeasureInstead, Some(m));
+            let policy = if m.visible() {
+                Self::Allowed
+            } else {
+                Self::MeasureInstead
+            };
+            return (policy, Some(m));
         }
         match kind {
             "brake_bleed" => (Self::Limited, None),
@@ -1005,11 +1014,20 @@ mod tests {
             )
         );
         assert_eq!(
-            DeferralPolicy::of("pads", "pad_check"),
+            DeferralPolicy::of("rotor", "replace"),
             (
                 DeferralPolicy::MeasureInstead,
-                Some(MeasurementKind::PadThickness)
+                Some(MeasurementKind::RotorThickness)
             )
+        );
+        // Pads and tyres can be judged by eye: defer or measure.
+        assert_eq!(
+            DeferralPolicy::of("pads", "pad_check"),
+            (DeferralPolicy::Allowed, Some(MeasurementKind::PadThickness))
+        );
+        assert_eq!(
+            DeferralPolicy::of("tire", "replace"),
+            (DeferralPolicy::Allowed, Some(MeasurementKind::TreadDepth))
         );
         // Nothing to measure on a cassette: the user's judgement counts.
         assert_eq!(
