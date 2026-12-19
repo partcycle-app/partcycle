@@ -281,7 +281,7 @@ time counts once, for the new place.
 Every mount names a slot of the parent. Slots are defined per parent type
 (table `slot`, listed by `GET /v1/component-types`): a bike has `front_wheel`,
 `rear_wheel`, `chain`, `bottom_bracket`, `headset`, `pads_front`, `pads_rear`,
-`fork`, `rear_shock` (a hardtail leaves `rear_shock` empty; component types
+`fork` and, on full suspension bikes only, `rear_shock` (component types
 `fork` and `rear_shock`, catalog subtypes air, coil and, for forks, rigid);
 a rear wheel has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`,
 `bearing_right`. Each slot takes one component of one type, so "two bearings"
@@ -292,6 +292,12 @@ Rules (codes in parentheses): the slot must exist on the parent's type
 and a slot holds one component at a time (`slot_occupied`); nothing hangs
 below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
+
+Some bike slots exist only on some bike types, listed as the slot's
+`bike_types` (absent = every type): `rear_shock` only on `full_suspension`.
+On other bikes, and on bikes without a `bike_type`, such a slot does not
+exist (`invalid_slot`). Changing `bike_type` while a part is mounted in a
+slot the new type lacks is `409 slot_in_use`; unmount it first.
 
 ## Catalog
 

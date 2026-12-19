@@ -474,7 +474,12 @@ async fn catalog_intervals_replace_template_intervals(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn suspension_counts_ride_hours(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
-    let bike = client.create("/v1/bikes", json!({"name": "Trail"})).await;
+    let bike = client
+        .create(
+            "/v1/bikes",
+            json!({"name": "Trail", "bike_type": "full_suspension"}),
+        )
+        .await;
     let mount = |slot: &str| json!({"parent_id": id(&bike), "slot": slot, "mounted_at": "2026-03-01T00:00:00Z"});
     let fork = client
         .create(

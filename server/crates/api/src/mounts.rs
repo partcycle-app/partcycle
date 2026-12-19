@@ -150,15 +150,23 @@ async fn validate(db: &mut PgConnection, user_id: Uuid, plan: &Planned) -> Resul
         .await?
         .ok_or(ApiError::invalid("unknown_parent"))?;
 
-    let fits: Option<String> =
-        sqlx::query_scalar("SELECT child_type FROM slot WHERE parent_type = $1 AND key = $2")
-            .bind(&parent_type)
-            .bind(&plan.slot)
-            .fetch_optional(&mut *db)
-            .await?;
+    // Some bike slots exist only on some bike types (a rear shock only on
+    // a full suspension bike); a bike without a type has none of them.
+    let fits: Option<(String, bool)> = sqlx::query_as(
+        "SELECT s.child_type,
+                s.bike_types IS NULL OR COALESCE(bp.bike_type = ANY (s.bike_types), false)
+         FROM slot s
+         LEFT JOIN bike_profile bp ON bp.component_id = $3
+         WHERE s.parent_type = $1 AND s.key = $2",
+    )
+    .bind(&parent_type)
+    .bind(&plan.slot)
+    .bind(plan.parent)
+    .fetch_optional(&mut *db)
+    .await?;
     match fits {
-        None => return Err(ApiError::invalid("invalid_slot")),
-        Some(t) if t != child_type => return Err(ApiError::invalid("slot_type_mismatch")),
+        None | Some((_, false)) => return Err(ApiError::invalid("invalid_slot")),
+        Some((t, _)) if t != child_type => return Err(ApiError::invalid("slot_type_mismatch")),
         Some(_) => {}
     }
 
@@ -261,7 +269,7 @@ struct CreateMount {
     unmounted_at: Option<Timestamp>,
 }
 
-const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)";
+const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)";
 
 /// Record a mount.
 ///

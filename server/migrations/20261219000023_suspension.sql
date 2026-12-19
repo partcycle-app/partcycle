@@ -18,10 +18,21 @@ INSERT INTO catalog_subtype (catalog_type, key, position) VALUES
     ('rear_shock', 'air',   1),
     ('rear_shock', 'coil',  2);
 
--- Every bike has the slots; a hardtail simply leaves rear_shock empty.
-INSERT INTO slot (parent_type, key, child_type, position) VALUES
-    ('bike', 'fork',       'fork',       8),
-    ('bike', 'rear_shock', 'rear_shock', 9);
+-- Bike slots that exist only on some bike types (NULL = on every type).
+-- Mirrors BikeType (crates/api/src/bikes.rs); only for parent_type 'bike'.
+-- A bike without a type has none of these slots.
+ALTER TABLE slot
+    ADD COLUMN bike_types text[],
+    ADD CONSTRAINT slot_bike_types_on_bikes
+        CHECK (bike_types IS NULL OR parent_type = 'bike'),
+    ADD CONSTRAINT slot_bike_types_known
+        CHECK (bike_types <@ '{road,gravel,hardtail,full_suspension}'::text[]);
+
+-- Every bike has a fork (rigid on most road bikes); only full suspension
+-- bikes have a rear shock.
+INSERT INTO slot (parent_type, key, child_type, position, bike_types) VALUES
+    ('bike', 'fork',       'fork',       8, NULL),
+    ('bike', 'rear_shock', 'rear_shock', 9, '{full_suspension}');
 
 INSERT INTO service_kind (key) VALUES
     ('lower_leg_service'), ('air_can_service'), ('damper_service');

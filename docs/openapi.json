@@ -1017,6 +1017,16 @@
               }
             }
           },
+          "409": {
+            "description": "`slot_in_use`: a part is mounted in a slot the new `bike_type` does not have (unmount it first)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation failed; `invalid_interval` if `retired_at` is before an open mount began",
             "content": {
@@ -1454,7 +1464,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1851,7 +1861,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10232,6 +10242,16 @@
               "$ref": "#/components/schemas/InterfaceKind"
             },
             "description": "Interface kinds that must match for a part to fit, e.g.\n`bearing_size`: the parent offers a standard for this slot, the\npart has one of its own (see `/v1/catalog/items`). Not checked yet."
+          },
+          "bike_types": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BikeType"
+            },
+            "description": "Bike slots only: the bike types that have this slot, e.g.\n`rear_shock` only on `full_suspension`. Absent = every bike type.\nA bike without a type has none of these slots."
           }
         }
       },

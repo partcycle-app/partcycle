@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    bikes::BikeType,
     catalog::InterfaceKind,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, Timestamp, nullable},
@@ -68,7 +69,15 @@ pub struct Slot {
     /// `bearing_size`: the parent offers a standard for this slot, the
     /// part has one of its own (see `/v1/catalog/items`). Not checked yet.
     pub interface_kinds: Vec<InterfaceKind>,
+    /// Bike slots only: the bike types that have this slot, e.g.
+    /// `rear_shock` only on `full_suspension`. Absent = every bike type.
+    /// A bike without a type has none of these slots.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bike_types: Option<Vec<BikeType>>,
 }
+
+/// A `slot` row: parent type, key, child type, interface kinds, bike types.
+type SlotRow = (String, String, String, Vec<String>, Option<Vec<String>>);
 
 /// List component types.
 ///
@@ -87,14 +96,14 @@ async fn list_component_types(
         sqlx::query_as("SELECT key, counted_activity_types FROM component_type ORDER BY key")
             .fetch_all(&state.db)
             .await?;
-    let slots: Vec<(String, String, String, Vec<String>)> = sqlx::query_as(
-        "SELECT parent_type, key, child_type, interface_kinds FROM slot
+    let slots: Vec<SlotRow> = sqlx::query_as(
+        "SELECT parent_type, key, child_type, interface_kinds, bike_types FROM slot
          ORDER BY parent_type, position",
     )
     .fetch_all(&state.db)
     .await?;
     let mut by_parent: HashMap<String, Vec<Slot>> = HashMap::new();
-    for (parent, key, component_type, interface_kinds) in slots {
+    for (parent, key, component_type, interface_kinds, bike_types) in slots {
         by_parent.entry(parent).or_default().push(Slot {
             key,
             component_type,
@@ -102,6 +111,14 @@ async fn list_component_types(
                 .iter()
                 .map(|k| InterfaceKind::from_db(k))
                 .collect::<Result<_, _>>()?,
+            bike_types: bike_types
+                .map(|types| {
+                    types
+                        .iter()
+                        .map(|t| BikeType::from_db(t))
+                        .collect::<Result<_, _>>()
+                })
+                .transpose()?,
         });
     }
     let types = rows

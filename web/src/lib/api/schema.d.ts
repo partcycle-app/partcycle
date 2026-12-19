@@ -3037,6 +3037,12 @@ export interface components {
 			 *     part has one of its own (see `/v1/catalog/items`). Not checked yet.
 			 */
 			interface_kinds: components['schemas']['InterfaceKind'][];
+			/**
+			 * @description Bike slots only: the bike types that have this slot, e.g.
+			 *     `rear_shock` only on `full_suspension`. Absent = every bike type.
+			 *     A bike without a type has none of these slots.
+			 */
+			bike_types?: components['schemas']['BikeType'][] | null;
 		};
 		SnoozeRequest: {
 			/**
@@ -4146,6 +4152,15 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
+			/** @description `slot_in_use`: a part is mounted in a slot the new `bike_type` does not have (unmount it first) */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
 			/** @description Validation failed; `invalid_interval` if `retired_at` is before an open mount began */
 			422: {
 				headers: {
@@ -4461,7 +4476,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
+			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -4767,7 +4782,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
+			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
 			422: {
 				headers: {
 					[name: string]: unknown;
