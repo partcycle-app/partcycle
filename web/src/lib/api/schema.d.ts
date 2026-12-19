@@ -1289,6 +1289,15 @@ export interface components {
 			usage: components['schemas']['Usage'];
 			mount?: components['schemas']['CurrentMount'] | null;
 		};
+		/** @description A component with how far it has worn. */
+		ComponentDetail: components['schemas']['Component'] & {
+			/**
+			 * @description One entry per measurement kind of the component's type that has a
+			 *     measurement or a limit, e.g. chain elongation for a chain. Empty
+			 *     for types without measurements.
+			 */
+			wear: components['schemas']['Wear'][];
+		};
 		/** @description A mounted component with everything that hangs on it. */
 		ComponentNode: components['schemas']['Component'] & {
 			/** @description Components currently mounted on this one. */
@@ -3147,6 +3156,49 @@ export interface components {
 			email: string;
 			unit_system: components['schemas']['UnitSystem'];
 		};
+		/**
+		 * @description How far a part has worn by one measurement kind, for a bar from new to
+		 *     the limit.
+		 */
+		Wear: {
+			kind: components['schemas']['MeasurementKind'];
+			/**
+			 * @description `percent` or `mm`.
+			 * @example percent
+			 */
+			unit: string;
+			direction: components['schemas']['WearDirection'];
+			/**
+			 * Format: double
+			 * @description Value of a new part where it is fixed (`0` for chain elongation),
+			 *     else `null`: then `first` is the best start of the bar.
+			 */
+			new_value?: number | null;
+			/**
+			 * Format: double
+			 * @description The part's own limit, else the maker default; `null` if there is
+			 *     none (tyres without an own limit).
+			 */
+			limit?: number | null;
+			first?: components['schemas']['WearValue'] | null;
+			latest?: components['schemas']['WearValue'] | null;
+			/** @description Whether the latest measurement is at or past the limit. */
+			worn: boolean;
+		};
+		/**
+		 * @description Which way a measured value moves as the part wears.
+		 * @enum {string}
+		 */
+		WearDirection: 'grows' | 'shrinks';
+		/** @description One measured value with its time. */
+		WearValue: {
+			/**
+			 * Format: double
+			 * @example 0.35
+			 */
+			value: number;
+			measured_at: components['schemas']['Timestamp'];
+		};
 		/** @description One worn part. */
 		WornItem: {
 			/** Format: uuid */
@@ -3572,7 +3624,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['Component'];
+					'application/json': components['schemas']['ComponentDetail'];
 				};
 			};
 			/** @description Missing or invalid session */

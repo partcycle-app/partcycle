@@ -449,6 +449,13 @@ notify.
 - `GET /v1/components/{id}/measurements` lists them, newest first (filter
   `kind`), each with the `service_id` it was taken at, if any.
 - `PATCH`, `DELETE /v1/measurements/{id}`; the kind cannot change.
+- `GET /v1/components/{id}` carries `wear`: per measurement kind of the
+  part's type that has a measurement or a limit, the `limit`, the `first`
+  and `latest` measurement, `worn`, the `direction` the value moves
+  (`grows` for chain elongation, `shrinks` for thicknesses) and
+  `new_value` where a new part's value is fixed (`0` for chain
+  elongation). Clients draw a bar from `new_value` (else `first`) to
+  `limit`. Lists leave it out.
 
 ## Activities
 

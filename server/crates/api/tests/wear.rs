@@ -197,3 +197,77 @@ async fn snoozed_comes_back_only_while_still_worn(db: PgPool) {
         None
     );
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn component_shows_its_wear(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    let chain = client
+        .create("/v1/components", json!({"type": "chain", "name": "Chain"}))
+        .await;
+    let path = format!("/v1/components/{}", id(&chain));
+
+    // A chain has a maker limit, so it shows before the first measurement.
+    let fresh = client.get(&path).await.body;
+    assert_eq!(
+        fresh["wear"],
+        json!([{
+            "kind": "chain_elongation", "unit": "percent", "direction": "grows",
+            "new_value": 0.0, "limit": 0.5, "first": null, "latest": null, "worn": false
+        }])
+    );
+
+    measure(
+        &client,
+        &chain,
+        "chain_elongation",
+        0.1,
+        "2025-07-01T00:00:00Z",
+    )
+    .await;
+    measure(
+        &client,
+        &chain,
+        "chain_elongation",
+        0.55,
+        "2025-09-01T00:00:00Z",
+    )
+    .await;
+    measure(
+        &client,
+        &chain,
+        "chain_elongation",
+        0.3,
+        "2025-08-01T00:00:00Z",
+    )
+    .await;
+    let wear = &client.get(&path).await.body["wear"][0];
+    assert_eq!(wear["first"]["value"], 0.1);
+    assert_eq!(wear["latest"]["value"], 0.55);
+    assert_eq!(wear["latest"]["measured_at"], "2025-09-01T00:00:00Z");
+    assert_eq!(wear["worn"], true);
+
+    // Tyres: nothing until measured or given an own limit.
+    let tire = part(&client, "tire", "Tyre").await;
+    let tire_path = format!("/v1/components/{}", id(&tire));
+    assert_eq!(client.get(&tire_path).await.body["wear"], json!([]));
+    measure(&client, &tire, "tread_depth", 2.0, "2025-07-01T00:00:00Z").await;
+    let wear = &client.get(&tire_path).await.body["wear"][0];
+    assert_eq!(wear["direction"], "shrinks");
+    assert_eq!(wear["new_value"], Value::Null);
+    assert_eq!(wear["limit"], Value::Null);
+    assert_eq!(wear["first"]["value"], 2.0);
+    assert_eq!(wear["worn"], false);
+
+    // Types without measurements have an empty list.
+    let cassette = client
+        .create(
+            "/v1/components",
+            json!({"type": "cassette", "name": "Cassette"}),
+        )
+        .await;
+    let reply = client
+        .get(&format!("/v1/components/{}", id(&cassette)))
+        .await;
+    assert_eq!(reply.body["wear"], json!([]));
+}

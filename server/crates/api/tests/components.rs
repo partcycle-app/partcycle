@@ -81,7 +81,11 @@ async fn creates_reads_and_lists_components(db: PgPool) {
     assert_eq!(chains["items"][0]["name"], "Chain A");
 
     let path = format!("/v1/components/{}", id(&chain));
-    assert_eq!(client.get(&path).await.body, chain);
+    let mut detail = client.get(&path).await.body;
+    // The single-component read adds the wear summary.
+    assert_eq!(detail["wear"][0]["kind"], "chain_elongation");
+    detail.as_object_mut().unwrap().remove("wear");
+    assert_eq!(detail, chain);
 
     let patched = client
         .patch(&path, json!({ "catalog_item_id": null, "name": "Chain 1" }))
