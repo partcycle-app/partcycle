@@ -46,7 +46,7 @@
 	fill="none"
 	stroke-linecap="round"
 	stroke-linejoin="round"
-	class="block h-auto w-full overflow-visible"
+	class="mx-auto block h-auto w-full max-w-[520px] overflow-visible"
 >
 	{#if drawing === 'road'}
 		<Road />

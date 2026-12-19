@@ -1,7 +1,8 @@
+import type { components } from '#lib/api/schema.js';
 import type { Anchor } from '#lib/bike.js';
 
-/** Side views the bike page can draw. */
-export type BikeDrawing = 'road' | 'gravel' | 'hardtail' | 'full_suspension';
+/** Side views the bike page can draw: one per bike type. */
+export type BikeDrawing = components['schemas']['BikeType'];
 
 export interface Point {
 	x: number;

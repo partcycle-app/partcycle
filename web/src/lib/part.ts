@@ -6,7 +6,6 @@ type Measurement = components['schemas']['Measurement'];
 type MeasurementKind = components['schemas']['MeasurementKind'];
 type Mount = components['schemas']['Mount'];
 type Service = components['schemas']['Service'];
-type ServiceMeasurement = components['schemas']['ServiceMeasurement'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 function plural(n: number, one: string, many: string): string {
@@ -100,7 +99,10 @@ const pastTense: Record<string, string> = {
 };
 
 /** "Waxed", "Topped up sealant"; unknown kinds read "Hub service done". */
-export function serviceText(kind: string, measurements: ServiceMeasurement[]): string {
+export function serviceText(
+	kind: string,
+	measurements: Pick<Measurement, 'kind' | 'value'>[]
+): string {
 	const words = kind.replaceAll('_', ' ');
 	const done = pastTense[kind] ?? `${words.charAt(0).toUpperCase()}${words.slice(1)} done`;
 	if (measurements.length === 0) {
@@ -165,4 +167,45 @@ export function buildHistory(
 	}
 	entries.sort((a, b) => b.at.getTime() - a.at.getTime());
 	return entries.map((e) => ({ ...e, date: formatShortDate(e.at, now) }));
+}
+
+type LogEntry = components['schemas']['LogEntry'];
+
+export interface BikeLogEntry {
+	id: string;
+	at: Date;
+	date: string;
+	/** "Waxed, measured 0.25 %", "Mounted on DT 1800" */
+	text: string;
+	/** The part it happened to; links to its page unless it is the bike. */
+	part: { id: string; name: string; isBike: boolean };
+}
+
+/** One line of the bike's log. */
+export function logEntry(entry: LogEntry, now: Date): BikeLogEntry {
+	const at = new Date(entry.at);
+	const base = { id: `${entry.kind}-${entry.id}`, at, date: formatShortDate(at, now) };
+	const part = {
+		id: entry.component.id,
+		name: entry.component.name,
+		isBike: entry.component.type === 'bike'
+	};
+	switch (entry.kind) {
+		case 'service':
+			return { ...base, part, text: serviceText(entry.service.kind, entry.service.measurements) };
+		case 'measurement': {
+			const { kind, value } = entry.measurement;
+			return {
+				...base,
+				part,
+				text: `Measured ${measurementLabels[kind].toLowerCase()} ${formatMeasurement(kind, value)}`
+			};
+		}
+		case 'mounted':
+			return { ...base, part, text: `Mounted on ${entry.parent.name}` };
+		case 'unmounted':
+			return { ...base, part, text: `Unmounted from ${entry.parent.name}` };
+		case 'replaced':
+			return { ...base, part, text: `Replaced ${entry.replaced.name} on ${entry.parent.name}` };
+	}
 }

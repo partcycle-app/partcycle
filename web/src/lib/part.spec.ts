@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { buildHistory, formatDays, formatMeasurement, ruleButton, ruleTitle } from './part';
+import {
+	buildHistory,
+	formatDays,
+	formatMeasurement,
+	logEntry,
+	ruleButton,
+	ruleTitle
+} from './part';
 
 type ServiceRule = components['schemas']['ServiceRule'];
 
@@ -72,7 +79,18 @@ describe('buildHistory', () => {
 					kind: 'wax',
 					performed_at: '2026-12-10T10:00:00Z',
 					created_at: '2026-12-10T10:00:00Z',
-					measurements: [{ kind: 'chain_elongation', value: 0.25 }]
+					measurements: [
+						{
+							id: 'm1',
+							component_id: 'c',
+							service_id: 's1',
+							kind: 'chain_elongation',
+							value: 0.25,
+							unit: 'percent',
+							measured_at: '2026-12-10T10:00:00Z',
+							created_at: '2026-12-10T10:00:00Z'
+						}
+					]
 				}
 			],
 			[
@@ -119,5 +137,28 @@ describe('buildHistory', () => {
 
 	it('formats measurements in their unit', () => {
 		expect(formatMeasurement('tread_depth', 1.25)).toBe('1.3 mm');
+	});
+});
+
+describe('logEntry', () => {
+	it('says which part was swapped for which', () => {
+		const entry = logEntry(
+			{
+				kind: 'replaced',
+				id: 'm2',
+				at: '2026-12-01T09:00:00Z',
+				component: { id: 'new', type: 'chain', name: 'Chain C' },
+				replaced: { id: 'old', type: 'chain', name: 'Chain B' },
+				replaced_mount_id: 'm1',
+				parent: { id: 'bike', type: 'bike', name: 'Gravel' },
+				slot: 'chain'
+			},
+			now
+		);
+		expect(entry).toMatchObject({
+			date: 'Dec 1',
+			text: 'Replaced Chain B on Gravel',
+			part: { id: 'new', name: 'Chain C', isBike: false }
+		});
 	});
 });

@@ -2,6 +2,8 @@
 	import { tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { GroupKey } from '#lib/bike.js';
+	import { resolve } from '$app/paths';
+	import LogList from '#lib/components/bike/log-list.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import PartTree from '#lib/components/bike/part-tree.svelte';
 	import type { PageProps } from './$types';
@@ -29,14 +31,37 @@
 <div
 	class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6"
 >
-	<div class="rounded-lg border bg-card px-2 pt-3.5 pb-1.5 lg:sticky lg:top-6 lg:px-4 lg:py-6">
-		<!-- The drawing follows the bike's type once the API has it; gravel until then. -->
-		<BikeDrawing
-			drawing="gravel"
-			name={data.bike.name}
-			markers={overview.markers}
-			onGroup={(key: GroupKey) => void showGroup(key)}
-		/>
+	<div class="flex flex-col gap-6 lg:sticky lg:top-6">
+		<div class="rounded-lg border bg-card px-2 pt-3.5 pb-1.5 lg:px-4 lg:py-6">
+			<!-- Bikes without a type yet get the gravel outline. -->
+			<BikeDrawing
+				drawing={data.bike.bike_type ?? 'gravel'}
+				name={data.bike.name}
+				markers={overview.markers}
+				onGroup={(key: GroupKey) => void showGroup(key)}
+			/>
+		</div>
+
+		{#if data.latest.length > 0}
+			<!-- Desktop only: on phones the Log tab holds it. -->
+			<section aria-labelledby="latest" class="hidden flex-col gap-1.5 lg:flex">
+				<div class="flex items-center justify-between">
+					<h2
+						id="latest"
+						class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+					>
+						Latest
+					</h2>
+					<a
+						href={resolve('/(app)/bikes/[id]/log', { id: data.bike.id })}
+						class="text-small text-link hover:underline"
+					>
+						Full log
+					</a>
+				</div>
+				<LogList entries={data.latest} />
+			</section>
+		{/if}
 	</div>
 
 	<section aria-labelledby="parts" class="flex flex-col">

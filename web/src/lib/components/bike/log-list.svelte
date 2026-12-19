@@ -1,0 +1,33 @@
+<!-- Entries of a bike's log, newest first: date, part, what happened. -->
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import type { BikeLogEntry } from '#lib/part.js';
+
+	let { entries }: { entries: BikeLogEntry[] } = $props();
+</script>
+
+<ol class="rounded-lg border bg-card">
+	{#each entries as entry (entry.id)}
+		<li class="flex gap-3 border-b p-3 last:border-b-0">
+			<time
+				datetime={entry.at.toISOString()}
+				class="w-24 flex-none pt-px font-mono text-small text-muted-foreground tabular-nums"
+			>
+				{entry.date}
+			</time>
+			<div class="min-w-0 flex-1">
+				{#if entry.part.isBike}
+					<p class="truncate font-semibold">Frame</p>
+				{:else}
+					<a
+						href={resolve('/(app)/parts/[id]', { id: entry.part.id })}
+						class="block truncate font-semibold hover:underline"
+					>
+						{entry.part.name}
+					</a>
+				{/if}
+				<p class="text-small text-muted-foreground">{entry.text}</p>
+			</div>
+		</li>
+	{/each}
+</ol>
