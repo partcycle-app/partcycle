@@ -13,13 +13,24 @@ pub struct Recipient {
     pub email: String,
 }
 
+/// Actions a channel can offer with a notification, channel-free.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Actions {
+    /// Lets whoever holds it put this notification off until later without
+    /// a session, e.g. from a link in an email (see
+    /// `POST /v1/notifications/{id}/snooze`). `None` if the kind cannot be
+    /// snoozed.
+    pub snooze_token: Option<String>,
+}
+
 /// A channel that shapes notifications its own way and hands them over,
 /// e.g. to a mail server or a push service.
 pub trait Transport {
     /// The channel this transport serves.
     fn channel(&self) -> Channel;
 
-    /// Sends `notification` (stored as `id`) to `to`. Called once per
+    /// Sends `notification` (stored as `id`) to `to`, offering `actions`
+    /// where the channel can. Called once per
     /// notification and channel, apart from retries after a crash or a
     /// failure, so a transport that can should let its receiver drop
     /// duplicates by `id`.
@@ -28,6 +39,7 @@ pub trait Transport {
         id: Uuid,
         to: &Recipient,
         notification: &Notification,
+        actions: &Actions,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
@@ -56,9 +68,10 @@ impl Transport for AnyTransport {
         id: Uuid,
         to: &Recipient,
         notification: &Notification,
+        actions: &Actions,
     ) -> anyhow::Result<()> {
         match self {
-            Self::Email(t) => t.send(id, to, notification).await,
+            Self::Email(t) => t.send(id, to, notification, actions).await,
         }
     }
 }

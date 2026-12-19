@@ -40,6 +40,7 @@ pub fn client(
     imports: Arc<ImportConfig>,
     integrations: Arc<Integrations>,
     mailer: Mailer,
+    web_url: Option<String>,
 ) -> Result<Client, riverqueue::Error> {
     let mut workers = Workers::new();
     workers.add(strava_imports::ReadExportWorker {
@@ -55,9 +56,14 @@ pub fn client(
     workers.add(notifications::DeliverWorker {
         notifier: notifications::Notifier::new(
             db.clone(),
-            vec![notifications::EmailTransport::new(mailer).into()],
+            vec![
+                notifications::EmailTransport::new(mailer)
+                    .with_web_url(web_url)
+                    .into(),
+            ],
         ),
     })?;
+    workers.add(notifications::ResurfaceWorker { db: db.clone() })?;
     Client::builder(db)
         .workers(workers)
         // Jobs running when the app died stay `running` until rescued and

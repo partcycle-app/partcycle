@@ -3824,6 +3824,219 @@
         }
       }
     },
+    "/v1/service-rules/{id}/deferrals": {
+      "get": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "List the inspections that pushed a rule back.",
+        "description": "All deferrals of the rule's component and kind, newest first, also\nthose of earlier cycles (before `status.counted_from`). A rule is\ndeferred a few times per cycle at most, so this is a single page.",
+        "operationId": "list_deferrals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deferrals, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_Deferral"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Push a service rule back after checking the part.",
+        "description": "Records an inspection of the component (\"checked, still fine\") and\npushes the rule's due point back for its current cycle by fixed amounts\nin the units of its intervals (e.g. `extend_distance` for a km rule).\nEvery interval of the rule moves, and one that is overdue first catches\nup to now, so the rule is no longer due afterwards. The next service of\nthe rule's kind starts a fresh cycle without the extension. The rule is\nreminded again when it becomes due again.\n\nAllowed for rules whose `deferral` is `allowed`; `limited` rules\n(safety-relevant work such as bleeding brakes) can move at most half of\neach interval per cycle; for `measure_instead` rules record the\nmeasurement named in `measured_by`.",
+        "operationId": "create_deferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeferral"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Recorded; with the rule's new state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedDeferral"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-rule-deferrals/{id}": {
+      "delete": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Delete a deferral, e.g. one recorded by mistake.",
+        "description": "The rule it pushed back is due as before again.",
+        "operationId": "delete_deferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Deferral id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/strava-imports/{id}": {
       "get": {
         "tags": [
@@ -4793,6 +5006,274 @@
           }
         }
       }
+    },
+    "/v1/notifications/{id}": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Get a notification.",
+        "description": "For the page an email's \"remind me later\" link opens (with `token`),\nand later an inbox in the apps.",
+        "operationId": "get_notification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Notification id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from a link in the delivered message, instead of a session.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Neither a valid session nor a valid `token`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/v1/notifications/{id}/snooze": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Remind me later.",
+        "description": "Puts a notification off until `until`, all of it or only some `items`\n(e.g. one of several due parts). Nothing else changes: a due\nservice rule stays due. At that time the notification comes again on the\nuser's channels as a new notification with the current state (e.g. only\nthe rules still due, with their usage by then), or not at all if nothing\napplies any more. Snoozing again before then moves the time. Works with\na session or with the `token` from a link in the delivered message.",
+        "operationId": "snooze_notification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Notification id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Snoozed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnoozedNotification"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Neither a valid session nor a valid `token`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_snoozable`: news such as a finished import cannot be put off; `already_resurfaced`: it came back already, snooze the new one",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_until` or `invalid_items`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Undo \"remind me later\".",
+        "description": "For the undo in the confirmation toast: the notification no longer\ncomes again. `409 already_resurfaced` once it came back.",
+        "operationId": "unsnooze_notification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Notification id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from a link in the delivered message, instead of a session.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No longer snoozed"
+          },
+          "401": {
+            "description": "Neither a valid session nor a valid `token`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_resurfaced`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -5657,6 +6138,44 @@
           }
         ]
       },
+      "CreateDeferral": {
+        "type": "object",
+        "properties": {
+          "extend_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres. Intervals of the rule that are left out move by the same\nshare of their length as the largest one given.",
+            "minimum": 1
+          },
+          "extend_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds.",
+            "minimum": 1
+          },
+          "extend_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 1
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the inspection found, e.g. \"tread still fine, no cuts\"."
+          }
+        }
+      },
       "CreateLoginCode": {
         "type": "object",
         "required": [
@@ -5892,6 +6411,26 @@
           }
         }
       },
+      "CreatedDeferral": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Deferral"
+          },
+          {
+            "type": "object",
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "$ref": "#/components/schemas/ServiceRule",
+                "description": "The rule, now pushed back."
+              }
+            }
+          }
+        ],
+        "description": "A new deferral with the rule's state after it."
+      },
       "CurrentMount": {
         "type": "object",
         "description": "The mount a component currently hangs on (open, without end).",
@@ -5926,6 +6465,144 @@
           "2027-03-01"
         ]
       },
+      "Deferral": {
+        "type": "object",
+        "description": "An inspection after which the user pushed a rule's due point back.",
+        "required": [
+          "id",
+          "component_id",
+          "kind",
+          "inspected_at",
+          "used_distance",
+          "used_moving_time",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "component_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The bike or component that was inspected."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The service kind of the rule it pushed back, e.g. `sealant_refresh`.",
+            "example": "sealant_refresh"
+          },
+          "inspected_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "extend_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres added to the distance interval for the current cycle. Where\nthe rule was overdue, this includes the overdue part, so the new due\npoint lies ahead of the inspection."
+          },
+          "extend_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds added to the moving time interval."
+          },
+          "extend_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days added to the days interval."
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The rule's intervals at the inspection."
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "used_distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres ridden in the cycle up to the inspection."
+          },
+          "used_moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds ridden in the cycle up to the inspection."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "DeferralPolicy": {
+        "type": "string",
+        "description": "Whether a rule's due point may be pushed back after an inspection.\nDecided by the kind of rule (component type and service kind), not per\ncomponent.",
+        "enum": [
+          "allowed",
+          "limited",
+          "measure_instead"
+        ]
+      },
+      "Deferred": {
+        "type": "object",
+        "description": "How far deferrals pushed a rule's due point back in its current cycle.",
+        "required": [
+          "count",
+          "distance",
+          "moving_time",
+          "days"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Number of deferrals since `counted_from`."
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres added to the distance interval."
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds added to the moving time interval."
+          },
+          "days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days added to the days interval."
+          }
+        }
+      },
       "DisassembleComponent": {
         "type": "object",
         "required": [
@@ -5935,6 +6612,43 @@
           "at": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "When it was taken apart."
+          }
+        }
+      },
+      "DueItem": {
+        "type": "object",
+        "description": "One due service rule.",
+        "required": [
+          "component",
+          "kind",
+          "details"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The rule, to look at it again when the user snoozed the reminder.\nMissing in reminders from before snoozing existed."
+          },
+          "component": {
+            "type": "string"
+          },
+          "bike": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bike the component hangs on, if any."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Service kind, e.g. `sealant_refresh`."
+          },
+          "details": {
+            "type": "string",
+            "description": "E.g. `520 of 500 km, 12 of 30 days since 1 Mar 2027`, in the user's\nunit system."
           }
         }
       },
@@ -6383,6 +7097,15 @@
           }
         }
       },
+      "Interval": {
+        "type": "string",
+        "description": "One of a rule's intervals.",
+        "enum": [
+          "distance",
+          "moving_time",
+          "days"
+        ]
+      },
       "KindChannels": {
         "type": "object",
         "description": "Whether a kind goes out on each channel.",
@@ -6400,6 +7123,7 @@
         "description": "One entry per kind of notification.",
         "required": [
           "service_due",
+          "part_worn",
           "activity_conflicts",
           "import_finished"
         ],
@@ -6407,6 +7131,10 @@
           "service_due": {
             "$ref": "#/components/schemas/KindChannels",
             "description": "Service rules that became due. Default: on."
+          },
+          "part_worn": {
+            "$ref": "#/components/schemas/KindChannels",
+            "description": "A measurement shows a part is worn out (e.g. brake pads at 0.5 mm).\nDefault: on."
           },
           "activity_conflicts": {
             "$ref": "#/components/schemas/KindChannels",
@@ -6727,6 +7455,57 @@
           }
         }
       },
+      "Notification": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceDue",
+                "description": "Service rules that became due."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "service_due"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Service rules that became due."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PartWorn",
+                "description": "Parts a measurement shows worn out."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "part_worn"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Parts a measurement shows worn out."
+          }
+        ],
+        "description": "What happened, without any channel in mind. Stored as JSON, tagged\nby kind."
+      },
       "NotificationSettings": {
         "type": "object",
         "description": "The user's notification settings.",
@@ -6742,6 +7521,72 @@
           "kinds": {
             "$ref": "#/components/schemas/Kinds",
             "description": "Each kind of notification per channel. Applies only while the\nchannel itself is enabled; clients show it as off otherwise."
+          }
+        }
+      },
+      "NotificationView": {
+        "type": "object",
+        "description": "A notification sent to the user.",
+        "required": [
+          "id",
+          "content",
+          "created_at",
+          "snoozable",
+          "snooze_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "$ref": "#/components/schemas/Notification",
+            "description": "What it says, tagged by `kind`. For `service_due`, `items` lists the\nrules, each with its `rule_id` to snooze it alone."
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "snoozable": {
+            "type": "boolean",
+            "description": "Whether it can be put off (\"remind me later\")."
+          },
+          "snoozed_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it comes again, if snoozed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snoozed_items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Which items come again; `null`: all."
+          },
+          "resurfaced_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it came again (or was found to no longer apply)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snooze_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many times this was snoozed before (it repeats a snoozed one,\nwhich repeated ...). Clients can drop presets they offer only once."
           }
         }
       },
@@ -7355,6 +8200,121 @@
           }
         }
       },
+      "Page_Deferral": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "An inspection after which the user pushed a rule's due point back.",
+              "required": [
+                "id",
+                "component_id",
+                "kind",
+                "inspected_at",
+                "used_distance",
+                "used_moving_time",
+                "created_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "component_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The bike or component that was inspected."
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "The service kind of the rule it pushed back, e.g. `sealant_refresh`.",
+                  "example": "sealant_refresh"
+                },
+                "inspected_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "extend_distance": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "Metres added to the distance interval for the current cycle. Where\nthe rule was overdue, this includes the overdue part, so the new due\npoint lies ahead of the inspection."
+                },
+                "extend_moving_time": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "Seconds added to the moving time interval."
+                },
+                "extend_days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "Days added to the days interval."
+                },
+                "interval_distance": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "description": "The rule's intervals at the inspection."
+                },
+                "interval_moving_time": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "interval_days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                },
+                "used_distance": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Metres ridden in the cycle up to the inspection."
+                },
+                "used_moving_time": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "Seconds ridden in the cycle up to the inspection."
+                },
+                "notes": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "Page_InterfaceKindEntry": {
         "type": "object",
         "required": [
@@ -7707,6 +8667,7 @@
                 "notify",
                 "starts_at",
                 "created_at",
+                "deferral",
                 "status"
               ],
               "properties": {
@@ -7759,6 +8720,21 @@
                 "created_at": {
                   "$ref": "#/components/schemas/Timestamp"
                 },
+                "deferral": {
+                  "$ref": "#/components/schemas/DeferralPolicy",
+                  "description": "Whether the user may push the due point back after checking the part\n(`POST /v1/service-rules/{id}/deferrals`)."
+                },
+                "measured_by": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MeasurementKind",
+                      "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads, tyres) the part can also be judged by eye, so measuring\nis offered next to \"checked, still fine\"."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "status": {
                   "$ref": "#/components/schemas/RuleStatus"
                 }
@@ -7771,6 +8747,21 @@
               "null"
             ],
             "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "PartWorn": {
+        "type": "object",
+        "description": "One or more parts of a user that reached their wear limit.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WornItem"
+            }
           }
         }
       },
@@ -7949,6 +8940,8 @@
           "counted_from",
           "distance",
           "moving_time",
+          "deferred",
+          "limiting",
           "progress",
           "due"
         ],
@@ -7974,6 +8967,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Seconds ridden since `counted_from`."
+          },
+          "deferred": {
+            "$ref": "#/components/schemas/Deferred",
+            "description": "Pushed back by deferrals in this cycle; added to the intervals below."
           },
           "remaining_distance": {
             "type": [
@@ -8001,6 +8998,10 @@
                 "type": "null"
               }
             ]
+          },
+          "limiting": {
+            "$ref": "#/components/schemas/Interval",
+            "description": "The interval closest to due (largest share used up). Clients offer\ndeferral presets in its unit: kilometres, hours or weeks."
           },
           "progress": {
             "type": "number",
@@ -8127,6 +9128,21 @@
           }
         }
       },
+      "ServiceDue": {
+        "type": "object",
+        "description": "One or more service rules of a user that became due.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DueItem"
+            }
+          }
+        }
+      },
       "ServiceInterval": {
         "type": "object",
         "required": [
@@ -8208,6 +9224,7 @@
           "notify",
           "starts_at",
           "created_at",
+          "deferral",
           "status"
         ],
         "properties": {
@@ -8259,6 +9276,21 @@
           },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "deferral": {
+            "$ref": "#/components/schemas/DeferralPolicy",
+            "description": "Whether the user may push the due point back after checking the part\n(`POST /v1/service-rules/{id}/deferrals`)."
+          },
+          "measured_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeasurementKind",
+                "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads, tyres) the part can also be judged by eye, so measuring\nis offered next to \"checked, still fine\"."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/RuleStatus"
@@ -8349,6 +9381,71 @@
               "$ref": "#/components/schemas/InterfaceKind"
             },
             "description": "Interface kinds that must match for a part to fit, e.g.\n`bearing_size`: the parent offers a standard for this slot, the\npart has one of its own (see `/v1/catalog/items`). Not checked yet."
+          }
+        }
+      },
+      "SnoozeRequest": {
+        "type": "object",
+        "required": [
+          "until"
+        ],
+        "properties": {
+          "until": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When to be reminded again: 15 minutes to 30 days ahead, in whole\nseconds. Clients offer presets such as tomorrow morning or in three\ndays, in the user's time zone."
+          },
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only these items come again (for `service_due`: rule ids from\n`content.items`); the user dealt with the others. Default: all."
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The token from a link in a delivered message (e.g. the email's\n\"remind me later\" link), instead of a session."
+          }
+        }
+      },
+      "SnoozedNotification": {
+        "type": "object",
+        "description": "A notification put off until later.",
+        "required": [
+          "id",
+          "kind",
+          "snoozed_until"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Its kind, e.g. `service_due`.",
+            "example": "service_due"
+          },
+          "snoozed_until": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it comes again, if it still applies then."
+          },
+          "snoozed_items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Which items come again; `null`: all."
           }
         }
       },
@@ -8775,6 +9872,16 @@
               }
             ]
           },
+          "part_worn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateKindChannels"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "activity_conflicts": {
             "oneOf": [
               {
@@ -9047,6 +10154,52 @@
             "$ref": "#/components/schemas/UnitSystem"
           }
         }
+      },
+      "WornItem": {
+        "type": "object",
+        "description": "One worn part.",
+        "required": [
+          "component_id",
+          "component",
+          "measurement",
+          "value",
+          "limit",
+          "unit"
+        ],
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "component": {
+            "type": "string"
+          },
+          "bike": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bike the part hangs on, if any."
+          },
+          "measurement": {
+            "type": "string",
+            "description": "The measurement, e.g. `pad_thickness`."
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "The measured value, in `unit`."
+          },
+          "limit": {
+            "type": "number",
+            "format": "double",
+            "description": "The wear limit it reached, in `unit`."
+          },
+          "unit": {
+            "type": "string",
+            "description": "`mm` or `percent`."
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -9113,6 +10266,10 @@
     {
       "name": "strava-imports",
       "description": "One-off import of a Strava bulk export, with bike mapping"
+    },
+    {
+      "name": "notifications",
+      "description": "Notifications sent to the user: remind me later"
     },
     {
       "name": "notification-settings",

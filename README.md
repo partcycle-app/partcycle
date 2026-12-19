@@ -52,6 +52,7 @@ them, which is what you want locally. Settings:
 | --- | --- | --- |
 | `SMTP_URL` | unset | e.g. `smtps://user:pass@smtp.example.com:465` |
 | `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
+| `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. Unset: emails carry no links |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
 | `SPOOL_DIR` | `<temp dir>/flint-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
 | `STRAVA_IMPORT_MAX_BYTES` | `4294967296` | Largest Strava export accepted (4 GiB) |
