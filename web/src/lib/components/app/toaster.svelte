@@ -1,0 +1,36 @@
+<!-- The toast from showToast(): inverse colours, above the tab bar on mobile. -->
+<script lang="ts">
+	import { dismissToast, toasts } from '#lib/toast.svelte.js';
+
+	async function act(): Promise<void> {
+		const toast = toasts.current;
+		if (toast?.action === undefined) {
+			return;
+		}
+		dismissToast(toast.id);
+		await toast.action.run();
+	}
+</script>
+
+<div
+	role="status"
+	aria-live="polite"
+	class="pointer-events-none fixed inset-x-0 bottom-24 z-40 flex justify-center px-5 lg:bottom-6"
+>
+	{#if toasts.current !== null}
+		<div
+			class="pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-3 rounded-lg bg-foreground py-1 pr-1 pl-4 text-background shadow-lg"
+		>
+			<p class="flex-1">{toasts.current.message}</p>
+			{#if toasts.current.action !== undefined}
+				<button
+					type="button"
+					onclick={act}
+					class="min-h-11 rounded-lg px-3 font-bold underline underline-offset-4 hover:bg-background/10"
+				>
+					{toasts.current.action.label}
+				</button>
+			{/if}
+		</div>
+	{/if}
+</div>

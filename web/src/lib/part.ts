@@ -95,7 +95,12 @@ const pastTense: Record<string, string> = {
 	sealant_refresh: 'Topped up sealant',
 	brake_bleed: 'Bled brakes',
 	replace: 'Replaced',
-	true: 'Trued'
+	truing: 'Trued',
+	pad_check: 'Checked pads',
+	check: 'Checked',
+	hub_service: 'Serviced hub',
+	freehub_service: 'Serviced freehub',
+	overhaul: 'Overhauled'
 };
 
 /** "Waxed", "Topped up sealant"; unknown kinds read "Hub service done". */
