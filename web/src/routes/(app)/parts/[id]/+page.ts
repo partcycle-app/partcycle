@@ -62,7 +62,6 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		part: part.data,
 		bike: bike === null ? null : { id: bike.id, name: bike.name },
 		rules,
-		measurements,
 		history: buildHistory(services, measurements, mounts, nameOf, new Date())
 	};
 };

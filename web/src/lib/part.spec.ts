@@ -6,7 +6,8 @@ import {
 	formatMeasurement,
 	logEntry,
 	ruleButton,
-	ruleTitle
+	ruleTitle,
+	wearGauge
 } from './part';
 
 type ServiceRule = components['schemas']['ServiceRule'];
@@ -159,6 +160,52 @@ describe('logEntry', () => {
 			date: 'Dec 1',
 			text: 'Replaced Chain B on Gravel',
 			part: { id: 'new', name: 'Chain C', isBike: false }
+		});
+	});
+});
+
+describe('wearGauge', () => {
+	const chain = {
+		kind: 'chain_elongation' as const,
+		unit: 'percent',
+		direction: 'grows' as const,
+		new_value: 0,
+		limit: 0.5,
+		first: { value: 0.1, measured_at: '2026-11-02T10:00:00Z' },
+		latest: { value: 0.25, measured_at: '2026-12-10T10:00:00Z' },
+		worn: false
+	};
+
+	it('fills the bar from a new part to the limit', () => {
+		expect(wearGauge(chain, now)).toEqual({
+			label: 'Elongation',
+			value: '0.25 % / 0.50 %',
+			note: 'Measured Dec 10 · warn at 0.40 %',
+			used: 0.5,
+			warnAt: 0.8,
+			status: 'ok'
+		});
+	});
+
+	it('starts shrinking parts at their first measurement', () => {
+		const pads = {
+			...chain,
+			kind: 'pad_thickness' as const,
+			unit: 'mm',
+			direction: 'shrinks' as const,
+			new_value: null,
+			limit: 0.5,
+			first: { value: 4, measured_at: '2026-06-01T10:00:00Z' },
+			latest: { value: 1, measured_at: '2026-12-10T10:00:00Z' }
+		};
+		expect(wearGauge(pads, now)).toMatchObject({ used: 3 / 3.5, status: 'soon' });
+	});
+
+	it('has no bar without a limit and an empty one before measuring', () => {
+		expect(wearGauge({ ...chain, kind: 'tread_depth', limit: null }, now)).toBeNull();
+		expect(wearGauge({ ...chain, first: null, latest: null }, now)).toMatchObject({
+			used: 0,
+			note: 'Not measured yet'
 		});
 	});
 });

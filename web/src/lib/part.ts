@@ -209,3 +209,57 @@ export function logEntry(entry: LogEntry, now: Date): BikeLogEntry {
 			return { ...base, part, text: `Replaced ${entry.replaced.name} on ${entry.parent.name}` };
 	}
 }
+
+type Wear = components['schemas']['Wear'];
+
+export interface WearGauge {
+	label: string;
+	/** "0.25 % / 0.50 %", or the limit alone before the first measurement. */
+	value: string;
+	/** "Measured Dec 10 · warn at 0.40 %" */
+	note: string;
+	/** Share of the way from new (or first measured) to the limit, 0 to 1. */
+	used: number;
+	/** Where "Soon" starts on the bar, as a share. */
+	warnAt: number;
+	status: 'ok' | 'soon' | 'due';
+}
+
+/** Share of the wear range from which the bar shows "Soon", like service rules. */
+const warnShare = 0.8;
+
+/**
+ * The wear bar for one measurement kind: from a new part (or the first
+ * measurement where new parts differ, e.g. pad thickness) to the limit.
+ * `null` without a limit or a starting point; the latest value is then
+ * shown on its own.
+ */
+export function wearGauge(wear: Wear, now: Date): WearGauge | null {
+	const start = wear.new_value ?? wear.first?.value;
+	const { limit } = wear;
+	if (start === undefined || limit === null || limit === undefined || limit === start) {
+		return null;
+	}
+	const label = measurementLabels[wear.kind];
+	const warn = start + (limit - start) * warnShare;
+	const latest = wear.latest;
+	if (latest === null || latest === undefined) {
+		return {
+			label,
+			value: `limit ${formatMeasurement(wear.kind, limit)}`,
+			note: 'Not measured yet',
+			used: 0,
+			warnAt: warnShare,
+			status: 'ok'
+		};
+	}
+	const used = (latest.value - start) / (limit - start);
+	return {
+		label,
+		value: `${formatMeasurement(wear.kind, latest.value)} / ${formatMeasurement(wear.kind, limit)}`,
+		note: `Measured ${formatShortDate(new Date(latest.measured_at), now)} · warn at ${formatMeasurement(wear.kind, warn)}`,
+		used: Math.min(Math.max(used, 0), 1),
+		warnAt: warnShare,
+		status: wear.worn || used >= 1 ? 'due' : used >= warnShare ? 'soon' : 'ok'
+	};
+}

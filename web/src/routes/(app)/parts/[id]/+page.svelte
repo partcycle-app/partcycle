@@ -8,13 +8,19 @@
 		RulerIcon,
 		WrenchIcon
 	} from 'phosphor-svelte';
-	import { SvelteMap } from 'svelte/reactivity';
 	import { partLabel } from '#lib/bike.js';
 	import { StatusChip } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatHours, formatMonthYear, formatShortDate } from '#lib/format.js';
 	import { ruleDetail, statusOf } from '#lib/garage.js';
-	import { formatMeasurement, measurementLabels, ruleButton, ruleTitle } from '#lib/part.js';
+	import {
+		formatMeasurement,
+		measurementLabels,
+		ruleButton,
+		ruleTitle,
+		wearGauge
+	} from '#lib/part.js';
+	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -54,17 +60,7 @@
 			)
 	);
 
-	// Latest value per measured kind (the API lists newest first, but don't rely on it).
-	const latest = $derived.by(() => {
-		const byKind = new SvelteMap<string, (typeof data.measurements)[number]>();
-		for (const m of data.measurements) {
-			const seen = byKind.get(m.kind);
-			if (seen === undefined || seen.measured_at < m.measured_at) {
-				byKind.set(m.kind, m);
-			}
-		}
-		return [...byKind.values()];
-	});
+	const wear = $derived(part.wear.map((entry) => ({ entry, gauge: wearGauge(entry, now) })));
 
 	function action(name: 'service' | 'swap' | 'unmount', kind?: string): string {
 		const path = resolve('/(app)/parts/[id]/[action=action]', { id: part.id, action: name });
@@ -116,16 +112,61 @@
 		</div>
 	</dl>
 
-	{#each latest as m (m.id)}
-		<div class="flex items-center justify-between gap-3 rounded-lg border bg-card p-4">
-			<div>
-				<p class="font-semibold">{measurementLabels[m.kind]}</p>
-				<p class="text-small text-muted-foreground">
-					Measured {formatShortDate(new Date(m.measured_at), now)}
+	{#each wear as { entry, gauge } (entry.kind)}
+		{#if gauge !== null}
+			<div class="flex flex-col gap-2 rounded-lg border bg-card p-4">
+				<div class="flex items-center justify-between gap-3">
+					<p class="font-semibold">{gauge.label}</p>
+					<p class="font-mono font-bold tabular-nums">{gauge.value}</p>
+				</div>
+				<svg
+					role="meter"
+					aria-label={`${gauge.label} wear`}
+					aria-valuemin={0}
+					aria-valuemax={100}
+					aria-valuenow={Math.round(gauge.used * 100)}
+					aria-valuetext={`${String(Math.round(gauge.used * 100))} % of the limit`}
+					viewBox="0 -3 100 16"
+					preserveAspectRatio="none"
+					class="h-4 w-full overflow-visible"
+				>
+					<rect width="100" height="10" rx="1.5" class="fill-track" />
+					<rect
+						width={gauge.used * 100}
+						height="10"
+						rx="1.5"
+						class={cn(
+							gauge.status === 'due' && 'fill-status-due-border',
+							gauge.status === 'soon' && 'fill-status-soon-border',
+							gauge.status === 'ok' && 'fill-gauge'
+						)}
+					/>
+					<line
+						x1={gauge.warnAt * 100}
+						x2={gauge.warnAt * 100}
+						y1="-3"
+						y2="13"
+						stroke-width="2"
+						stroke-dasharray="3 2"
+						vector-effect="non-scaling-stroke"
+						class="stroke-status-soon-border"
+					/>
+				</svg>
+				<p class="text-small text-muted-foreground">{gauge.note}</p>
+			</div>
+		{:else if entry.latest !== null && entry.latest !== undefined}
+			<div class="flex items-center justify-between gap-3 rounded-lg border bg-card p-4">
+				<div>
+					<p class="font-semibold">{measurementLabels[entry.kind]}</p>
+					<p class="text-small text-muted-foreground">
+						Measured {formatShortDate(new Date(entry.latest.measured_at), now)}
+					</p>
+				</div>
+				<p class="font-mono text-lead font-bold tabular-nums">
+					{formatMeasurement(entry.kind, entry.latest.value)}
 				</p>
 			</div>
-			<p class="font-mono text-lead font-bold tabular-nums">{formatMeasurement(m.kind, m.value)}</p>
-		</div>
+		{/if}
 	{/each}
 
 	{#each rules as { rule, status } (rule.id)}
