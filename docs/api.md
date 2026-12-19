@@ -217,6 +217,17 @@ activities and mount intervals.
   the bike with the tree of components currently mounted on it, each with its
   usage, ordered by slot, so a bike screen needs one call. At most one bike is the default
   (`is_default`); setting it on one bike clears it on the others.
+  `bike_type` (`road`, `gravel`, `hardtail`, `full_suspension`, or `null`
+  until set, e.g. after the Strava import) tells clients which outline to
+  draw.
+- `GET /v1/bikes/{id}/log` is the bike's history, newest first and paged:
+  services (with their measurements), measurements taken on their own, and
+  mount changes (`mounted`, `unmounted`, and `replaced` where one part took
+  another's slot at the same moment). Entries are told apart by `kind`. A
+  part counts only while it hung below the bike, so a chain that rotates
+  between bikes shows each waxing on the bike it was on at the time. The
+  log is a read-only view, not a collection: entries are changed through
+  their own resources (`/v1/services`, `/v1/measurements`, `/v1/mounts`).
 - `/v1/components` are all other parts. `POST` can mount the new component
   in the same call (`mount: {parent_id, slot, mounted_at}`).
 - Setting `retired_at` closes the open mounts of the component and of

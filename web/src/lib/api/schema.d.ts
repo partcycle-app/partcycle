@@ -187,6 +187,28 @@ export interface paths {
 		patch: operations['update_bike'];
 		trace?: never;
 	};
+	'/v1/bikes/{id}/log': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get the log of a bike.
+		 * @description Services, measurements and mount changes on the bike and on every part
+		 *     while it hung below the bike, newest first. Parts that have since moved
+		 *     to another bike or into stock keep their entries from their time here.
+		 */
+		get: operations['get_bike_log'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/catalog/types': {
 		parameters: {
 			query?: never;
@@ -1136,6 +1158,7 @@ export interface components {
 			retired_at?: components['schemas']['Timestamp'] | null;
 			notes?: string | null;
 			created_at: components['schemas']['Timestamp'];
+			bike_type?: components['schemas']['BikeType'] | null;
 			/**
 			 * @description New activities go to the default bike unless the client picks a bike
 			 *     or leaves them unassigned.
@@ -1164,6 +1187,11 @@ export interface components {
 			 */
 			retired?: boolean;
 		};
+		/**
+		 * @description What kind of bike it is; clients draw the matching outline.
+		 * @enum {string}
+		 */
+		BikeType: 'road' | 'gravel' | 'hardtail' | 'full_suspension';
 		/** @description A model or consumable in the catalog. */
 		CatalogItem: {
 			/** Format: uuid */
@@ -1367,6 +1395,7 @@ export interface components {
 		CreateBike: components['schemas']['NewFields'] & {
 			/** @description Make this the default bike; any other default bike loses the flag. */
 			is_default?: boolean;
+			bike_type?: components['schemas']['BikeType'] | null;
 		};
 		CreateComponent: components['schemas']['NewFields'] & {
 			/**
@@ -1834,6 +1863,77 @@ export interface components {
 					/** @enum {string} */
 					method: 'api_key';
 			  };
+		/** @description One entry in a bike's log. */
+		LogEntry: components['schemas']['LogEvent'] & {
+			/**
+			 * Format: uuid
+			 * @description Id of the service, measurement or mount (for `replaced`, the mount of
+			 *     the new part). Unique within the log together with `at`.
+			 */
+			id: string;
+			at: components['schemas']['Timestamp'];
+		};
+		/** @description What happened, by `kind`. */
+		LogEvent:
+			| {
+					/** @description The serviced bike or part. */
+					component: components['schemas']['LogPart'];
+					service: components['schemas']['Service'];
+					/** @enum {string} */
+					kind: 'service';
+			  }
+			| {
+					component: components['schemas']['LogPart'];
+					measurement: components['schemas']['Measurement'];
+					/** @enum {string} */
+					kind: 'measurement';
+			  }
+			| {
+					component: components['schemas']['LogPart'];
+					/** @description The bike or part it was mounted on. */
+					parent: components['schemas']['LogPart'];
+					/** @example chain */
+					slot: string;
+					/** @enum {string} */
+					kind: 'mounted';
+			  }
+			| {
+					component: components['schemas']['LogPart'];
+					/** @description The bike or part it came off. */
+					parent: components['schemas']['LogPart'];
+					/** @example chain */
+					slot: string;
+					/** @enum {string} */
+					kind: 'unmounted';
+			  }
+			| {
+					/** @description The part now in the slot. */
+					component: components['schemas']['LogPart'];
+					/** @description The part that came off. */
+					replaced: components['schemas']['LogPart'];
+					/**
+					 * Format: uuid
+					 * @description The mount of the part that came off.
+					 */
+					replaced_mount_id: string;
+					parent: components['schemas']['LogPart'];
+					/** @example chain */
+					slot: string;
+					/** @enum {string} */
+					kind: 'replaced';
+			  };
+		/** @description A bike or component as named in a log entry. */
+		LogPart: {
+			/** Format: uuid */
+			id: string;
+			/**
+			 * @description Component type key; `bike` for the bike itself.
+			 * @example chain
+			 */
+			type: string;
+			/** @example Chain A */
+			name: string;
+		};
 		LoginCode: {
 			/** Format: uuid */
 			id: string;
@@ -2098,6 +2198,7 @@ export interface components {
 				retired_at?: components['schemas']['Timestamp'] | null;
 				notes?: string | null;
 				created_at: components['schemas']['Timestamp'];
+				bike_type?: components['schemas']['BikeType'] | null;
 				/**
 				 * @description New activities go to the default bike unless the client picks a bike
 				 *     or leaves them unassigned.
@@ -2293,6 +2394,19 @@ export interface components {
 				/** @description In display order. */
 				standards: components['schemas']['InterfaceStandard'][];
 			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
+		Page_LogEntry: {
+			items: (components['schemas']['LogEvent'] & {
+				/**
+				 * Format: uuid
+				 * @description Id of the service, measurement or mount (for `replaced`, the mount of
+				 *     the new part). Unique within the log together with `at`.
+				 */
+				id: string;
+				at: components['schemas']['Timestamp'];
+			})[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
@@ -2936,6 +3050,7 @@ export interface components {
 		UpdateBike: components['schemas']['FieldsPatch'] & {
 			/** @description `true` makes this the default bike and clears the flag on any other. */
 			is_default?: boolean | null;
+			bike_type?: components['schemas']['BikeType'] | null;
 		};
 		UpdateChannelSetting: {
 			enabled?: boolean | null;
@@ -3847,6 +3962,70 @@ export interface operations {
 				};
 			};
 			/** @description Validation failed; `invalid_interval` if `retired_at` is before an open mount began */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_bike_log: {
+		parameters: {
+			query?: {
+				/** @description Items per page, 1 to 200. */
+				limit?: number;
+				/** @description `next_cursor` of the previous page. */
+				cursor?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Bike id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Log entries, newest first */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_LogEntry'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `invalid_query` or `invalid_cursor` */
 			422: {
 				headers: {
 					[name: string]: unknown;

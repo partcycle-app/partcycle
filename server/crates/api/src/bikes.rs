@@ -20,7 +20,7 @@ use crate::{
         ComponentNode, Fields, FieldsPatch, NewFields, Status, close_open_mounts, mounted_tree,
     },
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::{Day, Timestamp},
+    fields::{Day, Timestamp, nullable},
     pagination::{Page, PageParams},
     usage::{self, Usage},
 };
@@ -29,6 +29,40 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_bikes, create_bike))
         .routes(routes!(get_bike, update_bike, delete_bike))
+}
+
+/// What kind of bike it is; clients draw the matching outline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BikeType {
+    Road,
+    Gravel,
+    /// Mountain bike with front suspension only.
+    Hardtail,
+    /// Mountain bike with front and rear suspension.
+    FullSuspension,
+}
+
+impl BikeType {
+    pub const ALL: [Self; 4] = [
+        Self::Road,
+        Self::Gravel,
+        Self::Hardtail,
+        Self::FullSuspension,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Road => "road",
+            Self::Gravel => "gravel",
+            Self::Hardtail => "hardtail",
+            Self::FullSuspension => "full_suspension",
+        }
+    }
+
+    fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.as_str() == raw)
+    }
 }
 
 /// A bike with its total usage.
@@ -49,6 +83,8 @@ pub struct Bike {
     pub retired_at: Option<Timestamp>,
     pub notes: Option<String>,
     pub created_at: Timestamp,
+    /// `null` until the user picks one, e.g. for bikes from the Strava import.
+    pub bike_type: Option<BikeType>,
     /// New activities go to the default bike unless the client picks a bike
     /// or leaves them unassigned.
     pub is_default: bool,
@@ -78,12 +114,17 @@ struct BikeRow {
     retired_at: Option<OffsetDateTime>,
     notes: Option<String>,
     created_at: OffsetDateTime,
+    bike_type: Option<String>,
     is_default: bool,
 }
 
 impl BikeRow {
-    fn into_bike(self, usage: Usage) -> Bike {
-        Bike {
+    fn into_bike(self, usage: Usage) -> Result<Bike, ApiError> {
+        let bike_type = self
+            .bike_type
+            .map(|t| BikeType::parse(&t).ok_or_else(|| anyhow::anyhow!("unknown bike type {t:?}")))
+            .transpose()?;
+        Ok(Bike {
             id: self.id,
             name: self.name,
             brand: self.brand,
@@ -95,15 +136,16 @@ impl BikeRow {
             retired_at: self.retired_at.map(Timestamp),
             notes: self.notes,
             created_at: self.created_at.into(),
+            bike_type,
             is_default: self.is_default,
             usage,
-        }
+        })
     }
 }
 
 const BIKE_SELECT: &str = "SELECT c.id, c.name, c.brand, c.model, c.purchased_at, \
      c.price::text AS price, c.initial_distance, c.initial_moving_time, c.retired_at, c.notes, \
-     c.created_at, COALESCE(bp.is_default, false) AS is_default \
+     c.created_at, bp.bike_type, COALESCE(bp.is_default, false) AS is_default \
      FROM component c LEFT JOIN bike_profile bp ON bp.component_id = c.id \
      WHERE c.type = 'bike' AND c.user_id = $1";
 
@@ -119,7 +161,7 @@ async fn load_bike(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<Bik
         .unwrap_or_default();
     let components = mounted_tree(db, user_id, id).await?;
     Ok(BikeDetail {
-        bike: row.into_bike(usage),
+        bike: row.into_bike(usage)?,
         components,
     })
 }
@@ -149,6 +191,23 @@ async fn set_default(
     )
     .bind(id)
     .bind(is_default)
+    .execute(&mut *db)
+    .await?;
+    Ok(())
+}
+
+/// Sets or clears the bike type.
+async fn set_bike_type(
+    db: &mut PgConnection,
+    id: Uuid,
+    bike_type: Option<BikeType>,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "INSERT INTO bike_profile (component_id, bike_type) VALUES ($1, $2)
+         ON CONFLICT (component_id) DO UPDATE SET bike_type = EXCLUDED.bike_type",
+    )
+    .bind(id)
+    .bind(bike_type.map(BikeType::as_str))
     .execute(&mut *db)
     .await?;
     Ok(())
@@ -208,7 +267,7 @@ async fn list_bikes(
             let u = usage.get(&row.id).copied().unwrap_or_default();
             row.into_bike(u)
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     Ok(Json(Page::new(bikes, limit, |b| b.id.to_string())))
 }
 
@@ -219,6 +278,8 @@ struct CreateBike {
     /// Make this the default bike; any other default bike loses the flag.
     #[serde(default)]
     is_default: bool,
+    #[serde(default)]
+    bike_type: Option<BikeType>,
 }
 
 /// Create a bike.
@@ -241,6 +302,7 @@ async fn create_bike(
     let mut tx = state.db.begin().await?;
     let id = fields.insert(&mut *tx, auth.user_id, "bike", None).await?;
     set_default(&mut tx, auth.user_id, id, req.is_default).await?;
+    set_bike_type(&mut tx, id, req.bike_type).await?;
     let bike = load_bike(&mut tx, auth.user_id, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(bike)))
@@ -272,6 +334,10 @@ struct UpdateBike {
     fields: FieldsPatch,
     /// `true` makes this the default bike and clears the flag on any other.
     is_default: Option<bool>,
+    /// `null` clears it.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<BikeType>)]
+    bike_type: Option<Option<BikeType>>,
 }
 
 /// Update a bike (JSON merge patch).
@@ -303,6 +369,9 @@ async fn update_bike(
     }
     if let Some(is_default) = req.is_default {
         set_default(&mut tx, auth.user_id, id, is_default).await?;
+    }
+    if let Some(bike_type) = req.bike_type {
+        set_bike_type(&mut tx, id, bike_type).await?;
     }
     let bike = load_bike(&mut tx, auth.user_id, id).await?;
     tx.commit().await?;
