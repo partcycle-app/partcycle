@@ -37,6 +37,7 @@ use crate::{auth::SESSION_COOKIE, error::Problem};
         (name = "measurements", description = "Measured wear, such as chain elongation or tread depth"),
         (name = "activities", description = "Rides as slim summaries: entered by hand or imported, assigned to a bike"),
         (name = "strava-imports", description = "One-off import of a Strava bulk export, with bike mapping"),
+        (name = "notifications", description = "Notifications sent to the user: remind me later"),
         (name = "notification-settings", description = "Which channels (email, later push) the user gets each kind of notification on"),
         (name = "integrations", description = "Linking accounts at other services (Intervals.icu) that rides come from automatically"),
     ),

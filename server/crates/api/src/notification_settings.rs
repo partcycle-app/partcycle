@@ -53,6 +53,9 @@ pub struct ChannelSetting {
 pub struct Kinds {
     /// Service rules that became due. Default: on.
     pub service_due: KindChannels,
+    /// A measurement shows a part is worn out (e.g. brake pads at 0.5 mm).
+    /// Default: on.
+    pub part_worn: KindChannels,
     /// Imported rides that overlap others and wait to be resolved. Default: on.
     pub activity_conflicts: KindChannels,
     /// A long-running import, such as a Strava export, finished. Default: off.
@@ -96,6 +99,8 @@ pub struct UpdateChannelSetting {
 pub struct UpdateKinds {
     #[serde(default)]
     pub service_due: Option<UpdateKindChannels>,
+    #[serde(default)]
+    pub part_worn: Option<UpdateKindChannels>,
     #[serde(default)]
     pub activity_conflicts: Option<UpdateKindChannels>,
     #[serde(default)]
@@ -151,6 +156,7 @@ async fn update_settings(
     let kinds = req.kinds.unwrap_or_default();
     for (kind, change) in [
         (Kind::ServiceDue, kinds.service_due),
+        (Kind::PartWorn, kinds.part_worn),
         (Kind::ActivityConflicts, kinds.activity_conflicts),
         (Kind::ImportFinished, kinds.import_finished),
     ] {
@@ -273,6 +279,7 @@ async fn load(db: &mut PgConnection, user_id: Uuid) -> sqlx::Result<Notification
         },
         kinds: Kinds {
             service_due: kind(Kind::ServiceDue),
+            part_worn: kind(Kind::PartWorn),
             activity_conflicts: kind(Kind::ActivityConflicts),
             import_finished: kind(Kind::ImportFinished),
         },
