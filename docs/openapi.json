@@ -1046,7 +1046,7 @@
           "bikes"
         ],
         "summary": "Get the log of a bike.",
-        "description": "Services, measurements and mount changes on the bike and on every part\nwhile it hung below the bike, newest first. Parts that have since moved\nto another bike or into stock keep their entries from their time here.",
+        "description": "Services, measurements and mount changes of the bike and of every part\nmounted on it now, newest first, wherever they happened. A part that\ncomes off takes its entries along. `bike` on each entry names the bike\nthe part was on at the time.",
         "operationId": "get_bike_log",
         "parameters": [
           {
@@ -7362,6 +7362,17 @@
               },
               "at": {
                 "$ref": "#/components/schemas/Timestamp"
+              },
+              "bike": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LogPart",
+                    "description": "The bike the part was on at the time (for mount changes: the bike\nof the parent); `null` if it was in stock. Differs from the bike\nasked for when a part brought its history from another bike."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -7419,7 +7430,7 @@
           },
           {
             "type": "object",
-            "description": "A part was mounted on the bike or on a part below it.",
+            "description": "The part was mounted on a bike or another part.",
             "required": [
               "component",
               "parent",
@@ -7448,7 +7459,7 @@
           },
           {
             "type": "object",
-            "description": "A part came off the bike or off a part below it.",
+            "description": "The part came off a bike or another part.",
             "required": [
               "component",
               "parent",
@@ -7477,7 +7488,7 @@
           },
           {
             "type": "object",
-            "description": "A part was swapped for another one in the same place.",
+            "description": "The part was mounted in place of another one, at the same moment\n(what `replace` records).",
             "required": [
               "component",
               "replaced",
@@ -7493,7 +7504,7 @@
               },
               "replaced": {
                 "$ref": "#/components/schemas/LogPart",
-                "description": "The part that came off."
+                "description": "The part that came off; its history is no longer in this log."
               },
               "replaced_mount_id": {
                 "type": "string",
@@ -8740,6 +8751,17 @@
                     },
                     "at": {
                       "$ref": "#/components/schemas/Timestamp"
+                    },
+                    "bike": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/LogPart",
+                          "description": "The bike the part was on at the time (for mount changes: the bike\nof the parent); `null` if it was in stock. Differs from the bike\nasked for when a part brought its history from another bike."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
