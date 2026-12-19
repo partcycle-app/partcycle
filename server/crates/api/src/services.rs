@@ -100,6 +100,13 @@ impl MeasurementKind {
         }
     }
 
+    /// Whether wear shows to the eye well enough to judge the part without
+    /// measuring (pad material, tread); chain elongation and rotor
+    /// thickness need a tool.
+    pub fn visible(self) -> bool {
+        matches!(self, Self::PadThickness | Self::TreadDepth)
+    }
+
     /// Largest plausible value, to catch typos such as a missing comma.
     fn max(self) -> f64 {
         match self {

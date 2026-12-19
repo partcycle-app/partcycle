@@ -80,10 +80,13 @@ async fn pushes_the_due_point_back_for_the_cycle(db: PgPool) {
         .unwrap();
     assert_eq!(notifications(&db).await, 1);
 
-    // 20 km over: 10 % (50 km) counts from here, so 70 km in all.
+    // 20 km over: +50 km counts from here, so 70 km in all.
     let path = format!("/v1/service-rules/{}/deferrals", id(&rule));
     let reply = client
-        .post(&path, json!({"percent": 10, "notes": "  runs quiet  "}))
+        .post(
+            &path,
+            json!({"extend_distance": 50_000, "notes": "  runs quiet  "}),
+        )
         .await;
     assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.body);
     let deferral = reply.body;
@@ -170,11 +173,7 @@ async fn amounts_move_the_other_intervals_by_the_same_share(db: PgPool) {
 
     for (body, code) in [
         (json!({}), "no_extension"),
-        (
-            json!({"percent": 10, "extend_days": 3}),
-            "percent_and_amounts",
-        ),
-        (json!({"percent": 0}), "invalid_percent"),
+        (json!({"extend_days": -3}), "invalid_extension"),
         (json!({"extend_moving_time": 3600}), "interval_not_on_rule"),
         (json!({"extend_distance": 0}), "invalid_extension"),
     ] {
@@ -207,7 +206,7 @@ async fn kind_of_rule_decides_whether_it_can_move(db: PgPool) {
     let reply = client
         .post(
             &format!("/v1/service-rules/{}/deferrals", id(&replace)),
-            json!({"percent": 10}),
+            json!({"extend_distance": 100_000}),
         )
         .await;
     assert_eq!(reply.status, StatusCode::CONFLICT);
@@ -227,10 +226,10 @@ async fn kind_of_rule_decides_whether_it_can_move(db: PgPool) {
         .await;
     assert_eq!(bleed["deferral"], "limited");
     let path = format!("/v1/service-rules/{}/deferrals", id(&bleed));
-    let first = client.post(&path, json!({"percent": 25})).await;
+    let first = client.post(&path, json!({"extend_days": 92})).await;
     assert_eq!(first.status, StatusCode::CREATED, "{:?}", first.body);
     assert_eq!(first.body["extend_days"], 92);
-    let second = client.post(&path, json!({"percent": 25})).await;
+    let second = client.post(&path, json!({"extend_days": 92})).await;
     assert_eq!(second.status, StatusCode::CONFLICT);
     assert_eq!(second.code(), "deferral_limit");
     let small = client.post(&path, json!({"extend_days": 90})).await;
@@ -251,7 +250,7 @@ async fn kind_of_rule_decides_whether_it_can_move(db: PgPool) {
     let reply = client
         .post(
             &format!("/v1/service-rules/{}/deferrals", id(&future)),
-            json!({"percent": 10}),
+            json!({"extend_distance": 100_000}),
         )
         .await;
     assert_eq!(reply.status, StatusCode::CONFLICT);
@@ -271,13 +270,18 @@ async fn deleting_undoes_and_stays_private(db: PgPool) {
         .await;
     ride(&db, &id(&bike), "2025-06-02T10:00:00Z", 520).await;
     let path = format!("/v1/service-rules/{}/deferrals", id(&rule));
-    let deferral = client.create(&path, json!({"percent": 25})).await;
+    let deferral = client
+        .create(&path, json!({"extend_distance": 125_000}))
+        .await;
     assert_eq!(deferral["rule"]["status"]["due"], false);
 
     let other = client.other_user("other@example.com").await;
     assert_eq!(other.get(&path).await.status, StatusCode::NOT_FOUND);
     assert_eq!(
-        other.post(&path, json!({"percent": 25})).await.status,
+        other
+            .post(&path, json!({"extend_distance": 125_000}))
+            .await
+            .status,
         StatusCode::NOT_FOUND
     );
     let one = format!("/v1/service-rule-deferrals/{}", id(&deferral));
@@ -293,7 +297,9 @@ async fn deleting_undoes_and_stays_private(db: PgPool) {
     assert_eq!(client.delete(&one).await.status, StatusCode::NOT_FOUND);
 
     // Deleting the rule keeps the record of the inspection.
-    client.create(&path, json!({"percent": 25})).await;
+    client
+        .create(&path, json!({"extend_distance": 125_000}))
+        .await;
     client
         .delete(&format!("/v1/service-rules/{}", id(&rule)))
         .await;

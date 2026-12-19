@@ -3892,7 +3892,7 @@
           "service-rules"
         ],
         "summary": "Push a service rule back after checking the part.",
-        "description": "Records an inspection of the component (\"checked, still fine\") and\npushes the rule's due point back for its current cycle, either by a\nshare of each interval (`percent`, e.g. 10 or 25) or by fixed amounts.\nEvery interval of the rule moves, and one that is overdue first catches\nup to now, so the rule is no longer due afterwards. The next service of\nthe rule's kind starts a fresh cycle without the extension. The rule is\nreminded again when it becomes due again.\n\nAllowed for rules whose `deferral` is `allowed`; `limited` rules\n(safety-relevant work such as bleeding brakes) can move at most half of\neach interval per cycle; for `measure_instead` rules record the\nmeasurement named in `measured_by`.",
+        "description": "Records an inspection of the component (\"checked, still fine\") and\npushes the rule's due point back for its current cycle by fixed amounts\nin the units of its intervals (e.g. `extend_distance` for a km rule).\nEvery interval of the rule moves, and one that is overdue first catches\nup to now, so the rule is no longer due afterwards. The next service of\nthe rule's kind starts a fresh cycle without the extension. The rule is\nreminded again when it becomes due again.\n\nAllowed for rules whose `deferral` is `allowed`; `limited` rules\n(safety-relevant work such as bleeding brakes) can move at most half of\neach interval per cycle; for `measure_instead` rules record the\nmeasurement named in `measured_by`.",
         "operationId": "create_deferral",
         "parameters": [
           {
@@ -3948,7 +3948,7 @@
             }
           },
           "409": {
-            "description": "`measure_instead`: wear of this part is measured, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead",
+            "description": "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3958,7 +3958,7 @@
             }
           },
           "422": {
-            "description": "`no_extension`, `percent_and_amounts`, `invalid_percent`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes`",
+            "description": "`no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6141,17 +6141,6 @@
       "CreateDeferral": {
         "type": "object",
         "properties": {
-          "percent": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Push every interval of the rule back by this share of it, 1 to 100,\ne.g. `10` or `25`. Instead of the `extend_*` fields.",
-            "example": 25,
-            "maximum": 100,
-            "minimum": 1
-          },
           "extend_distance": {
             "type": [
               "integer",
@@ -8711,7 +8700,7 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/MeasurementKind",
-                      "description": "With `deferral` `measure_instead`: the measurement that tells whether\nthe part is still fine."
+                      "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads, tyres) the part can also be judged by eye, so measuring\nis offered next to \"checked, still fine\"."
                     },
                     {
                       "type": "null"
@@ -9253,7 +9242,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MeasurementKind",
-                "description": "With `deferral` `measure_instead`: the measurement that tells whether\nthe part is still fine."
+                "description": "The measurement that tells whether the part is still fine. With\n`deferral` `measure_instead` it replaces a deferral; with `allowed`\n(brake pads, tyres) the part can also be judged by eye, so measuring\nis offered next to \"checked, still fine\"."
               },
               {
                 "type": "null"
