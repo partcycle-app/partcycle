@@ -332,8 +332,9 @@ largest share of an interval used up, `1.0` = due) and `due`.
 **Templates.** `GET /v1/service-rule-templates` (filter `component_type`)
 lists suggested rules from maker guidance, each with its `source_url`, e.g.
 `chain_wax` (every 400 km), `tire_sealant` (every 90 days),
-`pads_check` (monthly; recorded as a `pad_check` service with a
-`pad_thickness` measurement) and `bike_brake_bleed` (yearly). Clients offer them when a part is added;
+`pads_check` (every 500 km, our own estimate: pads wear with braking, not
+time; recorded as a `pad_check` service, with a `pad_thickness`
+measurement where the user measures) and `bike_brake_bleed` (yearly). Clients offer them when a part is added;
 nothing is created automatically. `POST /v1/service-rules` with
 `"template": "chain_wax"` takes `kind` and the intervals from it; intervals
 in the request replace all of the template's (`unknown_template`,
@@ -352,10 +353,9 @@ created from a template uses the same intervals.
 is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's
 due point back for its current cycle, by fixed amounts
 (`extend_distance`, `extend_moving_time`, `extend_days`; intervals left
-out move by the same share as the largest given one) or by a share of each
-interval (`{"percent": 25}`). Clients offer presets in the unit of the
-interval closest to due, `status.limiting` (`distance`, `moving_time` or
-`days`), rather than percentages: kilometres or miles for distance, hours
+out move by the same share as the largest given one). Clients offer presets
+in the unit of the interval closest to due, `status.limiting` (`distance`,
+`moving_time` or `days`): kilometres or miles for distance, hours
 for moving time (suspension), weeks or a month for days (sealant:
 `extend_days` 7, 14, 30). An
 interval that is already overdue first catches up to now, so the rule is
@@ -377,11 +377,15 @@ service kind), shown as `deferral` on every rule:
 - `allowed`: any number of times.
 - `limited`: safety-relevant work (`brake_bleed`) moves at most half of
   each interval per cycle in total (`409 deferral_limit`).
-- `measure_instead`: wear of the part is measured objectively, so a
-  `replace` or check rule (`check`, `*_check`) on a chain, tyre, brake pads
-  or rotor takes a measurement (`measured_by`, e.g. `pad_thickness`)
-  instead (`409 measure_instead`); for a check, recorded with a service of
-  the rule's kind, which resets it.
+- `measure_instead`: wear only shows with a tool, so a `replace` or check
+  rule (`check`, `*_check`) on a chain or rotor takes a measurement
+  (`measured_by`, e.g. `chain_elongation`) instead
+  (`409 measure_instead`); for a check, recorded with a service of the
+  rule's kind, which resets it.
+
+Brake pads and tyres can be judged by eye: such rules are `allowed` and
+still name `measured_by` (`pad_thickness`, `tread_depth`), so clients offer
+measuring next to "checked, still fine".
 
 A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
 

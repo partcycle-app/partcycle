@@ -724,8 +724,8 @@ export interface paths {
 		/**
 		 * Push a service rule back after checking the part.
 		 * @description Records an inspection of the component ("checked, still fine") and
-		 *     pushes the rule's due point back for its current cycle, either by a
-		 *     share of each interval (`percent`, e.g. 10 or 25) or by fixed amounts.
+		 *     pushes the rule's due point back for its current cycle by fixed amounts
+		 *     in the units of its intervals (e.g. `extend_distance` for a km rule).
 		 *     Every interval of the rule moves, and one that is overdue first catches
 		 *     up to now, so the rule is no longer due afterwards. The next service of
 		 *     the rule's kind starts a fresh cycle without the extension. The rule is
@@ -1382,13 +1382,6 @@ export interface components {
 			mount?: components['schemas']['InitialMount'] | null;
 		};
 		CreateDeferral: {
-			/**
-			 * Format: int64
-			 * @description Push every interval of the rule back by this share of it, 1 to 100,
-			 *     e.g. `10` or `25`. Instead of the `extend_*` fields.
-			 * @example 25
-			 */
-			percent?: number | null;
 			/**
 			 * Format: int64
 			 * @description Metres. Intervals of the rule that are left out move by the same
@@ -6091,7 +6084,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `measure_instead`: wear of this part is measured, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead */
+			/** @description `measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead */
 			409: {
 				headers: {
 					[name: string]: unknown;
@@ -6100,7 +6093,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `no_extension`, `percent_and_amounts`, `invalid_percent`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes` */
+			/** @description `no_extension`, `invalid_extension`, `interval_not_on_rule` or `invalid_notes` */
 			422: {
 				headers: {
 					[name: string]: unknown;
