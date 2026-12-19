@@ -152,15 +152,34 @@ describe('logEntry', () => {
 				replaced: { id: 'old', type: 'chain', name: 'Chain B' },
 				replaced_mount_id: 'm1',
 				parent: { id: 'bike', type: 'bike', name: 'Gravel' },
-				slot: 'chain'
+				slot: 'chain',
+				bike: { id: 'bike', type: 'bike', name: 'Gravel' }
 			},
+			'bike',
 			now
 		);
 		expect(entry).toMatchObject({
 			date: 'Dec 1',
 			text: 'Replaced Chain B on Gravel',
-			part: { id: 'new', name: 'Chain C', isBike: false }
+			part: { id: 'new', name: 'Chain C', isBike: false },
+			elsewhere: null
 		});
+	});
+
+	it('says where the part was when it was not on this bike', () => {
+		const base = {
+			kind: 'mounted' as const,
+			id: 'm1',
+			at: '2026-05-01T09:00:00Z',
+			component: { id: 'c', type: 'chain', name: 'Chain A' },
+			parent: { id: 'other', type: 'bike', name: 'Commuter' },
+			slot: 'chain'
+		};
+		expect(
+			logEntry({ ...base, bike: { id: 'other', type: 'bike', name: 'Commuter' } }, 'bike', now)
+				.elsewhere
+		).toBe('on Commuter');
+		expect(logEntry({ ...base, bike: null }, 'bike', now).elsewhere).toBe('in stock');
 	});
 });
 

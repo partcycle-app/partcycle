@@ -26,7 +26,14 @@
 						{entry.part.name}
 					</a>
 				{/if}
-				<p class="text-small text-muted-foreground">{entry.text}</p>
+				<p class="text-small text-muted-foreground">
+					{entry.text}{#if entry.elsewhere !== null}
+						<span
+							class="ml-1.5 inline-block rounded-sm border px-1.5 font-mono text-label whitespace-nowrap"
+						>
+							{entry.elsewhere}
+						</span>{/if}
+				</p>
 			</div>
 		</li>
 	{/each}

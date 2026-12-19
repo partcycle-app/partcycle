@@ -179,12 +179,26 @@ export interface BikeLogEntry {
 	text: string;
 	/** The part it happened to; links to its page unless it is the bike. */
 	part: { id: string; name: string; isBike: boolean };
+	/**
+	 * Where the part was when it happened another bike than the one shown,
+	 * "on Commuter" or "in stock"; `null` on this bike.
+	 */
+	elsewhere: string | null;
 }
 
-/** One line of the bike's log. */
-export function logEntry(entry: LogEntry, now: Date): BikeLogEntry {
+/**
+ * One line of the log of bike `bikeId`. A part's history moves with it, so
+ * entries from its time on other bikes or in stock say where it was.
+ */
+export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEntry {
 	const at = new Date(entry.at);
-	const base = { id: `${entry.kind}-${entry.id}`, at, date: formatShortDate(at, now) };
+	const where = entry.bike ?? null;
+	const base = {
+		id: `${entry.kind}-${entry.id}`,
+		at,
+		date: formatShortDate(at, now),
+		elsewhere: where === null ? 'in stock' : where.id === bikeId ? null : `on ${where.name}`
+	};
 	const part = {
 		id: entry.component.id,
 		name: entry.component.name,

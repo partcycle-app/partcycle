@@ -14,7 +14,7 @@
 	let failure = $state<string | null>(null);
 
 	const now = new Date();
-	const entries = $derived([...data.entries, ...more].map((e) => logEntry(e, now)));
+	const entries = $derived([...data.entries, ...more].map((e) => logEntry(e, data.bike.id, now)));
 
 	async function loadMore(): Promise<void> {
 		if (next === null) {

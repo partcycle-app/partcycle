@@ -19,6 +19,6 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 	return {
 		overview: buildOverview(bike, rules, user.unit_system, now),
 		// The log is a bonus here: without it the overview still works.
-		latest: (log.data?.items ?? []).map((entry) => logEntry(entry, now))
+		latest: (log.data?.items ?? []).map((entry) => logEntry(entry, params.id, now))
 	};
 };
