@@ -136,7 +136,9 @@ export type Anchor =
 	| 'pads_front'
 	| 'pads_rear'
 	| 'front_wheel'
-	| 'rear_wheel';
+	| 'rear_wheel'
+	| 'fork'
+	| 'rear_shock';
 
 export interface BikeOverview {
 	groups: PartGroup[];
@@ -340,7 +342,9 @@ const anchors = new Set<string>([
 	'pads_front',
 	'pads_rear',
 	'front_wheel',
-	'rear_wheel'
+	'rear_wheel',
+	'fork',
+	'rear_shock'
 ]);
 
 function isAnchor(slot: string): slot is Anchor {

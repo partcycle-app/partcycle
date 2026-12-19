@@ -157,6 +157,31 @@ describe('buildOverview', () => {
 		expect(groups[0]?.label).toBe('Suspension');
 		expect(groups[0]?.rows.map((r) => r.label)).toEqual(['Fork', 'Rear shock']);
 	});
+
+	it('marks fork and rear shock where the drawing shows them', () => {
+		const trail: BikeDetail = {
+			...bike,
+			components: [
+				node('fork', 'fork', 'Pike', 'fork'),
+				node('shock', 'rear_shock', 'Float X', 'rear_shock')
+			]
+		};
+		const { markers } = buildOverview(
+			trail,
+			[rule('s', 'shock', 'air_can_service', 1.1)],
+			'metric',
+			now
+		);
+		expect(markers.map((m) => [m.anchor, m.text])).toEqual([
+			['fork', 'Fork OK'],
+			['rear_shock', 'Rear shock due']
+		]);
+		const anchorsOf = (drawing: keyof typeof anchors) =>
+			placeMarkers(markers, anchors[drawing]).map((p) => p.marker.anchor);
+		expect(anchorsOf('full_suspension')).toEqual(['rear_shock', 'fork']);
+		expect(anchorsOf('hardtail')).toEqual(['fork']);
+		expect(anchorsOf('gravel')).toEqual([]);
+	});
 });
 
 describe('partLabel', () => {
