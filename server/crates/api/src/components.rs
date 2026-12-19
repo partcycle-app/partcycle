@@ -727,7 +727,7 @@ async fn create_component(
     tag = "components",
     params(("id" = Uuid, Path, description = "Component id")),
     responses(
-        (status = 200, description = "The component", body = Component),
+        (status = 200, description = "The component", body = ComponentDetail),
         (status = 404, description = "`not_found`, also for bikes (see `/v1/bikes/{id}`)", body = Problem, content_type = "application/problem+json"),
     ),
 )]
@@ -735,9 +735,22 @@ async fn get_component(
     State(state): State<AppState>,
     auth: CurrentUser,
     IdPath(id): IdPath,
-) -> Result<Json<Component>, ApiError> {
+) -> Result<Json<ComponentDetail>, ApiError> {
     let mut db = state.db.acquire().await?;
-    Ok(Json(load_component(&mut db, auth.user_id, id).await?))
+    let component = load_component(&mut db, auth.user_id, id).await?;
+    let wear = crate::wear::summary(&mut db, id, &component.r#type).await?;
+    Ok(Json(ComponentDetail { component, wear }))
+}
+
+/// A component with how far it has worn.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ComponentDetail {
+    #[serde(flatten)]
+    pub component: Component,
+    /// One entry per measurement kind of the component's type that has a
+    /// measurement or a limit, e.g. chain elongation for a chain. Empty
+    /// for types without measurements.
+    pub wear: Vec<crate::wear::Wear>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

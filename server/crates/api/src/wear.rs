@@ -9,10 +9,14 @@
 //! Measuring again while still worn sends nothing more; "remind me later"
 //! brings it back while the part is still in use and worn.
 
+use serde::Serialize;
 use sqlx::{PgConnection, Postgres, Transaction};
+use time::OffsetDateTime;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
+    fields::Timestamp,
     notifications::{Notification, Notifier, PartWorn, part_worn::WornItem},
     reminders::places,
     services::MeasurementKind,
@@ -175,4 +179,114 @@ pub async fn still_worn(
     Ok(Some(PartWorn {
         items: items(tx, &found).await?,
     }))
+}
+
+/// Which way a measured value moves as the part wears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WearDirection {
+    /// Chain elongation: new is 0, worn at or above the limit.
+    Grows,
+    /// Tread, pad and rotor thickness: worn at or below the limit.
+    Shrinks,
+}
+
+impl MeasurementKind {
+    pub fn direction(self) -> WearDirection {
+        match self {
+            Self::ChainElongation => WearDirection::Grows,
+            Self::TreadDepth | Self::PadThickness | Self::RotorThickness => WearDirection::Shrinks,
+        }
+    }
+
+    /// The value of a new part where it is the same for every part
+    /// (a new chain has no elongation); `None` where it depends on the
+    /// product (thicknesses).
+    pub fn new_value(self) -> Option<f64> {
+        match self {
+            Self::ChainElongation => Some(0.0),
+            Self::TreadDepth | Self::PadThickness | Self::RotorThickness => None,
+        }
+    }
+}
+
+/// One measured value with its time.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WearValue {
+    #[schema(example = 0.35)]
+    pub value: f64,
+    pub measured_at: Timestamp,
+}
+
+/// How far a part has worn by one measurement kind, for a bar from new to
+/// the limit.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Wear {
+    pub kind: MeasurementKind,
+    /// `percent` or `mm`.
+    #[schema(example = "percent")]
+    pub unit: String,
+    pub direction: WearDirection,
+    /// Value of a new part where it is fixed (`0` for chain elongation),
+    /// else `null`: then `first` is the best start of the bar.
+    pub new_value: Option<f64>,
+    /// The part's own limit, else the maker default; `null` if there is
+    /// none (tyres without an own limit).
+    pub limit: Option<f64>,
+    /// The earliest measurement, `null` if never measured.
+    pub first: Option<WearValue>,
+    /// The latest measurement, `null` if never measured.
+    pub latest: Option<WearValue>,
+    /// Whether the latest measurement is at or past the limit.
+    pub worn: bool,
+}
+
+/// Wear of `component_id` (of type `component_type`) for every measurement
+/// kind of that type that has a measurement or a limit.
+pub(crate) async fn summary(
+    db: &mut PgConnection,
+    component_id: Uuid,
+    component_type: &str,
+) -> sqlx::Result<Vec<Wear>> {
+    let mut out = Vec::new();
+    for kind in MeasurementKind::ALL {
+        if kind.component_type() != component_type {
+            continue;
+        }
+        let limit = limit(db, component_id, kind).await?;
+        let ends: Vec<(f64, OffsetDateTime)> = sqlx::query_as(
+            "(SELECT value::float8, measured_at FROM measurement
+              WHERE component_id = $1 AND kind = $2 ORDER BY measured_at, id LIMIT 1)
+             UNION ALL
+             (SELECT value::float8, measured_at FROM measurement
+              WHERE component_id = $1 AND kind = $2
+              ORDER BY measured_at DESC, id DESC LIMIT 1)",
+        )
+        .bind(component_id)
+        .bind(kind.as_str())
+        .fetch_all(&mut *db)
+        .await?;
+        let value = |(value, at): (f64, OffsetDateTime)| WearValue {
+            value,
+            measured_at: at.into(),
+        };
+        let mut ends = ends.into_iter();
+        let first = ends.next().map(value);
+        let latest = ends.next().map(value);
+        if first.is_none() && limit.is_none() {
+            continue;
+        }
+        let worn = matches!((&latest, limit), (Some(l), Some(lim)) if kind.worn(l.value, lim));
+        out.push(Wear {
+            kind,
+            unit: kind.unit().to_owned(),
+            direction: kind.direction(),
+            new_value: kind.new_value(),
+            limit,
+            first,
+            latest,
+            worn,
+        });
+    }
+    Ok(out)
 }

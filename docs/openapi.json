@@ -517,7 +517,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Component"
+                  "$ref": "#/components/schemas/ComponentDetail"
                 }
               }
             }
@@ -5962,6 +5962,29 @@
           }
         }
       },
+      "ComponentDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Component"
+          },
+          {
+            "type": "object",
+            "required": [
+              "wear"
+            ],
+            "properties": {
+              "wear": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Wear"
+                },
+                "description": "One entry per measurement kind of the component's type that has a\nmeasurement or a limit, e.g. chain elongation for a chain. Empty\nfor types without measurements."
+              }
+            }
+          }
+        ],
+        "description": "A component with how far it has worn."
+      },
       "ComponentNode": {
         "allOf": [
           {
@@ -10543,6 +10566,97 @@
           },
           "unit_system": {
             "$ref": "#/components/schemas/UnitSystem"
+          }
+        }
+      },
+      "Wear": {
+        "type": "object",
+        "description": "How far a part has worn by one measurement kind, for a bar from new to\nthe limit.",
+        "required": [
+          "kind",
+          "unit",
+          "direction",
+          "worn"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MeasurementKind"
+          },
+          "unit": {
+            "type": "string",
+            "description": "`percent` or `mm`.",
+            "example": "percent"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/WearDirection"
+          },
+          "new_value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Value of a new part where it is fixed (`0` for chain elongation),\nelse `null`: then `first` is the best start of the bar."
+          },
+          "limit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The part's own limit, else the maker default; `null` if there is\nnone (tyres without an own limit)."
+          },
+          "first": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WearValue",
+                "description": "The earliest measurement, `null` if never measured."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WearValue",
+                "description": "The latest measurement, `null` if never measured."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worn": {
+            "type": "boolean",
+            "description": "Whether the latest measurement is at or past the limit."
+          }
+        }
+      },
+      "WearDirection": {
+        "type": "string",
+        "description": "Which way a measured value moves as the part wears.",
+        "enum": [
+          "grows",
+          "shrinks"
+        ]
+      },
+      "WearValue": {
+        "type": "object",
+        "description": "One measured value with its time.",
+        "required": [
+          "value",
+          "measured_at"
+        ],
+        "properties": {
+          "value": {
+            "type": "number",
+            "format": "double",
+            "example": 0.35
+          },
+          "measured_at": {
+            "$ref": "#/components/schemas/Timestamp"
           }
         }
       },
