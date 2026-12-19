@@ -517,7 +517,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Component"
+                  "$ref": "#/components/schemas/ComponentDetail"
                 }
               }
             }
@@ -1019,6 +1019,102 @@
           },
           "422": {
             "description": "Validation failed; `invalid_interval` if `retired_at` is before an open mount began",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bikes/{id}/log": {
+      "get": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Get the log of a bike.",
+        "description": "Services, measurements and mount changes of the bike and of every part\nmounted on it now, newest first, wherever they happened. A part that\ncomes off takes its entries along. `bike` on each entry names the bike\nthe part was on at the time.",
+        "operationId": "get_bike_log",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page, 1 to 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Log entries, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_LogEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query` or `invalid_cursor`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5547,6 +5643,17 @@
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
           },
+          "bike_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BikeType",
+                "description": "`null` until the user picks one, e.g. for bikes from the Strava import."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "is_default": {
             "type": "boolean",
             "description": "New activities go to the default bike unless the client picks a bike\nor leaves them unassigned."
@@ -5607,6 +5714,16 @@
             "description": "With `create`: create the bike retired, just after its last ride\n(for bikes that are gone)."
           }
         }
+      },
+      "BikeType": {
+        "type": "string",
+        "description": "What kind of bike it is; clients draw the matching outline.",
+        "enum": [
+          "road",
+          "gravel",
+          "hardtail",
+          "full_suspension"
+        ]
       },
       "CatalogItem": {
         "type": "object",
@@ -5844,6 +5961,29 @@
             ]
           }
         }
+      },
+      "ComponentDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Component"
+          },
+          {
+            "type": "object",
+            "required": [
+              "wear"
+            ],
+            "properties": {
+              "wear": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Wear"
+                },
+                "description": "One entry per measurement kind of the component's type that has a\nmeasurement or a limit, e.g. chain elongation for a chain. Empty\nfor types without measurements."
+              }
+            }
+          }
+        ],
+        "description": "A component with how far it has worn."
       },
       "ComponentNode": {
         "allOf": [
@@ -6094,6 +6234,16 @@
               "is_default": {
                 "type": "boolean",
                 "description": "Make this the default bike; any other default bike loses the flag."
+              },
+              "bike_type": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BikeType"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -7193,6 +7343,216 @@
         ],
         "description": "How to link: finish OAuth, or a personal API key."
       },
+      "LogEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LogEvent"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Id of the service, measurement or mount (for `replaced`, the mount of\nthe new part). Unique within the log together with `at`."
+              },
+              "at": {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              "bike": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LogPart",
+                    "description": "The bike the part was on at the time (for mount changes: the bike\nof the parent); `null` if it was in stock. Differs from the bike\nasked for when a part brought its history from another bike."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One entry in a bike's log."
+      },
+      "LogEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Maintenance on the bike or a part, with the measurements taken at it.",
+            "required": [
+              "component",
+              "service",
+              "kind"
+            ],
+            "properties": {
+              "component": {
+                "$ref": "#/components/schemas/LogPart",
+                "description": "The serviced bike or part."
+              },
+              "service": {
+                "$ref": "#/components/schemas/Service"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "service"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A measurement taken on its own, not at a service.",
+            "required": [
+              "component",
+              "measurement",
+              "kind"
+            ],
+            "properties": {
+              "component": {
+                "$ref": "#/components/schemas/LogPart"
+              },
+              "measurement": {
+                "$ref": "#/components/schemas/Measurement"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "measurement"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The part was mounted on a bike or another part.",
+            "required": [
+              "component",
+              "parent",
+              "slot",
+              "kind"
+            ],
+            "properties": {
+              "component": {
+                "$ref": "#/components/schemas/LogPart"
+              },
+              "parent": {
+                "$ref": "#/components/schemas/LogPart",
+                "description": "The bike or part it was mounted on."
+              },
+              "slot": {
+                "type": "string",
+                "example": "chain"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mounted"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The part came off a bike or another part.",
+            "required": [
+              "component",
+              "parent",
+              "slot",
+              "kind"
+            ],
+            "properties": {
+              "component": {
+                "$ref": "#/components/schemas/LogPart"
+              },
+              "parent": {
+                "$ref": "#/components/schemas/LogPart",
+                "description": "The bike or part it came off."
+              },
+              "slot": {
+                "type": "string",
+                "example": "chain"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unmounted"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The part was mounted in place of another one, at the same moment\n(what `replace` records).",
+            "required": [
+              "component",
+              "replaced",
+              "replaced_mount_id",
+              "parent",
+              "slot",
+              "kind"
+            ],
+            "properties": {
+              "component": {
+                "$ref": "#/components/schemas/LogPart",
+                "description": "The part now in the slot."
+              },
+              "replaced": {
+                "$ref": "#/components/schemas/LogPart",
+                "description": "The part that came off; its history is no longer in this log."
+              },
+              "replaced_mount_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The mount of the part that came off."
+              },
+              "parent": {
+                "$ref": "#/components/schemas/LogPart"
+              },
+              "slot": {
+                "type": "string",
+                "example": "chain"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "replaced"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What happened, by `kind`."
+      },
+      "LogPart": {
+        "type": "object",
+        "description": "A bike or component as named in a log entry.",
+        "required": [
+          "id",
+          "type",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "description": "Component type key; `bike` for the bike itself.",
+            "example": "chain"
+          },
+          "name": {
+            "type": "string",
+            "example": "Chain A"
+          }
+        }
+      },
       "LoginCode": {
         "type": "object",
         "required": [
@@ -7857,6 +8217,17 @@
                 "created_at": {
                   "$ref": "#/components/schemas/Timestamp"
                 },
+                "bike_type": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BikeType",
+                      "description": "`null` until the user picks one, e.g. for bikes from the Strava import."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "is_default": {
                   "type": "boolean",
                   "description": "New activities go to the default bike unless the client picks a bike\nor leaves them unassigned."
@@ -8342,6 +8713,60 @@
                   "description": "In display order."
                 }
               }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_LogEntry": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/LogEvent"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "at"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Id of the service, measurement or mount (for `replaced`, the mount of\nthe new part). Unique within the log together with `at`."
+                    },
+                    "at": {
+                      "$ref": "#/components/schemas/Timestamp"
+                    },
+                    "bike": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/LogPart",
+                          "description": "The bike the part was on at the time (for mount changes: the bike\nof the parent); `null` if it was in stock. Differs from the bike\nasked for when a part brought its history from another bike."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "description": "One entry in a bike's log."
             }
           },
           "next_cursor": {
@@ -9795,6 +10220,17 @@
                   "null"
                 ],
                 "description": "`true` makes this the default bike and clears the flag on any other."
+              },
+              "bike_type": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BikeType",
+                    "description": "`null` clears it."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -10152,6 +10588,97 @@
           },
           "unit_system": {
             "$ref": "#/components/schemas/UnitSystem"
+          }
+        }
+      },
+      "Wear": {
+        "type": "object",
+        "description": "How far a part has worn by one measurement kind, for a bar from new to\nthe limit.",
+        "required": [
+          "kind",
+          "unit",
+          "direction",
+          "worn"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MeasurementKind"
+          },
+          "unit": {
+            "type": "string",
+            "description": "`percent` or `mm`.",
+            "example": "percent"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/WearDirection"
+          },
+          "new_value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Value of a new part where it is fixed (`0` for chain elongation),\nelse `null`: then `first` is the best start of the bar."
+          },
+          "limit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The part's own limit, else the maker default; `null` if there is\nnone (tyres without an own limit)."
+          },
+          "first": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WearValue",
+                "description": "The earliest measurement, `null` if never measured."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WearValue",
+                "description": "The latest measurement, `null` if never measured."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worn": {
+            "type": "boolean",
+            "description": "Whether the latest measurement is at or past the limit."
+          }
+        }
+      },
+      "WearDirection": {
+        "type": "string",
+        "description": "Which way a measured value moves as the part wears.",
+        "enum": [
+          "grows",
+          "shrinks"
+        ]
+      },
+      "WearValue": {
+        "type": "object",
+        "description": "One measured value with its time.",
+        "required": [
+          "value",
+          "measured_at"
+        ],
+        "properties": {
+          "value": {
+            "type": "number",
+            "format": "double",
+            "example": 0.35
+          },
+          "measured_at": {
+            "$ref": "#/components/schemas/Timestamp"
           }
         }
       },

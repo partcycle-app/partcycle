@@ -429,3 +429,46 @@ async fn serves_openapi_description(db: PgPool) {
         serde_json::to_value(api::openapi::spec()).unwrap()
     );
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn sets_and_clears_the_bike_type(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let plain = client.create("/v1/bikes", json!({ "name": "Old" })).await;
+    assert_eq!(plain["bike_type"], Value::Null);
+
+    let bike = client
+        .create(
+            "/v1/bikes",
+            json!({ "name": "Gravel", "bike_type": "gravel" }),
+        )
+        .await;
+    assert_eq!(bike["bike_type"], "gravel");
+    let path = format!("/v1/bikes/{}", id(&bike));
+
+    let full = client
+        .patch(&path, json!({ "bike_type": "full_suspension" }))
+        .await;
+    assert_eq!(full.status, StatusCode::OK, "{:?}", full.body);
+    assert_eq!(full.body["bike_type"], "full_suspension");
+
+    // A patch without the field keeps it.
+    let renamed = client.patch(&path, json!({ "name": "Trail" })).await;
+    assert_eq!(renamed.body["bike_type"], "full_suspension");
+
+    let list = client.get("/v1/bikes").await.body;
+    let types: Vec<&Value> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| &b["bike_type"])
+        .collect();
+    assert_eq!(types, [&Value::Null, &json!("full_suspension")]);
+
+    let cleared = client.patch(&path, json!({ "bike_type": null })).await;
+    assert_eq!(cleared.body["bike_type"], Value::Null);
+
+    let unknown = client
+        .post("/v1/bikes", json!({ "name": "X", "bike_type": "cargo" }))
+        .await;
+    assert_eq!(unknown.status, StatusCode::UNPROCESSABLE_ENTITY);
+}

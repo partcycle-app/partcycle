@@ -8,6 +8,7 @@
 
 pub mod activities;
 pub mod auth;
+pub mod bike_log;
 pub mod bikes;
 pub mod catalog;
 pub mod components;

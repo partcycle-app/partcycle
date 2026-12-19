@@ -283,6 +283,42 @@ async fn with_measurements(
     Ok(services)
 }
 
+/// Services by id with their measurements, in the order of `ids`; ids that
+/// do not exist are left out. The caller checks ownership.
+pub(crate) async fn load_many(
+    db: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<Vec<Service>, ApiError> {
+    let rows: Vec<ServiceRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {SERVICE_COLUMNS} FROM service_event s
+         JOIN unnest($1::uuid[]) WITH ORDINALITY AS i (id, n) ON i.id = s.id
+         ORDER BY i.n"
+    )))
+    .bind(ids)
+    .fetch_all(&mut *db)
+    .await?;
+    with_measurements(db, rows).await
+}
+
+/// Measurements by id, in the order of `ids`; ids that do not exist are
+/// left out. The caller checks ownership.
+pub(crate) async fn load_measurements(
+    db: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<Vec<Measurement>, ApiError> {
+    let rows: Vec<MeasurementRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {MEASUREMENT_COLUMNS} FROM measurement m
+         JOIN unnest($1::uuid[]) WITH ORDINALITY AS i (id, n) ON i.id = m.id
+         ORDER BY i.n"
+    )))
+    .bind(ids)
+    .fetch_all(db)
+    .await?;
+    rows.into_iter()
+        .map(MeasurementRow::into_measurement)
+        .collect()
+}
+
 /// Loads a service of the user's components; `lock` locks its row.
 async fn load_service(
     db: &mut PgConnection,

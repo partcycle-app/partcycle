@@ -217,6 +217,19 @@ activities and mount intervals.
   the bike with the tree of components currently mounted on it, each with its
   usage, ordered by slot, so a bike screen needs one call. At most one bike is the default
   (`is_default`); setting it on one bike clears it on the others.
+  `bike_type` (`road`, `gravel`, `hardtail`, `full_suspension`, or `null`
+  until set, e.g. after the Strava import) tells clients which outline to
+  draw.
+- `GET /v1/bikes/{id}/log` is the history of the bike and of every part
+  mounted on it now, newest first and paged: services (with their
+  measurements), measurements taken on their own, and mount changes
+  (`mounted`, `unmounted`, and `replaced` where the part took another's slot
+  at the same moment; it names the old part). Entries are told apart by
+  `kind`. The history belongs to the parts and travels with them: a part
+  that moves to another bike takes its entries along, and `bike` on each
+  entry names the bike it was on at the time (`null` in stock). The log is
+  computed on read, nothing is stored twice; entries are changed through
+  their own resources (`/v1/services`, `/v1/measurements`, `/v1/mounts`).
 - `/v1/components` are all other parts. `POST` can mount the new component
   in the same call (`mount: {parent_id, slot, mounted_at}`).
 - Setting `retired_at` closes the open mounts of the component and of
@@ -438,6 +451,13 @@ notify.
 - `GET /v1/components/{id}/measurements` lists them, newest first (filter
   `kind`), each with the `service_id` it was taken at, if any.
 - `PATCH`, `DELETE /v1/measurements/{id}`; the kind cannot change.
+- `GET /v1/components/{id}` carries `wear`: per measurement kind of the
+  part's type that has a measurement or a limit, the `limit`, the `first`
+  and `latest` measurement, `worn`, the `direction` the value moves
+  (`grows` for chain elongation, `shrinks` for thicknesses) and
+  `new_value` where a new part's value is fixed (`0` for chain
+  elongation). Clients draw a bar from `new_value` (else `first`) to
+  `limit`. Lists leave it out.
 
 ## Activities
 
