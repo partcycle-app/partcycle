@@ -143,6 +143,20 @@ describe('buildOverview', () => {
 		expect(frame?.key).toBe('frame');
 		expect(frame?.rows[0]).toMatchObject({ name: 'Frame', isBike: true, status: 'due' });
 	});
+
+	it('groups fork and rear shock as suspension', () => {
+		const trail: BikeDetail = {
+			...bike,
+			components: [
+				node('fork', 'fork', 'Pike', 'fork'),
+				node('shock', 'rear_shock', 'Float X', 'rear_shock')
+			]
+		};
+		const { groups } = buildOverview(trail, [], 'metric', now);
+		expect(groups.map((g) => g.key)).toEqual(['suspension']);
+		expect(groups[0]?.label).toBe('Suspension');
+		expect(groups[0]?.rows.map((r) => r.label)).toEqual(['Fork', 'Rear shock']);
+	});
 });
 
 describe('partLabel', () => {

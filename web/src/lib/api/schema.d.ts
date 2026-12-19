@@ -2938,7 +2938,10 @@ export interface components {
 			| 'truing'
 			| 'hub_service'
 			| 'freehub_service'
-			| 'overhaul';
+			| 'overhaul'
+			| 'lower_leg_service'
+			| 'air_can_service'
+			| 'damper_service';
 		/** @description A measurement taken at the service, at the service's time. */
 		ServiceMeasurement: {
 			kind: components['schemas']['MeasurementKind'];

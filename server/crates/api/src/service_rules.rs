@@ -1110,6 +1110,23 @@ mod tests {
             both.push_back_unit(ServiceKind::BrakeBleed),
             Some(Interval::Days)
         );
+        // Suspension: ride hours first, a maker's "or yearly" allowed.
+        let hours = Intervals {
+            moving_time: Some(180_000),
+            ..both
+        };
+        assert_eq!(
+            hours.push_back_unit(ServiceKind::DamperService),
+            Some(Interval::MovingTime)
+        );
+        assert_eq!(
+            days_only.push_back_unit(ServiceKind::LowerLegService),
+            Some(Interval::Days)
+        );
+        assert_eq!(
+            both.push_back_unit(ServiceKind::AirCanService),
+            Some(Interval::Days)
+        );
         assert!(days_only.validate_for(ServiceKind::SealantRefresh).is_ok());
         assert_eq!(
             format!(

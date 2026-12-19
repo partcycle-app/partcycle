@@ -40,6 +40,33 @@ async fn lists_component_types(db: PgPool) {
         .find(|t| t["key"] == "tire")
         .unwrap();
     assert!(tire.get("default_limit").is_none(), "{tire}");
+
+    let fork = reply.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "fork")
+        .unwrap();
+    assert_eq!(
+        fork["service_kinds"],
+        json!(["lower_leg_service", "damper_service", "check", "replace"])
+    );
+    let bike = reply.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "bike")
+        .unwrap();
+    let bike_slots: Vec<_> = bike["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert!(
+        bike_slots.ends_with(&["fork", "rear_shock"]),
+        "{bike_slots:?}"
+    );
     assert_eq!(tire["slots"], json!([]));
 
     let rear = reply.body["items"]

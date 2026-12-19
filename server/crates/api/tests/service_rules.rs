@@ -325,10 +325,14 @@ async fn adopts_templates(db: PgPool) {
         [
             "bike_brake_bleed",
             "chain_wax",
+            "fork_lower_leg_service",
+            "fork_damper_service",
             "freehub_service",
             "front_wheel_true",
             "front_wheel_hub_service",
             "pads_check",
+            "rear_shock_air_can_service",
+            "rear_shock_damper_service",
             "rear_wheel_true",
             "rear_wheel_hub_service",
             "tire_sealant"
@@ -465,4 +469,93 @@ async fn catalog_intervals_replace_template_intervals(db: PgPool) {
     let reply = other.get(&templates).await;
     assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(reply.code(), "unknown_component");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn suspension_counts_ride_hours(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let bike = client.create("/v1/bikes", json!({"name": "Trail"})).await;
+    let mount = |slot: &str| json!({"parent_id": id(&bike), "slot": slot, "mounted_at": "2026-03-01T00:00:00Z"});
+    let fork = client
+        .create(
+            "/v1/components",
+            json!({"type": "fork", "name": "Pike", "mount": mount("fork")}),
+        )
+        .await;
+    let shock = client
+        .create(
+            "/v1/components",
+            json!({"type": "rear_shock", "name": "Float X", "mount": mount("rear_shock")}),
+        )
+        .await;
+
+    // Lower legs every 50 ride hours, from the template.
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&fork), "template": "fork_lower_leg_service",
+                   "starts_at": "2026-03-01T00:00:00Z"}),
+        )
+        .await;
+    assert_eq!(rule["kind"], "lower_leg_service");
+    assert_eq!(rule["interval_moving_time"], 50 * 3600);
+    assert_eq!(rule["interval_distance"], Value::Null);
+    assert_eq!(rule["push_back_unit"], "moving_time");
+
+    // 1,000 km at 30 km/h is 33 h 20 min; trainer rides do not count.
+    ride(&db, &id(&bike), "mtb_ride", "2026-03-02T10:00:00Z", 1000).await;
+    ride(&db, &id(&bike), "virtual_ride", "2026-03-05T10:00:00Z", 100).await;
+    let path = format!("/v1/service-rules/{}", id(&rule));
+    let state = client.get(&path).await.body;
+    assert_eq!(state["status"]["moving_time"], 120_000);
+    assert_eq!(state["status"]["remaining_moving_time"], 60_000);
+    assert_eq!(state["status"]["limiting"], "moving_time");
+    assert_eq!(state["status"]["due"], false);
+
+    ride(&db, &id(&bike), "mtb_ride", "2026-03-08T10:00:00Z", 600).await;
+    let state = client.get(&path).await.body;
+    assert_eq!(state["status"]["due"], true);
+    assert_eq!(state["status"]["remaining_moving_time"], -12_000);
+
+    // Checked and still fine: pushed back in hours only.
+    let deferrals = format!("{path}/deferrals");
+    let reply = client
+        .post(&deferrals, json!({"extend_distance": 100_000}))
+        .await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.code(), "wrong_unit");
+    let reply = client
+        .post(&deferrals, json!({"extend_moving_time": 10 * 3600}))
+        .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.body);
+    assert_eq!(client.get(&path).await.body["status"]["due"], false);
+
+    // A maker's "or yearly" may be added; hours stay the push-back unit.
+    let yearly = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&shock), "kind": "damper_service",
+                   "interval_moving_time": 125 * 3600, "interval_days": 365}),
+        )
+        .await;
+    assert_eq!(yearly["push_back_unit"], "moving_time");
+
+    for (body, code) in [
+        (
+            json!({"component_id": id(&shock), "kind": "lower_leg_service", "interval_moving_time": 3600}),
+            "kind_not_allowed",
+        ),
+        (
+            json!({"component_id": id(&fork), "kind": "air_can_service", "interval_moving_time": 3600}),
+            "kind_not_allowed",
+        ),
+        (
+            json!({"component_id": id(&shock), "kind": "air_can_service", "interval_distance": 1_000_000}),
+            "unit_interval_missing",
+        ),
+    ] {
+        let reply = client.post("/v1/service-rules", body).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{code}");
+        assert_eq!(reply.code(), code);
+    }
 }

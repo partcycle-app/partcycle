@@ -85,10 +85,18 @@ pub enum ServiceKind {
     FreehubService,
     /// A full service, e.g. of the whole bike.
     Overhaul,
+    /// Fork lower legs off: seals and foam rings cleaned, bath oil changed
+    /// (makers' "lower leg service").
+    LowerLegService,
+    /// Rear shock air can off: seals cleaned and greased.
+    AirCanService,
+    /// Full service of a fork or shock: damper and spring rebuilt, damper
+    /// oil changed.
+    DamperService,
 }
 
 impl ServiceKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::Wax,
         Self::Lube,
         Self::Clean,
@@ -101,6 +109,9 @@ impl ServiceKind {
         Self::HubService,
         Self::FreehubService,
         Self::Overhaul,
+        Self::LowerLegService,
+        Self::AirCanService,
+        Self::DamperService,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -117,6 +128,9 @@ impl ServiceKind {
             Self::HubService => "hub_service",
             Self::FreehubService => "freehub_service",
             Self::Overhaul => "overhaul",
+            Self::LowerLegService => "lower_leg_service",
+            Self::AirCanService => "air_can_service",
+            Self::DamperService => "damper_service",
         }
     }
 
@@ -132,8 +146,8 @@ impl ServiceKind {
     /// part, not the bike itself.
     pub fn allowed_on(component_type: &str) -> &'static [Self] {
         use ServiceKind::{
-            BrakeBleed, Check, Clean, FreehubService, HubService, Lube, Overhaul, PadCheck,
-            Replace, SealantRefresh, Truing, Wax,
+            AirCanService, BrakeBleed, Check, Clean, DamperService, FreehubService, HubService,
+            LowerLegService, Lube, Overhaul, PadCheck, Replace, SealantRefresh, Truing, Wax,
         };
         match component_type {
             "bike" => &[Clean, BrakeBleed, Check, Overhaul],
@@ -144,6 +158,8 @@ impl ServiceKind {
             "front_wheel" | "rear_wheel" => &[Truing, HubService, Check, Replace],
             "freehub" => &[FreehubService, Clean, Replace],
             "bearing" | "bottom_bracket" | "headset" => &[Check, Overhaul, Replace],
+            "fork" => &[LowerLegService, DamperService, Check, Replace],
+            "rear_shock" => &[AirCanService, DamperService, Check, Replace],
             _ => &[Check, Replace],
         }
     }
@@ -160,13 +176,18 @@ impl ServiceKind {
     /// The units a rule of this kind may count in and is pushed back in,
     /// the main one first: distance for wear from riding, calendar days
     /// where time alone ages it (sealant dries, brake fluid takes up
-    /// water). Wheel work counts km but may follow a maker's time interval
-    /// instead. A rule needs an interval in one of these units.
+    /// water), moving time for suspension (makers give ride hours, plus
+    /// "or yearly", so days are allowed too). Wheel work counts km but may
+    /// follow a maker's time interval instead. A rule needs an interval in
+    /// one of these units.
     pub fn push_back_units(self) -> &'static [Interval] {
         match self {
             Self::SealantRefresh | Self::BrakeBleed => &[Interval::Days],
             Self::Truing | Self::HubService | Self::FreehubService => {
                 &[Interval::Distance, Interval::Days]
+            }
+            Self::LowerLegService | Self::AirCanService | Self::DamperService => {
+                &[Interval::MovingTime, Interval::Days]
             }
             Self::Wax
             | Self::Lube

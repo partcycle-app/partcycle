@@ -141,7 +141,7 @@ buttons and rows, `lg` 24 px in the tab bar and FAB.
   desktop uses the same tabs.
   - **Overview** shows the bike drawing with its markers and, directly
     under it, the part tree. Groups (Drivetrain, Rear wheel, Front wheel,
-    Brakes, Cockpit, Frame) start collapsed; groups with a due or soon part
+    Brakes, Suspension, Cockpit, Frame) start collapsed; groups with a due or soon part
     start open and move to the top. Tapping a group chip on the drawing
     opens that group and scrolls to it; a chip for a single part opens the
     part.

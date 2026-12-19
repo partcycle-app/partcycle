@@ -13,6 +13,7 @@ export const groupOrder = [
 	'rear_wheel',
 	'front_wheel',
 	'brakes',
+	'suspension',
 	'cockpit',
 	'frame'
 ] as const;
@@ -23,6 +24,7 @@ export const groupLabels: Record<GroupKey, string> = {
 	rear_wheel: 'Rear wheel',
 	front_wheel: 'Front wheel',
 	brakes: 'Brakes',
+	suspension: 'Suspension',
 	cockpit: 'Cockpit',
 	frame: 'Frame'
 };
@@ -35,7 +37,9 @@ const groupBySlot: Record<string, GroupKey> = {
 	front_wheel: 'front_wheel',
 	pads_front: 'brakes',
 	pads_rear: 'brakes',
-	headset: 'cockpit'
+	headset: 'cockpit',
+	fork: 'suspension',
+	rear_shock: 'suspension'
 };
 
 const typeLabels: Record<string, string> = {
@@ -50,6 +54,8 @@ const typeLabels: Record<string, string> = {
 	bearing: 'Bearing',
 	bottom_bracket: 'Bottom bracket',
 	headset: 'Headset',
+	fork: 'Fork',
+	rear_shock: 'Rear shock',
 	bike: 'Frame'
 };
 

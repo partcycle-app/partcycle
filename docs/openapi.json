@@ -10024,7 +10024,10 @@
           "truing",
           "hub_service",
           "freehub_service",
-          "overhaul"
+          "overhaul",
+          "lower_leg_service",
+          "air_can_service",
+          "damper_service"
         ]
       },
       "ServiceMeasurement": {
