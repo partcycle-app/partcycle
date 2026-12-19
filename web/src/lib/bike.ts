@@ -3,6 +3,7 @@ import { formatDistance, type UnitSystem } from './format';
 import { ruleDetail, statusOf, taskTitle, worst, type Status } from './garage';
 
 type BikeDetail = components['schemas']['BikeDetail'];
+type Component = components['schemas']['Component'];
 type ComponentNode = components['schemas']['ComponentNode'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
@@ -143,17 +144,20 @@ function byUrgency(a: ServiceRule, b: ServiceRule): number {
 	return rank[statusOf(b)] - rank[statusOf(a)] || b.status.progress - a.status.progress;
 }
 
-/**
- * Builds the bike overview: the part tree in groups (urgent groups first,
- * urgent parts first within a group) and the markers on the drawing.
- * `rules` may contain rules of other bikes; they are ignored.
- */
-export function buildOverview(
-	bike: BikeDetail,
+type RowOf = (
+	id: string,
+	name: string,
+	type: string,
+	slot: string | null,
+	distance: number
+) => PartRow;
+
+/** Makes part rows: status and detail from the part's most urgent rule. */
+function rowBuilder(
 	rules: ServiceRule[],
 	units: UnitSystem,
 	now: Date
-): BikeOverview {
+): { row: RowOf; hasRules: (id: string) => boolean } {
 	const rulesByPart = new Map<string, ServiceRule[]>();
 	for (const rule of rules) {
 		const list = rulesByPart.get(rule.component_id) ?? [];
@@ -187,6 +191,67 @@ export function buildOverview(
 		};
 	}
 
+	return { row, hasRules: (id) => (rulesByPart.get(id)?.length ?? 0) > 0 };
+}
+
+export interface SubtreeRow extends PartRow {
+	/** 0 for parts mounted directly on the part shown. */
+	depth: number;
+}
+
+/**
+ * Everything mounted on part `rootId` (a wheel's tire, cassette, bearings),
+ * depth first, urgent parts first among siblings. `parts` is the user's
+ * part list; children are found through their current mount.
+ */
+export function buildSubtree(
+	rootId: string,
+	parts: Component[],
+	rules: ServiceRule[],
+	units: UnitSystem,
+	now: Date
+): SubtreeRow[] {
+	const { row } = rowBuilder(rules, units, now);
+	const children = new Map<string, Component[]>();
+	for (const part of parts) {
+		const parent = part.mount?.parent_id;
+		if (parent !== undefined) {
+			children.set(parent, [...(children.get(parent) ?? []), part]);
+		}
+	}
+	const out: SubtreeRow[] = [];
+	function walk(id: string, depth: number): void {
+		// The bound only guards against bad data (a mount cycle).
+		if (depth > 8) {
+			return;
+		}
+		const rows = (children.get(id) ?? []).map((part) => ({
+			part,
+			row: row(part.id, part.name, part.type, part.mount?.slot ?? null, part.usage.distance)
+		}));
+		rows.sort((a, b) => rank[b.row.status] - rank[a.row.status]);
+		for (const { part, row: r } of rows) {
+			out.push({ ...r, depth });
+			walk(part.id, depth + 1);
+		}
+	}
+	walk(rootId, 0);
+	return out;
+}
+
+/**
+ * Builds the bike overview: the part tree in groups (urgent groups first,
+ * urgent parts first within a group) and the markers on the drawing.
+ * `rules` may contain rules of other bikes; they are ignored.
+ */
+export function buildOverview(
+	bike: BikeDetail,
+	rules: ServiceRule[],
+	units: UnitSystem,
+	now: Date
+): BikeOverview {
+	const { row, hasRules } = rowBuilder(rules, units, now);
+
 	function flatten(node: ComponentNode, into: PartRow[]): void {
 		into.push(row(node.id, node.name, node.type, node.mount?.slot ?? null, node.usage.distance));
 		for (const child of node.components) {
@@ -219,7 +284,7 @@ export function buildOverview(
 	}
 
 	// Rules on the bike itself (e.g. bleeding brakes) sit in the frame group.
-	if ((rulesByPart.get(bike.id) ?? []).length > 0) {
+	if (hasRules(bike.id)) {
 		const rows = rowsByGroup.get('frame') ?? [];
 		rows.unshift(row(bike.id, 'Frame', 'bike', null, bike.usage.distance));
 		rowsByGroup.set('frame', rows);

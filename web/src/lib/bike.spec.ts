@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { buildOverview, partLabel } from './bike';
+import { buildOverview, buildSubtree, partLabel } from './bike';
 import { placeMarkers } from './components/bike/layout';
 import { anchors } from './components/bike/anchors';
 
@@ -165,5 +165,30 @@ describe('placeMarkers', () => {
 				}
 			}
 		}
+	});
+});
+
+describe('buildSubtree', () => {
+	it('lists what hangs on a part, urgent first, with depth', () => {
+		const flat = (n: ComponentNode, parent: string): components['schemas']['Component'][] => [
+			{
+				...n,
+				mount: {
+					id: `m-${n.id}`,
+					parent_id: parent,
+					slot: n.mount?.slot ?? '',
+					mounted_at: '2026-01-01T00:00:00Z'
+				}
+			},
+			...n.components.flatMap((c) => flat(c, n.id))
+		];
+		const parts = bike.components.flatMap((c) => flat(c, 'bike'));
+		const rows = buildSubtree('rear', parts, rules, 'metric', now);
+		expect(rows.map((r) => [r.name, r.depth, r.status])).toEqual([
+			['Race King 45', 0, 'soon'],
+			['XT 11-42', 0, 'soon'],
+			['Hub bearing', 0, 'ok']
+		]);
+		expect(buildSubtree('chain', parts, rules, 'metric', now)).toEqual([]);
 	});
 });

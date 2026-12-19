@@ -9,6 +9,7 @@
 		WrenchIcon
 	} from 'phosphor-svelte';
 	import { partLabel } from '#lib/bike.js';
+	import PartRow from '#lib/components/bike/part-row.svelte';
 	import { StatusChip } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatHours, formatMonthYear, formatShortDate } from '#lib/format.js';
@@ -217,6 +218,28 @@
 			</Button>
 		{/if}
 	</div>
+
+	{#if data.children.length > 0}
+		<section aria-labelledby="mounted" class="flex flex-col">
+			<h2
+				id="mounted"
+				class="mb-1 font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+			>
+				Parts · {data.children.length}
+			</h2>
+			<ul class="border-t">
+				{#each data.children as row (row.id)}
+					<PartRow
+						{row}
+						class={cn(
+							row.depth === 1 && 'ml-3.25 border-l-2 pl-3',
+							row.depth >= 2 && 'ml-6.5 border-l-2 pl-3'
+						)}
+					/>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	<section aria-labelledby="history" class="flex flex-col gap-1.5">
 		<h2

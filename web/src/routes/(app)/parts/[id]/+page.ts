@@ -1,16 +1,16 @@
 import { error } from '@sveltejs/kit';
 import { api, problemOf } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
+import { buildSubtree } from '#lib/bike.js';
 import { buildHistory } from '#lib/part.js';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params }) => {
+export const load: PageLoad = async ({ fetch, params, parent }) => {
 	const path = { id: params.id };
 	const [part, rules, services, measurements, mounts, bikes, parts] = await Promise.all([
 		api.GET('/v1/components/{id}', { fetch, params: { path } }),
-		allPages(() =>
-			api.GET('/v1/service-rules', { fetch, params: { query: { component_id: params.id } } })
-		),
+		// All rules: the part's own and those of the parts mounted on it.
+		allPages(() => api.GET('/v1/service-rules', { fetch })),
 		allPages((cursor) =>
 			api.GET('/v1/components/{id}/services', {
 				fetch,
@@ -58,10 +58,13 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		current = partById.get(current)?.mount?.parent_id;
 	}
 
+	const { user } = await parent();
+	const now = new Date();
 	return {
 		part: part.data,
+		children: buildSubtree(part.data.id, parts, rules, user.unit_system, now),
 		bike: bike === null ? null : { id: bike.id, name: bike.name },
-		rules,
-		history: buildHistory(services, measurements, mounts, nameOf, new Date())
+		rules: rules.filter((r) => r.component_id === params.id),
+		history: buildHistory(services, measurements, mounts, nameOf, now)
 	};
 };
