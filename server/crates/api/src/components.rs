@@ -23,6 +23,7 @@ use crate::{
     fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, Timestamp, nullable},
     mounts,
     pagination::{Page, PageParams},
+    services::{MeasurementKind, ServiceKind},
     usage::{self, Usage},
 };
 
@@ -44,6 +45,14 @@ pub struct ComponentType {
     /// Places on a component of this type where other components are
     /// mounted, in display order. Each holds one component at a time.
     pub slots: Vec<Slot>,
+    /// Service kinds that fit this type, most common first. Services and
+    /// service rules of other kinds are refused (`422 kind_not_allowed`).
+    pub service_kinds: Vec<ServiceKind>,
+    /// The wear measurement of this type, `null` if it has none.
+    pub measurement: Option<MeasurementKind>,
+    /// Whether clients offer to record `measurement` on its own ("Measure"
+    /// on the service sheet). Pad thickness is taken at a pad check instead.
+    pub measure_alone: bool,
 }
 
 /// A place on a parent component that takes one component of one type.
@@ -97,10 +106,18 @@ async fn list_component_types(
     }
     let types = rows
         .into_iter()
-        .map(|(key, counted_activity_types)| ComponentType {
-            slots: by_parent.remove(&key).unwrap_or_default(),
-            key,
-            counted_activity_types,
+        .map(|(key, counted_activity_types)| {
+            let measurement = MeasurementKind::ALL
+                .into_iter()
+                .find(|m| m.component_type() == key);
+            ComponentType {
+                slots: by_parent.remove(&key).unwrap_or_default(),
+                service_kinds: ServiceKind::allowed_on(&key).to_vec(),
+                measure_alone: measurement.is_some_and(MeasurementKind::measured_alone),
+                measurement,
+                key,
+                counted_activity_types,
+            }
         })
         .collect();
     Ok(Json(Page::single(types)))
