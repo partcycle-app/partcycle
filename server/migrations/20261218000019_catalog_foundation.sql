@@ -284,15 +284,15 @@ VALUES
      'https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced', 1),
     ('rear_wheel_true', 'rear_wheel', 'truing', 3200000, NULL,
      'https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced', 1),
-    -- DT Swiss Spline wheels manual (V2022.03, section 3.1): full hub service
-    -- every 12 months, small service (freewheel body, end caps) every 6
-    -- months. No maker gives a distance; 5,000 km and 2,500 km are our own
-    -- estimates of a year and half a year of riding.
-    ('front_wheel_hub_service', 'front_wheel', 'hub_service', 5000000, NULL,
+    -- DT Swiss gives 10,000 km for hub bearings (per Markus; their manuals
+    -- online only say 12 months for a full hub service and 6 months for the
+    -- small service of freewheel body and end caps). The freehub keeps the
+    -- same ratio: half the hub interval, 5,000 km.
+    ('front_wheel_hub_service', 'front_wheel', 'hub_service', 10000000, NULL,
      'https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf', 2),
-    ('rear_wheel_hub_service', 'rear_wheel', 'hub_service', 5000000, NULL,
+    ('rear_wheel_hub_service', 'rear_wheel', 'hub_service', 10000000, NULL,
      'https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf', 2),
-    ('freehub_service', 'freehub', 'freehub_service', 2500000, NULL,
+    ('freehub_service', 'freehub', 'freehub_service', 5000000, NULL,
      'https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf', 1);
 
 -- CeramicSpeed: one application lasts 300 km in dry, clean conditions.
