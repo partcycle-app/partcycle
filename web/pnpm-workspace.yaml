@@ -14,3 +14,6 @@ engineStrict: true
 overrides:
   # openapi-typescript 7 declares typescript ^5 as peer but generates fine with 6.
   'openapi-typescript>typescript:peer': ^6.0.3
+  # bits-ui pins runed 0.35, whose optional kit peer is ^2. Only runed's
+  # `runed/kit` subpath touches SvelteKit, and bits-ui does not import it.
+  'runed>@sveltejs/kit:peer': ^3.0.0

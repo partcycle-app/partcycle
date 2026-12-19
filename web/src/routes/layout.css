@@ -1,1 +1,130 @@
+/*
+ * Theme: design tokens -> shadcn-svelte variables -> Tailwind utilities.
+ * The mapping follows docs/design-system.md ("Components"). Token values live
+ * in src/lib/styles/tokens.css, generated from design/tokens/ (`pnpm tokens`).
+ */
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import '../lib/styles/tokens.css';
+
+/* `dark:` follows the resolved theme on <html> (see app.html), not only the device. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+	/* Colour tokens are light-dark() pairs; this picks the side. */
+	color-scheme: light dark;
+
+	--background: var(--token-color-background);
+	--foreground: var(--token-color-foreground);
+	--card: var(--token-color-surface);
+	--card-foreground: var(--token-color-foreground);
+	--popover: var(--token-color-surface);
+	--popover-foreground: var(--token-color-foreground);
+	--primary: var(--token-color-primary);
+	--primary-foreground: var(--token-color-on-primary);
+	--secondary: var(--token-color-surface);
+	--secondary-foreground: var(--token-color-foreground);
+	--accent: var(--token-color-selected);
+	--accent-foreground: var(--token-color-foreground);
+	--muted: var(--token-color-surface);
+	--muted-foreground: var(--token-color-muted);
+	--border: var(--token-color-border);
+	--input: var(--token-color-border-strong);
+	--ring: var(--token-color-brand);
+	--destructive: var(--token-color-status-due-bg);
+	--destructive-foreground: var(--token-color-status-due-fg);
+	--radius: var(--token-radius-md);
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+@theme inline {
+	/* shadcn-svelte roles */
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+
+	/* Our own roles */
+	--color-surface: var(--token-color-surface);
+	--color-selected: var(--token-color-selected);
+	--color-border-strong: var(--token-color-border-strong);
+	--color-brand: var(--token-color-brand);
+	--color-on-brand: var(--token-color-on-brand);
+	--color-track: var(--token-color-track);
+	--color-gauge: var(--token-color-gauge);
+	--color-scrim: var(--token-color-scrim);
+	--color-link: var(--token-color-link);
+	--color-status-ok: var(--token-color-status-ok-fg);
+	--color-status-ok-bg: var(--token-color-status-ok-bg);
+	--color-status-ok-border: var(--token-color-status-ok-border);
+	--color-status-soon: var(--token-color-status-soon-fg);
+	--color-status-soon-bg: var(--token-color-status-soon-bg);
+	--color-status-soon-border: var(--token-color-status-soon-border);
+	--color-status-due: var(--token-color-status-due-fg);
+	--color-status-due-bg: var(--token-color-status-due-bg);
+	--color-status-due-border: var(--token-color-status-due-border);
+	--color-illustration-frame: var(--token-color-illustration-frame);
+	--color-illustration-wheel: var(--token-color-illustration-wheel);
+	--color-illustration-detail: var(--token-color-illustration-detail);
+	--color-illustration-leader: var(--token-color-illustration-leader);
+	--color-illustration-ground: var(--token-color-illustration-ground);
+
+	--font-sans: 'Inter Variable', var(--token-font-family-sans);
+	--font-mono: 'JetBrains Mono Variable', var(--token-font-family-mono);
+
+	--text-label: var(--token-font-size-label);
+	--text-small: var(--token-font-size-small);
+	--text-body: var(--token-font-size-body);
+	--text-lead: var(--token-font-size-lead);
+	--text-title: var(--token-font-size-title);
+	--text-heading: var(--token-font-size-heading);
+	--text-figure: var(--token-font-size-figure);
+	--font-weight-heading: var(--token-font-weight-heading);
+
+	/*
+	 * shadcn-svelte components use `rounded-lg` as "the" radius, so the scale is
+	 * shifted against the token names: lg = radius.md (cards, buttons, inputs),
+	 * xl = radius.lg (desktop panels), 2xl = radius.xl (FAB, sheets).
+	 */
+	--radius-sm: var(--token-radius-sm);
+	--radius-md: calc(var(--token-radius-md) - 2px);
+	--radius-lg: var(--token-radius-md);
+	--radius-xl: var(--token-radius-lg);
+	--radius-2xl: var(--token-radius-xl);
+
+	--spacing-touch: var(--token-size-touch-target);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+
+	body {
+		@apply bg-background font-sans text-body text-foreground antialiased;
+	}
+}
