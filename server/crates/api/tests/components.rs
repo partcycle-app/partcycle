@@ -757,7 +757,7 @@ async fn front_wheel_sits_in_the_fork(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
-async fn rigid_forks_take_no_rules(db: PgPool) {
+async fn rigid_forks_are_not_serviceable(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let rigid = client
         .create(
@@ -766,6 +766,7 @@ async fn rigid_forks_take_no_rules(db: PgPool) {
         )
         .await;
     assert_eq!(rigid["subtype"], "rigid");
+    assert_eq!(rigid["serviceable"], false);
     let rigid_id = id(&rigid);
 
     let reply = client
@@ -784,7 +785,7 @@ async fn rigid_forks_take_no_rules(db: PgPool) {
         .await;
     assert_eq!(reply.code(), "unknown_subtype");
 
-    // No rules and no templates; replacing or checking it can be logged.
+    // No rules, no templates, no services but replacing it.
     let reply = client
         .post(
             "/v1/service-rules",
@@ -792,7 +793,7 @@ async fn rigid_forks_take_no_rules(db: PgPool) {
         )
         .await;
     assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(reply.code(), "no_rules");
+    assert_eq!(reply.code(), "not_serviceable");
     let templates = client
         .get(&format!(
             "/v1/service-rule-templates?component_id={rigid_id}"
@@ -810,6 +811,13 @@ async fn rigid_forks_take_no_rules(db: PgPool) {
         .post(
             "/v1/services",
             json!({ "component_id": rigid_id, "kind": "check", "performed_at": "2027-03-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(reply.code(), "kind_not_allowed");
+    let reply = client
+        .post(
+            "/v1/services",
+            json!({ "component_id": rigid_id, "kind": "replace", "performed_at": "2027-03-01T00:00:00Z" }),
         )
         .await;
     assert_eq!(reply.status, StatusCode::CREATED);
@@ -839,6 +847,7 @@ async fn rigid_forks_take_no_rules(db: PgPool) {
     assert_eq!(reply.body["subtype"], "rigid");
     let reply = client.patch(&path, json!({ "subtype": null })).await;
     assert_eq!(reply.body["subtype"], Value::Null);
+    assert_eq!(reply.body["serviceable"], true);
 
     let types = client.get("/v1/component-types").await.body;
     let fork = types["items"]
@@ -847,8 +856,9 @@ async fn rigid_forks_take_no_rules(db: PgPool) {
         .iter()
         .find(|t| t["key"] == "fork")
         .unwrap();
+    assert_eq!(fork["serviceable"], true);
     assert_eq!(
         fork["subtype_overrides"],
-        json!([{"subtype": "rigid", "service_kinds": ["check", "replace"], "rules": false}])
+        json!([{"subtype": "rigid", "serviceable": false, "service_kinds": ["replace"]}])
     );
 }

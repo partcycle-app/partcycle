@@ -164,13 +164,13 @@ impl ServiceKind {
         }
     }
 
-    /// The service kinds that fit a part of this type and subtype: a rigid
-    /// fork has no suspension to service, so only `check` and `replace`.
+    /// The service kinds that fit a part of this type and subtype. A part
+    /// that is not [serviceable](serviceable) can only be replaced.
     pub fn allowed_on_part(component_type: &str, subtype: Option<&str>) -> &'static [Self] {
-        if is_rigid_fork(component_type, subtype) {
-            &[Self::Check, Self::Replace]
-        } else {
+        if serviceable(component_type, subtype) {
             Self::allowed_on(component_type)
+        } else {
+            &[Self::Replace]
         }
     }
 
@@ -219,21 +219,19 @@ pub struct PartKind {
 }
 
 impl PartKind {
-    /// Whether the part gets service rules at all. A rigid fork needs no
-    /// maintenance beyond a look now and then, so it has no rules (and no
-    /// marker on the bike drawing).
-    pub fn has_rules(&self) -> bool {
-        rules_allowed(&self.r#type, self.subtype.as_deref())
+    /// See [`serviceable`].
+    pub fn serviceable(&self) -> bool {
+        serviceable(&self.r#type, self.subtype.as_deref())
     }
 }
 
-/// See [`PartKind::has_rules`].
-pub fn rules_allowed(component_type: &str, subtype: Option<&str>) -> bool {
-    !is_rigid_fork(component_type, subtype)
-}
-
-fn is_rigid_fork(component_type: &str, subtype: Option<&str>) -> bool {
-    component_type == "fork" && subtype == Some("rigid")
+/// Whether parts of this type and subtype get maintenance: service rules,
+/// rule templates, services other than `replace`, and a marker on the bike
+/// drawing. Derived from type and subtype, never stored, so it cannot
+/// disagree with them. A rigid fork is tracked (distance, swaps, history)
+/// but has nothing to service.
+pub fn serviceable(component_type: &str, subtype: Option<&str>) -> bool {
+    !matches!((component_type, subtype), ("fork", Some("rigid")))
 }
 
 /// What is measured. Each kind belongs to one component type and has a

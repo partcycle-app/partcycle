@@ -279,11 +279,11 @@ time counts once, for the new place.
 `GET /v1/components/{id}/mounts` lists it, newest first.
 
 Every mount names a slot of the parent. Slots are defined per parent type
-(table `slot`, listed by `GET /v1/component-types`): a bike has `front_wheel`,
+(table `slot`, listed by `GET /v1/component-types`): a bike has
 `rear_wheel`, `chain`, `bottom_bracket`, `headset`, `pads_front`, `pads_rear`,
-`fork` and, on full suspension bikes only, `rear_shock` (component types
-`fork` and `rear_shock`, catalog subtypes air, coil and, for forks, rigid);
-a rear wheel has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`,
+`fork` and, on full suspension bikes only, `rear_shock`; the fork has
+`front_wheel` (the front wheel sits in the fork and moves with it, rigid
+forks included); a rear wheel has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`,
 `bearing_right`. Each slot takes one component of one type, so "two bearings"
 are two slots.
 
@@ -298,6 +298,21 @@ Some bike slots exist only on some bike types, listed as the slot's
 On other bikes, and on bikes without a `bike_type`, such a slot does not
 exist (`invalid_slot`). Changing `bike_type` while a part is mounted in a
 slot the new type lacks is `409 slot_in_use`; unmount it first.
+
+### Subtypes and serviceable parts
+
+A component may have a `subtype` from its type's catalog subtypes (e.g.
+fork: `air`, `coil`, `rigid`; `unknown_subtype` otherwise); it defaults to
+the catalog entry's. Every component carries `serviceable`, derived from
+type and subtype and never stored: whether the part gets maintenance
+(service rules and templates, services other than `replace`, a marker on
+the bike drawing). A rigid fork is not serviceable: it is tracked
+(distance, swaps, history) and holds the front wheel, but rules on it are
+`422 not_serviceable`, its templates list is empty, and services other than
+`replace` are `422 kind_not_allowed`. Changing a part's subtype to one that
+is not serviceable while it has rules is `409 rules_exist`.
+`GET /v1/component-types` lists `serviceable` per type and, where a subtype
+differs, `subtype_overrides` (`subtype`, `serviceable`, `service_kinds`).
 
 ## Catalog
 

@@ -1282,6 +1282,18 @@ export interface components {
 			 * @description Model from the parts catalog.
 			 */
 			catalog_item_id?: string | null;
+			/**
+			 * @description Finer kind within the type, from the catalog subtypes
+			 *     (`/v1/catalog/types`), e.g. `rigid` for a fork.
+			 * @example air
+			 */
+			subtype?: string | null;
+			/**
+			 * @description Whether the part gets maintenance: service rules, templates,
+			 *     services other than `replace` and a marker on the bike drawing.
+			 *     Derived from type and subtype (a rigid fork is not serviceable).
+			 */
+			serviceable: boolean;
 			purchased_at?: components['schemas']['Day'] | null;
 			/**
 			 * @description Decimal string, e.g. `"49.99"`.
@@ -1344,6 +1356,16 @@ export interface components {
 			 *     on the service sheet). Pad thickness is taken at a pad check instead.
 			 */
 			measure_alone: boolean;
+			/**
+			 * @description Whether parts of this type get maintenance (rules, templates,
+			 *     services other than `replace`, a marker on the bike drawing).
+			 */
+			serviceable: boolean;
+			/**
+			 * @description Subtypes that differ from the type, e.g. a rigid fork: not
+			 *     serviceable, only `replace`.
+			 */
+			subtype_overrides: components['schemas']['SubtypeOverride'][];
 		};
 		/** @description One parked ride. */
 		ConflictItem: {
@@ -1459,6 +1481,11 @@ export interface components {
 			 * @description Model from the parts catalog; must be of the same type.
 			 */
 			catalog_item_id?: string | null;
+			/**
+			 * @description A subtype of the component type (`unknown_subtype` otherwise);
+			 *     defaults to the catalog entry's.
+			 */
+			subtype?: string | null;
 			mount?: components['schemas']['InitialMount'] | null;
 		};
 		CreateDeferral: {
@@ -2403,6 +2430,18 @@ export interface components {
 				 * @description Model from the parts catalog.
 				 */
 				catalog_item_id?: string | null;
+				/**
+				 * @description Finer kind within the type, from the catalog subtypes
+				 *     (`/v1/catalog/types`), e.g. `rigid` for a fork.
+				 * @example air
+				 */
+				subtype?: string | null;
+				/**
+				 * @description Whether the part gets maintenance: service rules, templates,
+				 *     services other than `replace` and a marker on the bike drawing.
+				 *     Derived from type and subtype (a rigid fork is not serviceable).
+				 */
+				serviceable: boolean;
 				purchased_at?: components['schemas']['Day'] | null;
 				/**
 				 * @description Decimal string, e.g. `"49.99"`.
@@ -2454,6 +2493,16 @@ export interface components {
 				 *     on the service sheet). Pad thickness is taken at a pad check instead.
 				 */
 				measure_alone: boolean;
+				/**
+				 * @description Whether parts of this type get maintenance (rules, templates,
+				 *     services other than `replace`, a marker on the bike drawing).
+				 */
+				serviceable: boolean;
+				/**
+				 * @description Subtypes that differ from the type, e.g. a rigid fork: not
+				 *     serviceable, only `replace`.
+				 */
+				subtype_overrides: components['schemas']['SubtypeOverride'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -3157,6 +3206,13 @@ export interface components {
 			unreadable: number;
 			bikes: components['schemas']['StravaBike'][];
 		};
+		/** @description A subtype whose maintenance differs from its type's. */
+		SubtypeOverride: {
+			/** @example rigid */
+			subtype: string;
+			serviceable: boolean;
+			service_kinds: components['schemas']['ServiceKind'][];
+		};
 		/**
 		 * Format: date-time
 		 * @example 2027-03-01T10:00:00Z
@@ -3211,6 +3267,11 @@ export interface components {
 		UpdateComponent: components['schemas']['FieldsPatch'] & {
 			/** Format: uuid */
 			catalog_item_id?: string | null;
+			/**
+			 * @description `null` clears it. A subtype that is not serviceable (rigid fork) is
+			 *     refused while the component has rules (`409 rules_exist`).
+			 */
+			subtype?: string | null;
 		};
 		UpdateKindChannels: {
 			email?: boolean | null;
@@ -3725,7 +3786,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `invalid_slot` */
+			/** @description Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -3886,7 +3947,16 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `catalog_item_mismatch` or `invalid_interval` */
+			/** @description `rules_exist`: the new subtype is not serviceable (rigid fork); delete the rules first */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Validation failed, e.g. `catalog_item_mismatch`, `unknown_subtype` or `invalid_interval` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6225,7 +6295,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch` */
+			/** @description Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork) */
 			422: {
 				headers: {
 					[name: string]: unknown;

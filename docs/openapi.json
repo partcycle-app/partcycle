@@ -670,7 +670,7 @@
             }
           },
           "409": {
-            "description": "`rules_exist`: the new subtype takes no rules (rigid fork); delete the rules first",
+            "description": "`rules_exist`: the new subtype is not serviceable (rigid fork); delete the rules first",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3759,7 +3759,7 @@
             }
           },
           "422": {
-            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `no_rules` (the part takes no rules: a rigid fork)",
+            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6040,6 +6040,7 @@
           "id",
           "type",
           "name",
+          "serviceable",
           "initial_distance",
           "initial_moving_time",
           "created_at",
@@ -6084,8 +6085,12 @@
               "string",
               "null"
             ],
-            "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork. A rigid fork takes\nno service rules.",
+            "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork.",
             "example": "air"
+          },
+          "serviceable": {
+            "type": "boolean",
+            "description": "Whether the part gets maintenance: service rules, templates,\nservices other than `replace` and a marker on the bike drawing.\nDerived from type and subtype (a rigid fork is not serviceable)."
           },
           "purchased_at": {
             "oneOf": [
@@ -6206,6 +6211,7 @@
           "slots",
           "service_kinds",
           "measure_alone",
+          "serviceable",
           "subtype_overrides"
         ],
         "properties": {
@@ -6250,12 +6256,16 @@
             "type": "boolean",
             "description": "Whether clients offer to record `measurement` on its own (\"Measure\"\non the service sheet). Pad thickness is taken at a pad check instead."
           },
+          "serviceable": {
+            "type": "boolean",
+            "description": "Whether parts of this type get maintenance (rules, templates,\nservices other than `replace`, a marker on the bike drawing)."
+          },
           "subtype_overrides": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SubtypeOverride"
             },
-            "description": "Subtypes whose service kinds differ from the type's, e.g. a rigid\nfork: only `check` and `replace`, and no rules."
+            "description": "Subtypes that differ from the type, e.g. a rigid fork: not\nserviceable, only `replace`."
           }
         }
       },
@@ -8831,6 +8841,7 @@
                 "id",
                 "type",
                 "name",
+                "serviceable",
                 "initial_distance",
                 "initial_moving_time",
                 "created_at",
@@ -8875,8 +8886,12 @@
                     "string",
                     "null"
                   ],
-                  "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork. A rigid fork takes\nno service rules.",
+                  "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork.",
                   "example": "air"
+                },
+                "serviceable": {
+                  "type": "boolean",
+                  "description": "Whether the part gets maintenance: service rules, templates,\nservices other than `replace` and a marker on the bike drawing.\nDerived from type and subtype (a rigid fork is not serviceable)."
                 },
                 "purchased_at": {
                   "oneOf": [
@@ -8969,6 +8984,7 @@
                 "slots",
                 "service_kinds",
                 "measure_alone",
+                "serviceable",
                 "subtype_overrides"
               ],
               "properties": {
@@ -9013,12 +9029,16 @@
                   "type": "boolean",
                   "description": "Whether clients offer to record `measurement` on its own (\"Measure\"\non the service sheet). Pad thickness is taken at a pad check instead."
                 },
+                "serviceable": {
+                  "type": "boolean",
+                  "description": "Whether parts of this type get maintenance (rules, templates,\nservices other than `replace`, a marker on the bike drawing)."
+                },
                 "subtype_overrides": {
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/SubtypeOverride"
                   },
-                  "description": "Subtypes whose service kinds differ from the type's, e.g. a rigid\nfork: only `check` and `replace`, and no rules."
+                  "description": "Subtypes that differ from the type, e.g. a rigid fork: not\nserviceable, only `replace`."
                 }
               }
             }
@@ -10591,26 +10611,25 @@
       },
       "SubtypeOverride": {
         "type": "object",
-        "description": "Service kinds and rules of a subtype, where they differ from its type.",
+        "description": "A subtype whose maintenance differs from its type's.",
         "required": [
           "subtype",
-          "service_kinds",
-          "rules"
+          "serviceable",
+          "service_kinds"
         ],
         "properties": {
           "subtype": {
             "type": "string",
             "example": "rigid"
           },
+          "serviceable": {
+            "type": "boolean"
+          },
           "service_kinds": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ServiceKind"
             }
-          },
-          "rules": {
-            "type": "boolean",
-            "description": "Whether parts of this subtype take service rules."
           }
         }
       },
@@ -10810,7 +10829,7 @@
                   "string",
                   "null"
                 ],
-                "description": "`null` clears it. A subtype without rules (rigid fork) is refused\nwhile the component has rules (`409 rules_exist`)."
+                "description": "`null` clears it. A subtype that is not serviceable (rigid fork) is\nrefused while the component has rules (`409 rules_exist`)."
               }
             }
           }

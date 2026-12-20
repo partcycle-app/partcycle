@@ -101,6 +101,8 @@ export interface PartRow {
 	kind: string | null;
 	/** The bike itself (rules on the frame) has no part page of its own. */
 	isBike: boolean;
+	/** Gets maintenance; a rigid fork only has swap and unmount. */
+	serviceable: boolean;
 }
 
 export interface PartGroup {
@@ -157,7 +159,8 @@ type RowOf = (
 	name: string,
 	type: string,
 	slot: string | null,
-	distance: number
+	distance: number,
+	serviceable?: boolean
 ) => PartRow;
 
 /** Makes part rows: status and detail from the part's most urgent rule. */
@@ -178,7 +181,8 @@ function rowBuilder(
 		name: string,
 		type: string,
 		slot: string | null,
-		distance: number
+		distance: number,
+		serviceable = true
 	): PartRow {
 		const label = partLabel(type, slot);
 		const top = (rulesByPart.get(id) ?? []).toSorted(byUrgency)[0];
@@ -195,7 +199,8 @@ function rowBuilder(
 			detail,
 			ruleId: top?.id ?? null,
 			kind: top?.kind ?? null,
-			isBike: type === 'bike'
+			isBike: type === 'bike',
+			serviceable
 		};
 	}
 
@@ -235,7 +240,14 @@ export function buildSubtree(
 		}
 		const rows = (children.get(id) ?? []).map((part) => ({
 			part,
-			row: row(part.id, part.name, part.type, part.mount?.slot ?? null, part.usage.distance)
+			row: row(
+				part.id,
+				part.name,
+				part.type,
+				part.mount?.slot ?? null,
+				part.usage.distance,
+				part.serviceable
+			)
 		}));
 		rows.sort((a, b) => rank[b.row.status] - rank[a.row.status]);
 		for (const { part, row: r } of rows) {
@@ -260,34 +272,44 @@ export function buildOverview(
 ): BikeOverview {
 	const { row, hasRules } = rowBuilder(rules, units, now);
 
-	function flatten(node: ComponentNode, into: PartRow[]): void {
-		into.push(row(node.id, node.name, node.type, node.mount?.slot ?? null, node.usage.distance));
-		for (const child of node.components) {
-			flatten(child, into);
-		}
-	}
-
 	const rowsByGroup = new Map<GroupKey, PartRow[]>();
 	const summaries = new Map<GroupKey, string>();
 	const markers: Marker[] = [];
 	let parts = 0;
 
+	/**
+	 * Adds a part and everything on it to group `key`. A wheel starts its
+	 * own group wherever it hangs (the front wheel sits in the fork).
+	 */
+	function add(node: ComponentNode, key: GroupKey): PartRow {
+		const slot = node.mount?.slot ?? null;
+		const own = row(node.id, node.name, node.type, slot, node.usage.distance, node.serviceable);
+		const rows = rowsByGroup.get(key) ?? [];
+		rows.push(own);
+		rowsByGroup.set(key, rows);
+		parts += 1;
+		for (const child of node.components) {
+			const childSlot = child.mount?.slot ?? '';
+			if (childSlot === 'front_wheel' || childSlot === 'rear_wheel') {
+				summaries.set(childSlot, child.name);
+				add(child, childSlot);
+			} else {
+				add(child, key);
+			}
+		}
+		return own;
+	}
+
 	for (const node of bike.components) {
 		const slot = node.mount?.slot ?? '';
-		const key = groupBySlot[slot] ?? 'frame';
-		const rows = rowsByGroup.get(key) ?? [];
-		const before = rows.length;
-		flatten(node, rows);
-		rowsByGroup.set(key, rows);
-		parts += rows.length - before;
+		// Parts without maintenance (a rigid fork) belong to the frame.
+		const key = node.serviceable ? (groupBySlot[slot] ?? 'frame') : 'frame';
 		if (key === 'front_wheel' || key === 'rear_wheel') {
 			summaries.set(key, node.name);
 		}
-		if (isAnchor(slot) && slot !== 'front_wheel' && slot !== 'rear_wheel') {
-			const own = rows[before];
-			if (own !== undefined) {
-				markers.push(partMarker(slot, own));
-			}
+		const own = add(node, key);
+		if (isAnchor(slot) && slot !== 'front_wheel' && slot !== 'rear_wheel' && own.serviceable) {
+			markers.push(partMarker(slot, own));
 		}
 	}
 

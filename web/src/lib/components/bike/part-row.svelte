@@ -40,19 +40,21 @@
 			<DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end">
-			<DropdownMenu.Item>
-				{#snippet child({ props })}
-					<a
-						{...props}
-						href={resolve('/(app)/parts/[id]/[action=action]', {
-							id: row.id,
-							action: 'service'
-						})}
-					>
-						<WrenchIcon aria-hidden="true" />Log service
-					</a>
-				{/snippet}
-			</DropdownMenu.Item>
+			{#if row.serviceable}
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<a
+							{...props}
+							href={resolve('/(app)/parts/[id]/[action=action]', {
+								id: row.id,
+								action: 'service'
+							})}
+						>
+							<WrenchIcon aria-hidden="true" />Log service
+						</a>
+					{/snippet}
+				</DropdownMenu.Item>
+			{/if}
 			{#if !row.isBike}
 				<DropdownMenu.Item>
 					{#snippet child({ props })}

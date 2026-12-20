@@ -54,19 +54,21 @@ pub struct ComponentType {
     /// Whether clients offer to record `measurement` on its own ("Measure"
     /// on the service sheet). Pad thickness is taken at a pad check instead.
     pub measure_alone: bool,
-    /// Subtypes whose service kinds differ from the type's, e.g. a rigid
-    /// fork: only `check` and `replace`, and no rules.
+    /// Whether parts of this type get maintenance (rules, templates,
+    /// services other than `replace`, a marker on the bike drawing).
+    pub serviceable: bool,
+    /// Subtypes that differ from the type, e.g. a rigid fork: not
+    /// serviceable, only `replace`.
     pub subtype_overrides: Vec<SubtypeOverride>,
 }
 
-/// Service kinds and rules of a subtype, where they differ from its type.
+/// A subtype whose maintenance differs from its type's.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SubtypeOverride {
     #[schema(example = "rigid")]
     pub subtype: String,
+    pub serviceable: bool,
     pub service_kinds: Vec<ServiceKind>,
-    /// Whether parts of this subtype take service rules.
-    pub rules: bool,
 }
 
 /// A place on a parent component that takes one component of one type.
@@ -150,15 +152,18 @@ async fn list_component_types(
                 .filter(|(t, _)| *t == key)
                 .filter_map(|(_, sub)| {
                     let kinds = ServiceKind::allowed_on_part(&key, Some(sub));
-                    let rules = crate::services::rules_allowed(&key, Some(sub));
-                    (kinds != ServiceKind::allowed_on(&key) || !rules).then(|| SubtypeOverride {
-                        subtype: sub.clone(),
-                        service_kinds: kinds.to_vec(),
-                        rules,
+                    let serviceable = crate::services::serviceable(&key, Some(sub));
+                    (kinds != ServiceKind::allowed_on(&key) || !serviceable).then(|| {
+                        SubtypeOverride {
+                            subtype: sub.clone(),
+                            serviceable,
+                            service_kinds: kinds.to_vec(),
+                        }
                     })
                 })
                 .collect();
             ComponentType {
+                serviceable: crate::services::serviceable(&key, None),
                 subtype_overrides,
                 slots: by_parent.remove(&key).unwrap_or_default(),
                 service_kinds: ServiceKind::allowed_on(&key).to_vec(),
@@ -196,10 +201,13 @@ pub struct Component {
     /// Model from the parts catalog.
     pub catalog_item_id: Option<Uuid>,
     /// Finer kind within the type, from the catalog subtypes
-    /// (`/v1/catalog/types`), e.g. `rigid` for a fork. A rigid fork takes
-    /// no service rules.
+    /// (`/v1/catalog/types`), e.g. `rigid` for a fork.
     #[schema(example = "air")]
     pub subtype: Option<String>,
+    /// Whether the part gets maintenance: service rules, templates,
+    /// services other than `replace` and a marker on the bike drawing.
+    /// Derived from type and subtype (a rigid fork is not serviceable).
+    pub serviceable: bool,
     pub purchased_at: Option<Day>,
     /// Decimal string, e.g. `"49.99"`.
     #[schema(example = "49.99")]
@@ -266,6 +274,7 @@ impl ComponentRow {
             }),
             _ => None,
         };
+        let serviceable = crate::services::serviceable(&self.r#type, self.subtype.as_deref());
         Component {
             id: self.id,
             r#type: self.r#type,
@@ -273,6 +282,7 @@ impl ComponentRow {
             brand: self.brand,
             model: self.model,
             catalog_item_id: self.catalog_item_id,
+            serviceable,
             subtype: self.subtype,
             purchased_at: self.purchased_at.map(Day),
             price: self.price,
@@ -874,8 +884,8 @@ struct UpdateComponent {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Uuid>)]
     catalog_item_id: Option<Option<Uuid>>,
-    /// `null` clears it. A subtype without rules (rigid fork) is refused
-    /// while the component has rules (`409 rules_exist`).
+    /// `null` clears it. A subtype that is not serviceable (rigid fork) is
+    /// refused while the component has rules (`409 rules_exist`).
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<String>)]
     subtype: Option<Option<String>>,
@@ -894,7 +904,7 @@ struct UpdateComponent {
     responses(
         (status = 200, description = "Updated", body = Component),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`rules_exist`: the new subtype takes no rules (rigid fork); delete the rules first", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`rules_exist`: the new subtype is not serviceable (rigid fork); delete the rules first", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "Validation failed, e.g. `catalog_item_mismatch`, `unknown_subtype` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
@@ -918,7 +928,7 @@ async fn update_component(
             Some(s) => Some(check_subtype(&mut tx, &r#type, s).await?),
             None => None,
         };
-        if !crate::services::rules_allowed(&r#type, subtype.as_deref()) {
+        if !crate::services::serviceable(&r#type, subtype.as_deref()) {
             let has_rules: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM service_rule WHERE component_id = $1)",
             )

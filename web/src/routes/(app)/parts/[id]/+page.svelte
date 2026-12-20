@@ -206,9 +206,11 @@
 	{/each}
 
 	<div class="grid grid-cols-3 gap-2">
-		<Button href={action('service')} class="px-2">
-			<WrenchIcon aria-hidden="true" />Service
-		</Button>
+		{#if part.serviceable}
+			<Button href={action('service')} class="px-2">
+				<WrenchIcon aria-hidden="true" />Service
+			</Button>
+		{/if}
 		{#if part.mount !== null && part.mount !== undefined}
 			<Button href={action('swap')} variant="outline" class="px-2">
 				<ArrowsLeftRightIcon aria-hidden="true" />Swap

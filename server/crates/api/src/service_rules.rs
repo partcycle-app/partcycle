@@ -588,7 +588,7 @@ struct CreateRule {
     responses(
         (status = 201, description = "Created", body = ServiceRule),
         (status = 409, description = "`rule_exists`: the component already has a rule of this kind", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `no_rules` (the part takes no rules: a rigid fork)", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_rule(
@@ -598,8 +598,8 @@ async fn create_rule(
 ) -> Result<(StatusCode, Json<ServiceRule>), ApiError> {
     let mut tx = state.db.begin().await?;
     let part = owned_component_type(&mut tx, auth.user_id, req.component_id).await?;
-    if !part.has_rules() {
-        return Err(ApiError::invalid("no_rules"));
+    if !part.serviceable() {
+        return Err(ApiError::invalid("not_serviceable"));
     }
     let (mut kind, mut intervals) = (
         req.kind,
@@ -938,7 +938,7 @@ async fn list_templates(
             templates_for_component(&mut db, id)
                 .await?
                 .into_iter()
-                .filter(|_| part.has_rules())
+                .filter(|_| part.serviceable())
                 .filter(|t| {
                     filter
                         .component_type
@@ -1171,13 +1171,14 @@ mod tests {
                 .check_allowed(&part("some_future_type", None))
                 .is_ok()
         );
-        // A rigid fork has nothing to service and no rules.
+        // A rigid fork is not serviceable: it can only be replaced.
         let rigid = part("fork", Some("rigid"));
         assert!(ServiceKind::LowerLegService.check_allowed(&rigid).is_err());
+        assert!(ServiceKind::Check.check_allowed(&rigid).is_err());
         assert!(ServiceKind::Replace.check_allowed(&rigid).is_ok());
-        assert!(!rigid.has_rules());
-        assert!(part("fork", Some("air")).has_rules());
-        assert!(part("fork", None).has_rules());
+        assert!(!rigid.serviceable());
+        assert!(part("fork", Some("air")).serviceable());
+        assert!(part("fork", None).serviceable());
     }
 
     #[test]

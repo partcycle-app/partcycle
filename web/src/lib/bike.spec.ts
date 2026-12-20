@@ -15,12 +15,14 @@ function node(
 	type: string,
 	name: string,
 	slot: string,
-	children: ComponentNode[] = []
+	children: ComponentNode[] = [],
+	serviceable = true
 ): ComponentNode {
 	return {
 		id,
 		type,
 		name,
+		serviceable,
 		initial_distance: 0,
 		initial_moving_time: 0,
 		created_at: '2026-01-01T00:00:00Z',
@@ -75,7 +77,15 @@ const bike: BikeDetail = {
 			node('cassette', 'cassette', 'XT 11-42', 'cassette'),
 			node('bl', 'bearing', 'Hub bearing', 'bearing_left')
 		]),
-		node('front', 'front_wheel', 'DT 1800', 'front_wheel'),
+		// A rigid fork: no maintenance, but the front wheel sits in it.
+		node(
+			'fork',
+			'fork',
+			'Grail fork',
+			'fork',
+			[node('front', 'front_wheel', 'DT 1800', 'front_wheel')],
+			false
+		),
 		node('pads', 'pads', 'Pads', 'pads_front')
 	]
 };
@@ -96,9 +106,10 @@ describe('buildOverview', () => {
 			['drivetrain', 'due', true],
 			['rear_wheel', 'soon', true],
 			['front_wheel', 'ok', false],
-			['brakes', 'ok', false]
+			['brakes', 'ok', false],
+			['frame', 'ok', false]
 		]);
-		expect(overview.parts).toBe(8);
+		expect(overview.parts).toBe(9);
 	});
 
 	it('sorts urgent rows first and describes them by their task', () => {
@@ -129,7 +140,16 @@ describe('buildOverview', () => {
 			target: { group: 'rear_wheel' }
 		});
 		expect(byAnchor.front_wheel?.status).toBe('ok');
+		// The rigid fork holds the front wheel but has no marker of its own.
+		expect(byAnchor.fork).toBeUndefined();
 		expect(byAnchor.pads_front?.text).toBe('Pads OK');
+	});
+
+	it('lists a rigid fork in the frame group without service actions', () => {
+		const frame = overview.groups.find((g) => g.key === 'frame');
+		expect(frame?.rows).toMatchObject([{ name: 'Grail fork', serviceable: false }]);
+		const front = overview.groups.find((g) => g.key === 'front_wheel');
+		expect(front?.summary).toBe('DT 1800');
 	});
 
 	it('shows rules on the bike itself in the frame group', () => {
