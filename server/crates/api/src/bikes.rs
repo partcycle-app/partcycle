@@ -17,7 +17,8 @@ use crate::{
     AppState,
     auth::CurrentUser,
     components::{
-        ComponentNode, Fields, FieldsPatch, NewFields, Status, close_open_mounts, mounted_tree,
+        ComponentNode, ComponentType, Fields, FieldsPatch, NewFields, Status, close_open_mounts,
+        mounted_tree,
     },
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Day, Timestamp, nullable},
@@ -325,7 +326,9 @@ async fn create_bike(
 ) -> Result<(StatusCode, Json<BikeDetail>), ApiError> {
     let fields = Fields::from_new(req.fields)?;
     let mut tx = state.db.begin().await?;
-    let id = fields.insert(&mut *tx, auth.user_id, "bike", None).await?;
+    let id = fields
+        .insert(&mut *tx, auth.user_id, ComponentType::Bike, None)
+        .await?;
     set_default(&mut tx, auth.user_id, id, req.is_default).await?;
     set_bike_type(&mut tx, id, req.bike_type).await?;
     let bike = load_bike(&mut tx, auth.user_id, id).await?;

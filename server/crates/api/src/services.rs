@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    components::ComponentType,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, MAX_NOTES_LEN, Timestamp, nullable},
     pagination::{Page, PageParams, parse_time_id, time_id_key},
@@ -144,29 +145,35 @@ impl ServiceKind {
     /// Services and rules of other kinds are refused (`422
     /// kind_not_allowed`), so a rotor is never waxed. `replace` fits every
     /// part, not the bike itself.
-    pub fn allowed_on(component_type: &str) -> &'static [Self] {
+    pub fn allowed_on(component_type: ComponentType) -> &'static [Self] {
         use ServiceKind::{
             AirCanService, BrakeBleed, Check, Clean, DamperService, FreehubService, HubService,
             LowerLegService, Lube, Overhaul, PadCheck, Replace, SealantRefresh, Truing, Wax,
         };
         match component_type {
-            "bike" => &[Clean, BrakeBleed, Check, Overhaul],
-            "chain" => &[Wax, Lube, Clean, Replace],
-            "cassette" | "rotor" => &[Clean, Check, Replace],
-            "tire" => &[SealantRefresh, Check, Replace],
-            "pads" => &[PadCheck, Replace],
-            "front_wheel" | "rear_wheel" => &[Truing, HubService, Check, Replace],
-            "freehub" => &[FreehubService, Clean, Replace],
-            "bearing" | "bottom_bracket" | "headset" => &[Check, Overhaul, Replace],
-            "fork" => &[LowerLegService, DamperService, Check, Replace],
-            "rear_shock" => &[AirCanService, DamperService, Check, Replace],
-            _ => &[Check, Replace],
+            ComponentType::Bike => &[Clean, BrakeBleed, Check, Overhaul],
+            ComponentType::Chain => &[Wax, Lube, Clean, Replace],
+            ComponentType::Cassette | ComponentType::Rotor => &[Clean, Check, Replace],
+            ComponentType::Tire => &[SealantRefresh, Check, Replace],
+            ComponentType::Pads => &[PadCheck, Replace],
+            ComponentType::FrontWheel | ComponentType::RearWheel => {
+                &[Truing, HubService, Check, Replace]
+            }
+            ComponentType::Freehub => &[FreehubService, Clean, Replace],
+            ComponentType::Bearing | ComponentType::BottomBracket | ComponentType::Headset => {
+                &[Check, Overhaul, Replace]
+            }
+            ComponentType::Fork => &[LowerLegService, DamperService, Check, Replace],
+            ComponentType::RearShock => &[AirCanService, DamperService, Check, Replace],
         }
     }
 
     /// The service kinds that fit a part of this type and subtype. A part
     /// that is not [serviceable] can only be replaced.
-    pub fn allowed_on_part(component_type: &str, subtype: Option<&str>) -> &'static [Self] {
+    pub fn allowed_on_part(
+        component_type: ComponentType,
+        subtype: Option<&str>,
+    ) -> &'static [Self] {
         if serviceable(component_type, subtype) {
             Self::allowed_on(component_type)
         } else {
@@ -176,7 +183,7 @@ impl ServiceKind {
 
     /// Refuses a kind that does not fit the part.
     pub(crate) fn check_allowed(self, part: &PartKind) -> Result<(), ApiError> {
-        if Self::allowed_on_part(&part.r#type, part.subtype.as_deref()).contains(&self) {
+        if Self::allowed_on_part(part.r#type, part.subtype.as_deref()).contains(&self) {
             Ok(())
         } else {
             Err(ApiError::invalid("kind_not_allowed"))
@@ -214,14 +221,14 @@ impl ServiceKind {
 /// rules that fit it.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct PartKind {
-    pub r#type: String,
+    pub r#type: ComponentType,
     pub subtype: Option<String>,
 }
 
 impl PartKind {
     /// See [`serviceable`].
     pub fn serviceable(&self) -> bool {
-        serviceable(&self.r#type, self.subtype.as_deref())
+        serviceable(self.r#type, self.subtype.as_deref())
     }
 }
 
@@ -230,8 +237,11 @@ impl PartKind {
 /// drawing. Derived from type and subtype, never stored, so it cannot
 /// disagree with them. A rigid fork is tracked (distance, swaps, history)
 /// but has nothing to service.
-pub fn serviceable(component_type: &str, subtype: Option<&str>) -> bool {
-    !matches!((component_type, subtype), ("fork", Some("rigid")))
+pub fn serviceable(component_type: ComponentType, subtype: Option<&str>) -> bool {
+    !matches!(
+        (component_type, subtype),
+        (ComponentType::Fork, Some("rigid"))
+    )
 }
 
 /// What is measured. Each kind belongs to one component type and has a
@@ -276,12 +286,12 @@ impl MeasurementKind {
     }
 
     /// The component type it is measured on.
-    pub fn component_type(self) -> &'static str {
+    pub fn component_type(self) -> ComponentType {
         match self {
-            Self::ChainElongation => "chain",
-            Self::TreadDepth => "tire",
-            Self::PadThickness => "pads",
-            Self::RotorThickness => "rotor",
+            Self::ChainElongation => ComponentType::Chain,
+            Self::TreadDepth => ComponentType::Tire,
+            Self::PadThickness => ComponentType::Pads,
+            Self::RotorThickness => ComponentType::Rotor,
         }
     }
 
@@ -540,7 +550,7 @@ async fn component_type(
     db: &mut PgConnection,
     user_id: Uuid,
     id: Uuid,
-) -> Result<Option<String>, ApiError> {
+) -> Result<Option<ComponentType>, ApiError> {
     Ok(part_kind(db, user_id, id).await?.map(|p| p.r#type))
 }
 
@@ -592,7 +602,7 @@ impl NewMeasurementValues {
         value: f64,
         tool: Option<&str>,
         notes: Option<&str>,
-        component_type: &str,
+        component_type: ComponentType,
     ) -> Result<Self, ApiError> {
         if kind.component_type() != component_type {
             return Err(ApiError::invalid("measurement_kind_mismatch"));
@@ -695,7 +705,7 @@ async fn create_service(
                 m.value,
                 m.tool.as_deref(),
                 m.notes.as_deref(),
-                &part.r#type,
+                part.r#type,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -963,7 +973,7 @@ async fn create_measurement(
         req.value,
         req.tool.as_deref(),
         req.notes.as_deref(),
-        &r#type,
+        r#type,
     )?;
     let id = values
         .insert(&mut tx, req.component_id, None, req.measured_at.0)

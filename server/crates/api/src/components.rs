@@ -35,12 +35,83 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_component, update_component, delete_component))
 }
 
+/// What a component is. A fixed vocabulary, since code decides by it
+/// (service kinds, measurements, serviceable); table `component_type`
+/// holds the same keys for foreign keys and the data that stays data
+/// (counted activity types, slots), and a test compares the two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum ComponentType {
+    /// A whole bike, the root of a part tree. Created via `/v1/bikes`.
+    Bike,
+    Chain,
+    Cassette,
+    Tire,
+    /// Brake rotor.
+    Rotor,
+    /// Brake pads (one pair).
+    Pads,
+    FrontWheel,
+    RearWheel,
+    /// Freehub body.
+    Freehub,
+    /// A single cartridge or cup-and-cone bearing, e.g. in a hub.
+    Bearing,
+    BottomBracket,
+    Headset,
+    /// Suspension or rigid fork; carries the front wheel.
+    Fork,
+    RearShock,
+}
+
+impl ComponentType {
+    pub const ALL: [Self; 14] = [
+        Self::Bike,
+        Self::Chain,
+        Self::Cassette,
+        Self::Tire,
+        Self::Rotor,
+        Self::Pads,
+        Self::FrontWheel,
+        Self::RearWheel,
+        Self::Freehub,
+        Self::Bearing,
+        Self::BottomBracket,
+        Self::Headset,
+        Self::Fork,
+        Self::RearShock,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Bike => "bike",
+            Self::Chain => "chain",
+            Self::Cassette => "cassette",
+            Self::Tire => "tire",
+            Self::Rotor => "rotor",
+            Self::Pads => "pads",
+            Self::FrontWheel => "front_wheel",
+            Self::RearWheel => "rear_wheel",
+            Self::Freehub => "freehub",
+            Self::Bearing => "bearing",
+            Self::BottomBracket => "bottom_bracket",
+            Self::Headset => "headset",
+            Self::Fork => "fork",
+            Self::RearShock => "rear_shock",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.as_str() == s)
+    }
+}
+
 /// A kind of component and where other components mount on it.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct ComponentType {
+pub struct ComponentTypeEntry {
     /// Stable identifier, e.g. `chain` or `rear_wheel`.
-    #[schema(example = "rear_wheel")]
-    pub key: String,
+    pub key: ComponentType,
     /// Activity types that count towards usage.
     pub counted_activity_types: Vec<String>,
     /// Places on a component of this type where other components are
@@ -78,8 +149,7 @@ pub struct Slot {
     #[schema(example = "bearing_left")]
     pub key: String,
     /// The type of component that fits.
-    #[schema(example = "bearing")]
-    pub component_type: String,
+    pub component_type: ComponentType,
     /// Interface kinds that must match for a part to fit, e.g.
     /// `bearing_size`: the parent offers a standard for this slot, the
     /// part has one of its own (see `/v1/catalog/items`). Not checked yet.
@@ -92,7 +162,13 @@ pub struct Slot {
 }
 
 /// A `slot` row: parent type, key, child type, interface kinds, bike types.
-type SlotRow = (String, String, String, Vec<String>, Option<Vec<String>>);
+type SlotRow = (
+    ComponentType,
+    String,
+    ComponentType,
+    Vec<String>,
+    Option<Vec<String>>,
+);
 
 /// List component types.
 ///
@@ -101,13 +177,13 @@ type SlotRow = (String, String, String, Vec<String>, Option<Vec<String>>);
     get,
     path = "/component-types",
     tag = "component-types",
-    responses((status = 200, description = "All component types", body = Page<ComponentType>)),
+    responses((status = 200, description = "All component types", body = Page<ComponentTypeEntry>)),
 )]
 async fn list_component_types(
     State(state): State<AppState>,
     _auth: CurrentUser,
-) -> Result<Json<Page<ComponentType>>, ApiError> {
-    let rows: Vec<(String, Vec<String>)> =
+) -> Result<Json<Page<ComponentTypeEntry>>, ApiError> {
+    let rows: Vec<(ComponentType, Vec<String>)> =
         sqlx::query_as("SELECT key, counted_activity_types FROM component_type ORDER BY key")
             .fetch_all(&state.db)
             .await?;
@@ -117,12 +193,15 @@ async fn list_component_types(
     )
     .fetch_all(&state.db)
     .await?;
-    let subtypes: Vec<(String, String)> = sqlx::query_as(
-        "SELECT catalog_type, key FROM catalog_subtype ORDER BY catalog_type, position",
+    // Subtypes of component types only; consumables have subtypes too.
+    let subtypes: Vec<(ComponentType, String)> = sqlx::query_as(
+        "SELECT s.catalog_type, s.key FROM catalog_subtype s
+         JOIN component_type t ON t.key = s.catalog_type
+         ORDER BY s.catalog_type, s.position",
     )
     .fetch_all(&state.db)
     .await?;
-    let mut by_parent: HashMap<String, Vec<Slot>> = HashMap::new();
+    let mut by_parent: HashMap<ComponentType, Vec<Slot>> = HashMap::new();
     for (parent, key, component_type, interface_kinds, bike_types) in slots {
         by_parent.entry(parent).or_default().push(Slot {
             key,
@@ -151,9 +230,9 @@ async fn list_component_types(
                 .iter()
                 .filter(|(t, _)| *t == key)
                 .filter_map(|(_, sub)| {
-                    let kinds = ServiceKind::allowed_on_part(&key, Some(sub));
-                    let serviceable = crate::services::serviceable(&key, Some(sub));
-                    (kinds != ServiceKind::allowed_on(&key) || !serviceable).then(|| {
+                    let kinds = ServiceKind::allowed_on_part(key, Some(sub));
+                    let serviceable = crate::services::serviceable(key, Some(sub));
+                    (kinds != ServiceKind::allowed_on(key) || !serviceable).then(|| {
                         SubtypeOverride {
                             subtype: sub.clone(),
                             serviceable,
@@ -162,11 +241,11 @@ async fn list_component_types(
                     })
                 })
                 .collect();
-            ComponentType {
-                serviceable: crate::services::serviceable(&key, None),
+            ComponentTypeEntry {
+                serviceable: crate::services::serviceable(key, None),
                 subtype_overrides,
                 slots: by_parent.remove(&key).unwrap_or_default(),
-                service_kinds: ServiceKind::allowed_on(&key).to_vec(),
+                service_kinds: ServiceKind::allowed_on(key).to_vec(),
                 measure_alone: measurement.is_some_and(MeasurementKind::measured_alone),
                 measurement,
                 key,
@@ -191,9 +270,8 @@ pub struct CurrentMount {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Component {
     pub id: Uuid,
-    /// Component type key, see `/v1/component-types`.
-    #[schema(example = "chain")]
-    pub r#type: String,
+    /// See `/v1/component-types`.
+    pub r#type: ComponentType,
     #[schema(example = "Chain A")]
     pub name: String,
     pub brand: Option<String>,
@@ -239,7 +317,7 @@ pub(crate) const COMPONENT_FROM: &str =
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct ComponentRow {
     pub id: Uuid,
-    pub r#type: String,
+    pub r#type: ComponentType,
     pub name: String,
     pub brand: Option<String>,
     pub model: Option<String>,
@@ -274,7 +352,7 @@ impl ComponentRow {
             }),
             _ => None,
         };
-        let serviceable = crate::services::serviceable(&self.r#type, self.subtype.as_deref());
+        let serviceable = crate::services::serviceable(self.r#type, self.subtype.as_deref());
         Component {
             id: self.id,
             r#type: self.r#type,
@@ -535,7 +613,7 @@ impl Fields {
         &self,
         db: impl PgExecutor<'_>,
         user_id: Uuid,
-        r#type: &str,
+        r#type: ComponentType,
         catalog_item_id: Option<Uuid>,
     ) -> Result<Uuid, ApiError> {
         let id = sqlx::query_scalar(
@@ -640,7 +718,7 @@ pub(crate) async fn load_component(
 /// Checks that `subtype` is one of the component type's subtypes.
 async fn check_subtype(
     db: &mut PgConnection,
-    r#type: &str,
+    r#type: ComponentType,
     subtype: String,
 ) -> Result<String, ApiError> {
     let known: bool = sqlx::query_scalar(
@@ -675,10 +753,10 @@ async fn catalog_subtype(
 async fn check_catalog_item(
     db: &mut PgConnection,
     item: Option<Uuid>,
-    r#type: &str,
+    r#type: ComponentType,
 ) -> Result<(), ApiError> {
     let Some(item) = item else { return Ok(()) };
-    let item_type: Option<Option<String>> = sqlx::query_scalar(
+    let item_type: Option<Option<ComponentType>> = sqlx::query_scalar(
         "SELECT ct.component_type FROM catalog_item ci
          JOIN catalog_type ct ON ct.key = ci.type WHERE ci.id = $1",
     )
@@ -696,7 +774,7 @@ async fn check_catalog_item(
 #[into_params(parameter_in = Query)]
 struct ListComponentsParams {
     /// Only components of this type, e.g. `chain`.
-    r#type: Option<String>,
+    r#type: Option<ComponentType>,
     /// `active` (default), `retired` or `all`.
     #[serde(default)]
     #[param(inline)]
@@ -739,7 +817,7 @@ async fn list_components(
         filter.status.condition()
     )))
     .bind(auth.user_id)
-    .bind(&filter.r#type)
+    .bind(filter.r#type)
     .bind(after)
     .bind(i64::from(limit) + 1)
     .fetch_all(&mut *db)
@@ -770,8 +848,9 @@ struct InitialMount {
 
 #[derive(Debug, Deserialize, ToSchema)]
 struct CreateComponent {
-    /// Component type key other than `bike` (bikes have their own endpoint).
-    #[schema(example = "chain")]
+    /// Any type but `bike` (bikes have their own endpoint); `unknown_type`
+    /// otherwise.
+    #[schema(value_type = ComponentType)]
     r#type: String,
     #[serde(flatten)]
     fields: NewFields,
@@ -805,23 +884,19 @@ async fn create_component(
     JsonBody(req): JsonBody<CreateComponent>,
 ) -> Result<(StatusCode, Json<Component>), ApiError> {
     let fields = Fields::from_new(req.fields)?;
+    // Parsed here, not by serde, so an unknown type is `unknown_type` like
+    // `bike` rather than a generic `invalid_body`.
+    let r#type = ComponentType::parse(&req.r#type)
+        .filter(|t| *t != ComponentType::Bike)
+        .ok_or(ApiError::invalid("unknown_type"))?;
     let mut tx = state.db.begin().await?;
-    let known: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM component_type WHERE key = $1 AND key <> 'bike')",
-    )
-    .bind(&req.r#type)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !known {
-        return Err(ApiError::invalid("unknown_type"));
-    }
-    check_catalog_item(&mut tx, req.catalog_item_id, &req.r#type).await?;
+    check_catalog_item(&mut tx, req.catalog_item_id, r#type).await?;
     let subtype = match req.subtype {
-        Some(subtype) => Some(check_subtype(&mut tx, &req.r#type, subtype).await?),
+        Some(subtype) => Some(check_subtype(&mut tx, r#type, subtype).await?),
         None => catalog_subtype(&mut tx, req.catalog_item_id).await?,
     };
     let id = fields
-        .insert(&mut *tx, auth.user_id, &req.r#type, req.catalog_item_id)
+        .insert(&mut *tx, auth.user_id, r#type, req.catalog_item_id)
         .await?;
     sqlx::query("UPDATE component SET subtype = $2 WHERE id = $1")
         .bind(id)
@@ -862,7 +937,7 @@ async fn get_component(
 ) -> Result<Json<ComponentDetail>, ApiError> {
     let mut db = state.db.acquire().await?;
     let component = load_component(&mut db, auth.user_id, id).await?;
-    let wear = crate::wear::summary(&mut db, id, &component.r#type).await?;
+    let wear = crate::wear::summary(&mut db, id, component.r#type).await?;
     Ok(Json(ComponentDetail { component, wear }))
 }
 
@@ -919,16 +994,16 @@ async fn update_component(
     let was_retired = stored.retired_at.is_some();
     let fields = stored.patched(req.fields)?;
     fields.update(&mut *tx, id).await?;
-    let r#type: String = sqlx::query_scalar("SELECT type FROM component WHERE id = $1")
+    let r#type: ComponentType = sqlx::query_scalar("SELECT type FROM component WHERE id = $1")
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
     if let Some(subtype) = req.subtype {
         let subtype = match subtype {
-            Some(s) => Some(check_subtype(&mut tx, &r#type, s).await?),
+            Some(s) => Some(check_subtype(&mut tx, r#type, s).await?),
             None => None,
         };
-        if !crate::services::serviceable(&r#type, subtype.as_deref()) {
+        if !crate::services::serviceable(r#type, subtype.as_deref()) {
             let has_rules: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM service_rule WHERE component_id = $1)",
             )
@@ -946,7 +1021,7 @@ async fn update_component(
             .await?;
     }
     if let Some(item) = req.catalog_item_id {
-        check_catalog_item(&mut tx, item, &r#type).await?;
+        check_catalog_item(&mut tx, item, r#type).await?;
         sqlx::query("UPDATE component SET catalog_item_id = $2 WHERE id = $1")
             .bind(id)
             .bind(item)
@@ -991,4 +1066,22 @@ async fn delete_component(
         return Err(ApiError::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn component_types_round_trip() {
+        for t in ComponentType::ALL {
+            assert_eq!(ComponentType::parse(t.as_str()), Some(t));
+            // serde and sqlx derive their names; they must agree with as_str.
+            assert_eq!(
+                serde_json::to_value(t).expect("serializes"),
+                serde_json::Value::from(t.as_str())
+            );
+        }
+        assert_eq!(ComponentType::parse("rocket"), None);
+    }
 }

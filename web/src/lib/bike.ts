@@ -5,6 +5,7 @@ import { ruleDetail, statusOf, taskTitle, worst, type Status } from './garage';
 type BikeDetail = components['schemas']['BikeDetail'];
 type Component = components['schemas']['Component'];
 type ComponentNode = components['schemas']['ComponentNode'];
+type ComponentType = components['schemas']['ComponentType'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 /** Groups of the part tree, in their default order (docs/design-system.md). */
@@ -42,7 +43,7 @@ const groupBySlot: Record<string, GroupKey> = {
 	rear_shock: 'suspension'
 };
 
-const typeLabels: Record<string, string> = {
+const typeLabels: Record<ComponentType, string> = {
 	chain: 'Chain',
 	cassette: 'Cassette',
 	tire: 'Tire',
@@ -59,14 +60,9 @@ const typeLabels: Record<string, string> = {
 	bike: 'Frame'
 };
 
-/** "Chain", "Bottom bracket"; unknown keys fall back to the key in words. */
-export function typeLabel(type: string): string {
-	const label = typeLabels[type];
-	if (label !== undefined) {
-		return label;
-	}
-	const words = type.replaceAll('_', ' ');
-	return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+/** "Chain", "Bottom bracket". */
+export function typeLabel(type: ComponentType): string {
+	return typeLabels[type];
 }
 
 const slotSuffixes: Record<string, string> = {
@@ -77,7 +73,7 @@ const slotSuffixes: Record<string, string> = {
 };
 
 /** Type label with the side where a part type sits twice: "Bearing, left". */
-export function partLabel(type: string, slot: string | null): string {
+export function partLabel(type: ComponentType, slot: string | null): string {
 	const suffix = slot === null ? undefined : slotSuffixes[slot];
 	return suffix === undefined ? typeLabel(type) : `${typeLabel(type)}, ${suffix}`;
 }
@@ -157,7 +153,7 @@ function byUrgency(a: ServiceRule, b: ServiceRule): number {
 type RowOf = (
 	id: string,
 	name: string,
-	type: string,
+	type: ComponentType,
 	slot: string | null,
 	distance: number,
 	serviceable?: boolean
@@ -179,7 +175,7 @@ function rowBuilder(
 	function row(
 		id: string,
 		name: string,
-		type: string,
+		type: ComponentType,
 		slot: string | null,
 		distance: number,
 		serviceable = true

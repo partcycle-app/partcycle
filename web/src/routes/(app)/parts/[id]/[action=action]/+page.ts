@@ -3,7 +3,10 @@ import { api, problemOf } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
 import { buildSubtree } from '#lib/bike.js';
 import { stockFor } from '#lib/service.js';
+import type { components } from '#lib/api/schema.js';
 import type { PageLoad } from './$types';
+
+type ComponentType = components['schemas']['ComponentType'];
 
 export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 	const path = { id: params.id };
@@ -19,7 +22,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 		// Which service kinds fit which part, and what is measured on it.
 		allPages(() => api.GET('/v1/component-types', { fetch }))
 	]);
-	const typeOf = (key: string, subtype: string | null = null) => {
+	const typeOf = (key: ComponentType, subtype: string | null = null) => {
 		const type = types.find((t) => t.key === key);
 		// A subtype may differ from its type (a rigid fork: replace only).
 		const override = type?.subtype_overrides.find((o) => o.subtype === subtype);
@@ -43,7 +46,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 				subject: {
 					id: bike.id,
 					name: bike.name,
-					type: 'bike',
+					type: 'bike' as const,
 					isBike: true,
 					usage: bike.usage,
 					wear: [],

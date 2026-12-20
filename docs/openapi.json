@@ -296,7 +296,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ComponentType"
+                  "$ref": "#/components/schemas/Page_ComponentTypeEntry"
                 }
               }
             }
@@ -338,7 +338,7 @@
             "description": "Only components of this type, e.g. `chain`.",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ComponentType"
             }
           },
           {
@@ -4004,7 +4004,7 @@
             "description": "Only templates for this component type, e.g. `chain`.",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ComponentType"
             }
           },
           {
@@ -5993,12 +5993,15 @@
             "example": "bearing"
           },
           "component_type": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants.",
-            "example": "bearing"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ComponentType",
+                "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "subtypes": {
             "type": "array",
@@ -6052,9 +6055,8 @@
             "format": "uuid"
           },
           "type": {
-            "type": "string",
-            "description": "Component type key, see `/v1/component-types`.",
-            "example": "chain"
+            "$ref": "#/components/schemas/ComponentType",
+            "description": "See `/v1/component-types`."
           },
           "name": {
             "type": "string",
@@ -6203,6 +6205,26 @@
         "description": "A mounted component with everything that hangs on it."
       },
       "ComponentType": {
+        "type": "string",
+        "description": "What a component is. A fixed vocabulary, since code decides by it\n(service kinds, measurements, serviceable); table `component_type`\nholds the same keys for foreign keys and the data that stays data\n(counted activity types, slots), and a test compares the two.",
+        "enum": [
+          "bike",
+          "chain",
+          "cassette",
+          "tire",
+          "rotor",
+          "pads",
+          "front_wheel",
+          "rear_wheel",
+          "freehub",
+          "bearing",
+          "bottom_bracket",
+          "headset",
+          "fork",
+          "rear_shock"
+        ]
+      },
+      "ComponentTypeEntry": {
         "type": "object",
         "description": "A kind of component and where other components mount on it.",
         "required": [
@@ -6216,9 +6238,8 @@
         ],
         "properties": {
           "key": {
-            "type": "string",
-            "description": "Stable identifier, e.g. `chain` or `rear_wheel`.",
-            "example": "rear_wheel"
+            "$ref": "#/components/schemas/ComponentType",
+            "description": "Stable identifier, e.g. `chain` or `rear_wheel`."
           },
           "counted_activity_types": {
             "type": "array",
@@ -6523,9 +6544,8 @@
             ],
             "properties": {
               "type": {
-                "type": "string",
-                "description": "Component type key other than `bike` (bikes have their own endpoint).",
-                "example": "chain"
+                "$ref": "#/components/schemas/ComponentType",
+                "description": "Any type but `bike` (bikes have their own endpoint); `unknown_type`\notherwise."
               },
               "catalog_item_id": {
                 "type": [
@@ -7918,9 +7938,8 @@
             "format": "uuid"
           },
           "type": {
-            "type": "string",
-            "description": "Component type key; `bike` for the bike itself.",
-            "example": "chain"
+            "$ref": "#/components/schemas/ComponentType",
+            "description": "`bike` for the bike itself."
           },
           "name": {
             "type": "string",
@@ -8800,12 +8819,15 @@
                   "example": "bearing"
                 },
                 "component_type": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants.",
-                  "example": "bearing"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ComponentType",
+                      "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "subtypes": {
                   "type": "array",
@@ -8853,9 +8875,8 @@
                   "format": "uuid"
                 },
                 "type": {
-                  "type": "string",
-                  "description": "Component type key, see `/v1/component-types`.",
-                  "example": "chain"
+                  "$ref": "#/components/schemas/ComponentType",
+                  "description": "See `/v1/component-types`."
                 },
                 "name": {
                   "type": "string",
@@ -8967,7 +8988,7 @@
           }
         }
       },
-      "Page_ComponentType": {
+      "Page_ComponentTypeEntry": {
         "type": "object",
         "required": [
           "items"
@@ -8989,9 +9010,8 @@
               ],
               "properties": {
                 "key": {
-                  "type": "string",
-                  "description": "Stable identifier, e.g. `chain` or `rear_wheel`.",
-                  "example": "rear_wheel"
+                  "$ref": "#/components/schemas/ComponentType",
+                  "description": "Stable identifier, e.g. `chain` or `rear_wheel`."
                 },
                 "counted_activity_types": {
                   "type": "array",
@@ -9428,8 +9448,7 @@
                   "example": "chain_wax"
                 },
                 "component_type": {
-                  "type": "string",
-                  "example": "chain"
+                  "$ref": "#/components/schemas/ComponentType"
                 },
                 "kind": {
                   "$ref": "#/components/schemas/ServiceKind"
@@ -9937,8 +9956,7 @@
             "example": "chain_wax"
           },
           "component_type": {
-            "type": "string",
-            "example": "chain"
+            "$ref": "#/components/schemas/ComponentType"
           },
           "kind": {
             "$ref": "#/components/schemas/ServiceKind"
@@ -10301,9 +10319,8 @@
             "example": "bearing_left"
           },
           "component_type": {
-            "type": "string",
-            "description": "The type of component that fits.",
-            "example": "bearing"
+            "$ref": "#/components/schemas/ComponentType",
+            "description": "The type of component that fits."
           },
           "interface_kinds": {
             "type": "array",

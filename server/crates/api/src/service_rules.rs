@@ -21,6 +21,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    components::ComponentType,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Timestamp, nullable},
     pagination::Page,
@@ -97,7 +98,7 @@ impl DeferralPolicy {
     /// Wear that only a tool shows, and tyre tread, is settled by
     /// measuring; pads can be judged by eye, so the user may defer or
     /// measure.
-    pub fn of(component_type: &str, kind: ServiceKind) -> (Self, Option<MeasurementKind>) {
+    pub fn of(component_type: ComponentType, kind: ServiceKind) -> (Self, Option<MeasurementKind>) {
         if kind.inspects_wear()
             && let Some(m) = MeasurementKind::ALL
                 .into_iter()
@@ -306,7 +307,7 @@ pub(crate) struct RuleRow {
     pub id: Uuid,
     pub user_id: Uuid,
     pub component_id: Uuid,
-    pub component_type: String,
+    pub component_type: ComponentType,
     pub kind: ServiceKind,
     pub interval_distance: Option<i64>,
     pub interval_moving_time: Option<i32>,
@@ -355,7 +356,7 @@ impl RuleRow {
     }
 
     pub fn policy(&self) -> (DeferralPolicy, Option<MeasurementKind>) {
-        DeferralPolicy::of(&self.component_type, self.kind)
+        DeferralPolicy::of(self.component_type, self.kind)
     }
 
     pub fn into_rule(self, now: OffsetDateTime) -> ServiceRule {
@@ -699,7 +700,7 @@ struct UpdateRule {
 
 /// A rule with its component's type and subtype, as `update_rule` reads it.
 type StoredRule = (
-    String,
+    ComponentType,
     Option<String>,
     ServiceKind,
     Option<i64>,
@@ -823,8 +824,7 @@ pub struct RuleTemplate {
     /// Pass as `template` when creating a rule.
     #[schema(example = "chain_wax")]
     pub key: String,
-    #[schema(example = "chain")]
-    pub component_type: String,
+    pub component_type: ComponentType,
     pub kind: ServiceKind,
     /// Metres.
     pub interval_distance: Option<i64>,
@@ -842,7 +842,7 @@ pub struct RuleTemplate {
 
 async fn load_templates(
     db: &mut PgConnection,
-    component_type: Option<&str>,
+    component_type: Option<ComponentType>,
 ) -> sqlx::Result<Vec<RuleTemplate>> {
     sqlx::query_as(
         "SELECT key, component_type, kind, interval_distance, interval_moving_time,
@@ -904,7 +904,7 @@ async fn templates_for_component(
 #[into_params(parameter_in = Query)]
 struct TemplateFilter {
     /// Only templates for this component type, e.g. `chain`.
-    component_type: Option<String>,
+    component_type: Option<ComponentType>,
     /// Only templates for this bike or component, with the intervals its
     /// catalog entries give (see `based_on`).
     component_id: Option<Uuid>,
@@ -932,19 +932,14 @@ async fn list_templates(
 ) -> Result<Json<Page<RuleTemplate>>, ApiError> {
     let mut db = state.db.acquire().await?;
     let templates = match filter.component_id {
-        None => load_templates(&mut db, filter.component_type.as_deref()).await?,
+        None => load_templates(&mut db, filter.component_type).await?,
         Some(id) => {
             let part = owned_component_type(&mut db, auth.user_id, id).await?;
             templates_for_component(&mut db, id)
                 .await?
                 .into_iter()
                 .filter(|_| part.serviceable())
-                .filter(|t| {
-                    filter
-                        .component_type
-                        .as_ref()
-                        .is_none_or(|c| &t.component_type == c)
-                })
+                .filter(|t| filter.component_type.is_none_or(|c| t.component_type == c))
                 .collect()
         }
     };
@@ -1048,22 +1043,22 @@ mod tests {
     #[test]
     fn policy_by_kind_of_rule() {
         assert_eq!(
-            DeferralPolicy::of("tire", ServiceKind::SealantRefresh),
+            DeferralPolicy::of(ComponentType::Tire, ServiceKind::SealantRefresh),
             (DeferralPolicy::Allowed, None)
         );
         assert_eq!(
-            DeferralPolicy::of("bike", ServiceKind::BrakeBleed),
+            DeferralPolicy::of(ComponentType::Bike, ServiceKind::BrakeBleed),
             (DeferralPolicy::Limited, None)
         );
         assert_eq!(
-            DeferralPolicy::of("chain", ServiceKind::Replace),
+            DeferralPolicy::of(ComponentType::Chain, ServiceKind::Replace),
             (
                 DeferralPolicy::MeasureInstead,
                 Some(MeasurementKind::ChainElongation)
             )
         );
         assert_eq!(
-            DeferralPolicy::of("rotor", ServiceKind::Replace),
+            DeferralPolicy::of(ComponentType::Rotor, ServiceKind::Replace),
             (
                 DeferralPolicy::MeasureInstead,
                 Some(MeasurementKind::RotorThickness)
@@ -1071,12 +1066,12 @@ mod tests {
         );
         // Pads can be judged by eye: defer or measure.
         assert_eq!(
-            DeferralPolicy::of("pads", ServiceKind::PadCheck),
+            DeferralPolicy::of(ComponentType::Pads, ServiceKind::PadCheck),
             (DeferralPolicy::Allowed, Some(MeasurementKind::PadThickness))
         );
         // Tread is settled by measuring against a limit, never pushed back.
         assert_eq!(
-            DeferralPolicy::of("tire", ServiceKind::Replace),
+            DeferralPolicy::of(ComponentType::Tire, ServiceKind::Replace),
             (
                 DeferralPolicy::MeasureInstead,
                 Some(MeasurementKind::TreadDepth)
@@ -1084,7 +1079,7 @@ mod tests {
         );
         // Nothing to measure on a cassette: the user's judgement counts.
         assert_eq!(
-            DeferralPolicy::of("cassette", ServiceKind::Replace),
+            DeferralPolicy::of(ComponentType::Cassette, ServiceKind::Replace),
             (DeferralPolicy::Allowed, None)
         );
     }
@@ -1146,39 +1141,38 @@ mod tests {
 
     #[test]
     fn kinds_fit_their_component_type() {
-        let part = |t: &str, sub: Option<&str>| PartKind {
-            r#type: t.to_owned(),
+        let part = |t: ComponentType, sub: Option<&str>| PartKind {
+            r#type: t,
             subtype: sub.map(str::to_owned),
         };
-        assert!(ServiceKind::Wax.check_allowed(&part("chain", None)).is_ok());
         assert!(
             ServiceKind::Wax
-                .check_allowed(&part("rotor", None))
+                .check_allowed(&part(ComponentType::Chain, None))
+                .is_ok()
+        );
+        assert!(
+            ServiceKind::Wax
+                .check_allowed(&part(ComponentType::Rotor, None))
                 .is_err()
         );
         assert!(
             ServiceKind::BrakeBleed
-                .check_allowed(&part("bike", None))
+                .check_allowed(&part(ComponentType::Bike, None))
                 .is_ok()
         );
         assert!(
             ServiceKind::Replace
-                .check_allowed(&part("bike", None))
+                .check_allowed(&part(ComponentType::Bike, None))
                 .is_err()
         );
-        assert!(
-            ServiceKind::Check
-                .check_allowed(&part("some_future_type", None))
-                .is_ok()
-        );
         // A rigid fork is not serviceable: it can only be replaced.
-        let rigid = part("fork", Some("rigid"));
+        let rigid = part(ComponentType::Fork, Some("rigid"));
         assert!(ServiceKind::LowerLegService.check_allowed(&rigid).is_err());
         assert!(ServiceKind::Check.check_allowed(&rigid).is_err());
         assert!(ServiceKind::Replace.check_allowed(&rigid).is_ok());
         assert!(!rigid.serviceable());
-        assert!(part("fork", Some("air")).serviceable());
-        assert!(part("fork", None).serviceable());
+        assert!(part(ComponentType::Fork, Some("air")).serviceable());
+        assert!(part(ComponentType::Fork, None).serviceable());
     }
 
     #[test]

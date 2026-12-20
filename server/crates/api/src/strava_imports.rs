@@ -39,7 +39,7 @@ use crate::{
     activities::{self, Clash, NewActivity, Source},
     auth::CurrentUser,
     bike_mapping::{BikeMapping, MappingAction},
-    components::{Fields, NewFields},
+    components::{ComponentType, Fields, NewFields},
     config::ImportConfig,
     conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
@@ -947,7 +947,9 @@ async fn create_bike(
         initial_moving_time: 0,
         notes: None,
     })?;
-    let id = fields.insert(&mut *db, user_id, "bike", None).await?;
+    let id = fields
+        .insert(&mut *db, user_id, ComponentType::Bike, None)
+        .await?;
     sqlx::query("UPDATE component SET retired_at = $2 WHERE id = $1")
         .bind(id)
         .bind(retired_at)

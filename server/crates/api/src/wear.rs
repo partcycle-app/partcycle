@@ -16,6 +16,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
+    components::ComponentType,
     fields::Timestamp,
     notifications::{Notification, Notifier, PartWorn, part_worn::WornItem},
     reminders::places,
@@ -249,7 +250,7 @@ pub struct Wear {
 pub(crate) async fn summary(
     db: &mut PgConnection,
     component_id: Uuid,
-    component_type: &str,
+    component_type: ComponentType,
 ) -> sqlx::Result<Vec<Wear>> {
     let mut out = Vec::new();
     for kind in MeasurementKind::ALL {

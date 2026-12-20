@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    components::ComponentType,
     error::{ApiError, IdPath, Problem, QueryParams},
     pagination::{Page, PageParams},
 };
@@ -36,8 +37,7 @@ pub struct CatalogType {
     pub key: String,
     /// The component type that entries of this kind describe; `null` for
     /// consumables such as lubricants.
-    #[schema(example = "bearing")]
-    pub component_type: Option<String>,
+    pub component_type: Option<ComponentType>,
     /// Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`.
     pub subtypes: Vec<String>,
 }
@@ -55,7 +55,7 @@ async fn list_catalog_types(
     State(state): State<AppState>,
     _auth: CurrentUser,
 ) -> Result<Json<Page<CatalogType>>, ApiError> {
-    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<(String, Option<ComponentType>, Option<String>)> = sqlx::query_as(
         "SELECT t.key, t.component_type, s.key
          FROM catalog_type t LEFT JOIN catalog_subtype s ON s.catalog_type = t.key
          ORDER BY t.key, s.position",

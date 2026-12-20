@@ -15,6 +15,7 @@
 	import WhenField from './when-field.svelte';
 
 	type Component = components['schemas']['Component'];
+	type ComponentType = components['schemas']['ComponentType'];
 	type ServiceRule = components['schemas']['ServiceRule'];
 
 	let {
@@ -28,7 +29,7 @@
 		subject: {
 			id: string;
 			name: string;
-			type: string;
+			type: ComponentType;
 			usage: { distance: number };
 			mounted: boolean;
 		};

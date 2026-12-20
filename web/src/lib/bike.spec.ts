@@ -6,13 +6,14 @@ import { anchors } from './components/bike/anchors';
 
 type BikeDetail = components['schemas']['BikeDetail'];
 type ComponentNode = components['schemas']['ComponentNode'];
+type ComponentType = components['schemas']['ComponentType'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 const now = new Date('2026-12-19T12:00:00Z');
 
 function node(
 	id: string,
-	type: string,
+	type: ComponentType,
 	name: string,
 	slot: string,
 	children: ComponentNode[] = [],
@@ -209,7 +210,6 @@ describe('partLabel', () => {
 		expect(partLabel('bearing', 'bearing_right')).toBe('Bearing, right');
 		expect(partLabel('pads', 'pads_rear')).toBe('Brake pads, rear');
 		expect(partLabel('chain', 'chain')).toBe('Chain');
-		expect(partLabel('hub_shell', null)).toBe('Hub shell');
 	});
 });
 

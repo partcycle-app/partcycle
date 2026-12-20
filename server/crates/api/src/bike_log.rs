@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    components::ComponentType,
     error::{ApiError, IdPath, Problem, QueryParams},
     fields::Timestamp,
     pagination::{Page, PageParams, parse_time_id, time_id_key},
@@ -37,9 +38,8 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct LogPart {
     pub id: Uuid,
-    /// Component type key; `bike` for the bike itself.
-    #[schema(example = "chain")]
-    pub r#type: String,
+    /// `bike` for the bike itself.
+    pub r#type: ComponentType,
     #[schema(example = "Chain A")]
     pub name: String,
 }
@@ -258,7 +258,7 @@ async fn get_bike_log(
         .collect();
     part_ids.sort_unstable();
     part_ids.dedup();
-    let parts: HashMap<Uuid, LogPart> = sqlx::query_as::<_, (Uuid, String, String)>(
+    let parts: HashMap<Uuid, LogPart> = sqlx::query_as::<_, (Uuid, ComponentType, String)>(
         "SELECT id, type, name FROM component WHERE id = ANY ($1)",
     )
     .bind(&part_ids)

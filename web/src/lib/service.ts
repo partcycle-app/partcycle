@@ -42,7 +42,7 @@ export function kindLabel(kind: SheetKind): string {
 	return kindLabels[kind];
 }
 
-type ComponentType = components['schemas']['ComponentType'];
+type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 
 /**
  * The chips for a part, from its component type (`/v1/component-types`):
@@ -50,7 +50,7 @@ type ComponentType = components['schemas']['ComponentType'];
  * sheet), plus "Measure" where the type's measurement is taken on its own.
  */
 export function sheetKinds(
-	type: Pick<ComponentType, 'service_kinds' | 'measure_alone'>
+	type: Pick<ComponentTypeEntry, 'service_kinds' | 'measure_alone'>
 ): SheetKind[] {
 	const kinds: SheetKind[] = type.service_kinds.filter((k) => k !== 'replace');
 	if (type.measure_alone) {
