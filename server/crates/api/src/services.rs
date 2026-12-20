@@ -165,7 +165,7 @@ impl ServiceKind {
     }
 
     /// The service kinds that fit a part of this type and subtype. A part
-    /// that is not [serviceable](serviceable) can only be replaced.
+    /// that is not [serviceable] can only be replaced.
     pub fn allowed_on_part(component_type: &str, subtype: Option<&str>) -> &'static [Self] {
         if serviceable(component_type, subtype) {
             Self::allowed_on(component_type)
