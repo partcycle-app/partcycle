@@ -470,7 +470,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `invalid_slot`",
+            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -669,8 +669,18 @@
               }
             }
           },
+          "409": {
+            "description": "`rules_exist`: the new subtype takes no rules (rigid fork); delete the rules first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Validation failed, e.g. `catalog_item_mismatch` or `invalid_interval`",
+            "description": "Validation failed, e.g. `catalog_item_mismatch`, `unknown_subtype` or `invalid_interval`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3749,7 +3759,7 @@
             }
           },
           "422": {
-            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`",
+            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `no_rules` (the part takes no rules: a rigid fork)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6069,6 +6079,14 @@
             "format": "uuid",
             "description": "Model from the parts catalog."
           },
+          "subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork. A rigid fork takes\nno service rules.",
+            "example": "air"
+          },
           "purchased_at": {
             "oneOf": [
               {
@@ -6187,7 +6205,8 @@
           "counted_activity_types",
           "slots",
           "service_kinds",
-          "measure_alone"
+          "measure_alone",
+          "subtype_overrides"
         ],
         "properties": {
           "key": {
@@ -6230,6 +6249,13 @@
           "measure_alone": {
             "type": "boolean",
             "description": "Whether clients offer to record `measurement` on its own (\"Measure\"\non the service sheet). Pad thickness is taken at a pad check instead."
+          },
+          "subtype_overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubtypeOverride"
+            },
+            "description": "Subtypes whose service kinds differ from the type's, e.g. a rigid\nfork: only `check` and `replace`, and no rules."
           }
         }
       },
@@ -6498,6 +6524,13 @@
                 ],
                 "format": "uuid",
                 "description": "Model from the parts catalog; must be of the same type."
+              },
+              "subtype": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A subtype of the component type (`unknown_subtype` otherwise);\ndefaults to the catalog entry's."
               },
               "mount": {
                 "oneOf": [
@@ -8837,6 +8870,14 @@
                   "format": "uuid",
                   "description": "Model from the parts catalog."
                 },
+                "subtype": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork. A rigid fork takes\nno service rules.",
+                  "example": "air"
+                },
                 "purchased_at": {
                   "oneOf": [
                     {
@@ -8927,7 +8968,8 @@
                 "counted_activity_types",
                 "slots",
                 "service_kinds",
-                "measure_alone"
+                "measure_alone",
+                "subtype_overrides"
               ],
               "properties": {
                 "key": {
@@ -8970,6 +9012,13 @@
                 "measure_alone": {
                   "type": "boolean",
                   "description": "Whether clients offer to record `measurement` on its own (\"Measure\"\non the service sheet). Pad thickness is taken at a pad check instead."
+                },
+                "subtype_overrides": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SubtypeOverride"
+                  },
+                  "description": "Subtypes whose service kinds differ from the type's, e.g. a rigid\nfork: only `check` and `replace`, and no rules."
                 }
               }
             }
@@ -10540,6 +10589,31 @@
           }
         }
       },
+      "SubtypeOverride": {
+        "type": "object",
+        "description": "Service kinds and rules of a subtype, where they differ from its type.",
+        "required": [
+          "subtype",
+          "service_kinds",
+          "rules"
+        ],
+        "properties": {
+          "subtype": {
+            "type": "string",
+            "example": "rigid"
+          },
+          "service_kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceKind"
+            }
+          },
+          "rules": {
+            "type": "boolean",
+            "description": "Whether parts of this subtype take service rules."
+          }
+        }
+      },
       "Timestamp": {
         "type": "string",
         "format": "date-time",
@@ -10730,6 +10804,13 @@
                   "null"
                 ],
                 "format": "uuid"
+              },
+              "subtype": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`null` clears it. A subtype without rules (rigid fork) is refused\nwhile the component has rules (`409 rules_exist`)."
               }
             }
           }

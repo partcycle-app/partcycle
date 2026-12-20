@@ -54,6 +54,19 @@ pub struct ComponentType {
     /// Whether clients offer to record `measurement` on its own ("Measure"
     /// on the service sheet). Pad thickness is taken at a pad check instead.
     pub measure_alone: bool,
+    /// Subtypes whose service kinds differ from the type's, e.g. a rigid
+    /// fork: only `check` and `replace`, and no rules.
+    pub subtype_overrides: Vec<SubtypeOverride>,
+}
+
+/// Service kinds and rules of a subtype, where they differ from its type.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SubtypeOverride {
+    #[schema(example = "rigid")]
+    pub subtype: String,
+    pub service_kinds: Vec<ServiceKind>,
+    /// Whether parts of this subtype take service rules.
+    pub rules: bool,
 }
 
 /// A place on a parent component that takes one component of one type.
@@ -102,6 +115,11 @@ async fn list_component_types(
     )
     .fetch_all(&state.db)
     .await?;
+    let subtypes: Vec<(String, String)> = sqlx::query_as(
+        "SELECT catalog_type, key FROM catalog_subtype ORDER BY catalog_type, position",
+    )
+    .fetch_all(&state.db)
+    .await?;
     let mut by_parent: HashMap<String, Vec<Slot>> = HashMap::new();
     for (parent, key, component_type, interface_kinds, bike_types) in slots {
         by_parent.entry(parent).or_default().push(Slot {
@@ -127,7 +145,21 @@ async fn list_component_types(
             let measurement = MeasurementKind::ALL
                 .into_iter()
                 .find(|m| m.component_type() == key);
+            let subtype_overrides = subtypes
+                .iter()
+                .filter(|(t, _)| *t == key)
+                .filter_map(|(_, sub)| {
+                    let kinds = ServiceKind::allowed_on_part(&key, Some(sub));
+                    let rules = crate::services::rules_allowed(&key, Some(sub));
+                    (kinds != ServiceKind::allowed_on(&key) || !rules).then(|| SubtypeOverride {
+                        subtype: sub.clone(),
+                        service_kinds: kinds.to_vec(),
+                        rules,
+                    })
+                })
+                .collect();
             ComponentType {
+                subtype_overrides,
                 slots: by_parent.remove(&key).unwrap_or_default(),
                 service_kinds: ServiceKind::allowed_on(&key).to_vec(),
                 measure_alone: measurement.is_some_and(MeasurementKind::measured_alone),
@@ -163,6 +195,11 @@ pub struct Component {
     pub model: Option<String>,
     /// Model from the parts catalog.
     pub catalog_item_id: Option<Uuid>,
+    /// Finer kind within the type, from the catalog subtypes
+    /// (`/v1/catalog/types`), e.g. `rigid` for a fork. A rigid fork takes
+    /// no service rules.
+    #[schema(example = "air")]
+    pub subtype: Option<String>,
     pub purchased_at: Option<Day>,
     /// Decimal string, e.g. `"49.99"`.
     #[schema(example = "49.99")]
@@ -182,7 +219,7 @@ pub struct Component {
 
 /// Columns for [`ComponentRow`], to be used with [`COMPONENT_FROM`].
 pub(crate) const COMPONENT_COLUMNS: &str = "c.id, c.type, c.name, c.brand, c.model, \
-     c.catalog_item_id, c.purchased_at, c.price::text AS price, c.initial_distance, \
+     c.catalog_item_id, c.subtype, c.purchased_at, c.price::text AS price, c.initial_distance, \
      c.initial_moving_time, c.retired_at, c.notes, c.created_at, \
      m.id AS mount_id, m.parent_id AS mount_parent_id, m.slot AS mount_slot, \
      m.mounted_at AS mount_mounted_at";
@@ -199,6 +236,7 @@ pub(crate) struct ComponentRow {
     pub brand: Option<String>,
     pub model: Option<String>,
     pub catalog_item_id: Option<Uuid>,
+    pub subtype: Option<String>,
     pub purchased_at: Option<Date>,
     pub price: Option<String>,
     pub initial_distance: i64,
@@ -235,6 +273,7 @@ impl ComponentRow {
             brand: self.brand,
             model: self.model,
             catalog_item_id: self.catalog_item_id,
+            subtype: self.subtype,
             purchased_at: self.purchased_at.map(Day),
             price: self.price,
             initial_distance: self.initial_distance,
@@ -588,6 +627,40 @@ pub(crate) async fn load_component(
     Ok(row.into_component(usage))
 }
 
+/// Checks that `subtype` is one of the component type's subtypes.
+async fn check_subtype(
+    db: &mut PgConnection,
+    r#type: &str,
+    subtype: String,
+) -> Result<String, ApiError> {
+    let known: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM catalog_subtype WHERE catalog_type = $1 AND key = $2)",
+    )
+    .bind(r#type)
+    .bind(&subtype)
+    .fetch_one(db)
+    .await?;
+    if known {
+        Ok(subtype)
+    } else {
+        Err(ApiError::invalid("unknown_subtype"))
+    }
+}
+
+/// The subtype of a catalog entry, if any.
+async fn catalog_subtype(
+    db: &mut PgConnection,
+    item: Option<Uuid>,
+) -> Result<Option<String>, ApiError> {
+    let Some(item) = item else { return Ok(None) };
+    Ok(
+        sqlx::query_scalar("SELECT subtype FROM catalog_item WHERE id = $1")
+            .bind(item)
+            .fetch_one(db)
+            .await?,
+    )
+}
+
 /// Checks that a catalog entry exists and describes this component type.
 async fn check_catalog_item(
     db: &mut PgConnection,
@@ -695,6 +768,10 @@ struct CreateComponent {
     /// Model from the parts catalog; must be of the same type.
     #[serde(default)]
     catalog_item_id: Option<Uuid>,
+    /// A subtype of the component type (`unknown_subtype` otherwise);
+    /// defaults to the catalog entry's.
+    #[serde(default)]
+    subtype: Option<String>,
     /// Mount the new component in the same step.
     #[serde(default)]
     mount: Option<InitialMount>,
@@ -709,7 +786,7 @@ struct CreateComponent {
     responses(
         (status = 201, description = "Created", body = Component),
         (status = 409, description = "Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `invalid_slot`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_component(
@@ -729,8 +806,17 @@ async fn create_component(
         return Err(ApiError::invalid("unknown_type"));
     }
     check_catalog_item(&mut tx, req.catalog_item_id, &req.r#type).await?;
+    let subtype = match req.subtype {
+        Some(subtype) => Some(check_subtype(&mut tx, &req.r#type, subtype).await?),
+        None => catalog_subtype(&mut tx, req.catalog_item_id).await?,
+    };
     let id = fields
         .insert(&mut *tx, auth.user_id, &req.r#type, req.catalog_item_id)
+        .await?;
+    sqlx::query("UPDATE component SET subtype = $2 WHERE id = $1")
+        .bind(id)
+        .bind(&subtype)
+        .execute(&mut *tx)
         .await?;
     if let Some(m) = req.mount {
         mounts::mount(
@@ -788,6 +874,11 @@ struct UpdateComponent {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Uuid>)]
     catalog_item_id: Option<Option<Uuid>>,
+    /// `null` clears it. A subtype without rules (rigid fork) is refused
+    /// while the component has rules (`409 rules_exist`).
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    subtype: Option<Option<String>>,
 }
 
 /// Update a component (JSON merge patch).
@@ -803,7 +894,8 @@ struct UpdateComponent {
     responses(
         (status = 200, description = "Updated", body = Component),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed, e.g. `catalog_item_mismatch` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`rules_exist`: the new subtype takes no rules (rigid fork); delete the rules first", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `catalog_item_mismatch`, `unknown_subtype` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn update_component(
@@ -817,11 +909,33 @@ async fn update_component(
     let was_retired = stored.retired_at.is_some();
     let fields = stored.patched(req.fields)?;
     fields.update(&mut *tx, id).await?;
-    if let Some(item) = req.catalog_item_id {
-        let r#type: String = sqlx::query_scalar("SELECT type FROM component WHERE id = $1")
+    let r#type: String = sqlx::query_scalar("SELECT type FROM component WHERE id = $1")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if let Some(subtype) = req.subtype {
+        let subtype = match subtype {
+            Some(s) => Some(check_subtype(&mut tx, &r#type, s).await?),
+            None => None,
+        };
+        if !crate::services::rules_allowed(&r#type, subtype.as_deref()) {
+            let has_rules: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM service_rule WHERE component_id = $1)",
+            )
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
+            if has_rules {
+                return Err(ApiError::conflict("rules_exist"));
+            }
+        }
+        sqlx::query("UPDATE component SET subtype = $2 WHERE id = $1")
+            .bind(id)
+            .bind(subtype)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(item) = req.catalog_item_id {
         check_catalog_item(&mut tx, item, &r#type).await?;
         sqlx::query("UPDATE component SET catalog_item_id = $2 WHERE id = $1")
             .bind(id)

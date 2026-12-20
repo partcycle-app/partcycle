@@ -24,7 +24,7 @@ use crate::{
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Timestamp, nullable},
     pagination::Page,
-    services::{MeasurementKind, ServiceKind},
+    services::{MeasurementKind, PartKind, ServiceKind},
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -588,7 +588,7 @@ struct CreateRule {
     responses(
         (status = 201, description = "Created", body = ServiceRule),
         (status = 409, description = "`rule_exists`: the component already has a rule of this kind", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `no_rules` (the part takes no rules: a rigid fork)", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_rule(
@@ -597,7 +597,10 @@ async fn create_rule(
     JsonBody(req): JsonBody<CreateRule>,
 ) -> Result<(StatusCode, Json<ServiceRule>), ApiError> {
     let mut tx = state.db.begin().await?;
-    let r#type = owned_component_type(&mut tx, auth.user_id, req.component_id).await?;
+    let part = owned_component_type(&mut tx, auth.user_id, req.component_id).await?;
+    if !part.has_rules() {
+        return Err(ApiError::invalid("no_rules"));
+    }
     let (mut kind, mut intervals) = (
         req.kind,
         Intervals {
@@ -634,7 +637,7 @@ async fn create_rule(
         }
     }
     let kind = kind.ok_or(ApiError::invalid("no_kind"))?;
-    kind.check_allowed(&r#type)?;
+    kind.check_allowed(&part)?;
     let intervals = intervals.validate_for(kind)?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO service_rule (component_id, kind, interval_distance, interval_moving_time,
@@ -694,6 +697,18 @@ struct UpdateRule {
     starts_at: Option<Timestamp>,
 }
 
+/// A rule with its component's type and subtype, as `update_rule` reads it.
+type StoredRule = (
+    String,
+    Option<String>,
+    ServiceKind,
+    Option<i64>,
+    Option<i32>,
+    Option<i32>,
+    bool,
+    OffsetDateTime,
+);
+
 /// Update a service rule (JSON merge patch).
 #[utoipa::path(
     patch,
@@ -715,16 +730,9 @@ async fn update_rule(
     JsonBody(req): JsonBody<UpdateRule>,
 ) -> Result<Json<ServiceRule>, ApiError> {
     let mut tx = state.db.begin().await?;
-    let (r#type, mut kind, distance, moving_time, days, mut notify, mut starts_at): (
-        String,
-        ServiceKind,
-        Option<i64>,
-        Option<i32>,
-        Option<i32>,
-        bool,
-        OffsetDateTime,
-    ) = sqlx::query_as(
-        "SELECT c.type, r.kind, r.interval_distance, r.interval_moving_time, r.interval_days,
+    let (r#type, subtype, mut kind, distance, moving_time, days, mut notify, mut starts_at): StoredRule = sqlx::query_as(
+        "SELECT c.type, c.subtype, r.kind, r.interval_distance, r.interval_moving_time,
+                r.interval_days,
                 r.notify, r.starts_at
          FROM service_rule r JOIN component c ON c.id = r.component_id
          WHERE r.id = $1 AND c.user_id = $2
@@ -736,7 +744,7 @@ async fn update_rule(
     .await?
     .ok_or_else(ApiError::not_found)?;
     if let Some(k) = req.kind {
-        k.check_allowed(&r#type)?;
+        k.check_allowed(&PartKind { r#type, subtype })?;
         kind = k;
     }
     let intervals = Intervals {
@@ -926,10 +934,11 @@ async fn list_templates(
     let templates = match filter.component_id {
         None => load_templates(&mut db, filter.component_type.as_deref()).await?,
         Some(id) => {
-            owned_component_type(&mut db, auth.user_id, id).await?;
+            let part = owned_component_type(&mut db, auth.user_id, id).await?;
             templates_for_component(&mut db, id)
                 .await?
                 .into_iter()
+                .filter(|_| part.has_rules())
                 .filter(|t| {
                     filter
                         .component_type
@@ -942,16 +951,14 @@ async fn list_templates(
     Ok(Json(Page::single(templates)))
 }
 
-/// The type of a bike or component of the user, else `unknown_component`.
+/// Type and subtype of a bike or component of the user, else
+/// `unknown_component`.
 async fn owned_component_type(
     db: &mut PgConnection,
     user_id: Uuid,
     component_id: Uuid,
-) -> Result<String, ApiError> {
-    sqlx::query_scalar("SELECT type FROM component WHERE id = $1 AND user_id = $2")
-        .bind(component_id)
-        .bind(user_id)
-        .fetch_optional(db)
+) -> Result<PartKind, ApiError> {
+    crate::services::part_kind(db, user_id, component_id)
         .await?
         .ok_or(ApiError::invalid("unknown_component"))
 }
@@ -1139,11 +1146,38 @@ mod tests {
 
     #[test]
     fn kinds_fit_their_component_type() {
-        assert!(ServiceKind::Wax.check_allowed("chain").is_ok());
-        assert!(ServiceKind::Wax.check_allowed("rotor").is_err());
-        assert!(ServiceKind::BrakeBleed.check_allowed("bike").is_ok());
-        assert!(ServiceKind::Replace.check_allowed("bike").is_err());
-        assert!(ServiceKind::Check.check_allowed("some_future_type").is_ok());
+        let part = |t: &str, sub: Option<&str>| PartKind {
+            r#type: t.to_owned(),
+            subtype: sub.map(str::to_owned),
+        };
+        assert!(ServiceKind::Wax.check_allowed(&part("chain", None)).is_ok());
+        assert!(
+            ServiceKind::Wax
+                .check_allowed(&part("rotor", None))
+                .is_err()
+        );
+        assert!(
+            ServiceKind::BrakeBleed
+                .check_allowed(&part("bike", None))
+                .is_ok()
+        );
+        assert!(
+            ServiceKind::Replace
+                .check_allowed(&part("bike", None))
+                .is_err()
+        );
+        assert!(
+            ServiceKind::Check
+                .check_allowed(&part("some_future_type", None))
+                .is_ok()
+        );
+        // A rigid fork has nothing to service and no rules.
+        let rigid = part("fork", Some("rigid"));
+        assert!(ServiceKind::LowerLegService.check_allowed(&rigid).is_err());
+        assert!(ServiceKind::Replace.check_allowed(&rigid).is_ok());
+        assert!(!rigid.has_rules());
+        assert!(part("fork", Some("air")).has_rules());
+        assert!(part("fork", None).has_rules());
     }
 
     #[test]

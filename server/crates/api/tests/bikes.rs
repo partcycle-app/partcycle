@@ -63,9 +63,25 @@ async fn lists_component_types(db: PgPool) {
         .iter()
         .map(|s| s["key"].as_str().unwrap())
         .collect();
-    assert!(
-        bike_slots.ends_with(&["fork", "rear_shock"]),
-        "{bike_slots:?}"
+    assert_eq!(
+        bike_slots,
+        [
+            "rear_wheel",
+            "chain",
+            "bottom_bracket",
+            "headset",
+            "pads_front",
+            "pads_rear",
+            "fork",
+            "rear_shock"
+        ]
+    );
+    assert!(bike["slots"][6].get("bike_types").is_none());
+    assert_eq!(bike["slots"][7]["bike_types"], json!(["full_suspension"]));
+    assert_eq!(
+        fork["slots"],
+        json!([{"key": "front_wheel", "component_type": "front_wheel",
+                "interface_kinds": ["axle", "wheel_size"]}])
     );
     assert_eq!(tire["slots"], json!([]));
 

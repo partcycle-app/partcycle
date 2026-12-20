@@ -18,6 +18,14 @@ INSERT INTO catalog_subtype (catalog_type, key, position) VALUES
     ('rear_shock', 'air',   1),
     ('rear_shock', 'coil',  2);
 
+-- A part's subtype, e.g. a rigid fork versus an air-sprung one. Uses the
+-- catalog's subtypes of the part's type; defaults to its catalog entry's.
+-- A rigid fork takes no service rules.
+ALTER TABLE component
+    ADD COLUMN subtype text,
+    ADD CONSTRAINT component_subtype_fkey
+        FOREIGN KEY (type, subtype) REFERENCES catalog_subtype (catalog_type, key);
+
 -- Bike slots that exist only on some bike types (NULL = on every type).
 -- Mirrors BikeType (crates/api/src/bikes.rs); only for parent_type 'bike'.
 -- A bike without a type has none of these slots.
@@ -28,11 +36,18 @@ ALTER TABLE slot
     ADD CONSTRAINT slot_bike_types_known
         CHECK (bike_types <@ '{road,gravel,hardtail,full_suspension}'::text[]);
 
--- Every bike has a fork (rigid on most road bikes); only full suspension
--- bikes have a rear shock.
+-- Every bike has a fork (subtype rigid on most road and gravel bikes);
+-- only full suspension bikes have a rear shock.
 INSERT INTO slot (parent_type, key, child_type, position, bike_types) VALUES
     ('bike', 'fork',       'fork',       8, NULL),
     ('bike', 'rear_shock', 'rear_shock', 9, '{full_suspension}');
+
+-- The front wheel sits in the fork, not on the frame (Markus, 2026-12-20):
+-- swapping a fork takes its wheel along, like any parent part.
+DELETE FROM slot WHERE parent_type = 'bike' AND key = 'front_wheel';
+INSERT INTO slot (parent_type, key, child_type, position, interface_kinds) VALUES
+    ('fork', 'front_wheel', 'front_wheel', 1, '{axle,wheel_size}');
+UPDATE slot SET position = position - 1 WHERE parent_type = 'bike' AND position > 1;
 
 INSERT INTO service_kind (key) VALUES
     ('lower_leg_service'), ('air_can_service'), ('damper_service');

@@ -164,9 +164,19 @@ impl ServiceKind {
         }
     }
 
-    /// Refuses a kind that does not fit the component type.
-    pub(crate) fn check_allowed(self, component_type: &str) -> Result<(), ApiError> {
-        if Self::allowed_on(component_type).contains(&self) {
+    /// The service kinds that fit a part of this type and subtype: a rigid
+    /// fork has no suspension to service, so only `check` and `replace`.
+    pub fn allowed_on_part(component_type: &str, subtype: Option<&str>) -> &'static [Self] {
+        if is_rigid_fork(component_type, subtype) {
+            &[Self::Check, Self::Replace]
+        } else {
+            Self::allowed_on(component_type)
+        }
+    }
+
+    /// Refuses a kind that does not fit the part.
+    pub(crate) fn check_allowed(self, part: &PartKind) -> Result<(), ApiError> {
+        if Self::allowed_on_part(&part.r#type, part.subtype.as_deref()).contains(&self) {
             Ok(())
         } else {
             Err(ApiError::invalid("kind_not_allowed"))
@@ -198,6 +208,32 @@ impl ServiceKind {
             | Self::Overhaul => &[Interval::Distance],
         }
     }
+}
+
+/// A component's type and subtype, which decide the service kinds and
+/// rules that fit it.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct PartKind {
+    pub r#type: String,
+    pub subtype: Option<String>,
+}
+
+impl PartKind {
+    /// Whether the part gets service rules at all. A rigid fork needs no
+    /// maintenance beyond a look now and then, so it has no rules (and no
+    /// marker on the bike drawing).
+    pub fn has_rules(&self) -> bool {
+        rules_allowed(&self.r#type, self.subtype.as_deref())
+    }
+}
+
+/// See [`PartKind::has_rules`].
+pub fn rules_allowed(component_type: &str, subtype: Option<&str>) -> bool {
+    !is_rigid_fork(component_type, subtype)
+}
+
+fn is_rigid_fork(component_type: &str, subtype: Option<&str>) -> bool {
+    component_type == "fork" && subtype == Some("rigid")
 }
 
 /// What is measured. Each kind belongs to one component type and has a
@@ -507,8 +543,17 @@ async fn component_type(
     user_id: Uuid,
     id: Uuid,
 ) -> Result<Option<String>, ApiError> {
+    Ok(part_kind(db, user_id, id).await?.map(|p| p.r#type))
+}
+
+/// Type and subtype of a bike or component of the user.
+pub(crate) async fn part_kind(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<Option<PartKind>, ApiError> {
     Ok(
-        sqlx::query_scalar("SELECT type FROM component WHERE id = $1 AND user_id = $2")
+        sqlx::query_as("SELECT type, subtype FROM component WHERE id = $1 AND user_id = $2")
             .bind(id)
             .bind(user_id)
             .fetch_optional(db)
@@ -638,10 +683,10 @@ async fn create_service(
     let kind = req.kind;
     let notes = fields::optional_text(req.notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
     let mut tx = state.db.begin().await?;
-    let r#type = component_type(&mut tx, auth.user_id, req.component_id)
+    let part = part_kind(&mut tx, auth.user_id, req.component_id)
         .await?
         .ok_or(ApiError::invalid("unknown_component"))?;
-    kind.check_allowed(&r#type)?;
+    kind.check_allowed(&part)?;
     check_product(&mut tx, req.product_id).await?;
     let measurements = req
         .measurements
@@ -652,7 +697,7 @@ async fn create_service(
                 m.value,
                 m.tool.as_deref(),
                 m.notes.as_deref(),
-                &r#type,
+                &part.r#type,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -733,10 +778,10 @@ async fn update_service(
     let mut tx = state.db.begin().await?;
     let mut service = load_service(&mut tx, auth.user_id, id, true).await?;
     if let Some(kind) = req.kind {
-        let r#type = component_type(&mut tx, auth.user_id, service.component_id)
+        let part = part_kind(&mut tx, auth.user_id, service.component_id)
             .await?
             .ok_or_else(ApiError::not_found)?;
-        kind.check_allowed(&r#type)?;
+        kind.check_allowed(&part)?;
         service.kind = kind;
     }
     if let Some(at) = req.performed_at {
