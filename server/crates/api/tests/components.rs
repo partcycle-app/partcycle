@@ -7,9 +7,9 @@
 
 mod common;
 
-use api::components::ComponentType;
 use axum::http::StatusCode;
 use common::Client;
+use domain::part::ComponentType;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 

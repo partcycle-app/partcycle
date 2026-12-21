@@ -11,6 +11,7 @@
 //! Computed from services, measurements and mounts on every read; nothing
 //! is stored twice.
 
+use domain::{part::ComponentType, timestamp::Timestamp};
 use std::collections::HashMap;
 
 use axum::{Json, extract::State};
@@ -23,9 +24,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::ComponentType,
     error::{ApiError, IdPath, Problem, QueryParams},
-    fields::Timestamp,
     pagination::{Page, PageParams, parse_time_id, time_id_key},
     services::{self, Measurement, Service},
 };

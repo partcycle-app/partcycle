@@ -232,7 +232,7 @@ pub(super) async fn new_link_token(
          WHERE notification_id = $1 AND channel = $2",
     )
     .bind(notification_id)
-    .bind(channel.as_str())
+    .bind(channel)
     .bind(token_hash(&token))
     .execute(db)
     .await?;

@@ -11,6 +11,7 @@
 //!    bike. Rides already in the app are skipped, so a second export later
 //!    only adds what is new.
 
+use domain::{part::ComponentType, timestamp::Timestamp};
 use std::{
     collections::{HashMap, HashSet},
     io::Write,
@@ -39,11 +40,11 @@ use crate::{
     activities::{self, Clash, NewActivity, Source},
     auth::CurrentUser,
     bike_mapping::{BikeMapping, MappingAction},
-    components::{ComponentType, Fields, NewFields},
+    components::{Fields, NewFields},
     config::ImportConfig,
     conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
-    fields::{MAX_NAME_LEN, Timestamp},
+    fields::MAX_NAME_LEN,
     notifications::{
         Notification, Notifier,
         import_finished::{ImportFinished, ImportOutcome, ImportSource},
@@ -819,7 +820,10 @@ async fn apply_import(
             MappingAction::Create => {
                 let end_of_last_ride = mine
                     .map(|r| {
-                        r.started_at + Duration::seconds_f64(r.elapsed_time.max(r.moving_time))
+                        r.started_at
+                            .saturating_add(Duration::saturating_seconds_f64(
+                                r.elapsed_time.max(r.moving_time),
+                            ))
                     })
                     .max();
                 let retired_at = m.retired.then(|| {

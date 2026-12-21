@@ -10,6 +10,7 @@
 //! A user who snoozes the reminder gets it again later for the rules that
 //! are still due then ([`still_due`]).
 
+use domain::rule::RuleStatus;
 use std::collections::{BTreeMap, HashMap};
 
 use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
@@ -20,7 +21,7 @@ use uuid::Uuid;
 
 use crate::{
     notifications::{Notification, Notifier, ServiceDue, service_due::DueItem},
-    service_rules::{self, Filter, RuleRow, RuleStatus},
+    service_rules::{self, Filter, RuleRow},
 };
 
 pub const QUEUE: &str = "reminders";

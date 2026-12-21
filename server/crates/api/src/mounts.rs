@@ -15,6 +15,7 @@
 //! half-open, so a ride at exactly that time counts once, for the new place.
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::{part::ComponentType, timestamp::Timestamp};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -25,9 +26,9 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::{Component, ComponentType, close_open_mounts, load_component, mount_error},
+    components::{Component, close_open_mounts, load_component, mount_error},
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::{Timestamp, nullable},
+    fields::nullable,
     pagination::{Page, PageParams},
 };
 

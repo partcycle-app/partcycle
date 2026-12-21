@@ -2,10 +2,9 @@
 //! happened, as data; each channel shapes its own text from it, in the
 //! user's language and units.
 
+use domain::{service::ServiceKind, timestamp::Timestamp};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-
-use crate::{fields::Timestamp, services::ServiceKind};
 
 /// One or more service rules of a user that became due.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

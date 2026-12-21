@@ -6,6 +6,10 @@
 //! transaction. Generic builds ("Gravel 1×12") stand for a kind of bike;
 //! builds of real bikes can follow as catalog data.
 
+use domain::{
+    part::{BikeType, ComponentType},
+    timestamp::Timestamp,
+};
 use std::collections::{HashMap, HashSet};
 
 use axum::{Json, extract::State};
@@ -19,10 +23,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    bikes::BikeType,
-    components::ComponentType,
     error::{ApiError, QueryParams},
-    fields::Timestamp,
     mounts,
     pagination::Page,
     service_rules,

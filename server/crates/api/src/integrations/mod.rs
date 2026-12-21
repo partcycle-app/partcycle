@@ -23,6 +23,7 @@ mod setup;
 pub mod sync;
 mod webhooks;
 
+use domain::timestamp::Timestamp;
 use std::future::Future;
 
 use axum::{
@@ -46,7 +47,7 @@ use crate::{
     auth::CurrentUser,
     crypto::{self, Cipher},
     error::{ApiError, JsonBody, Problem},
-    fields::{Day, Timestamp},
+    fields::Day,
 };
 use intervals::Intervals;
 use sync::{Remote, RemoteBike};
@@ -93,8 +94,9 @@ impl Integrations {
 }
 
 /// A service rides come from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum Provider {
     /// Intervals.icu, which collects rides from Garmin, Wahoo, COROS and others.
     Intervals,
@@ -109,9 +111,9 @@ impl Provider {
         }
     }
 
-    /// The provider stored as `s` (also an activity's `source`).
-    pub fn from_source(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.as_str() == s)
+    /// The provider whose rides carry `source`, if any.
+    pub fn of_source(source: Source) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.source() == source)
     }
 
     /// What its rides carry as `source`.
@@ -382,7 +384,7 @@ async fn load_connection(
          FROM integration i WHERE user_id = $1 AND provider = $2",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .fetch_optional(&mut *db)
     .await?;
     let Some(row) = row else { return Ok(None) };
@@ -401,7 +403,7 @@ async fn load_connection(
          GROUP BY source_gear_id",
     )
     .bind(user_id)
-    .bind(provider.source().as_str())
+    .bind(provider.source())
     .fetch_all(&mut *db)
     .await?
     .into_iter()
@@ -450,7 +452,7 @@ pub async fn linked(
          WHERE user_id = $1 AND provider = $2",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .fetch_optional(db)
     .await?;
     let Some((account_id, method, secret)) = row else {
@@ -571,7 +573,7 @@ async fn start_oauth(
     )
     .bind(&flow_state)
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .bind(&verifier)
     .fetch_one(&mut *tx)
     .await?;
@@ -683,7 +685,7 @@ async fn link(
             )
             .bind(&flow_state)
             .bind(user_id)
-            .bind(provider.as_str())
+            .bind(provider)
             .fetch_optional(&state.db)
             .await?;
             let verifier = verifier.ok_or(ApiError::invalid("invalid_state"))?;
@@ -720,7 +722,7 @@ async fn link(
         "SELECT user_id FROM integration
          WHERE provider = $1 AND account_id = $2 AND user_id <> $3",
     )
-    .bind(provider.as_str())
+    .bind(provider)
     .bind(&account.id)
     .bind(user_id)
     .fetch_optional(&mut *tx)
@@ -742,7 +744,7 @@ async fn link(
                               THEN integration.synced_at END",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .bind(&account.id)
     .bind(&account.name)
     .bind(method)
@@ -814,7 +816,7 @@ async fn delete_integration(
     };
     let deleted = sqlx::query("DELETE FROM integration WHERE user_id = $1 AND provider = $2")
         .bind(user_id)
-        .bind(provider.as_str())
+        .bind(provider)
         .execute(&state.db)
         .await?
         .rows_affected();

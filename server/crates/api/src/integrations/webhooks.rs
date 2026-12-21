@@ -54,7 +54,7 @@ pub(super) async fn receive_webhook(
          WHERE provider = $1 AND account_id = ANY ($2)
            AND status = 'active' AND sync_error IS NULL",
     )
-    .bind(provider.as_str())
+    .bind(provider)
     .bind(&accounts)
     .fetch_all(&state.db)
     .await?;

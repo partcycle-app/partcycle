@@ -5,6 +5,10 @@
 //! needs a single call.
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::{
+    part::{BikeType, ComponentType},
+    timestamp::Timestamp,
+};
 use serde::{Deserialize, Serialize};
 // Dynamic SQL below only splices in constant fragments; values are bound.
 use sqlx::{AssertSqlSafe, PgConnection};
@@ -18,11 +22,10 @@ use crate::{
     auth::CurrentUser,
     builds::{self, FromBuild},
     components::{
-        ComponentNode, ComponentType, Fields, FieldsPatch, NewFields, Status, close_open_mounts,
-        mounted_tree,
+        ComponentNode, Fields, FieldsPatch, NewFields, Status, close_open_mounts, mounted_tree,
     },
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::{Day, Timestamp, nullable},
+    fields::{Day, nullable},
     pagination::{Page, PageParams},
     usage::{self, Usage},
 };
@@ -31,37 +34,6 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_bikes, create_bike))
         .routes(routes!(get_bike, update_bike, delete_bike))
-}
-
-/// What kind of bike it is; clients draw the matching outline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-pub enum BikeType {
-    Road,
-    Gravel,
-    /// Mountain bike with front suspension only.
-    Hardtail,
-    /// Mountain bike with front and rear suspension.
-    FullSuspension,
-}
-
-impl BikeType {
-    pub const ALL: [Self; 4] = [
-        Self::Road,
-        Self::Gravel,
-        Self::Hardtail,
-        Self::FullSuspension,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Road => "road",
-            Self::Gravel => "gravel",
-            Self::Hardtail => "hardtail",
-            Self::FullSuspension => "full_suspension",
-        }
-    }
 }
 
 /// A bike with its total usage.

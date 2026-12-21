@@ -7,6 +7,12 @@
 //! service in the same request.
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::{
+    measurement::{MeasurementKind, MeasurementUnit},
+    part::{ComponentType, PartKind},
+    service::ServiceKind,
+    timestamp::Timestamp,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
@@ -17,11 +23,9 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::ComponentType,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::{self, MAX_NOTES_LEN, Timestamp, nullable},
+    fields::{self, MAX_NOTES_LEN, nullable},
     pagination::{Page, PageParams, parse_time_id, time_id_key},
-    service_rules::Interval,
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -52,329 +56,6 @@ pub(crate) fn key(raw: &str, code: &'static str) -> Result<String, ApiError> {
         Ok(raw.to_owned())
     } else {
         Err(ApiError::invalid(code))
-    }
-}
-
-/// What was done in a service, and what a service rule waits for. A fixed
-/// vocabulary, so a service always resets the rules it should; table
-/// `service_kind` holds the same keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-pub enum ServiceKind {
-    /// Waxing a chain (hot or drip wax).
-    Wax,
-    /// Oiling a chain.
-    Lube,
-    Clean,
-    /// Topping up or replacing tubeless sealant.
-    SealantRefresh,
-    /// Bleeding hydraulic brakes.
-    BrakeBleed,
-    /// Looking at the brake pads, with a `pad_thickness` measurement where
-    /// measured.
-    PadCheck,
-    /// Any other inspection.
-    Check,
-    /// Replacing the part.
-    Replace,
-    /// Checking spoke tension and truing a wheel.
-    Truing,
-    /// Servicing a wheel's hub (bearings, seals, grease).
-    HubService,
-    /// Servicing a freehub body (pawls or ratchets, grease).
-    FreehubService,
-    /// A full service, e.g. of the whole bike.
-    Overhaul,
-    /// Fork lower legs off: seals and foam rings cleaned, bath oil changed
-    /// (makers' "lower leg service").
-    LowerLegService,
-    /// Rear shock air can off: seals cleaned and greased.
-    AirCanService,
-    /// Full service of a fork or shock: damper and spring rebuilt, damper
-    /// oil changed.
-    DamperService,
-}
-
-impl ServiceKind {
-    pub const ALL: [Self; 15] = [
-        Self::Wax,
-        Self::Lube,
-        Self::Clean,
-        Self::SealantRefresh,
-        Self::BrakeBleed,
-        Self::PadCheck,
-        Self::Check,
-        Self::Replace,
-        Self::Truing,
-        Self::HubService,
-        Self::FreehubService,
-        Self::Overhaul,
-        Self::LowerLegService,
-        Self::AirCanService,
-        Self::DamperService,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Wax => "wax",
-            Self::Lube => "lube",
-            Self::Clean => "clean",
-            Self::SealantRefresh => "sealant_refresh",
-            Self::BrakeBleed => "brake_bleed",
-            Self::PadCheck => "pad_check",
-            Self::Check => "check",
-            Self::Replace => "replace",
-            Self::Truing => "truing",
-            Self::HubService => "hub_service",
-            Self::FreehubService => "freehub_service",
-            Self::Overhaul => "overhaul",
-            Self::LowerLegService => "lower_leg_service",
-            Self::AirCanService => "air_can_service",
-            Self::DamperService => "damper_service",
-        }
-    }
-
-    /// Whether the kind looks at wear (an inspection or a replacement), so
-    /// a measurement can stand in for it.
-    pub fn inspects_wear(self) -> bool {
-        matches!(self, Self::Replace | Self::Check | Self::PadCheck)
-    }
-
-    /// The service kinds that fit a component type, most common first.
-    /// Services and rules of other kinds are refused (`422
-    /// kind_not_allowed`), so a rotor is never waxed. `replace` fits every
-    /// part, not the bike itself.
-    pub fn allowed_on(component_type: ComponentType) -> &'static [Self] {
-        use ServiceKind::{
-            AirCanService, BrakeBleed, Check, Clean, DamperService, FreehubService, HubService,
-            LowerLegService, Lube, Overhaul, PadCheck, Replace, SealantRefresh, Truing, Wax,
-        };
-        match component_type {
-            ComponentType::Bike => &[Clean, BrakeBleed, Check, Overhaul],
-            ComponentType::Chain => &[Wax, Lube, Clean, Replace],
-            ComponentType::Cassette | ComponentType::Rotor => &[Clean, Check, Replace],
-            ComponentType::Tire => &[SealantRefresh, Check, Replace],
-            ComponentType::Pads => &[PadCheck, Replace],
-            ComponentType::FrontWheel | ComponentType::RearWheel => {
-                &[Truing, HubService, Check, Replace]
-            }
-            ComponentType::Freehub => &[FreehubService, Clean, Replace],
-            ComponentType::Bearing | ComponentType::BottomBracket | ComponentType::Headset => {
-                &[Check, Overhaul, Replace]
-            }
-            ComponentType::Fork => &[LowerLegService, DamperService, Check, Replace],
-            ComponentType::RearShock => &[AirCanService, DamperService, Check, Replace],
-        }
-    }
-
-    /// The service kinds that fit a part of this type and subtype. A part
-    /// that is not [serviceable] can only be replaced.
-    pub fn allowed_on_part(
-        component_type: ComponentType,
-        subtype: Option<&str>,
-    ) -> &'static [Self] {
-        if serviceable(component_type, subtype) {
-            Self::allowed_on(component_type)
-        } else {
-            &[Self::Replace]
-        }
-    }
-
-    /// Refuses a kind that does not fit the part.
-    pub(crate) fn check_allowed(self, part: &PartKind) -> Result<(), ApiError> {
-        if Self::allowed_on_part(part.r#type, part.subtype.as_deref()).contains(&self) {
-            Ok(())
-        } else {
-            Err(ApiError::invalid("kind_not_allowed"))
-        }
-    }
-
-    /// The units a rule of this kind may count in and is pushed back in,
-    /// the main one first: distance for wear from riding, calendar days
-    /// where time alone ages it (sealant dries, brake fluid takes up
-    /// water), moving time for suspension (makers give ride hours, plus
-    /// "or yearly", so days are allowed too). Wheel work counts km but may
-    /// follow a maker's time interval instead. A rule needs an interval in
-    /// one of these units.
-    pub fn push_back_units(self) -> &'static [Interval] {
-        match self {
-            Self::SealantRefresh | Self::BrakeBleed => &[Interval::Days],
-            Self::Truing | Self::HubService | Self::FreehubService => {
-                &[Interval::Distance, Interval::Days]
-            }
-            Self::LowerLegService | Self::AirCanService | Self::DamperService => {
-                &[Interval::MovingTime, Interval::Days]
-            }
-            Self::Wax
-            | Self::Lube
-            | Self::Clean
-            | Self::PadCheck
-            | Self::Check
-            | Self::Replace
-            | Self::Overhaul => &[Interval::Distance],
-        }
-    }
-}
-
-/// A component's type and subtype, which decide the service kinds and
-/// rules that fit it.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
-pub struct PartKind {
-    pub r#type: ComponentType,
-    pub subtype: Option<String>,
-}
-
-impl PartKind {
-    /// See [`serviceable`].
-    pub fn serviceable(&self) -> bool {
-        serviceable(self.r#type, self.subtype.as_deref())
-    }
-}
-
-/// Whether parts of this type and subtype get maintenance: service rules,
-/// rule templates, services other than `replace`, and a marker on the bike
-/// drawing. Derived from type and subtype, never stored, so it cannot
-/// disagree with them. A rigid fork is tracked (distance, swaps, history)
-/// but has nothing to service.
-pub fn serviceable(component_type: ComponentType, subtype: Option<&str>) -> bool {
-    !matches!(
-        (component_type, subtype),
-        (ComponentType::Fork, Some("rigid"))
-    )
-}
-
-/// What is measured. Each kind belongs to one component type and has a
-/// fixed unit. Table `measurement_kind` holds the same keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-pub enum MeasurementKind {
-    /// Chain elongation in percent, from a checker or by comparing with a
-    /// new chain over the full length. Chains only.
-    ChainElongation,
-    /// Remaining tread depth of a tyre in millimetres.
-    TreadDepth,
-    /// Brake pad friction material in millimetres, without the backing
-    /// plate (pad with plate minus plate alone), since plates differ.
-    PadThickness,
-    /// Brake rotor thickness in millimetres.
-    RotorThickness,
-}
-
-impl MeasurementKind {
-    pub const ALL: [Self; 4] = [
-        Self::ChainElongation,
-        Self::TreadDepth,
-        Self::PadThickness,
-        Self::RotorThickness,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::ChainElongation => "chain_elongation",
-            Self::TreadDepth => "tread_depth",
-            Self::PadThickness => "pad_thickness",
-            Self::RotorThickness => "rotor_thickness",
-        }
-    }
-
-    pub fn unit(self) -> MeasurementUnit {
-        match self {
-            Self::ChainElongation => MeasurementUnit::Percent,
-            Self::TreadDepth | Self::PadThickness | Self::RotorThickness => MeasurementUnit::Mm,
-        }
-    }
-
-    /// The component type it is measured on.
-    pub fn component_type(self) -> ComponentType {
-        match self {
-            Self::ChainElongation => ComponentType::Chain,
-            Self::TreadDepth => ComponentType::Tire,
-            Self::PadThickness => ComponentType::Pads,
-            Self::RotorThickness => ComponentType::Rotor,
-        }
-    }
-
-    /// The value at which the part is worn out and should be replaced,
-    /// from maker guidance; `None` where makers give none (tyres: judge by
-    /// wear indicators and cuts). `chain_speeds` is the chain's speed count
-    /// if known (from its catalog model). Users can set their own per
-    /// component.
-    pub fn default_limit(self, chain_speeds: Option<i32>) -> Option<f64> {
-        match self {
-            // Park Tool: 0.5 % for 11-speed and more, 0.75 % for 10 and
-            // fewer; the stricter value when the speeds are not known.
-            Self::ChainElongation => match chain_speeds {
-                Some(speeds) if speeds <= 10 => Some(0.75),
-                _ => Some(0.5),
-            },
-            // Shimano: 0.5 mm of pad material.
-            Self::PadThickness => Some(0.5),
-            Self::TreadDepth => None,
-            // Shimano: replace at 1.5 mm.
-            Self::RotorThickness => Some(1.5),
-        }
-    }
-
-    /// Whether `value` is at or past `limit`: elongation grows with wear,
-    /// thicknesses shrink.
-    pub fn worn(self, value: f64, limit: f64) -> bool {
-        match self {
-            Self::ChainElongation => value >= limit,
-            Self::TreadDepth | Self::PadThickness | Self::RotorThickness => value <= limit,
-        }
-    }
-
-    /// Whether wear shows to the eye well enough to push a check back
-    /// without measuring: pad material, by a pad check every few hundred
-    /// km. Chain elongation and rotor thickness need a tool, and tyre tread
-    /// is settled by measuring it against a limit, not by pushing back.
-    pub fn visible(self) -> bool {
-        matches!(self, Self::PadThickness)
-    }
-
-    /// Whether clients offer to record it on its own; pad thickness is
-    /// taken at a pad check.
-    pub fn measured_alone(self) -> bool {
-        !matches!(self, Self::PadThickness)
-    }
-
-    /// Largest plausible value, to catch typos such as a missing comma.
-    fn max(self) -> f64 {
-        match self {
-            Self::ChainElongation => 5.0,
-            Self::TreadDepth => 30.0,
-            Self::PadThickness => 20.0,
-            Self::RotorThickness => 10.0,
-        }
-    }
-
-    fn check_value(self, value: f64) -> Result<f64, ApiError> {
-        if value.is_finite() && (0.0..=self.max()).contains(&value) {
-            Ok(value)
-        } else {
-            Err(ApiError::invalid("invalid_value"))
-        }
-    }
-}
-
-/// The unit of a measurement kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum MeasurementUnit {
-    Percent,
-    /// Millimetres.
-    Mm,
-}
-
-impl MeasurementUnit {
-    /// The symbol after a value, e.g. `%`.
-    pub fn symbol(self) -> &'static str {
-        match self {
-            Self::Percent => "%",
-            Self::Mm => "mm",
-        }
     }
 }
 
@@ -623,7 +304,7 @@ impl NewMeasurementValues {
         }
         Ok(Self {
             kind,
-            value: kind.check_value(value)?,
+            value: kind.check_value(value).map_err(ApiError::violation)?,
             tool: tool.map(|t| key(t, "invalid_tool")).transpose()?,
             notes: fields::optional_text(notes, MAX_NOTES_LEN, "invalid_notes")?,
         })
@@ -645,7 +326,7 @@ impl NewMeasurementValues {
         .bind(component_id)
         .bind(service_id)
         .bind(at)
-        .bind(self.kind.as_str())
+        .bind(self.kind)
         .bind(self.value)
         .bind(&self.tool)
         .bind(&self.notes)
@@ -708,7 +389,7 @@ async fn create_service(
     let part = part_kind(&mut tx, auth.user_id, req.component_id)
         .await?
         .ok_or(ApiError::invalid("unknown_component"))?;
-    kind.check_allowed(&part)?;
+    kind.check_allowed(&part).map_err(ApiError::violation)?;
     check_product(&mut tx, req.product_id).await?;
     let measurements = req
         .measurements
@@ -803,7 +484,7 @@ async fn update_service(
         let part = part_kind(&mut tx, auth.user_id, service.component_id)
             .await?
             .ok_or_else(ApiError::not_found)?;
-        kind.check_allowed(&part)?;
+        kind.check_allowed(&part).map_err(ApiError::violation)?;
         service.kind = kind;
     }
     if let Some(at) = req.performed_at {
@@ -1062,7 +743,7 @@ async fn update_measurement(
     let mut tx = state.db.begin().await?;
     let mut m = load_measurement(&mut tx, auth.user_id, id, true).await?;
     if let Some(value) = req.value {
-        m.value = m.kind.check_value(value)?;
+        m.value = m.kind.check_value(value).map_err(ApiError::violation)?;
     }
     if let Some(at) = req.measured_at {
         m.measured_at = at;
@@ -1185,22 +866,6 @@ mod tests {
         assert_eq!(key("sealant_refresh", "x").unwrap(), "sealant_refresh");
         for bad in ["", "Wax", "1wax", "wax-on", "wa x", &"a".repeat(51)] {
             assert!(key(bad, "x").is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn measurement_values() {
-        let k = MeasurementKind::ChainElongation;
-        assert_eq!(k.check_value(0.5).unwrap(), 0.5);
-        assert!(k.check_value(-0.1).is_err());
-        assert!(k.check_value(50.0).is_err());
-        assert!(k.check_value(f64::NAN).is_err());
-        for k in MeasurementKind::ALL {
-            // serde and sqlx derive their names; they must agree with as_str.
-            assert_eq!(
-                serde_json::to_value(k).unwrap(),
-                serde_json::Value::from(k.as_str())
-            );
         }
     }
 }

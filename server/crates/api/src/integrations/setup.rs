@@ -1,5 +1,6 @@
 //! After linking: mapping the provider's bikes to ours, and syncing.
 
+use domain::part::ComponentType;
 use std::collections::{HashMap, HashSet};
 
 use axum::{Json, extract::State, http::StatusCode};
@@ -16,7 +17,7 @@ use crate::{
     AppState, activities,
     auth::CurrentUser,
     bike_mapping::{BikeMapping, MappingAction},
-    components::{ComponentType, Fields, NewFields},
+    components::{Fields, NewFields},
     error::{ApiError, JsonBody, Problem},
     fields::{Day, MAX_NAME_LEN},
 };
@@ -68,7 +69,7 @@ pub(super) async fn setup_integration(
          WHERE user_id = $1 AND provider = $2 FOR UPDATE",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .fetch_optional(&mut *tx)
     .await?;
     let (SqlJson(gear), old_without_gear) = current.ok_or_else(ApiError::not_found)?;
@@ -154,7 +155,7 @@ pub(super) async fn setup_integration(
          WHERE user_id = $1 AND provider = $2",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .bind(req.history_from.map(|d| d.0))
     .bind(req.without_gear)
     .execute(&mut *tx)
@@ -235,7 +236,7 @@ pub(super) async fn request_sync(
     let status: Option<ConnectionStatus> =
         sqlx::query_scalar("SELECT status FROM integration WHERE user_id = $1 AND provider = $2")
             .bind(auth.user_id)
-            .bind(provider.as_str())
+            .bind(provider)
             .fetch_optional(&state.db)
             .await?;
     match status {

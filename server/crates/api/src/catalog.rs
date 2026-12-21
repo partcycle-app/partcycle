@@ -5,6 +5,7 @@
 //! Read-only for now. Interfaces are recorded so a compatibility check can
 //! follow; nothing compares them yet.
 
+use domain::part::{ComponentType, InterfaceKind};
 use std::collections::HashMap;
 
 use axum::{Json, extract::State};
@@ -17,7 +18,6 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::ComponentType,
     error::{ApiError, IdPath, Problem, QueryParams},
     pagination::{Page, PageParams},
 };
@@ -76,68 +76,6 @@ async fn list_catalog_types(
         }
     }
     Ok(Json(Page::single(types)))
-}
-
-/// A kind of interface between parts. Fixed in code: the compatibility
-/// check will match on it. The standards of each kind are data.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-pub enum InterfaceKind {
-    /// ISO radial bearing designation, e.g. `6902`.
-    BearingSize,
-    /// Hub axle standard, e.g. `12x142` or `qr_9x100`.
-    Axle,
-    /// ETRTO bead seat diameter, e.g. `622`.
-    WheelSize,
-    /// Freehub body the cassette fits, e.g. `xd`.
-    FreehubBody,
-    /// Number of sprockets the chain and cassette are made for.
-    ChainSpeed,
-    /// How the rotor mounts to the hub: `six_bolt` or `center_lock`.
-    RotorMount,
-    /// Rotor diameter in mm.
-    RotorSize,
-    /// Bottom bracket shell, e.g. `bsa` or `bb86`.
-    BbShell,
-    /// Upper headset cup by SHIS, e.g. `zs44_28.6`.
-    HeadsetUpper,
-    /// Lower headset cup by SHIS, e.g. `zs56_40`.
-    HeadsetLower,
-}
-
-impl InterfaceKind {
-    pub const ALL: [Self; 10] = [
-        Self::BearingSize,
-        Self::Axle,
-        Self::WheelSize,
-        Self::FreehubBody,
-        Self::ChainSpeed,
-        Self::RotorMount,
-        Self::RotorSize,
-        Self::BbShell,
-        Self::HeadsetUpper,
-        Self::HeadsetLower,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::BearingSize => "bearing_size",
-            Self::Axle => "axle",
-            Self::WheelSize => "wheel_size",
-            Self::FreehubBody => "freehub_body",
-            Self::ChainSpeed => "chain_speed",
-            Self::RotorMount => "rotor_mount",
-            Self::RotorSize => "rotor_size",
-            Self::BbShell => "bb_shell",
-            Self::HeadsetUpper => "headset_upper",
-            Self::HeadsetLower => "headset_lower",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|k| k.as_str() == s)
-    }
 }
 
 /// An interface kind with its standards.
@@ -472,14 +410,6 @@ async fn get_catalog_item(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn interface_kinds_round_trip() {
-        for k in InterfaceKind::ALL {
-            assert_eq!(InterfaceKind::parse(k.as_str()), Some(k));
-        }
-        assert_eq!(InterfaceKind::parse("nope"), None);
-    }
 
     #[test]
     fn search_text_matches_literally() {

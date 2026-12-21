@@ -11,6 +11,7 @@
 //! user has to resolve ([`Clash::Overlap`]).
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 // Dynamic SQL below only splices in constant fragments; values are bound.
 use sqlx::{AssertSqlSafe, PgConnection};
@@ -24,7 +25,7 @@ use crate::{
     AppState,
     auth::CurrentUser,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::{self, MAX_NAME_LEN, Timestamp, nullable},
+    fields::{self, MAX_NAME_LEN, nullable},
     pagination::{Page, PageParams},
 };
 
@@ -287,6 +288,10 @@ impl NewActivity {
     /// with [`check_bike`].
     pub fn validated(mut self) -> Result<Self, ApiError> {
         self.name = fields::optional_text(self.name.as_deref(), MAX_NAME_LEN, "invalid_name")?;
+        // Requests are held to these years already, files are not.
+        if !Timestamp::is_plausible(self.started_at) {
+            return Err(ApiError::invalid("invalid_started_at"));
+        }
         if !(0..=MAX_DISTANCE).contains(&self.distance) {
             return Err(ApiError::invalid("invalid_distance"));
         }

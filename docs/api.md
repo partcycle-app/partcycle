@@ -74,6 +74,7 @@ Errors:
 
 - JSON only, `snake_case` field names.
 - Timestamps are RFC 3339 strings in UTC (`2027-03-01T10:00:00Z`).
+  Years outside of 1900 to 2199 are refused (`422 invalid_body`).
 - Calendar days without a time (e.g. a purchase date) are `YYYY-MM-DD`.
 - Units are SI as in the database: distances in metres, durations in seconds.
   Clients convert for display, following the user's `unit_system`.

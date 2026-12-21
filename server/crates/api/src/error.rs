@@ -10,6 +10,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
+use domain::error::Violation;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use utoipa::ToSchema;
@@ -73,6 +74,23 @@ impl ApiError {
     /// 409 with the given code.
     pub fn conflict(code: &'static str) -> Self {
         Self::new(StatusCode::CONFLICT, code)
+    }
+
+    /// A broken rule of the domain: 409 where the request is fine but the
+    /// rule's state or kind forbids it, else 422.
+    pub fn violation(v: Violation) -> Self {
+        match v {
+            Violation::DeferralLimit => Self::conflict(v.code()),
+            Violation::KindNotAllowed
+            | Violation::InvalidValue
+            | Violation::NoInterval
+            | Violation::InvalidInterval
+            | Violation::UnitIntervalMissing
+            | Violation::NoExtension
+            | Violation::WrongUnit
+            | Violation::InvalidExtension
+            | Violation::IntervalNotOnRule => Self::invalid(v.code()),
+        }
     }
 
     /// 503: this server is not set up for the feature (missing

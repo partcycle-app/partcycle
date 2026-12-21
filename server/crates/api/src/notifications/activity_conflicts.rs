@@ -2,11 +2,12 @@
 //! already has (see [`crate::conflicts`]). Only what happened; each channel
 //! shapes its own text from it.
 
+use domain::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::{activities::Source, fields::Timestamp};
+use crate::activities::Source;
 
 /// New entries in the user's `/v1/activity-conflicts`, all from one import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

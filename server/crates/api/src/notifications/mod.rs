@@ -202,7 +202,7 @@ impl Notifier {
              VALUES ($1, $2, $3, $4) RETURNING id",
         )
         .bind(user_id)
-        .bind(kind.as_str())
+        .bind(kind)
         .bind(SqlJson(notification))
         .bind(snoozed_from)
         .fetch_one(&mut **tx)
@@ -215,7 +215,7 @@ impl Notifier {
                 "INSERT INTO notification_delivery (notification_id, channel) VALUES ($1, $2)",
             )
             .bind(id)
-            .bind(channel.as_str())
+            .bind(channel)
             .execute(&mut **tx)
             .await?;
             jobs.insert(Deliver {
@@ -256,7 +256,7 @@ impl Notifier {
              WHERE d.notification_id = $1 AND d.channel = $2",
         )
         .bind(notification_id)
-        .bind(channel.as_str())
+        .bind(channel)
         .fetch_optional(&self.db)
         .await?;
         let Some(Row {
@@ -283,7 +283,7 @@ impl Notifier {
                 "DELETE FROM notification_delivery WHERE notification_id = $1 AND channel = $2",
             )
             .bind(notification_id)
-            .bind(channel.as_str())
+            .bind(channel)
             .execute(&self.db)
             .await?;
             return Ok(false);
@@ -315,7 +315,7 @@ impl Notifier {
              WHERE notification_id = $1 AND channel = $2",
         )
         .bind(notification_id)
-        .bind(channel.as_str())
+        .bind(channel)
         .execute(&self.db)
         .await?;
         Ok(true)
@@ -339,8 +339,8 @@ pub async fn wanted(
                           WHERE user_id = $1 AND kind = $2 AND channel = $3), $4)",
     )
     .bind(user_id)
-    .bind(kind.as_str())
-    .bind(channel.as_str())
+    .bind(kind)
+    .bind(channel)
     .bind(kind.on_by_default())
     .fetch_one(db)
     .await
@@ -381,7 +381,7 @@ impl Worker<Deliver> for DeliverWorker {
                  WHERE notification_id = $1 AND channel = $2",
             )
             .bind(notification_id)
-            .bind(channel.as_str())
+            .bind(channel)
             .bind(format!("{err:#}"))
             .execute(&self.notifier.db)
             .await?;

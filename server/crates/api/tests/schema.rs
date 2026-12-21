@@ -398,16 +398,16 @@ async fn kind_tables_match_the_code(db: PgPool) {
     assert_eq!(
         keys(&db, "service_kind").await,
         sorted(
-            api::services::ServiceKind::ALL
-                .map(api::services::ServiceKind::as_str)
+            domain::service::ServiceKind::ALL
+                .map(domain::service::ServiceKind::as_str)
                 .to_vec()
         )
     );
     assert_eq!(
         keys(&db, "measurement_kind").await,
         sorted(
-            api::services::MeasurementKind::ALL
-                .map(api::services::MeasurementKind::as_str)
+            domain::measurement::MeasurementKind::ALL
+                .map(domain::measurement::MeasurementKind::as_str)
                 .to_vec()
         )
     );
