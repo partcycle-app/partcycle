@@ -89,6 +89,7 @@ impl Client {
             imports,
             integrations,
             Some(WEB_URL.to_owned()),
+            api::reminders::DEFAULT_CHECK_EVERY,
         )
         .unwrap();
         Self {

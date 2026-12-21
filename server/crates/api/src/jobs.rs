@@ -41,6 +41,7 @@ pub fn client(
     integrations: Arc<Integrations>,
     mailer: Mailer,
     web_url: Option<String>,
+    reminder_check_every: std::time::Duration,
 ) -> Result<Client, riverqueue::Error> {
     let mut workers = Workers::new();
     workers.add(strava_imports::ReadExportWorker {
@@ -82,7 +83,7 @@ pub fn client(
                 .with_run_on_start(true),
         ))
         .periodic_job(PeriodicJob::with_options(
-            IntervalSchedule::new(reminders::CHECK_EVERY)?,
+            IntervalSchedule::new(reminder_check_every)?,
             || reminders::ServiceReminders {},
             PeriodicJobOpts::new()
                 .with_id("service_reminders")

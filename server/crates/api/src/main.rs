@@ -53,6 +53,7 @@ async fn main() -> anyhow::Result<()> {
         config.imports,
         config.integrations,
         config.web_url,
+        config.reminder_check_every,
     )
     .context("failed to set up jobs")?;
     let mut job_runner = state.jobs.start().context("failed to start job workers")?;

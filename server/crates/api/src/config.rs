@@ -26,6 +26,9 @@ pub struct Config {
     /// are cancelled and handed out again. Keep it below the platform's
     /// kill timeout.
     pub job_stop_timeout: std::time::Duration,
+    /// How often service rules are checked for reminders
+    /// (`REMINDER_CHECK_SECS`, default one hour). Short only for tests.
+    pub reminder_check_every: std::time::Duration,
     pub imports: ImportConfig,
     pub integrations: Integrations,
 }
@@ -109,6 +112,16 @@ impl Config {
             ),
         };
 
+        let reminder_check_every = match env("REMINDER_CHECK_SECS") {
+            None => crate::reminders::DEFAULT_CHECK_EVERY,
+            Some(v) => {
+                let secs = v.trim().parse().ok().filter(|secs| *secs > 0);
+                std::time::Duration::from_secs(
+                    secs.context("REMINDER_CHECK_SECS must be a positive whole number")?,
+                )
+            }
+        };
+
         Ok(Self {
             database_url,
             listen_addr,
@@ -117,6 +130,7 @@ impl Config {
             web_url,
             cookie_secure,
             job_stop_timeout,
+            reminder_check_every,
             imports: ImportConfig::from_env()?,
             integrations: integrations_from_env()?,
         })

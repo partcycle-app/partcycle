@@ -23,11 +23,34 @@ session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 | `pnpm format`    | Prettier and ESLint autofixes                                     |
 | `pnpm check`     | Type check with svelte-check                                      |
 | `pnpm test`      | Unit tests with Vitest                                            |
+| `pnpm test:e2e`  | End-to-end tests with Playwright against the real API (below)     |
 | `pnpm build`     | Static build in `build/`; unknown paths fall back to `index.html` |
 | `pnpm api:types` | Regenerate `src/lib/api/schema.d.ts` from `docs/openapi.json`     |
 
 CI runs all of these and fails when the API types are out of date, so run
 `pnpm api:types` after the server's OpenAPI spec changed.
+
+## End-to-end tests
+
+`e2e/` drives the built app in Chromium (phone and desktop size) against the
+real API: sign-in with an emailed code, imported rides, logging a service,
+swap, unmount, push back, and the reminder email. Postgres and
+[Mailpit](https://mailpit.axllent.org) (catches the API's email) must run:
+
+```sh
+docker compose --profile e2e up -d db mailpit   # in the repository root
+pnpm exec playwright install chromium           # once
+pnpm test:e2e
+```
+
+Playwright starts the API with `cargo run` (checking service rules every 2
+seconds instead of hourly) and serves the build with `vite preview`. An API
+or preview already running on :8080 / :4173 is reused outside CI. Each test
+signs up with its own address, so tests run in parallel on one database
+and never need a reset. Steps without a screen yet (adding bikes and parts,
+importing rides) go through the API in `e2e/support/seed.ts`. A test fails
+on any script error, 404 or server error, even if the screen looked right.
+`CHROMIUM_PATH` points to an installed Chromium instead of Playwright's.
 
 ## Conventions
 
