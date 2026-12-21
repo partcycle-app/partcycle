@@ -48,6 +48,7 @@ function part(id: string, patch: Partial<Component> = {}): Component {
 		id,
 		type: 'chain',
 		name: id,
+		serviceable: true,
 		initial_distance: 0,
 		initial_moving_time: 0,
 		created_at: '2026-01-01T00:00:00Z',

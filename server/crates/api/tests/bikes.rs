@@ -40,6 +40,49 @@ async fn lists_component_types(db: PgPool) {
         .find(|t| t["key"] == "tire")
         .unwrap();
     assert!(tire.get("default_limit").is_none(), "{tire}");
+
+    let fork = reply.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "fork")
+        .unwrap();
+    assert_eq!(
+        fork["service_kinds"],
+        json!(["lower_leg_service", "damper_service", "check", "replace"])
+    );
+    let bike = reply.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "bike")
+        .unwrap();
+    let bike_slots: Vec<_> = bike["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        bike_slots,
+        [
+            "rear_wheel",
+            "chain",
+            "bottom_bracket",
+            "headset",
+            "pads_front",
+            "pads_rear",
+            "fork",
+            "rear_shock"
+        ]
+    );
+    assert!(bike["slots"][6].get("bike_types").is_none());
+    assert_eq!(bike["slots"][7]["bike_types"], json!(["full_suspension"]));
+    assert_eq!(
+        fork["slots"],
+        json!([{"key": "front_wheel", "component_type": "front_wheel",
+                "interface_kinds": ["axle", "wheel_size"]}])
+    );
     assert_eq!(tire["slots"], json!([]));
 
     let rear = reply.body["items"]
@@ -471,4 +514,73 @@ async fn sets_and_clears_the_bike_type(db: PgPool) {
         .post("/v1/bikes", json!({ "name": "X", "bike_type": "cargo" }))
         .await;
     assert_eq!(unknown.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rear_shock_slot_only_on_full_suspension_bikes(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let shock = client
+        .create(
+            "/v1/components",
+            json!({"type": "rear_shock", "name": "Float X"}),
+        )
+        .await;
+    let mount_on = |bike: &Value| {
+        json!({"component_id": shock["id"], "parent_id": bike["id"], "slot": "rear_shock",
+               "mounted_at": "2026-03-01T00:00:00Z"})
+    };
+
+    // A hardtail, and a bike without a type, have no rear shock slot.
+    let hardtail = client
+        .create("/v1/bikes", json!({"name": "HT", "bike_type": "hardtail"}))
+        .await;
+    let untyped = client.create("/v1/bikes", json!({"name": "Old"})).await;
+    for bike in [&hardtail, &untyped] {
+        let reply = client.post("/v1/mounts", mount_on(bike)).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{:?}",
+            reply.body
+        );
+        assert_eq!(reply.code(), "invalid_slot");
+    }
+    // The fork slot is on every bike.
+    let fork = client
+        .create(
+            "/v1/components",
+            json!({"type": "fork", "name": "SID",
+                   "mount": {"parent_id": hardtail["id"], "slot": "fork",
+                             "mounted_at": "2026-03-01T00:00:00Z"}}),
+        )
+        .await;
+    assert_eq!(fork["type"], "fork");
+
+    let full = client
+        .create(
+            "/v1/bikes",
+            json!({"name": "Trail", "bike_type": "full_suspension"}),
+        )
+        .await;
+    let reply = client.post("/v1/mounts", mount_on(&full)).await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.body);
+
+    // The type cannot drop the slot while the shock is in it.
+    let path = format!("/v1/bikes/{}", id(&full));
+    for bike_type in [json!("hardtail"), Value::Null] {
+        let reply = client.patch(&path, json!({ "bike_type": bike_type })).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.code(), "slot_in_use");
+    }
+    let reply = client
+        .post(
+            &format!("/v1/components/{}/unmount", id(&shock)),
+            json!({"at": "2026-04-01T00:00:00Z"}),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    let reply = client
+        .patch(&path, json!({ "bike_type": "hardtail" }))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
 }

@@ -279,9 +279,11 @@ time counts once, for the new place.
 `GET /v1/components/{id}/mounts` lists it, newest first.
 
 Every mount names a slot of the parent. Slots are defined per parent type
-(table `slot`, listed by `GET /v1/component-types`): a bike has `front_wheel`,
-`rear_wheel`, `chain`, `bottom_bracket`, `headset`, `pads_front`, `pads_rear`;
-a rear wheel has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`,
+(table `slot`, listed by `GET /v1/component-types`): a bike has
+`rear_wheel`, `chain`, `bottom_bracket`, `headset`, `pads_front`, `pads_rear`,
+`fork` and, on full suspension bikes only, `rear_shock`; the fork has
+`front_wheel` (the front wheel sits in the fork and moves with it, rigid
+forks included); a rear wheel has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`,
 `bearing_right`. Each slot takes one component of one type, so "two bearings"
 are two slots.
 
@@ -290,6 +292,27 @@ Rules (codes in parentheses): the slot must exist on the parent's type
 and a slot holds one component at a time (`slot_occupied`); nothing hangs
 below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
+
+Some bike slots exist only on some bike types, listed as the slot's
+`bike_types` (absent = every type): `rear_shock` only on `full_suspension`.
+On other bikes, and on bikes without a `bike_type`, such a slot does not
+exist (`invalid_slot`). Changing `bike_type` while a part is mounted in a
+slot the new type lacks is `409 slot_in_use`; unmount it first.
+
+### Subtypes and serviceable parts
+
+A component may have a `subtype` from its type's catalog subtypes (e.g.
+fork: `air`, `coil`, `rigid`; `unknown_subtype` otherwise); it defaults to
+the catalog entry's. Every component carries `serviceable`, derived from
+type and subtype and never stored: whether the part gets maintenance
+(service rules and templates, services other than `replace`, a marker on
+the bike drawing). A rigid fork is not serviceable: it is tracked
+(distance, swaps, history) and holds the front wheel, but rules on it are
+`422 not_serviceable`, its templates list is empty, and services other than
+`replace` are `422 kind_not_allowed`. Changing a part's subtype to one that
+is not serviceable while it has rules is `409 rules_exist`.
+`GET /v1/component-types` lists `serviceable` per type and, where a subtype
+differs, `subtype_overrides` (`subtype`, `serviceable`, `service_kinds`).
 
 ## Catalog
 
@@ -341,7 +364,10 @@ Service kinds are a fixed list (unknown ones are `422 invalid_body`):
 | `replace` | The part replaced (on rules: when to replace it) |
 | `truing` | Wheel trued, spoke tension checked |
 | `hub_service`, `freehub_service` | Hub or freehub cleaned and greased |
-| `overhaul` | Full service (suspension, bottom bracket …) |
+| `overhaul` | Full service (bike, bottom bracket, bearings …) |
+| `lower_leg_service` | Fork lowers off, seals cleaned, bath oil changed |
+| `air_can_service` | Rear shock air can off, seals cleaned and greased |
+| `damper_service` | Full fork or shock service: damper and spring rebuilt |
 
 Each component type allows only the kinds that fit it, fixed in code
 (`ServiceKind::allowed_on`) and listed as `service_kinds` in
@@ -360,6 +386,8 @@ type's `measurement` and whether clients offer to record it on its own
 | `front_wheel`, `rear_wheel` | `truing`, `hub_service`, `check`, `replace` |
 | `freehub` | `freehub_service`, `clean`, `replace` |
 | `bearing`, `bottom_bracket`, `headset` | `check`, `overhaul`, `replace` |
+| `fork` | `lower_leg_service`, `damper_service`, `check`, `replace` |
+| `rear_shock` | `air_can_service`, `damper_service`, `check`, `replace` |
 | any other | `check`, `replace` |
 
 - `POST /v1/services` records one. `measurements` in the same body are
@@ -378,9 +406,11 @@ three intervals, `interval_distance` (metres), `interval_moving_time`
 (`no_interval` without any). Each kind has units it counts in, the main one
 first: distance for wear from riding (`wax`, `lube`, `clean`, `pad_check`,
 `check`, `replace`, `overhaul`), days where time alone ages it
-(`sealant_refresh`, `brake_bleed`), and distance or days for wheel work
+(`sealant_refresh`, `brake_bleed`), distance or days for wheel work
 (`truing`, `hub_service`, `freehub_service`: km by default, a maker's time
-interval allowed). A rule needs an interval in one of its kind's units
+interval allowed), and moving time or days for suspension
+(`lower_leg_service`, `air_can_service`, `damper_service`: makers give ride
+hours, often "or yearly"). A rule needs an interval in one of its kind's units
 (`422 unit_interval_missing`); the first one it has is its
 `push_back_unit`. One rule per component and kind
 (`409 rule_exists`). A rule without `kind` and without `template` is
@@ -415,7 +445,11 @@ in the request replace all of the template's (`unknown_template`,
 `*_wheel_hub_service` (every 10,000 km, DT Swiss for hub bearings), freehubs
 `freehub_service` (every 5,000 km, half of it, as DT Swiss halves the time
 interval). Wheels wear by riding, not standing, so these count distance
-only.
+only. Forks get `fork_lower_leg_service` (every 50 ride hours, RockShox)
+and `fork_damper_service` (every 125 hours, FOX; RockShox says 100 or 200
+by model year), rear shocks `rear_shock_air_can_service` (50 hours,
+RockShox) and `rear_shock_damper_service` (125 hours, FOX). These count
+moving time only; the makers' "or yearly" can be added as `interval_days`.
 
 With `component_id` the list holds the templates for that component, with
 the intervals its [catalog](#catalog) entries give: the product of its

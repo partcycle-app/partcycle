@@ -85,10 +85,18 @@ pub enum ServiceKind {
     FreehubService,
     /// A full service, e.g. of the whole bike.
     Overhaul,
+    /// Fork lower legs off: seals and foam rings cleaned, bath oil changed
+    /// (makers' "lower leg service").
+    LowerLegService,
+    /// Rear shock air can off: seals cleaned and greased.
+    AirCanService,
+    /// Full service of a fork or shock: damper and spring rebuilt, damper
+    /// oil changed.
+    DamperService,
 }
 
 impl ServiceKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::Wax,
         Self::Lube,
         Self::Clean,
@@ -101,6 +109,9 @@ impl ServiceKind {
         Self::HubService,
         Self::FreehubService,
         Self::Overhaul,
+        Self::LowerLegService,
+        Self::AirCanService,
+        Self::DamperService,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -117,6 +128,9 @@ impl ServiceKind {
             Self::HubService => "hub_service",
             Self::FreehubService => "freehub_service",
             Self::Overhaul => "overhaul",
+            Self::LowerLegService => "lower_leg_service",
+            Self::AirCanService => "air_can_service",
+            Self::DamperService => "damper_service",
         }
     }
 
@@ -132,8 +146,8 @@ impl ServiceKind {
     /// part, not the bike itself.
     pub fn allowed_on(component_type: &str) -> &'static [Self] {
         use ServiceKind::{
-            BrakeBleed, Check, Clean, FreehubService, HubService, Lube, Overhaul, PadCheck,
-            Replace, SealantRefresh, Truing, Wax,
+            AirCanService, BrakeBleed, Check, Clean, DamperService, FreehubService, HubService,
+            LowerLegService, Lube, Overhaul, PadCheck, Replace, SealantRefresh, Truing, Wax,
         };
         match component_type {
             "bike" => &[Clean, BrakeBleed, Check, Overhaul],
@@ -144,13 +158,25 @@ impl ServiceKind {
             "front_wheel" | "rear_wheel" => &[Truing, HubService, Check, Replace],
             "freehub" => &[FreehubService, Clean, Replace],
             "bearing" | "bottom_bracket" | "headset" => &[Check, Overhaul, Replace],
+            "fork" => &[LowerLegService, DamperService, Check, Replace],
+            "rear_shock" => &[AirCanService, DamperService, Check, Replace],
             _ => &[Check, Replace],
         }
     }
 
-    /// Refuses a kind that does not fit the component type.
-    pub(crate) fn check_allowed(self, component_type: &str) -> Result<(), ApiError> {
-        if Self::allowed_on(component_type).contains(&self) {
+    /// The service kinds that fit a part of this type and subtype. A part
+    /// that is not [serviceable] can only be replaced.
+    pub fn allowed_on_part(component_type: &str, subtype: Option<&str>) -> &'static [Self] {
+        if serviceable(component_type, subtype) {
+            Self::allowed_on(component_type)
+        } else {
+            &[Self::Replace]
+        }
+    }
+
+    /// Refuses a kind that does not fit the part.
+    pub(crate) fn check_allowed(self, part: &PartKind) -> Result<(), ApiError> {
+        if Self::allowed_on_part(&part.r#type, part.subtype.as_deref()).contains(&self) {
             Ok(())
         } else {
             Err(ApiError::invalid("kind_not_allowed"))
@@ -160,13 +186,18 @@ impl ServiceKind {
     /// The units a rule of this kind may count in and is pushed back in,
     /// the main one first: distance for wear from riding, calendar days
     /// where time alone ages it (sealant dries, brake fluid takes up
-    /// water). Wheel work counts km but may follow a maker's time interval
-    /// instead. A rule needs an interval in one of these units.
+    /// water), moving time for suspension (makers give ride hours, plus
+    /// "or yearly", so days are allowed too). Wheel work counts km but may
+    /// follow a maker's time interval instead. A rule needs an interval in
+    /// one of these units.
     pub fn push_back_units(self) -> &'static [Interval] {
         match self {
             Self::SealantRefresh | Self::BrakeBleed => &[Interval::Days],
             Self::Truing | Self::HubService | Self::FreehubService => {
                 &[Interval::Distance, Interval::Days]
+            }
+            Self::LowerLegService | Self::AirCanService | Self::DamperService => {
+                &[Interval::MovingTime, Interval::Days]
             }
             Self::Wax
             | Self::Lube
@@ -177,6 +208,30 @@ impl ServiceKind {
             | Self::Overhaul => &[Interval::Distance],
         }
     }
+}
+
+/// A component's type and subtype, which decide the service kinds and
+/// rules that fit it.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct PartKind {
+    pub r#type: String,
+    pub subtype: Option<String>,
+}
+
+impl PartKind {
+    /// See [`serviceable`].
+    pub fn serviceable(&self) -> bool {
+        serviceable(&self.r#type, self.subtype.as_deref())
+    }
+}
+
+/// Whether parts of this type and subtype get maintenance: service rules,
+/// rule templates, services other than `replace`, and a marker on the bike
+/// drawing. Derived from type and subtype, never stored, so it cannot
+/// disagree with them. A rigid fork is tracked (distance, swaps, history)
+/// but has nothing to service.
+pub fn serviceable(component_type: &str, subtype: Option<&str>) -> bool {
+    !matches!((component_type, subtype), ("fork", Some("rigid")))
 }
 
 /// What is measured. Each kind belongs to one component type and has a
@@ -486,8 +541,17 @@ async fn component_type(
     user_id: Uuid,
     id: Uuid,
 ) -> Result<Option<String>, ApiError> {
+    Ok(part_kind(db, user_id, id).await?.map(|p| p.r#type))
+}
+
+/// Type and subtype of a bike or component of the user.
+pub(crate) async fn part_kind(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<Option<PartKind>, ApiError> {
     Ok(
-        sqlx::query_scalar("SELECT type FROM component WHERE id = $1 AND user_id = $2")
+        sqlx::query_as("SELECT type, subtype FROM component WHERE id = $1 AND user_id = $2")
             .bind(id)
             .bind(user_id)
             .fetch_optional(db)
@@ -617,10 +681,10 @@ async fn create_service(
     let kind = req.kind;
     let notes = fields::optional_text(req.notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
     let mut tx = state.db.begin().await?;
-    let r#type = component_type(&mut tx, auth.user_id, req.component_id)
+    let part = part_kind(&mut tx, auth.user_id, req.component_id)
         .await?
         .ok_or(ApiError::invalid("unknown_component"))?;
-    kind.check_allowed(&r#type)?;
+    kind.check_allowed(&part)?;
     check_product(&mut tx, req.product_id).await?;
     let measurements = req
         .measurements
@@ -631,7 +695,7 @@ async fn create_service(
                 m.value,
                 m.tool.as_deref(),
                 m.notes.as_deref(),
-                &r#type,
+                &part.r#type,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -712,10 +776,10 @@ async fn update_service(
     let mut tx = state.db.begin().await?;
     let mut service = load_service(&mut tx, auth.user_id, id, true).await?;
     if let Some(kind) = req.kind {
-        let r#type = component_type(&mut tx, auth.user_id, service.component_id)
+        let part = part_kind(&mut tx, auth.user_id, service.component_id)
             .await?
             .ok_or_else(ApiError::not_found)?;
-        kind.check_allowed(&r#type)?;
+        kind.check_allowed(&part)?;
         service.kind = kind;
     }
     if let Some(at) = req.performed_at {

@@ -13,9 +13,15 @@ export interface Point {
  * Where a marker sits on each drawing, in the drawings' viewBox
  * (0 40 360 192). Parts hidden behind others (bottom bracket, pads) sit
  * beside them with a dotted leader to `target`. Taken from the anchors board
- * of the hi-fi canvas.
+ * of the hi-fi canvas. Suspension anchors exist only where the drawing shows
+ * the part: the fork on hardtail and full suspension, the rear shock on full
+ * suspension (road and gravel forks are rigid and get no marker).
  */
-export const anchors: Record<BikeDrawing, Record<Anchor, Point & { target?: Point }>> = {
+type Anchors = Record<CommonAnchor, AnchorPoint> & Partial<Record<Anchor, AnchorPoint>>;
+type CommonAnchor = Exclude<Anchor, 'fork' | 'rear_shock'>;
+type AnchorPoint = Point & { target?: Point };
+
+export const anchors: Record<BikeDrawing, Anchors> = {
 	road: {
 		chain: { x: 123, y: 195 },
 		bottom_bracket: { x: 136, y: 208.5, target: { x: 164, y: 178 } },
@@ -41,7 +47,8 @@ export const anchors: Record<BikeDrawing, Record<Anchor, Point & { target?: Poin
 		pads_front: { x: 260, y: 135, target: { x: 269, y: 152.5 } },
 		pads_rear: { x: 100, y: 138, target: { x: 87, y: 157 } },
 		front_wheel: { x: 311, y: 161 },
-		rear_wheel: { x: 45, y: 161 }
+		rear_wheel: { x: 45, y: 161 },
+		fork: { x: 243, y: 111, target: { x: 257.2, y: 109.2 } }
 	},
 	full_suspension: {
 		chain: { x: 111, y: 192 },
@@ -50,6 +57,8 @@ export const anchors: Record<BikeDrawing, Record<Anchor, Point & { target?: Poin
 		pads_front: { x: 262.5, y: 135, target: { x: 271.5, y: 152.5 } },
 		pads_rear: { x: 99, y: 138, target: { x: 86, y: 157 } },
 		front_wheel: { x: 313.5, y: 161 },
-		rear_wheel: { x: 44, y: 161 }
+		rear_wheel: { x: 44, y: 161 },
+		fork: { x: 243, y: 114, target: { x: 257.2, y: 110.6 } },
+		rear_shock: { x: 171.1, y: 111.8 }
 	}
 };

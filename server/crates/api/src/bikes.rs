@@ -63,6 +63,14 @@ impl BikeType {
     fn parse(raw: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|t| t.as_str() == raw)
     }
+
+    pub(crate) fn from_db(raw: &str) -> Result<Self, ApiError> {
+        Self::parse(raw).ok_or_else(|| {
+            ApiError::Internal(anyhow::anyhow!(
+                "bike type {raw:?} in the database is unknown to the code"
+            ))
+        })
+    }
 }
 
 /// A bike with its total usage.
@@ -196,12 +204,29 @@ async fn set_default(
     Ok(())
 }
 
-/// Sets or clears the bike type.
+/// Sets or clears the bike type. Refused (`409 slot_in_use`) while a part
+/// is mounted in a slot the new type does not have, e.g. a rear shock when
+/// a full suspension bike becomes a hardtail.
 async fn set_bike_type(
     db: &mut PgConnection,
     id: Uuid,
     bike_type: Option<BikeType>,
 ) -> Result<(), ApiError> {
+    let in_use: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM mount m
+             JOIN slot s ON s.parent_type = 'bike' AND s.key = m.slot
+             WHERE m.parent_id = $1 AND m.unmounted_at IS NULL
+               AND s.bike_types IS NOT NULL
+               AND NOT COALESCE($2 = ANY (s.bike_types), false))",
+    )
+    .bind(id)
+    .bind(bike_type.map(BikeType::as_str))
+    .fetch_one(&mut *db)
+    .await?;
+    if in_use {
+        return Err(ApiError::conflict("slot_in_use"));
+    }
     sqlx::query(
         "INSERT INTO bike_profile (component_id, bike_type) VALUES ($1, $2)
          ON CONFLICT (component_id) DO UPDATE SET bike_type = EXCLUDED.bike_type",
@@ -350,6 +375,7 @@ struct UpdateBike {
     responses(
         (status = 200, description = "Updated", body = BikeDetail),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`slot_in_use`: a part is mounted in a slot the new `bike_type` does not have (unmount it first)", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "Validation failed; `invalid_interval` if `retired_at` is before an open mount began", body = Problem, content_type = "application/problem+json"),
     ),
 )]

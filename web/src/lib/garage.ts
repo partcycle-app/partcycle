@@ -46,7 +46,10 @@ const titles: Record<string, string> = {
 	lube: 'Lube {part}',
 	clean: 'Clean {part}',
 	sealant_refresh: 'Top up sealant in {part}',
-	brake_bleed: 'Bleed brakes'
+	brake_bleed: 'Bleed brakes',
+	lower_leg_service: 'Service lower legs of {part}',
+	air_can_service: 'Service air can of {part}',
+	damper_service: 'Full service {part}'
 };
 
 export function taskTitle(kind: string, part: string | null): string {

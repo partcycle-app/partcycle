@@ -100,7 +100,10 @@ const pastTense: Record<string, string> = {
 	check: 'Checked',
 	hub_service: 'Serviced hub',
 	freehub_service: 'Serviced freehub',
-	overhaul: 'Overhauled'
+	overhaul: 'Overhauled',
+	lower_leg_service: 'Serviced lower legs',
+	air_can_service: 'Serviced air can',
+	damper_service: 'Full service done'
 };
 
 /** "Waxed", "Topped up sealant"; unknown kinds read "Hub service done". */

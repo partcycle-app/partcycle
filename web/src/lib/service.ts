@@ -32,6 +32,9 @@ const kindLabels: Record<SheetKind, string> = {
 	hub_service: 'Hub service',
 	freehub_service: 'Freehub service',
 	overhaul: 'Overhaul',
+	lower_leg_service: 'Lower legs',
+	air_can_service: 'Air can',
+	damper_service: 'Full service',
 	measure: 'Measure'
 };
 

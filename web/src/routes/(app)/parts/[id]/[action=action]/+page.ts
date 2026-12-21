@@ -19,10 +19,12 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 		// Which service kinds fit which part, and what is measured on it.
 		allPages(() => api.GET('/v1/component-types', { fetch }))
 	]);
-	const typeOf = (key: string) => {
+	const typeOf = (key: string, subtype: string | null = null) => {
 		const type = types.find((t) => t.key === key);
+		// A subtype may differ from its type (a rigid fork: replace only).
+		const override = type?.subtype_overrides.find((o) => o.subtype === subtype);
 		return {
-			service_kinds: type?.service_kinds ?? [],
+			service_kinds: override?.service_kinds ?? type?.service_kinds ?? [],
 			measurement: type?.measurement ?? null,
 			measure_alone: type?.measure_alone ?? false
 		};
@@ -60,6 +62,10 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 	}
 
 	const part = component.data;
+	if (params.action === 'service' && !part.serviceable) {
+		// Nothing to service (a rigid fork); swapping and unmounting still work.
+		error(404, 'This part has nothing to service');
+	}
 	const bikeById = new Map(bikes.map((b) => [b.id, b]));
 	const partById = new Map(parts.map((p) => [p.id, p]));
 
@@ -86,7 +92,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 			mount: part.mount ?? null
 		},
 		bike: bike === null ? null : { id: bike.id, name: bike.name },
-		componentType: typeOf(part.type),
+		componentType: typeOf(part.type, part.subtype ?? null),
 		rules: own,
 		stock: stockFor(part, parts),
 		children: buildSubtree(part.id, parts, rules, user.unit_system, new Date()),

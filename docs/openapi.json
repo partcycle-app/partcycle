@@ -470,7 +470,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `invalid_slot`",
+            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -669,8 +669,18 @@
               }
             }
           },
+          "409": {
+            "description": "`rules_exist`: the new subtype is not serviceable (rigid fork); delete the rules first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Validation failed, e.g. `catalog_item_mismatch` or `invalid_interval`",
+            "description": "Validation failed, e.g. `catalog_item_mismatch`, `unknown_subtype` or `invalid_interval`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1009,6 +1019,16 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`slot_in_use`: a part is mounted in a slot the new `bike_type` does not have (unmount it first)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1454,7 +1474,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1851,7 +1871,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3739,7 +3759,7 @@
             }
           },
           "422": {
-            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`",
+            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6020,6 +6040,7 @@
           "id",
           "type",
           "name",
+          "serviceable",
           "initial_distance",
           "initial_moving_time",
           "created_at",
@@ -6058,6 +6079,18 @@
             ],
             "format": "uuid",
             "description": "Model from the parts catalog."
+          },
+          "subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork.",
+            "example": "air"
+          },
+          "serviceable": {
+            "type": "boolean",
+            "description": "Whether the part gets maintenance: service rules, templates,\nservices other than `replace` and a marker on the bike drawing.\nDerived from type and subtype (a rigid fork is not serviceable)."
           },
           "purchased_at": {
             "oneOf": [
@@ -6177,7 +6210,9 @@
           "counted_activity_types",
           "slots",
           "service_kinds",
-          "measure_alone"
+          "measure_alone",
+          "serviceable",
+          "subtype_overrides"
         ],
         "properties": {
           "key": {
@@ -6220,6 +6255,17 @@
           "measure_alone": {
             "type": "boolean",
             "description": "Whether clients offer to record `measurement` on its own (\"Measure\"\non the service sheet). Pad thickness is taken at a pad check instead."
+          },
+          "serviceable": {
+            "type": "boolean",
+            "description": "Whether parts of this type get maintenance (rules, templates,\nservices other than `replace`, a marker on the bike drawing)."
+          },
+          "subtype_overrides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubtypeOverride"
+            },
+            "description": "Subtypes that differ from the type, e.g. a rigid fork: not\nserviceable, only `replace`."
           }
         }
       },
@@ -6488,6 +6534,13 @@
                 ],
                 "format": "uuid",
                 "description": "Model from the parts catalog; must be of the same type."
+              },
+              "subtype": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A subtype of the component type (`unknown_subtype` otherwise);\ndefaults to the catalog entry's."
               },
               "mount": {
                 "oneOf": [
@@ -8788,6 +8841,7 @@
                 "id",
                 "type",
                 "name",
+                "serviceable",
                 "initial_distance",
                 "initial_moving_time",
                 "created_at",
@@ -8826,6 +8880,18 @@
                   ],
                   "format": "uuid",
                   "description": "Model from the parts catalog."
+                },
+                "subtype": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork.",
+                  "example": "air"
+                },
+                "serviceable": {
+                  "type": "boolean",
+                  "description": "Whether the part gets maintenance: service rules, templates,\nservices other than `replace` and a marker on the bike drawing.\nDerived from type and subtype (a rigid fork is not serviceable)."
                 },
                 "purchased_at": {
                   "oneOf": [
@@ -8917,7 +8983,9 @@
                 "counted_activity_types",
                 "slots",
                 "service_kinds",
-                "measure_alone"
+                "measure_alone",
+                "serviceable",
+                "subtype_overrides"
               ],
               "properties": {
                 "key": {
@@ -8960,6 +9028,17 @@
                 "measure_alone": {
                   "type": "boolean",
                   "description": "Whether clients offer to record `measurement` on its own (\"Measure\"\non the service sheet). Pad thickness is taken at a pad check instead."
+                },
+                "serviceable": {
+                  "type": "boolean",
+                  "description": "Whether parts of this type get maintenance (rules, templates,\nservices other than `replace`, a marker on the bike drawing)."
+                },
+                "subtype_overrides": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SubtypeOverride"
+                  },
+                  "description": "Subtypes that differ from the type, e.g. a rigid fork: not\nserviceable, only `replace`."
                 }
               }
             }
@@ -10024,7 +10103,10 @@
           "truing",
           "hub_service",
           "freehub_service",
-          "overhaul"
+          "overhaul",
+          "lower_leg_service",
+          "air_can_service",
+          "damper_service"
         ]
       },
       "ServiceMeasurement": {
@@ -10229,6 +10311,16 @@
               "$ref": "#/components/schemas/InterfaceKind"
             },
             "description": "Interface kinds that must match for a part to fit, e.g.\n`bearing_size`: the parent offers a standard for this slot, the\npart has one of its own (see `/v1/catalog/items`). Not checked yet."
+          },
+          "bike_types": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BikeType"
+            },
+            "description": "Bike slots only: the bike types that have this slot, e.g.\n`rear_shock` only on `full_suspension`. Absent = every bike type.\nA bike without a type has none of these slots."
           }
         }
       },
@@ -10517,6 +10609,30 @@
           }
         }
       },
+      "SubtypeOverride": {
+        "type": "object",
+        "description": "A subtype whose maintenance differs from its type's.",
+        "required": [
+          "subtype",
+          "serviceable",
+          "service_kinds"
+        ],
+        "properties": {
+          "subtype": {
+            "type": "string",
+            "example": "rigid"
+          },
+          "serviceable": {
+            "type": "boolean"
+          },
+          "service_kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceKind"
+            }
+          }
+        }
+      },
       "Timestamp": {
         "type": "string",
         "format": "date-time",
@@ -10707,6 +10823,13 @@
                   "null"
                 ],
                 "format": "uuid"
+              },
+              "subtype": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`null` clears it. A subtype that is not serviceable (rigid fork) is\nrefused while the component has rules (`409 rules_exist`)."
               }
             }
           }
