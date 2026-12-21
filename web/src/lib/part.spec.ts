@@ -172,8 +172,8 @@ describe('logEntry', () => {
 			kind: 'mounted' as const,
 			id: 'm1',
 			at: '2026-05-01T09:00:00Z',
-			component: { id: 'c', type: 'chain', name: 'Chain A' },
-			parent: { id: 'other', type: 'bike', name: 'Commuter' },
+			component: { id: 'c', type: 'chain' as const, name: 'Chain A' },
+			parent: { id: 'other', type: 'bike' as const, name: 'Commuter' },
 			slot: 'chain'
 		};
 		expect(
@@ -187,7 +187,7 @@ describe('logEntry', () => {
 describe('wearGauge', () => {
 	const chain = {
 		kind: 'chain_elongation' as const,
-		unit: 'percent',
+		unit: 'percent' as const,
 		direction: 'grows' as const,
 		new_value: 0,
 		limit: 0.5,
@@ -211,7 +211,7 @@ describe('wearGauge', () => {
 		const pads = {
 			...chain,
 			kind: 'pad_thickness' as const,
-			unit: 'mm',
+			unit: 'mm' as const,
 			direction: 'shrinks' as const,
 			new_value: null,
 			limit: 0.5,

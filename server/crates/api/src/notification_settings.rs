@@ -244,13 +244,13 @@ async fn set_kind(
 
 /// The stored settings of a user, with defaults filled in.
 async fn load(db: &mut PgConnection, user_id: Uuid) -> sqlx::Result<NotificationSettings> {
-    let channels: Vec<(String, bool)> = sqlx::query_as(
+    let channels: Vec<(Channel, bool)> = sqlx::query_as(
         "SELECT channel, enabled FROM notification_channel_setting WHERE user_id = $1",
     )
     .bind(user_id)
     .fetch_all(&mut *db)
     .await?;
-    let kinds: Vec<(String, String, bool)> = sqlx::query_as(
+    let kinds: Vec<(Kind, Channel, bool)> = sqlx::query_as(
         "SELECT kind, channel, enabled FROM notification_kind_setting WHERE user_id = $1",
     )
     .bind(user_id)
@@ -259,13 +259,13 @@ async fn load(db: &mut PgConnection, user_id: Uuid) -> sqlx::Result<Notification
     let channel_on = |channel: Channel| {
         channels
             .iter()
-            .find(|(c, _)| c == channel.as_str())
+            .find(|(c, _)| *c == channel)
             .is_none_or(|&(_, enabled)| enabled)
     };
     let kind_on = |kind: Kind, channel: Channel| {
         kinds
             .iter()
-            .find(|(k, c, _)| k == kind.as_str() && c == channel.as_str())
+            .find(|(k, c, _)| *k == kind && *c == channel)
             .map_or(kind.on_by_default(), |&(_, _, enabled)| enabled)
     };
     let kind = |kind: Kind| KindChannels {

@@ -45,7 +45,7 @@
 	type ServiceRule = components['schemas']['ServiceRule'];
 	type Wear = components['schemas']['Wear'];
 
-	type ComponentType = components['schemas']['ComponentType'];
+	type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 
 	let {
 		subject,
@@ -57,7 +57,7 @@
 		ondone
 	}: {
 		subject: { id: string; type: string; wear: Wear[]; mounted: boolean };
-		componentType: Pick<ComponentType, 'service_kinds' | 'measurement' | 'measure_alone'>;
+		componentType: Pick<ComponentTypeEntry, 'service_kinds' | 'measurement' | 'measure_alone'>;
 		rules: ServiceRule[];
 		stock: Component[];
 		requested: string | null;

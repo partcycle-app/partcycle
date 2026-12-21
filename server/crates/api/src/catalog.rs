@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    components::ComponentType,
     error::{ApiError, IdPath, Problem, QueryParams},
     pagination::{Page, PageParams},
 };
@@ -36,8 +37,7 @@ pub struct CatalogType {
     pub key: String,
     /// The component type that entries of this kind describe; `null` for
     /// consumables such as lubricants.
-    #[schema(example = "bearing")]
-    pub component_type: Option<String>,
+    pub component_type: Option<ComponentType>,
     /// Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`.
     pub subtypes: Vec<String>,
 }
@@ -55,7 +55,7 @@ async fn list_catalog_types(
     State(state): State<AppState>,
     _auth: CurrentUser,
 ) -> Result<Json<Page<CatalogType>>, ApiError> {
-    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<(String, Option<ComponentType>, Option<String>)> = sqlx::query_as(
         "SELECT t.key, t.component_type, s.key
          FROM catalog_type t LEFT JOIN catalog_subtype s ON s.catalog_type = t.key
          ORDER BY t.key, s.position",
@@ -80,8 +80,9 @@ async fn list_catalog_types(
 
 /// A kind of interface between parts. Fixed in code: the compatibility
 /// check will match on it. The standards of each kind are data.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum InterfaceKind {
     /// ISO radial bearing designation, e.g. `6902`.
     BearingSize,
@@ -137,16 +138,6 @@ impl InterfaceKind {
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|k| k.as_str() == s)
     }
-
-    /// For values read from the database, where a foreign key keeps them
-    /// in the `interface_kind` table, which a test compares with `ALL`.
-    pub fn from_db(s: &str) -> Result<Self, ApiError> {
-        Self::parse(s).ok_or_else(|| {
-            ApiError::Internal(anyhow::anyhow!(
-                "interface kind {s:?} in the database is unknown to the code"
-            ))
-        })
-    }
 }
 
 /// An interface kind with its standards.
@@ -179,7 +170,7 @@ async fn list_interface_kinds(
     State(state): State<AppState>,
     _auth: CurrentUser,
 ) -> Result<Json<Page<InterfaceKindEntry>>, ApiError> {
-    let rows: Vec<(String, String, String)> = sqlx::query_as(
+    let rows: Vec<(InterfaceKind, String, String)> = sqlx::query_as(
         "SELECT k.key, s.key, s.label
          FROM interface_kind k JOIN interface_standard s ON s.kind = k.key
          ORDER BY k.position, s.position",
@@ -188,7 +179,6 @@ async fn list_interface_kinds(
     .await?;
     let mut kinds: Vec<InterfaceKindEntry> = Vec::new();
     for (kind, key, label) in rows {
-        let kind = InterfaceKind::from_db(&kind)?;
         if kinds.last().is_none_or(|k| k.key != kind) {
             kinds.push(InterfaceKindEntry {
                 key: kind,
@@ -285,7 +275,7 @@ const VISIBLE: &str = "(ci.verified OR ci.suggested_by = $1)";
 /// Adds interfaces and intervals to the rows, keeping their order.
 async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<CatalogItem>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let interfaces: Vec<(Uuid, Option<String>, String, String)> = sqlx::query_as(
+    let interfaces: Vec<(Uuid, Option<String>, InterfaceKind, String)> = sqlx::query_as(
         "SELECT i.catalog_item_id, i.slot, i.kind, i.standard
          FROM catalog_item_interface i
          JOIN interface_kind k ON k.key = i.kind
@@ -310,7 +300,7 @@ async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<Catal
     for (id, slot, kind, standard) in interfaces {
         by_item.entry(id).or_default().0.push(Interface {
             slot,
-            kind: InterfaceKind::from_db(&kind)?,
+            kind,
             standard,
         });
     }

@@ -25,7 +25,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::{Component, close_open_mounts, load_component, mount_error},
+    components::{Component, ComponentType, close_open_mounts, load_component, mount_error},
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Timestamp, nullable},
     pagination::{Page, PageParams},
@@ -118,7 +118,7 @@ async fn lock_component(
     db: &mut PgConnection,
     user_id: Uuid,
     id: Uuid,
-) -> Result<Option<(String, Option<OffsetDateTime>)>, ApiError> {
+) -> Result<Option<(ComponentType, Option<OffsetDateTime>)>, ApiError> {
     Ok(sqlx::query_as(
         "SELECT type, retired_at FROM component WHERE id = $1 AND user_id = $2 FOR UPDATE",
     )
@@ -143,7 +143,7 @@ async fn validate(db: &mut PgConnection, user_id: Uuid, plan: &Planned) -> Resul
     let (child_type, child_retired) = lock_component(db, user_id, plan.child)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    if child_type == "bike" {
+    if child_type == ComponentType::Bike {
         return Err(ApiError::invalid("bike_not_mountable"));
     }
     let (parent_type, parent_retired) = lock_component(db, user_id, plan.parent)
@@ -152,14 +152,14 @@ async fn validate(db: &mut PgConnection, user_id: Uuid, plan: &Planned) -> Resul
 
     // Some bike slots exist only on some bike types (a rear shock only on
     // a full suspension bike); a bike without a type has none of them.
-    let fits: Option<(String, bool)> = sqlx::query_as(
+    let fits: Option<(ComponentType, bool)> = sqlx::query_as(
         "SELECT s.child_type,
                 s.bike_types IS NULL OR COALESCE(bp.bike_type = ANY (s.bike_types), false)
          FROM slot s
          LEFT JOIN bike_profile bp ON bp.component_id = $3
          WHERE s.parent_type = $1 AND s.key = $2",
     )
-    .bind(&parent_type)
+    .bind(parent_type)
     .bind(&plan.slot)
     .bind(plan.parent)
     .fetch_optional(&mut *db)

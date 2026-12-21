@@ -49,8 +49,9 @@ pub use self::{
 pub const QUEUE: &str = "notifications";
 
 /// How a notification reaches the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum Channel {
     Email,
 }
@@ -67,8 +68,11 @@ impl Channel {
 }
 
 /// What a notification is about; users turn kinds on and off per channel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 #[schema(as = NotificationKind)]
 pub enum Kind {
     /// Service rules that became due.

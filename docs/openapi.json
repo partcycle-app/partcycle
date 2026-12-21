@@ -296,7 +296,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ComponentType"
+                  "$ref": "#/components/schemas/Page_ComponentTypeEntry"
                 }
               }
             }
@@ -338,7 +338,7 @@
             "description": "Only components of this type, e.g. `chain`.",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ComponentType"
             }
           },
           {
@@ -3552,7 +3552,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit.",
+              "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit. Table `measurement_kind` holds the same keys.",
               "enum": [
                 "chain_elongation",
                 "tread_depth",
@@ -4004,7 +4004,7 @@
             "description": "Only templates for this component type, e.g. `chain`.",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/ComponentType"
             }
           },
           {
@@ -5993,12 +5993,15 @@
             "example": "bearing"
           },
           "component_type": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants.",
-            "example": "bearing"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ComponentType",
+                "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "subtypes": {
             "type": "array",
@@ -6052,9 +6055,8 @@
             "format": "uuid"
           },
           "type": {
-            "type": "string",
-            "description": "Component type key, see `/v1/component-types`.",
-            "example": "chain"
+            "$ref": "#/components/schemas/ComponentType",
+            "description": "See `/v1/component-types`."
           },
           "name": {
             "type": "string",
@@ -6203,6 +6205,26 @@
         "description": "A mounted component with everything that hangs on it."
       },
       "ComponentType": {
+        "type": "string",
+        "description": "What a component is. A fixed vocabulary, since code decides by it\n(service kinds, measurements, serviceable); table `component_type`\nholds the same keys for foreign keys and the data that stays data\n(counted activity types, slots), and a test compares the two.",
+        "enum": [
+          "bike",
+          "chain",
+          "cassette",
+          "tire",
+          "rotor",
+          "pads",
+          "front_wheel",
+          "rear_wheel",
+          "freehub",
+          "bearing",
+          "bottom_bracket",
+          "headset",
+          "fork",
+          "rear_shock"
+        ]
+      },
+      "ComponentTypeEntry": {
         "type": "object",
         "description": "A kind of component and where other components mount on it.",
         "required": [
@@ -6216,14 +6238,13 @@
         ],
         "properties": {
           "key": {
-            "type": "string",
-            "description": "Stable identifier, e.g. `chain` or `rear_wheel`.",
-            "example": "rear_wheel"
+            "$ref": "#/components/schemas/ComponentType",
+            "description": "Stable identifier, e.g. `chain` or `rear_wheel`."
           },
           "counted_activity_types": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ActivityType"
             },
             "description": "Activity types that count towards usage."
           },
@@ -6523,9 +6544,8 @@
             ],
             "properties": {
               "type": {
-                "type": "string",
-                "description": "Component type key other than `bike` (bikes have their own endpoint).",
-                "example": "chain"
+                "$ref": "#/components/schemas/ComponentType",
+                "description": "Any type but `bike` (bikes have their own endpoint); `unknown_type`\notherwise."
               },
               "catalog_item_id": {
                 "type": [
@@ -7190,6 +7210,18 @@
           }
         }
       },
+      "FileCode": {
+        "type": "string",
+        "description": "Why a file or ride was not imported.",
+        "enum": [
+          "unsupported_file",
+          "invalid_file",
+          "no_timestamps",
+          "file_too_large",
+          "invalid_values",
+          "not_a_ride"
+        ]
+      },
       "FileResult": {
         "type": "object",
         "required": [
@@ -7222,11 +7254,15 @@
             "description": "The entry in the \"to resolve\" list (`conflict`)."
           },
           "code": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why it failed or was skipped: `unsupported_file`, `invalid_file`,\n`no_timestamps`, `file_too_large`, `invalid_values`, `not_a_ride`."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileCode",
+                "description": "Why it failed or was skipped."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -7918,9 +7954,8 @@
             "format": "uuid"
           },
           "type": {
-            "type": "string",
-            "description": "Component type key; `bike` for the bike itself.",
-            "example": "chain"
+            "$ref": "#/components/schemas/ComponentType",
+            "description": "`bike` for the bike itself."
           },
           "name": {
             "type": "string",
@@ -8017,9 +8052,8 @@
             "example": 0.35
           },
           "unit": {
-            "type": "string",
-            "description": "`percent` or `mm`, fixed per kind.",
-            "example": "percent"
+            "$ref": "#/components/schemas/MeasurementUnit",
+            "description": "Fixed per kind."
           },
           "tool": {
             "type": [
@@ -8045,12 +8079,20 @@
       },
       "MeasurementKind": {
         "type": "string",
-        "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit.",
+        "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit. Table `measurement_kind` holds the same keys.",
         "enum": [
           "chain_elongation",
           "tread_depth",
           "pad_thickness",
           "rotor_thickness"
+        ]
+      },
+      "MeasurementUnit": {
+        "type": "string",
+        "description": "The unit of a measurement kind.",
+        "enum": [
+          "percent",
+          "mm"
         ]
       },
       "Method": {
@@ -8800,12 +8842,15 @@
                   "example": "bearing"
                 },
                 "component_type": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants.",
-                  "example": "bearing"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ComponentType",
+                      "description": "The component type that entries of this kind describe; `null` for\nconsumables such as lubricants."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "subtypes": {
                   "type": "array",
@@ -8853,9 +8898,8 @@
                   "format": "uuid"
                 },
                 "type": {
-                  "type": "string",
-                  "description": "Component type key, see `/v1/component-types`.",
-                  "example": "chain"
+                  "$ref": "#/components/schemas/ComponentType",
+                  "description": "See `/v1/component-types`."
                 },
                 "name": {
                   "type": "string",
@@ -8967,7 +9011,7 @@
           }
         }
       },
-      "Page_ComponentType": {
+      "Page_ComponentTypeEntry": {
         "type": "object",
         "required": [
           "items"
@@ -8989,14 +9033,13 @@
               ],
               "properties": {
                 "key": {
-                  "type": "string",
-                  "description": "Stable identifier, e.g. `chain` or `rear_wheel`.",
-                  "example": "rear_wheel"
+                  "$ref": "#/components/schemas/ComponentType",
+                  "description": "Stable identifier, e.g. `chain` or `rear_wheel`."
                 },
                 "counted_activity_types": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/ActivityType"
                   },
                   "description": "Activity types that count towards usage."
                 },
@@ -9305,9 +9348,8 @@
                   "example": 0.35
                 },
                 "unit": {
-                  "type": "string",
-                  "description": "`percent` or `mm`, fixed per kind.",
-                  "example": "percent"
+                  "$ref": "#/components/schemas/MeasurementUnit",
+                  "description": "Fixed per kind."
                 },
                 "tool": {
                   "type": [
@@ -9428,8 +9470,7 @@
                   "example": "chain_wax"
                 },
                 "component_type": {
-                  "type": "string",
-                  "example": "chain"
+                  "$ref": "#/components/schemas/ComponentType"
                 },
                 "kind": {
                   "$ref": "#/components/schemas/ServiceKind"
@@ -9937,8 +9978,7 @@
             "example": "chain_wax"
           },
           "component_type": {
-            "type": "string",
-            "example": "chain"
+            "$ref": "#/components/schemas/ComponentType"
           },
           "kind": {
             "$ref": "#/components/schemas/ServiceKind"
@@ -10301,9 +10341,8 @@
             "example": "bearing_left"
           },
           "component_type": {
-            "type": "string",
-            "description": "The type of component that fits.",
-            "example": "bearing"
+            "$ref": "#/components/schemas/ComponentType",
+            "description": "The type of component that fits."
           },
           "interface_kinds": {
             "type": "array",
@@ -11163,9 +11202,7 @@
             "$ref": "#/components/schemas/MeasurementKind"
           },
           "unit": {
-            "type": "string",
-            "description": "`percent` or `mm`.",
-            "example": "percent"
+            "$ref": "#/components/schemas/MeasurementUnit"
           },
           "direction": {
             "$ref": "#/components/schemas/WearDirection"
@@ -11281,8 +11318,7 @@
             "description": "The wear limit it reached, in `unit`."
           },
           "unit": {
-            "type": "string",
-            "description": "`mm` or `percent`."
+            "$ref": "#/components/schemas/MeasurementUnit"
           }
         }
       }

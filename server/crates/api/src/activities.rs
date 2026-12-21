@@ -10,8 +10,6 @@
 //! recorded twice ([`Clash::Duplicate`], nearly identical) or a conflict the
 //! user has to resolve ([`Clash::Overlap`]).
 
-use std::str::FromStr;
-
 use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
 // Dynamic SQL below only splices in constant fragments; values are bound.
@@ -51,8 +49,9 @@ const MAX_ELEVATION: i64 = 1_000_000;
 
 /// Kind of ride. Decides which components count it, e.g. tyres ignore
 /// `virtual_ride` (see `counted_activity_types` of the component types).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum ActivityType {
     Ride,
     GravelRide,
@@ -90,25 +89,10 @@ impl From<import::RideType> for ActivityType {
     }
 }
 
-impl FromStr for ActivityType {
-    type Err = ();
-
-    fn from_str(s: &str) -> Result<Self, ()> {
-        Ok(match s {
-            "ride" => Self::Ride,
-            "gravel_ride" => Self::GravelRide,
-            "mtb_ride" => Self::MtbRide,
-            "e_bike_ride" => Self::EBikeRide,
-            "e_mtb_ride" => Self::EMtbRide,
-            "virtual_ride" => Self::VirtualRide,
-            _ => return Err(()),
-        })
-    }
-}
-
 /// Where an activity came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum Source {
     /// Entered by hand.
     Manual,
@@ -140,22 +124,6 @@ impl From<import::Format> for Source {
             import::Format::Gpx => Self::Gpx,
             import::Format::Tcx => Self::Tcx,
         }
-    }
-}
-
-impl FromStr for Source {
-    type Err = ();
-
-    fn from_str(s: &str) -> Result<Self, ()> {
-        Ok(match s {
-            "manual" => Self::Manual,
-            "fit" => Self::Fit,
-            "gpx" => Self::Gpx,
-            "tcx" => Self::Tcx,
-            "strava" => Self::Strava,
-            "intervals" => Self::Intervals,
-            _ => return Err(()),
-        })
     }
 }
 
@@ -229,7 +197,7 @@ pub struct Activity {
 struct ActivityRow {
     id: Uuid,
     bike_id: Option<Uuid>,
-    r#type: String,
+    r#type: ActivityType,
     name: Option<String>,
     started_at: OffsetDateTime,
     ended_at: OffsetDateTime,
@@ -239,7 +207,7 @@ struct ActivityRow {
     elevation_loss: Option<i32>,
     start_lat: Option<f64>,
     start_lon: Option<f64>,
-    source: String,
+    source: Source,
     external_id: Option<String>,
     origin: Option<String>,
     device_name: Option<String>,
@@ -247,13 +215,11 @@ struct ActivityRow {
 }
 
 impl ActivityRow {
-    fn into_activity(self) -> Result<Activity, ApiError> {
-        Ok(Activity {
+    fn into_activity(self) -> Activity {
+        Activity {
             id: self.id,
             bike_id: self.bike_id,
-            r#type: self.r#type.parse().map_err(|()| {
-                anyhow::anyhow!("unknown activity type {:?} in database", self.r#type)
-            })?,
+            r#type: self.r#type,
             name: self.name,
             started_at: self.started_at.into(),
             distance: self.distance,
@@ -265,15 +231,12 @@ impl ActivityRow {
                 .start_lat
                 .zip(self.start_lon)
                 .map(|(lat, lon)| Point { lat, lon }),
-            source: self
-                .source
-                .parse()
-                .map_err(|()| anyhow::anyhow!("unknown source {:?} in database", self.source))?,
+            source: self.source,
             external_id: self.external_id,
             origin: self.origin,
             device_name: self.device_name,
             created_at: self.created_at.into(),
-        })
+        }
     }
 }
 
@@ -293,7 +256,7 @@ pub(crate) async fn load_activity(
     .fetch_optional(db)
     .await?
     .ok_or_else(ApiError::not_found)?;
-    row.into_activity()
+    Ok(row.into_activity())
 }
 
 /// Validated values of an activity, ready to be written.
@@ -362,7 +325,7 @@ impl NewActivity {
         )
         .bind(user_id)
         .bind(self.bike_id)
-        .bind(self.r#type.as_str())
+        .bind(self.r#type)
         .bind(&self.name)
         .bind(self.started_at)
         .bind(self.distance)
@@ -370,7 +333,7 @@ impl NewActivity {
         .bind(self.elevation_gain)
         .bind(self.start.map(|p| p.lat))
         .bind(self.start.map(|p| p.lon))
-        .bind(self.source.as_str())
+        .bind(self.source)
         .bind(&self.external_id)
         .bind(self.ended_at())
         .bind(&self.source_gear_id)
@@ -447,7 +410,7 @@ pub async fn find_clash(
                AND ($4::uuid IS NULL OR id <> $4)",
         )
         .bind(user_id)
-        .bind(new.source.as_str())
+        .bind(new.source)
         .bind(external_id)
         .bind(except)
         .fetch_optional(&mut *db)
@@ -626,10 +589,7 @@ async fn list_activities(
     .fetch_all(&state.db)
     .await?;
 
-    let activities = rows
-        .into_iter()
-        .map(ActivityRow::into_activity)
-        .collect::<Result<Vec<_>, _>>()?;
+    let activities = rows.into_iter().map(ActivityRow::into_activity).collect();
     Ok(Json(Page::new(activities, limit, cursor_key)))
 }
 
@@ -843,7 +803,7 @@ async fn update_activity(
     )
     .bind(id)
     .bind(new.bike_id)
-    .bind(new.r#type.as_str())
+    .bind(new.r#type)
     .bind(&new.name)
     .bind(new.started_at)
     .bind(new.distance)
@@ -935,7 +895,6 @@ mod tests {
             ActivityType::EMtbRide,
             ActivityType::VirtualRide,
         ] {
-            assert_eq!(t.as_str().parse::<ActivityType>(), Ok(t));
             assert_eq!(serde_json::to_value(t).unwrap(), t.as_str());
         }
     }

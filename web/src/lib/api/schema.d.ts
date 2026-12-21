@@ -1247,12 +1247,7 @@ export interface components {
 		CatalogType: {
 			/** @example bearing */
 			key: string;
-			/**
-			 * @description The component type that entries of this kind describe; `null` for
-			 *     consumables such as lubricants.
-			 * @example bearing
-			 */
-			component_type?: string | null;
+			component_type?: components['schemas']['ComponentType'] | null;
 			/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
 			subtypes: string[];
 		};
@@ -1268,11 +1263,8 @@ export interface components {
 		Component: {
 			/** Format: uuid */
 			id: string;
-			/**
-			 * @description Component type key, see `/v1/component-types`.
-			 * @example chain
-			 */
-			type: string;
+			/** @description See `/v1/component-types`. */
+			type: components['schemas']['ComponentType'];
 			/** @example Chain A */
 			name: string;
 			brand?: string | null;
@@ -1331,15 +1323,34 @@ export interface components {
 			/** @description Components currently mounted on this one. */
 			components: components['schemas']['ComponentNode'][];
 		};
+		/**
+		 * @description What a component is. A fixed vocabulary, since code decides by it
+		 *     (service kinds, measurements, serviceable); table `component_type`
+		 *     holds the same keys for foreign keys and the data that stays data
+		 *     (counted activity types, slots), and a test compares the two.
+		 * @enum {string}
+		 */
+		ComponentType:
+			| 'bike'
+			| 'chain'
+			| 'cassette'
+			| 'tire'
+			| 'rotor'
+			| 'pads'
+			| 'front_wheel'
+			| 'rear_wheel'
+			| 'freehub'
+			| 'bearing'
+			| 'bottom_bracket'
+			| 'headset'
+			| 'fork'
+			| 'rear_shock';
 		/** @description A kind of component and where other components mount on it. */
-		ComponentType: {
-			/**
-			 * @description Stable identifier, e.g. `chain` or `rear_wheel`.
-			 * @example rear_wheel
-			 */
-			key: string;
+		ComponentTypeEntry: {
+			/** @description Stable identifier, e.g. `chain` or `rear_wheel`. */
+			key: components['schemas']['ComponentType'];
 			/** @description Activity types that count towards usage. */
-			counted_activity_types: string[];
+			counted_activity_types: components['schemas']['ActivityType'][];
 			/**
 			 * @description Places on a component of this type where other components are
 			 *     mounted, in display order. Each holds one component at a time.
@@ -1472,10 +1483,10 @@ export interface components {
 		};
 		CreateComponent: components['schemas']['NewFields'] & {
 			/**
-			 * @description Component type key other than `bike` (bikes have their own endpoint).
-			 * @example chain
+			 * @description Any type but `bike` (bikes have their own endpoint); `unknown_type`
+			 *     otherwise.
 			 */
-			type: string;
+			type: components['schemas']['ComponentType'];
 			/**
 			 * Format: uuid
 			 * @description Model from the parts catalog; must be of the same type.
@@ -1765,6 +1776,17 @@ export interface components {
 			notes?: string | null;
 			retired_at?: components['schemas']['Timestamp'] | null;
 		};
+		/**
+		 * @description Why a file or ride was not imported.
+		 * @enum {string}
+		 */
+		FileCode:
+			| 'unsupported_file'
+			| 'invalid_file'
+			| 'no_timestamps'
+			| 'file_too_large'
+			| 'invalid_values'
+			| 'not_a_ride';
 		FileResult: {
 			/**
 			 * @description File name as uploaded.
@@ -1782,11 +1804,7 @@ export interface components {
 			 * @description The entry in the "to resolve" list (`conflict`).
 			 */
 			conflict_id?: string | null;
-			/**
-			 * @description Why it failed or was skipped: `unsupported_file`, `invalid_file`,
-			 *     `no_timestamps`, `file_too_large`, `invalid_values`, `not_a_ride`.
-			 */
-			code?: string | null;
+			code?: components['schemas']['FileCode'] | null;
 		};
 		/** @description Multipart form of an upload. */
 		ImportFiles: {
@@ -2056,11 +2074,8 @@ export interface components {
 		LogPart: {
 			/** Format: uuid */
 			id: string;
-			/**
-			 * @description Component type key; `bike` for the bike itself.
-			 * @example chain
-			 */
-			type: string;
+			/** @description `bike` for the bike itself. */
+			type: components['schemas']['ComponentType'];
 			/** @example Chain A */
 			name: string;
 		};
@@ -2103,11 +2118,8 @@ export interface components {
 			 * @example 0.35
 			 */
 			value: number;
-			/**
-			 * @description `percent` or `mm`, fixed per kind.
-			 * @example percent
-			 */
-			unit: string;
+			/** @description Fixed per kind. */
+			unit: components['schemas']['MeasurementUnit'];
 			/**
 			 * @description How it was measured, e.g. `checker_tool`, `reference_chain` or `caliper`.
 			 * @example reference_chain
@@ -2119,10 +2131,15 @@ export interface components {
 		};
 		/**
 		 * @description What is measured. Each kind belongs to one component type and has a
-		 *     fixed unit.
+		 *     fixed unit. Table `measurement_kind` holds the same keys.
 		 * @enum {string}
 		 */
 		MeasurementKind: 'chain_elongation' | 'tread_depth' | 'pad_thickness' | 'rotor_thickness';
+		/**
+		 * @description The unit of a measurement kind.
+		 * @enum {string}
+		 */
+		MeasurementUnit: 'percent' | 'mm';
 		/** @enum {string} */
 		Method: 'oauth' | 'api_key';
 		/** @description One interval during which a component hung on a parent. */
@@ -2400,12 +2417,7 @@ export interface components {
 			items: {
 				/** @example bearing */
 				key: string;
-				/**
-				 * @description The component type that entries of this kind describe; `null` for
-				 *     consumables such as lubricants.
-				 * @example bearing
-				 */
-				component_type?: string | null;
+				component_type?: components['schemas']['ComponentType'] | null;
 				/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
 				subtypes: string[];
 			}[];
@@ -2416,11 +2428,8 @@ export interface components {
 			items: {
 				/** Format: uuid */
 				id: string;
-				/**
-				 * @description Component type key, see `/v1/component-types`.
-				 * @example chain
-				 */
-				type: string;
+				/** @description See `/v1/component-types`. */
+				type: components['schemas']['ComponentType'];
 				/** @example Chain A */
 				name: string;
 				brand?: string | null;
@@ -2468,15 +2477,12 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
-		Page_ComponentType: {
+		Page_ComponentTypeEntry: {
 			items: {
-				/**
-				 * @description Stable identifier, e.g. `chain` or `rear_wheel`.
-				 * @example rear_wheel
-				 */
-				key: string;
+				/** @description Stable identifier, e.g. `chain` or `rear_wheel`. */
+				key: components['schemas']['ComponentType'];
 				/** @description Activity types that count towards usage. */
-				counted_activity_types: string[];
+				counted_activity_types: components['schemas']['ActivityType'][];
 				/**
 				 * @description Places on a component of this type where other components are
 				 *     mounted, in display order. Each holds one component at a time.
@@ -2602,11 +2608,8 @@ export interface components {
 				 * @example 0.35
 				 */
 				value: number;
-				/**
-				 * @description `percent` or `mm`, fixed per kind.
-				 * @example percent
-				 */
-				unit: string;
+				/** @description Fixed per kind. */
+				unit: components['schemas']['MeasurementUnit'];
 				/**
 				 * @description How it was measured, e.g. `checker_tool`, `reference_chain` or `caliper`.
 				 * @example reference_chain
@@ -2648,8 +2651,7 @@ export interface components {
 				 * @example chain_wax
 				 */
 				key: string;
-				/** @example chain */
-				component_type: string;
+				component_type: components['schemas']['ComponentType'];
 				kind: components['schemas']['ServiceKind'];
 				/**
 				 * Format: int64
@@ -2900,8 +2902,7 @@ export interface components {
 			 * @example chain_wax
 			 */
 			key: string;
-			/** @example chain */
-			component_type: string;
+			component_type: components['schemas']['ComponentType'];
 			kind: components['schemas']['ServiceKind'];
 			/**
 			 * Format: int64
@@ -3075,11 +3076,8 @@ export interface components {
 			 * @example bearing_left
 			 */
 			key: string;
-			/**
-			 * @description The type of component that fits.
-			 * @example bearing
-			 */
-			component_type: string;
+			/** @description The type of component that fits. */
+			component_type: components['schemas']['ComponentType'];
 			/**
 			 * @description Interface kinds that must match for a part to fit, e.g.
 			 *     `bearing_size`: the parent offers a standard for this slot, the
@@ -3362,11 +3360,7 @@ export interface components {
 		 */
 		Wear: {
 			kind: components['schemas']['MeasurementKind'];
-			/**
-			 * @description `percent` or `mm`.
-			 * @example percent
-			 */
-			unit: string;
+			unit: components['schemas']['MeasurementUnit'];
 			direction: components['schemas']['WearDirection'];
 			/**
 			 * Format: double
@@ -3418,8 +3412,7 @@ export interface components {
 			 * @description The wear limit it reached, in `unit`.
 			 */
 			limit: number;
-			/** @description `mm` or `percent`. */
-			unit: string;
+			unit: components['schemas']['MeasurementUnit'];
 		};
 	};
 	responses: never;
@@ -3667,7 +3660,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['Page_ComponentType'];
+					'application/json': components['schemas']['Page_ComponentTypeEntry'];
 				};
 			};
 			/** @description Missing or invalid session */
@@ -3694,7 +3687,7 @@ export interface operations {
 		parameters: {
 			query?: {
 				/** @description Only components of this type, e.g. `chain`. */
-				type?: string;
+				type?: components['schemas']['ComponentType'];
 				/** @description `active` (default), `retired` or `all`. */
 				status?: 'active' | 'retired' | 'all';
 				/** @description Items per page, 1 to 200. */
@@ -6489,7 +6482,7 @@ export interface operations {
 		parameters: {
 			query?: {
 				/** @description Only templates for this component type, e.g. `chain`. */
-				component_type?: string;
+				component_type?: components['schemas']['ComponentType'];
 				/**
 				 * @description Only templates for this bike or component, with the intervals its
 				 *     catalog entries give (see `based_on`).

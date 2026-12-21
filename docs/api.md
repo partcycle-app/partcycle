@@ -230,7 +230,9 @@ Everything that can be mounted is a component, the bike included. Usage
 activities and mount intervals.
 
 - `GET /v1/component-types` lists the kinds of components and the slots
-  each one offers to the components mounted on it.
+  each one offers to the components mounted on it. The type keys are a
+  fixed vocabulary (enum `ComponentType` in OpenAPI), since code decides
+  by them; subtypes and standards stay data.
 - `/v1/bikes` are the components of type `bike`. `GET /v1/bikes/{id}` returns
   the bike with the tree of components currently mounted on it, each with its
   usage, ordered by slot, so a bike screen needs one call. At most one bike is the default

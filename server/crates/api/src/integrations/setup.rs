@@ -9,14 +9,14 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{
-    Connection, ProviderPath, load_connection,
+    Connection, ConnectionStatus, ProviderPath, load_connection,
     sync::{self, IntegrationSync, RemoteBike},
 };
 use crate::{
     AppState, activities,
     auth::CurrentUser,
     bike_mapping::{BikeMapping, MappingAction},
-    components::{Fields, NewFields},
+    components::{ComponentType, Fields, NewFields},
     error::{ApiError, JsonBody, Problem},
     fields::{Day, MAX_NAME_LEN},
 };
@@ -199,7 +199,9 @@ async fn create_bike(
         initial_moving_time: 0,
         notes: None,
     })?;
-    let id = fields.insert(&mut *db, user_id, "bike", None).await?;
+    let id = fields
+        .insert(&mut *db, user_id, ComponentType::Bike, None)
+        .await?;
     if retired {
         sqlx::query("UPDATE component SET retired_at = now() WHERE id = $1")
             .bind(id)
@@ -230,16 +232,16 @@ pub(super) async fn request_sync(
     auth: CurrentUser,
     ProviderPath(provider): ProviderPath,
 ) -> Result<StatusCode, ApiError> {
-    let status: Option<String> =
+    let status: Option<ConnectionStatus> =
         sqlx::query_scalar("SELECT status FROM integration WHERE user_id = $1 AND provider = $2")
             .bind(auth.user_id)
             .bind(provider.as_str())
             .fetch_optional(&state.db)
             .await?;
-    match status.as_deref() {
+    match status {
         None => return Err(ApiError::not_found()),
-        Some("active") => {}
-        Some(_) => return Err(ApiError::conflict("setup_required")),
+        Some(ConnectionStatus::Active) => {}
+        Some(ConnectionStatus::Setup) => return Err(ApiError::conflict("setup_required")),
     }
     state
         .jobs

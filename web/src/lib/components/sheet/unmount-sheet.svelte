@@ -21,6 +21,7 @@
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
 
+	type ComponentType = components['schemas']['ComponentType'];
 	type CurrentMount = components['schemas']['CurrentMount'];
 
 	let {
@@ -33,7 +34,7 @@
 		subject: {
 			id: string;
 			name: string;
-			type: string;
+			type: ComponentType;
 			usage: { distance: number };
 			mount: CurrentMount | null;
 		};

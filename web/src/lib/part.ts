@@ -6,6 +6,7 @@ type Measurement = components['schemas']['Measurement'];
 type MeasurementKind = components['schemas']['MeasurementKind'];
 type Mount = components['schemas']['Mount'];
 type Service = components['schemas']['Service'];
+type ServiceKind = components['schemas']['ServiceKind'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 function plural(n: number, one: string, many: string): string {
@@ -42,7 +43,7 @@ export function ruleTitle(rule: ServiceRule, units: UnitSystem): string {
 	return every.length === 0 ? action : `${action} every ${every.join(' or ')}`;
 }
 
-const shortActions: Record<string, string> = {
+const shortActions: Partial<Record<ServiceKind, string>> = {
 	sealant_refresh: 'Top up',
 	brake_bleed: 'Bleed'
 };
@@ -88,7 +89,7 @@ export function formatMeasurement(kind: MeasurementKind, value: number): string 
 	return `${unit === '%' ? twoDecimals.format(value) : oneDecimal.format(value)} ${unit}`;
 }
 
-const pastTense: Record<string, string> = {
+const pastTense: Record<ServiceKind, string> = {
 	wax: 'Waxed',
 	lube: 'Lubed',
 	clean: 'Cleaned',
@@ -106,13 +107,12 @@ const pastTense: Record<string, string> = {
 	damper_service: 'Full service done'
 };
 
-/** "Waxed", "Topped up sealant"; unknown kinds read "Hub service done". */
+/** "Waxed", "Topped up sealant". */
 export function serviceText(
-	kind: string,
+	kind: ServiceKind,
 	measurements: Pick<Measurement, 'kind' | 'value'>[]
 ): string {
-	const words = kind.replaceAll('_', ' ');
-	const done = pastTense[kind] ?? `${words.charAt(0).toUpperCase()}${words.slice(1)} done`;
+	const done = pastTense[kind];
 	if (measurements.length === 0) {
 		return done;
 	}

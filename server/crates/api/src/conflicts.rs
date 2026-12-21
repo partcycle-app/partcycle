@@ -56,7 +56,7 @@ pub async fn park(
     )
     .bind(user_id)
     .bind(new.bike_id)
-    .bind(new.r#type.as_str())
+    .bind(new.r#type)
     .bind(&new.name)
     .bind(new.started_at)
     .bind(new.ended_at())
@@ -65,7 +65,7 @@ pub async fn park(
     .bind(new.elevation_gain)
     .bind(new.start.map(|p| p.lat))
     .bind(new.start.map(|p| p.lon))
-    .bind(new.source.as_str())
+    .bind(new.source)
     .bind(new.external_id.as_deref().unwrap_or_default())
     .bind(&new.source_gear_id)
     .bind(&new.origin)
@@ -86,7 +86,7 @@ pub async fn forget(
         "DELETE FROM activity_conflict WHERE user_id = $1 AND source = $2 AND external_id = $3",
     )
     .bind(user_id)
-    .bind(new.source.as_str())
+    .bind(new.source)
     .bind(new.external_id.as_deref().unwrap_or_default())
     .execute(db)
     .await?;
@@ -129,7 +129,7 @@ pub struct ActivityConflict {
 struct ConflictRow {
     id: Uuid,
     bike_id: Option<Uuid>,
-    r#type: String,
+    r#type: ActivityType,
     name: Option<String>,
     started_at: OffsetDateTime,
     ended_at: OffsetDateTime,
@@ -139,7 +139,7 @@ struct ConflictRow {
     elevation_loss: Option<i32>,
     start_lat: Option<f64>,
     start_lon: Option<f64>,
-    source: String,
+    source: Source,
     external_id: String,
     source_gear_id: Option<String>,
     origin: Option<String>,
@@ -148,12 +148,10 @@ struct ConflictRow {
 }
 
 impl ConflictRow {
-    fn new_activity(&self) -> Result<NewActivity, ApiError> {
-        Ok(NewActivity {
+    fn new_activity(&self) -> NewActivity {
+        NewActivity {
             bike_id: self.bike_id,
-            r#type: self.r#type.parse().map_err(|()| {
-                anyhow::anyhow!("unknown activity type {:?} in database", self.r#type)
-            })?,
+            r#type: self.r#type,
             name: self.name.clone(),
             started_at: self.started_at,
             distance: self.distance,
@@ -165,15 +163,12 @@ impl ConflictRow {
                 .start_lat
                 .zip(self.start_lon)
                 .map(|(lat, lon)| Point { lat, lon }),
-            source: self
-                .source
-                .parse()
-                .map_err(|()| anyhow::anyhow!("unknown source {:?} in database", self.source))?,
+            source: self.source,
             external_id: Some(self.external_id.clone()),
             source_gear_id: self.source_gear_id.clone(),
             origin: self.origin.clone(),
             device_name: self.device_name.clone(),
-        })
+        }
     }
 }
 
@@ -197,7 +192,7 @@ async fn to_response(
     user_id: Uuid,
     row: ConflictRow,
 ) -> Result<ActivityConflict, ApiError> {
-    let new = row.new_activity()?;
+    let new = row.new_activity();
     let ids = activities::find_clash(db, user_id, &new, None).await?.ids();
     let mut existing = Vec::with_capacity(ids.len());
     for id in ids {
@@ -308,7 +303,7 @@ async fn accept_conflict(
     let mut tx = state.db.begin().await?;
     activities::lock_user(&mut tx, auth.user_id).await?;
     let row = load_row(&mut tx, auth.user_id, id).await?;
-    let new = row.new_activity()?;
+    let new = row.new_activity();
     let clash = activities::find_clash(&mut tx, auth.user_id, &new, None).await?;
     activities::delete_activities(&mut tx, auth.user_id, &clash.ids()).await?;
     let activity_id = new.insert(&mut tx, auth.user_id).await?;

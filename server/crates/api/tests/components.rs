@@ -7,6 +7,7 @@
 
 mod common;
 
+use api::components::ComponentType;
 use axum::http::StatusCode;
 use common::Client;
 use serde_json::{Value, json};
@@ -119,6 +120,15 @@ async fn validates_components(db: PgPool) {
         let reply = client.post("/v1/components", body.clone()).await;
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
         assert_eq!(reply.code(), code, "{body}");
+    }
+    // Type filters only take known types.
+    for path in [
+        "/v1/components?type=rocket",
+        "/v1/service-rule-templates?component_type=rocket",
+    ] {
+        let reply = client.get(path).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+        assert_eq!(reply.code(), "invalid_query", "{path}");
     }
 }
 
@@ -861,4 +871,16 @@ async fn rigid_forks_are_not_serviceable(db: PgPool) {
         fork["subtype_overrides"],
         json!([{"subtype": "rigid", "serviceable": false, "service_kinds": ["replace"]}])
     );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn component_types_in_code_match_the_database(db: PgPool) {
+    let mut in_db: Vec<String> = sqlx::query_scalar("SELECT key FROM component_type")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    in_db.sort_unstable();
+    let mut in_code: Vec<&str> = ComponentType::ALL.iter().map(|t| t.as_str()).collect();
+    in_code.sort_unstable();
+    assert_eq!(in_db, in_code);
 }

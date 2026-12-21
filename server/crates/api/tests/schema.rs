@@ -378,3 +378,37 @@ async fn wear_limit_rules(db: PgPool) {
     let err = insert("tread_depth", "0").execute(&db).await.unwrap_err();
     assert_constraint(err, "component_wear_limit_threshold_check");
 }
+
+/// Enums in code whose keys a table mirrors for foreign keys.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn kind_tables_match_the_code(db: PgPool) {
+    async fn keys(db: &PgPool, table: &str) -> Vec<String> {
+        let mut keys: Vec<String> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT key FROM {table}")))
+                .fetch_all(db)
+                .await
+                .unwrap();
+        keys.sort_unstable();
+        keys
+    }
+    fn sorted(mut keys: Vec<&str>) -> Vec<&str> {
+        keys.sort_unstable();
+        keys
+    }
+    assert_eq!(
+        keys(&db, "service_kind").await,
+        sorted(
+            api::services::ServiceKind::ALL
+                .map(api::services::ServiceKind::as_str)
+                .to_vec()
+        )
+    );
+    assert_eq!(
+        keys(&db, "measurement_kind").await,
+        sorted(
+            api::services::MeasurementKind::ALL
+                .map(api::services::MeasurementKind::as_str)
+                .to_vec()
+        )
+    );
+}
