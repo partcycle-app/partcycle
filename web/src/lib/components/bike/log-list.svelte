@@ -3,7 +3,22 @@
 	import { resolve } from '$app/paths';
 	import type { BikeLogEntry } from '#lib/part.js';
 
-	let { entries }: { entries: BikeLogEntry[] } = $props();
+	let {
+		entries,
+		onselect
+	}: {
+		entries: BikeLogEntry[];
+		/** Clicking a part selects it instead of opening its page (wide bike page). */
+		onselect?: (id: string) => void;
+	} = $props();
+
+	function choose(event: MouseEvent, id: string): void {
+		if (onselect === undefined || event.metaKey || event.ctrlKey || event.shiftKey) {
+			return;
+		}
+		event.preventDefault();
+		onselect(id);
+	}
 </script>
 
 <ol class="rounded-lg border bg-card">
@@ -21,6 +36,9 @@
 				{:else}
 					<a
 						href={resolve('/(app)/parts/[id]', { id: entry.part.id })}
+						onclick={(e) => {
+							choose(e, entry.part.id);
+						}}
 						class="block truncate font-semibold hover:underline"
 					>
 						{entry.part.name}

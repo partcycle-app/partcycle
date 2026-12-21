@@ -24,7 +24,13 @@
 	]);
 </script>
 
-<main class="mx-auto flex max-w-3xl flex-col gap-3.5 px-5 pt-11 pb-6 lg:max-w-6xl">
+<!-- The overview spreads out on wide screens: tree, drawing and part side by side. -->
+<main
+	class={cn(
+		'mx-auto flex max-w-3xl flex-col gap-3.5 px-5 pt-11 pb-6 lg:max-w-6xl',
+		page.route.id === '/(app)/bikes/[id]' && 'xl:max-w-[100rem] xl:px-8'
+	)}
+>
 	<a
 		href={resolve('/(app)')}
 		class="-ml-1 flex min-h-8 items-center gap-0.5 self-start text-link hover:underline"

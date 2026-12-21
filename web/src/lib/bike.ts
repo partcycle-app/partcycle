@@ -139,6 +139,12 @@ export type Anchor =
 	| 'fork'
 	| 'rear_shock';
 
+/** A group header (no `part`) or a part row in the part tree. */
+export interface TreeTarget {
+	group: GroupKey;
+	part?: string;
+}
+
 export interface BikeOverview {
 	groups: PartGroup[];
 	markers: Marker[];
@@ -416,4 +422,48 @@ function groupMarker(key: 'front_wheel' | 'rear_wheel', group: PartGroup): Marke
 			'. Jumps to it in the parts list',
 		target: { group: key }
 	};
+}
+
+/** Where a part sits in the tree, `null` for a part that isn't on the bike. */
+export function findPart(groups: PartGroup[], id: string): TreeTarget | null {
+	for (const group of groups) {
+		if (group.rows.some((r) => r.id === id)) {
+			return { group: group.key, part: id };
+		}
+	}
+	return null;
+}
+
+/**
+ * Markers on the drawing that stand for a tree target: the part's own
+ * marker, or the wheel marker for anything on a wheel. A group header
+ * lights up every marker of its parts.
+ */
+export function markersOf(overview: BikeOverview, target: TreeTarget | null): Set<Anchor> {
+	const out = new Set<Anchor>();
+	if (target === null) {
+		return out;
+	}
+	const group = overview.groups.find((g) => g.key === target.group);
+	const parts = new Set(
+		target.part === undefined ? (group?.rows.map((r) => r.id) ?? []) : [target.part]
+	);
+	for (const marker of overview.markers) {
+		const hit =
+			'part' in marker.target
+				? parts.has(marker.target.part)
+				: marker.target.group === target.group;
+		if (hit) {
+			out.add(marker.anchor);
+		}
+	}
+	return out;
+}
+
+/** The tree target a marker stands for: its part, or the wheel's group. */
+export function targetOf(overview: BikeOverview, marker: Marker): TreeTarget | null {
+	if ('group' in marker.target) {
+		return { group: marker.target.group };
+	}
+	return findPart(overview.groups, marker.target.part);
 }

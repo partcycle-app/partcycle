@@ -2,7 +2,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface PageState {}
+		interface PageState {
+			/** Part shown in the detail panel of the wide bike page. */
+			part?: string;
+		}
 	}
 }
 
