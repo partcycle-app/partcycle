@@ -1,0 +1,1032 @@
+{
+	"builds": [
+		{
+			"id": "01a29858-930a-7b16-9bbb-33a4468ba543",
+			"name": "Gravel 1×12",
+			"brand": "Generic",
+			"bike_type": "gravel",
+			"generic": true,
+			"parts": [
+				{
+					"path": "chain",
+					"type": "chain",
+					"subtype": null,
+					"catalog_item_id": "01a2984c-00a0-7284-84cf-33250691e43f",
+					"name": "Chain",
+					"optional": false
+				},
+				{
+					"path": "bottom_bracket",
+					"type": "bottom_bracket",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Bottom bracket",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel",
+					"type": "rear_wheel",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear wheel",
+					"optional": false
+				},
+				{
+					"path": "fork",
+					"type": "fork",
+					"subtype": "rigid",
+					"catalog_item_id": null,
+					"name": "Fork",
+					"optional": false
+				},
+				{
+					"path": "pads_front",
+					"type": "pads",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front brake pads",
+					"optional": false
+				},
+				{
+					"path": "pads_rear",
+					"type": "pads",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear brake pads",
+					"optional": false
+				},
+				{
+					"path": "headset",
+					"type": "headset",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Headset",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/tire",
+					"type": "tire",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear tire",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/cassette",
+					"type": "cassette",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Cassette",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/freehub",
+					"type": "freehub",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Freehub",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/rotor",
+					"type": "rotor",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear rotor",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/bearing_left",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear bearing, left",
+					"optional": true
+				},
+				{
+					"path": "rear_wheel/bearing_right",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear bearing, right",
+					"optional": true
+				},
+				{
+					"path": "fork/front_wheel",
+					"type": "front_wheel",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front wheel",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/tire",
+					"type": "tire",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front tire",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/rotor",
+					"type": "rotor",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front rotor",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/bearing_left",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front bearing, left",
+					"optional": true
+				},
+				{
+					"path": "fork/front_wheel/bearing_right",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front bearing, right",
+					"optional": true
+				}
+			]
+		},
+		{
+			"id": "01a29858-930a-7f23-83f7-c369cae66bfd",
+			"name": "Road 2×12",
+			"brand": "Generic",
+			"bike_type": "road",
+			"generic": true,
+			"parts": [
+				{
+					"path": "chain",
+					"type": "chain",
+					"subtype": null,
+					"catalog_item_id": "01a2984c-00a0-7284-84cf-33250691e43f",
+					"name": "Chain",
+					"optional": false
+				},
+				{
+					"path": "bottom_bracket",
+					"type": "bottom_bracket",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Bottom bracket",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel",
+					"type": "rear_wheel",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear wheel",
+					"optional": false
+				},
+				{
+					"path": "fork",
+					"type": "fork",
+					"subtype": "rigid",
+					"catalog_item_id": null,
+					"name": "Fork",
+					"optional": false
+				},
+				{
+					"path": "pads_front",
+					"type": "pads",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front brake pads",
+					"optional": false
+				},
+				{
+					"path": "pads_rear",
+					"type": "pads",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear brake pads",
+					"optional": false
+				},
+				{
+					"path": "headset",
+					"type": "headset",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Headset",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/tire",
+					"type": "tire",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear tire",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/cassette",
+					"type": "cassette",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Cassette",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/freehub",
+					"type": "freehub",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Freehub",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/rotor",
+					"type": "rotor",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear rotor",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/bearing_left",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear bearing, left",
+					"optional": true
+				},
+				{
+					"path": "rear_wheel/bearing_right",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear bearing, right",
+					"optional": true
+				},
+				{
+					"path": "fork/front_wheel",
+					"type": "front_wheel",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front wheel",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/tire",
+					"type": "tire",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front tire",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/rotor",
+					"type": "rotor",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front rotor",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/bearing_left",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front bearing, left",
+					"optional": true
+				},
+				{
+					"path": "fork/front_wheel/bearing_right",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front bearing, right",
+					"optional": true
+				}
+			]
+		},
+		{
+			"id": "01a29858-930a-7f60-8141-6e79bdb5d2e6",
+			"name": "MTB hardtail",
+			"brand": "Generic",
+			"bike_type": "hardtail",
+			"generic": true,
+			"parts": [
+				{
+					"path": "chain",
+					"type": "chain",
+					"subtype": null,
+					"catalog_item_id": "01a2984c-00a0-7284-84cf-33250691e43f",
+					"name": "Chain",
+					"optional": false
+				},
+				{
+					"path": "bottom_bracket",
+					"type": "bottom_bracket",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Bottom bracket",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel",
+					"type": "rear_wheel",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear wheel",
+					"optional": false
+				},
+				{
+					"path": "fork",
+					"type": "fork",
+					"subtype": "air",
+					"catalog_item_id": null,
+					"name": "Fork",
+					"optional": false
+				},
+				{
+					"path": "pads_front",
+					"type": "pads",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front brake pads",
+					"optional": false
+				},
+				{
+					"path": "pads_rear",
+					"type": "pads",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear brake pads",
+					"optional": false
+				},
+				{
+					"path": "headset",
+					"type": "headset",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Headset",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/tire",
+					"type": "tire",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear tire",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/cassette",
+					"type": "cassette",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Cassette",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/freehub",
+					"type": "freehub",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Freehub",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/rotor",
+					"type": "rotor",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear rotor",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/bearing_left",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear bearing, left",
+					"optional": true
+				},
+				{
+					"path": "rear_wheel/bearing_right",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear bearing, right",
+					"optional": true
+				},
+				{
+					"path": "fork/front_wheel",
+					"type": "front_wheel",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front wheel",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/tire",
+					"type": "tire",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front tire",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/rotor",
+					"type": "rotor",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front rotor",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/bearing_left",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front bearing, left",
+					"optional": true
+				},
+				{
+					"path": "fork/front_wheel/bearing_right",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front bearing, right",
+					"optional": true
+				}
+			]
+		},
+		{
+			"id": "01a29858-930a-7f73-a02d-a5978a3cb48e",
+			"name": "MTB full sus",
+			"brand": "Generic",
+			"bike_type": "full_suspension",
+			"generic": true,
+			"parts": [
+				{
+					"path": "chain",
+					"type": "chain",
+					"subtype": null,
+					"catalog_item_id": "01a2984c-00a0-7284-84cf-33250691e43f",
+					"name": "Chain",
+					"optional": false
+				},
+				{
+					"path": "bottom_bracket",
+					"type": "bottom_bracket",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Bottom bracket",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel",
+					"type": "rear_wheel",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear wheel",
+					"optional": false
+				},
+				{
+					"path": "fork",
+					"type": "fork",
+					"subtype": "air",
+					"catalog_item_id": null,
+					"name": "Fork",
+					"optional": false
+				},
+				{
+					"path": "pads_front",
+					"type": "pads",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front brake pads",
+					"optional": false
+				},
+				{
+					"path": "pads_rear",
+					"type": "pads",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear brake pads",
+					"optional": false
+				},
+				{
+					"path": "rear_shock",
+					"type": "rear_shock",
+					"subtype": "air",
+					"catalog_item_id": null,
+					"name": "Rear shock",
+					"optional": false
+				},
+				{
+					"path": "headset",
+					"type": "headset",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Headset",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/tire",
+					"type": "tire",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear tire",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/cassette",
+					"type": "cassette",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Cassette",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/freehub",
+					"type": "freehub",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Freehub",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/rotor",
+					"type": "rotor",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear rotor",
+					"optional": false
+				},
+				{
+					"path": "rear_wheel/bearing_left",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear bearing, left",
+					"optional": true
+				},
+				{
+					"path": "rear_wheel/bearing_right",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear bearing, right",
+					"optional": true
+				},
+				{
+					"path": "fork/front_wheel",
+					"type": "front_wheel",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front wheel",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/tire",
+					"type": "tire",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front tire",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/rotor",
+					"type": "rotor",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front rotor",
+					"optional": false
+				},
+				{
+					"path": "fork/front_wheel/bearing_left",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front bearing, left",
+					"optional": true
+				},
+				{
+					"path": "fork/front_wheel/bearing_right",
+					"type": "bearing",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front bearing, right",
+					"optional": true
+				}
+			]
+		}
+	],
+	"types": [
+		{
+			"key": "bearing",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [],
+			"service_kinds": ["check", "overhaul", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "bike",
+			"counted_activity_types": [
+				"ride",
+				"gravel_ride",
+				"mtb_ride",
+				"e_bike_ride",
+				"e_mtb_ride",
+				"virtual_ride"
+			],
+			"slots": [
+				{
+					"key": "rear_wheel",
+					"component_type": "rear_wheel",
+					"interface_kinds": ["axle", "wheel_size"]
+				},
+				{
+					"key": "chain",
+					"component_type": "chain",
+					"interface_kinds": ["chain_speed"]
+				},
+				{
+					"key": "bottom_bracket",
+					"component_type": "bottom_bracket",
+					"interface_kinds": ["bb_shell"]
+				},
+				{
+					"key": "headset",
+					"component_type": "headset",
+					"interface_kinds": ["headset_upper", "headset_lower"]
+				},
+				{
+					"key": "pads_front",
+					"component_type": "pads",
+					"interface_kinds": []
+				},
+				{
+					"key": "pads_rear",
+					"component_type": "pads",
+					"interface_kinds": []
+				},
+				{
+					"key": "fork",
+					"component_type": "fork",
+					"interface_kinds": []
+				},
+				{
+					"key": "rear_shock",
+					"component_type": "rear_shock",
+					"interface_kinds": [],
+					"bike_types": ["full_suspension"]
+				}
+			],
+			"service_kinds": ["clean", "brake_bleed", "check", "overhaul"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "bottom_bracket",
+			"counted_activity_types": [
+				"ride",
+				"gravel_ride",
+				"mtb_ride",
+				"e_bike_ride",
+				"e_mtb_ride",
+				"virtual_ride"
+			],
+			"slots": [],
+			"service_kinds": ["check", "overhaul", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "cassette",
+			"counted_activity_types": [
+				"ride",
+				"gravel_ride",
+				"mtb_ride",
+				"e_bike_ride",
+				"e_mtb_ride",
+				"virtual_ride"
+			],
+			"slots": [],
+			"service_kinds": ["clean", "check", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "chain",
+			"counted_activity_types": [
+				"ride",
+				"gravel_ride",
+				"mtb_ride",
+				"e_bike_ride",
+				"e_mtb_ride",
+				"virtual_ride"
+			],
+			"slots": [],
+			"service_kinds": ["wax", "lube", "clean", "replace"],
+			"measurement": "chain_elongation",
+			"measure_alone": true,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "fork",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [
+				{
+					"key": "front_wheel",
+					"component_type": "front_wheel",
+					"interface_kinds": ["axle", "wheel_size"]
+				}
+			],
+			"service_kinds": ["lower_leg_service", "damper_service", "check", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": [
+				{
+					"subtype": "rigid",
+					"serviceable": false,
+					"service_kinds": ["replace"]
+				}
+			]
+		},
+		{
+			"key": "freehub",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [],
+			"service_kinds": ["freehub_service", "clean", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "front_wheel",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [
+				{
+					"key": "tire",
+					"component_type": "tire",
+					"interface_kinds": ["wheel_size"]
+				},
+				{
+					"key": "rotor",
+					"component_type": "rotor",
+					"interface_kinds": ["rotor_mount"]
+				},
+				{
+					"key": "bearing_left",
+					"component_type": "bearing",
+					"interface_kinds": ["bearing_size"]
+				},
+				{
+					"key": "bearing_right",
+					"component_type": "bearing",
+					"interface_kinds": ["bearing_size"]
+				}
+			],
+			"service_kinds": ["truing", "hub_service", "check", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "headset",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [],
+			"service_kinds": ["check", "overhaul", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "pads",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [],
+			"service_kinds": ["pad_check", "replace"],
+			"measurement": "pad_thickness",
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "rear_shock",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [],
+			"service_kinds": ["air_can_service", "damper_service", "check", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "rear_wheel",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [
+				{
+					"key": "tire",
+					"component_type": "tire",
+					"interface_kinds": ["wheel_size"]
+				},
+				{
+					"key": "cassette",
+					"component_type": "cassette",
+					"interface_kinds": ["freehub_body"]
+				},
+				{
+					"key": "freehub",
+					"component_type": "freehub",
+					"interface_kinds": []
+				},
+				{
+					"key": "rotor",
+					"component_type": "rotor",
+					"interface_kinds": ["rotor_mount"]
+				},
+				{
+					"key": "bearing_left",
+					"component_type": "bearing",
+					"interface_kinds": ["bearing_size"]
+				},
+				{
+					"key": "bearing_right",
+					"component_type": "bearing",
+					"interface_kinds": ["bearing_size"]
+				}
+			],
+			"service_kinds": ["truing", "hub_service", "check", "replace"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "rotor",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [],
+			"service_kinds": ["clean", "check", "replace"],
+			"measurement": "rotor_thickness",
+			"measure_alone": true,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "tire",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [],
+			"service_kinds": ["sealant_refresh", "check", "replace"],
+			"measurement": "tread_depth",
+			"measure_alone": true,
+			"serviceable": true,
+			"subtype_overrides": []
+		}
+	],
+	"templates": [
+		{
+			"key": "bike_brake_bleed",
+			"component_type": "bike",
+			"kind": "brake_bleed",
+			"interval_distance": null,
+			"interval_moving_time": null,
+			"interval_days": 365,
+			"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+			"based_on": null
+		},
+		{
+			"key": "chain_wax",
+			"component_type": "chain",
+			"kind": "wax",
+			"interval_distance": 400000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://silca.gorgias.help/en-US/how-do-i-maintain-my-waxed-chain-265361",
+			"based_on": null
+		},
+		{
+			"key": "fork_lower_leg_service",
+			"component_type": "fork",
+			"kind": "lower_leg_service",
+			"interval_distance": null,
+			"interval_moving_time": 180000,
+			"interval_days": null,
+			"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+			"based_on": null
+		},
+		{
+			"key": "fork_damper_service",
+			"component_type": "fork",
+			"kind": "damper_service",
+			"interval_distance": null,
+			"interval_moving_time": 450000,
+			"interval_days": null,
+			"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+			"based_on": null
+		},
+		{
+			"key": "freehub_service",
+			"component_type": "freehub",
+			"kind": "freehub_service",
+			"interval_distance": 5000000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+			"based_on": null
+		},
+		{
+			"key": "front_wheel_true",
+			"component_type": "front_wheel",
+			"kind": "truing",
+			"interval_distance": 3200000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
+			"based_on": null
+		},
+		{
+			"key": "front_wheel_hub_service",
+			"component_type": "front_wheel",
+			"kind": "hub_service",
+			"interval_distance": 10000000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+			"based_on": null
+		},
+		{
+			"key": "pads_check",
+			"component_type": "pads",
+			"kind": "pad_check",
+			"interval_distance": 500000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://support.sram.com/hc/en-us/articles/5927458875931-When-should-my-SRAM-brake-pads-be-replaced-",
+			"based_on": null
+		},
+		{
+			"key": "rear_shock_air_can_service",
+			"component_type": "rear_shock",
+			"kind": "air_can_service",
+			"interval_distance": null,
+			"interval_moving_time": 180000,
+			"interval_days": null,
+			"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+			"based_on": null
+		},
+		{
+			"key": "rear_shock_damper_service",
+			"component_type": "rear_shock",
+			"kind": "damper_service",
+			"interval_distance": null,
+			"interval_moving_time": 450000,
+			"interval_days": null,
+			"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+			"based_on": null
+		},
+		{
+			"key": "rear_wheel_true",
+			"component_type": "rear_wheel",
+			"kind": "truing",
+			"interval_distance": 3200000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
+			"based_on": null
+		},
+		{
+			"key": "rear_wheel_hub_service",
+			"component_type": "rear_wheel",
+			"kind": "hub_service",
+			"interval_distance": 10000000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+			"based_on": null
+		},
+		{
+			"key": "tire_sealant",
+			"component_type": "tire",
+			"kind": "sealant_refresh",
+			"interval_distance": null,
+			"interval_moving_time": null,
+			"interval_days": 90,
+			"source_url": "https://stans-etkmsbgxoap.gorgias.help/en-US/how-long-will-the-sealant-last-in-my-tire-440960",
+			"based_on": null
+		}
+	]
+}

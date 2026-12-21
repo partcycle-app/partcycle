@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { BicycleIcon, CaretRightIcon, StackIcon, UserIcon } from 'phosphor-svelte';
+	import { BicycleIcon, CaretRightIcon, PlusIcon, StackIcon, UserIcon } from 'phosphor-svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { StatusChip, StatusIcon } from '#lib/components/status/index.js';
 	import type { PageProps } from './$types';
 
@@ -77,18 +78,29 @@
 		</section>
 	{/if}
 
-	<section class="flex flex-col gap-2" aria-labelledby="bikes">
-		<h2
-			id="bikes"
-			class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-		>
-			Bikes · {bikes.length}
-		</h2>
-		{#if bikes.length === 0}
-			<div class="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
-				No bikes yet. Import your rides or add a bike to get started.
+	{#if bikes.length === 0}
+		<section class="flex flex-col items-center gap-3 pt-16 text-center" aria-labelledby="no-bikes">
+			<div
+				class="flex size-22 items-center justify-center rounded-full border border-dashed border-border-strong text-muted-foreground"
+			>
+				<BicycleIcon size={44} aria-hidden="true" />
 			</div>
-		{:else}
+			<h2 id="no-bikes" class="text-title font-bold">No bikes yet</h2>
+			<p class="max-w-sm text-muted-foreground">
+				Add a bike and its parts. Rides count from then on, or bring your history first.
+			</p>
+			<Button href={resolve('/(app)/bikes/new')} size="lg" class="mt-2 w-full max-w-sm">
+				<PlusIcon aria-hidden="true" /> Add bike
+			</Button>
+		</section>
+	{:else}
+		<section class="flex flex-col gap-2" aria-labelledby="bikes">
+			<h2
+				id="bikes"
+				class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+			>
+				Bikes · {bikes.length}
+			</h2>
 			<ul class="flex flex-col gap-2">
 				{#each bikes as bike (bike.id)}
 					<li>
@@ -114,6 +126,14 @@
 					</li>
 				{/each}
 			</ul>
-		{/if}
-	</section>
+		</section>
+
+		<a
+			href={resolve('/(app)/bikes/new')}
+			aria-label="Add bike"
+			class="fixed right-5 bottom-26 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg hover:bg-primary/80 lg:bottom-8"
+		>
+			<PlusIcon size={28} aria-hidden="true" />
+		</a>
+	{/if}
 </main>

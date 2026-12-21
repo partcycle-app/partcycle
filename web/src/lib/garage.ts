@@ -63,7 +63,7 @@ const titles: Record<ServiceKind, string> = {
 export function taskTitle(kind: ServiceKind, part: string | null): string {
 	const template = titles[kind];
 	if (part === null) {
-		return template.replace(/\s*(in )?\{part\}/, '');
+		return template.replace(/\s*((in|of) )?\{part\}/, '');
 	}
 	return template.replace('{part}', part);
 }
