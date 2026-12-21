@@ -796,6 +796,7 @@
           "bikes"
         ],
         "summary": "Create a bike.",
+        "description": "With `build`, the bike comes with the build's parts in their slots and\nthe service rules from the templates that fit them (or those listed in\n`build.rules`). Everything is created or nothing.",
         "operationId": "create_bike",
         "requestBody": {
           "content": {
@@ -829,7 +830,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `invalid_name` or `invalid_price`",
+            "description": "Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), `template_mismatch`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1403,6 +1404,69 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog/builds": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "List bike builds.",
+        "description": "Generic builds first, one per bike type. A short list, always on one page.",
+        "operationId": "list_builds",
+        "parameters": [
+          {
+            "name": "bike_type",
+            "in": "query",
+            "description": "Only builds of this bike type.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BikeType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Builds with their parts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CatalogBuild"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_query`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5906,6 +5970,111 @@
           "full_suspension"
         ]
       },
+      "BuildPart": {
+        "type": "object",
+        "description": "One part of a build.",
+        "required": [
+          "path",
+          "type",
+          "name",
+          "optional"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Slot keys from the bike down to this part, e.g.\n`fork/front_wheel/tire`. The last key is its slot, the rest the path\nof the part it is mounted on.",
+            "example": "rear_wheel/tire"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ComponentType"
+          },
+          "subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "e.g. `rigid` for the fork of a gravel bike."
+          },
+          "catalog_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The catalog entry the part is, if the build says."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the new part, e.g. \"Rear tire\"."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "Offered, but only added when the client asks for it (wheel\nbearings); see `include` when creating a bike."
+          }
+        }
+      },
+      "BuildRule": {
+        "type": "object",
+        "description": "A rule to start on a part of the build, or on the bike.",
+        "required": [
+          "template"
+        ],
+        "properties": {
+          "part": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path of the part, `null` for the bike itself.",
+            "example": "chain"
+          },
+          "template": {
+            "type": "string",
+            "description": "A template from `/v1/service-rule-templates` that fits the part.",
+            "example": "chain_wax"
+          }
+        }
+      },
+      "CatalogBuild": {
+        "type": "object",
+        "description": "A bike as it comes: its type and parts.",
+        "required": [
+          "id",
+          "name",
+          "brand",
+          "bike_type",
+          "generic",
+          "parts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Gravel 1×12"
+          },
+          "brand": {
+            "type": "string",
+            "description": "\"Generic\" for generic builds."
+          },
+          "bike_type": {
+            "$ref": "#/components/schemas/BikeType"
+          },
+          "generic": {
+            "type": "boolean",
+            "description": "Stands for a kind of bike rather than a model you can buy."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuildPart"
+            },
+            "description": "Parents before the parts mounted on them."
+          }
+        }
+      },
       "CatalogItem": {
         "type": "object",
         "description": "A model or consumable in the catalog.",
@@ -6521,7 +6690,19 @@
               "bike_type": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/BikeType"
+                    "$ref": "#/components/schemas/BikeType",
+                    "description": "Defaults to the build's type with `build`, which must match."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "build": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FromBuild",
+                    "description": "Add the parts of a catalog build, mounted, and start its suggested\nservice rules, all in the same step."
                   },
                   {
                     "type": "null"
@@ -7258,6 +7439,55 @@
               {
                 "$ref": "#/components/schemas/FileCode",
                 "description": "Why it failed or was skipped."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FromBuild": {
+        "type": "object",
+        "description": "Create the bike from a build (`POST /v1/bikes`).",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A build from `/v1/catalog/builds`."
+          },
+          "omit": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of parts to leave out; parts mounted on them go too."
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of optional parts to add (they are left out otherwise)."
+          },
+          "rules": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BuildRule"
+            },
+            "description": "Service rules to start, from templates. Absent: every template that\nfits an added part or the bike."
+          },
+          "mounted_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When the parts were mounted. Default: now."
               },
               {
                 "type": "null"
@@ -8716,6 +8946,64 @@
                 "usage": {
                   "$ref": "#/components/schemas/Usage",
                   "description": "Total usage including the initial values."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "Page_CatalogBuild": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "A bike as it comes: its type and parts.",
+              "required": [
+                "id",
+                "name",
+                "brand",
+                "bike_type",
+                "generic",
+                "parts"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Gravel 1×12"
+                },
+                "brand": {
+                  "type": "string",
+                  "description": "\"Generic\" for generic builds."
+                },
+                "bike_type": {
+                  "$ref": "#/components/schemas/BikeType"
+                },
+                "generic": {
+                  "type": "boolean",
+                  "description": "Stands for a kind of bike rather than a model you can buy."
+                },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BuildPart"
+                  },
+                  "description": "Parents before the parts mounted on them."
                 }
               }
             }

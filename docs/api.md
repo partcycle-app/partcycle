@@ -343,6 +343,18 @@ services point to (`catalog_item_id`, `product_id`).
   `GET /v1/catalog/types` the catalog types and their subtypes.
 - **Service intervals** are the maker's guidance for an entry, each refining
   a service rule template (see [Templates](#service-rules)).
+- **Builds** (`GET /v1/catalog/builds`, filter `bike_type`) are bikes as
+  they come: a `bike_type` and its `parts`, each with a `path` of slot keys
+  from the bike (`fork/front_wheel/tire`), `type`, `subtype`, an optional
+  `catalog_item_id`, a `name` and `optional` (offered, but only added on
+  request, e.g. wheel bearings). Generic builds, one per bike type, back the
+  setup guide; builds of real bikes can follow. `POST /v1/bikes` with
+  `build: {id, omit, include, rules, mounted_at}` creates the bike with
+  those parts mounted and the service rules from the templates that fit
+  them (or only `rules`, a list of `{part, template}` with `part` a path or
+  `null` for the bike), all or nothing. Leaving out a part leaves out what
+  is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
+  differs from the build's), `unknown_part`, and those of creating a rule.
 
 ## Maintenance
 

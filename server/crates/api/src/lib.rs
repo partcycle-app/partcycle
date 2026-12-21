@@ -11,6 +11,7 @@ pub mod auth;
 pub mod bike_log;
 pub mod bike_mapping;
 pub mod bikes;
+pub mod builds;
 pub mod catalog;
 pub mod components;
 pub mod config;
