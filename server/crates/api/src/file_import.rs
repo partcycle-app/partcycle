@@ -135,14 +135,6 @@ impl ImportReport {
     }
 }
 
-fn multipart_error(err: axum::extract::multipart::MultipartError) -> ApiError {
-    if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large")
-    } else {
-        ApiError::new(StatusCode::BAD_REQUEST, "malformed_body")
-    }
-}
-
 /// Import activities from files.
 ///
 /// Rides that are already there (same file, or a nearly identical activity)
@@ -174,15 +166,15 @@ async fn import_files(
     let mut files = Vec::new();
     let mut bike_id = None;
     let mut unassigned = false;
-    while let Some(field) = multipart.next_field().await.map_err(multipart_error)? {
+    while let Some(field) = multipart.next_field().await.map_err(ApiError::multipart)? {
         match field.name() {
             Some("files") => {
                 let name = field.file_name().unwrap_or("").to_owned();
-                let bytes = field.bytes().await.map_err(multipart_error)?;
+                let bytes = field.bytes().await.map_err(ApiError::multipart)?;
                 files.push((name, bytes));
             }
             Some("bike_id") => {
-                let text = field.text().await.map_err(multipart_error)?;
+                let text = field.text().await.map_err(ApiError::multipart)?;
                 bike_id = Some(
                     text.trim()
                         .parse::<Uuid>()
@@ -190,7 +182,7 @@ async fn import_files(
                 );
             }
             Some("unassigned") => {
-                let text = field.text().await.map_err(multipart_error)?;
+                let text = field.text().await.map_err(ApiError::multipart)?;
                 unassigned = match text.trim() {
                     "true" => true,
                     "false" => false,

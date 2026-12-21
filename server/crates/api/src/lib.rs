@@ -73,29 +73,44 @@ pub struct AppState {
     pub integrations: std::sync::Arc<integrations::Integrations>,
 }
 
+/// What the app is put together from.
+pub struct AppParts {
+    pub db: sqlx::PgPool,
+    pub mailer: mail::Mailer,
+    /// See [`AppState::cookie_secure`].
+    pub cookie_secure: bool,
+    pub imports: config::ImportConfig,
+    pub integrations: integrations::Integrations,
+    /// Where the web app runs, for links in emails.
+    pub web_url: Option<String>,
+    /// How often service rules are checked for reminders.
+    pub reminder_check_every: std::time::Duration,
+}
+
 impl AppState {
-    /// The state with a job client for `imports` (not started: call
-    /// `jobs.start()` to also work jobs on this machine).
-    pub fn new(
-        db: sqlx::PgPool,
-        mailer: mail::Mailer,
-        cookie_secure: bool,
-        imports: config::ImportConfig,
-        integrations: integrations::Integrations,
-        web_url: Option<String>,
-        reminder_check_every: std::time::Duration,
-    ) -> Result<Self, riverqueue::Error> {
+    /// The state with a job client (not started: call `jobs.start()` to
+    /// also work jobs on this machine).
+    pub fn new(parts: AppParts) -> Result<Self, riverqueue::Error> {
+        let AppParts {
+            db,
+            mailer,
+            cookie_secure,
+            imports,
+            integrations,
+            web_url,
+            reminder_check_every,
+        } = parts;
         let imports = std::sync::Arc::new(imports);
         let integrations = std::sync::Arc::new(integrations);
         Ok(Self {
-            jobs: jobs::client(
-                db.clone(),
-                imports.clone(),
-                integrations.clone(),
-                mailer.clone(),
+            jobs: jobs::client(jobs::JobParts {
+                db: db.clone(),
+                imports: imports.clone(),
+                integrations: integrations.clone(),
+                mailer: mailer.clone(),
                 web_url,
                 reminder_check_every,
-            )?,
+            })?,
             db,
             mailer,
             cookie_secure,

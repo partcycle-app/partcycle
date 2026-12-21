@@ -6,7 +6,9 @@
 
 use axum::{
     Json,
-    extract::{FromRequest, FromRequestParts, Request, rejection::JsonRejection},
+    extract::{
+        FromRequest, FromRequestParts, Request, multipart::MultipartError, rejection::JsonRejection,
+    },
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -74,6 +76,15 @@ impl ApiError {
     /// 409 with the given code.
     pub fn conflict(code: &'static str) -> Self {
         Self::new(StatusCode::CONFLICT, code)
+    }
+
+    /// A multipart body that cannot be read, or is larger than allowed.
+    pub fn multipart(err: MultipartError) -> Self {
+        if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            Self::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large")
+        } else {
+            Self::new(StatusCode::BAD_REQUEST, "malformed_body")
+        }
     }
 
     /// A broken rule of the domain: 409 where the request is fine but the

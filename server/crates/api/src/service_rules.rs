@@ -505,16 +505,17 @@ struct UpdateRule {
 }
 
 /// A rule with its component's type and subtype, as `update_rule` reads it.
-type StoredRule = (
-    ComponentType,
-    Option<String>,
-    ServiceKind,
-    Option<i64>,
-    Option<i32>,
-    Option<i32>,
-    bool,
-    OffsetDateTime,
-);
+#[derive(sqlx::FromRow)]
+struct StoredRule {
+    #[sqlx(flatten)]
+    part: PartKind,
+    kind: ServiceKind,
+    interval_distance: Option<i64>,
+    interval_moving_time: Option<i32>,
+    interval_days: Option<i32>,
+    notify: bool,
+    starts_at: OffsetDateTime,
+}
 
 /// Update a service rule (JSON merge patch).
 #[utoipa::path(
@@ -537,7 +538,7 @@ async fn update_rule(
     JsonBody(req): JsonBody<UpdateRule>,
 ) -> Result<Json<ServiceRule>, ApiError> {
     let mut tx = state.db.begin().await?;
-    let (r#type, subtype, mut kind, distance, moving_time, days, mut notify, mut starts_at): StoredRule = sqlx::query_as(
+    let stored: StoredRule = sqlx::query_as(
         "SELECT c.type, c.subtype, r.kind, r.interval_distance, r.interval_moving_time,
                 r.interval_days,
                 r.notify, r.starts_at
@@ -550,24 +551,20 @@ async fn update_rule(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(ApiError::not_found)?;
-    if let Some(k) = req.kind {
-        k.check_allowed(&PartKind { r#type, subtype })
+    if let Some(kind) = req.kind {
+        kind.check_allowed(&stored.part)
             .map_err(ApiError::violation)?;
-        kind = k;
     }
+    let kind = req.kind.unwrap_or(stored.kind);
     let intervals = Intervals {
-        distance: req.interval_distance.unwrap_or(distance),
-        moving_time: req.interval_moving_time.unwrap_or(moving_time),
-        days: req.interval_days.unwrap_or(days),
+        distance: req.interval_distance.unwrap_or(stored.interval_distance),
+        moving_time: req
+            .interval_moving_time
+            .unwrap_or(stored.interval_moving_time),
+        days: req.interval_days.unwrap_or(stored.interval_days),
     }
     .validate_for(kind)
     .map_err(ApiError::violation)?;
-    if let Some(n) = req.notify {
-        notify = n;
-    }
-    if let Some(at) = req.starts_at {
-        starts_at = at.0;
-    }
     sqlx::query(
         "UPDATE service_rule
          SET kind = $2, interval_distance = $3, interval_moving_time = $4, interval_days = $5,
@@ -585,8 +582,8 @@ async fn update_rule(
     .bind(intervals.distance)
     .bind(intervals.moving_time)
     .bind(intervals.days)
-    .bind(notify)
-    .bind(starts_at)
+    .bind(req.notify.unwrap_or(stored.notify))
+    .bind(req.starts_at.map_or(stored.starts_at, |at| at.0))
     .execute(&mut *tx)
     .await
     .map_err(rule_error)?;

@@ -76,7 +76,7 @@ pub struct SubtypeOverride {
 }
 
 /// A place on a parent component that takes one component of one type.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
 pub struct Slot {
     /// Unique within the parent type, e.g. `bearing_left`.
     #[schema(example = "bearing_left")]
@@ -94,14 +94,13 @@ pub struct Slot {
     pub bike_types: Option<Vec<BikeType>>,
 }
 
-/// A `slot` row: parent type, key, child type, interface kinds, bike types.
-type SlotRow = (
-    ComponentType,
-    String,
-    ComponentType,
-    Vec<InterfaceKind>,
-    Option<Vec<BikeType>>,
-);
+/// A slot with the component type that has it.
+#[derive(sqlx::FromRow)]
+struct SlotRow {
+    parent_type: ComponentType,
+    #[sqlx(flatten)]
+    slot: Slot,
+}
 
 /// List component types.
 ///
@@ -121,7 +120,7 @@ async fn list_component_types(
             .fetch_all(&state.db)
             .await?;
     let slots: Vec<SlotRow> = sqlx::query_as(
-        "SELECT parent_type, key, child_type, interface_kinds, bike_types FROM slot
+        "SELECT parent_type, key, child_type AS component_type, interface_kinds, bike_types FROM slot
          ORDER BY parent_type, position",
     )
     .fetch_all(&state.db)
@@ -135,13 +134,8 @@ async fn list_component_types(
     .fetch_all(&state.db)
     .await?;
     let mut by_parent: HashMap<ComponentType, Vec<Slot>> = HashMap::new();
-    for (parent, key, component_type, interface_kinds, bike_types) in slots {
-        by_parent.entry(parent).or_default().push(Slot {
-            key,
-            component_type,
-            interface_kinds,
-            bike_types,
-        });
+    for row in slots {
+        by_parent.entry(row.parent_type).or_default().push(row.slot);
     }
     let types = rows
         .into_iter()

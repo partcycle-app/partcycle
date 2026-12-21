@@ -161,7 +161,7 @@ pub struct CatalogItem {
     pub service_intervals: Vec<ServiceInterval>,
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, ToSchema)]
 pub struct Interface {
     /// `null` for the part itself, else a slot of its component type.
     #[schema(example = json!(null))]
@@ -210,10 +210,18 @@ const ITEM_COLUMNS: &str = "ci.id, ci.type, ci.subtype, ci.brand, ci.model, ci.m
 /// Entries a user sees: verified ones and their own suggestions.
 const VISIBLE: &str = "(ci.verified OR ci.suggested_by = $1)";
 
+/// An interface with the item that has it.
+#[derive(sqlx::FromRow)]
+struct InterfaceRow {
+    catalog_item_id: Uuid,
+    #[sqlx(flatten)]
+    interface: Interface,
+}
+
 /// Adds interfaces and intervals to the rows, keeping their order.
 async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<CatalogItem>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let interfaces: Vec<(Uuid, Option<String>, InterfaceKind, String)> = sqlx::query_as(
+    let interfaces: Vec<InterfaceRow> = sqlx::query_as(
         "SELECT i.catalog_item_id, i.slot, i.kind, i.standard
          FROM catalog_item_interface i
          JOIN interface_kind k ON k.key = i.kind
@@ -235,12 +243,12 @@ async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<Catal
     .await?;
 
     let mut by_item: HashMap<Uuid, (Vec<Interface>, Vec<ServiceInterval>)> = HashMap::new();
-    for (id, slot, kind, standard) in interfaces {
-        by_item.entry(id).or_default().0.push(Interface {
-            slot,
-            kind,
-            standard,
-        });
+    for row in interfaces {
+        by_item
+            .entry(row.catalog_item_id)
+            .or_default()
+            .0
+            .push(row.interface);
     }
     for row in intervals {
         by_item

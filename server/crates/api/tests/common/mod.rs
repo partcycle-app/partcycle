@@ -9,7 +9,7 @@ pub mod intervals;
 use std::sync::{Arc, Mutex};
 
 use api::{
-    AppState,
+    AppParts, AppState,
     config::ImportConfig,
     integrations::Integrations,
     mail::{Email, Mailer},
@@ -82,15 +82,15 @@ impl Client {
         let spool = tempfile::tempdir().unwrap();
         let mut imports = ImportConfig::with_spool_dir(spool.path().to_owned());
         change(&mut imports);
-        let state = AppState::new(
-            db.clone(),
+        let state = AppState::new(AppParts {
+            db: db.clone(),
             mailer,
-            true,
+            cookie_secure: true,
             imports,
             integrations,
-            Some(WEB_URL.to_owned()),
-            api::reminders::DEFAULT_CHECK_EVERY,
-        )
+            web_url: Some(WEB_URL.to_owned()),
+            reminder_check_every: api::reminders::DEFAULT_CHECK_EVERY,
+        })
         .unwrap();
         Self {
             app: routes::router(state.clone()),

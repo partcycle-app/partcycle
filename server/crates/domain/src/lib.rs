@@ -20,6 +20,7 @@ pub mod deferral;
 pub mod error;
 pub mod measurement;
 pub mod part;
+pub mod ride;
 pub mod rule;
 pub mod service;
 pub mod timestamp;
