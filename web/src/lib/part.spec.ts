@@ -187,7 +187,7 @@ describe('logEntry', () => {
 describe('wearGauge', () => {
 	const chain = {
 		kind: 'chain_elongation' as const,
-		unit: 'percent',
+		unit: 'percent' as const,
 		direction: 'grows' as const,
 		new_value: 0,
 		limit: 0.5,
@@ -211,7 +211,7 @@ describe('wearGauge', () => {
 		const pads = {
 			...chain,
 			kind: 'pad_thickness' as const,
-			unit: 'mm',
+			unit: 'mm' as const,
 			direction: 'shrinks' as const,
 			new_value: null,
 			limit: 0.5,

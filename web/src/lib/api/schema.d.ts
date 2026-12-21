@@ -1350,7 +1350,7 @@ export interface components {
 			/** @description Stable identifier, e.g. `chain` or `rear_wheel`. */
 			key: components['schemas']['ComponentType'];
 			/** @description Activity types that count towards usage. */
-			counted_activity_types: string[];
+			counted_activity_types: components['schemas']['ActivityType'][];
 			/**
 			 * @description Places on a component of this type where other components are
 			 *     mounted, in display order. Each holds one component at a time.
@@ -1776,6 +1776,17 @@ export interface components {
 			notes?: string | null;
 			retired_at?: components['schemas']['Timestamp'] | null;
 		};
+		/**
+		 * @description Why a file or ride was not imported.
+		 * @enum {string}
+		 */
+		FileCode:
+			| 'unsupported_file'
+			| 'invalid_file'
+			| 'no_timestamps'
+			| 'file_too_large'
+			| 'invalid_values'
+			| 'not_a_ride';
 		FileResult: {
 			/**
 			 * @description File name as uploaded.
@@ -1793,11 +1804,7 @@ export interface components {
 			 * @description The entry in the "to resolve" list (`conflict`).
 			 */
 			conflict_id?: string | null;
-			/**
-			 * @description Why it failed or was skipped: `unsupported_file`, `invalid_file`,
-			 *     `no_timestamps`, `file_too_large`, `invalid_values`, `not_a_ride`.
-			 */
-			code?: string | null;
+			code?: components['schemas']['FileCode'] | null;
 		};
 		/** @description Multipart form of an upload. */
 		ImportFiles: {
@@ -2111,11 +2118,8 @@ export interface components {
 			 * @example 0.35
 			 */
 			value: number;
-			/**
-			 * @description `percent` or `mm`, fixed per kind.
-			 * @example percent
-			 */
-			unit: string;
+			/** @description Fixed per kind. */
+			unit: components['schemas']['MeasurementUnit'];
 			/**
 			 * @description How it was measured, e.g. `checker_tool`, `reference_chain` or `caliper`.
 			 * @example reference_chain
@@ -2127,10 +2131,15 @@ export interface components {
 		};
 		/**
 		 * @description What is measured. Each kind belongs to one component type and has a
-		 *     fixed unit.
+		 *     fixed unit. Table `measurement_kind` holds the same keys.
 		 * @enum {string}
 		 */
 		MeasurementKind: 'chain_elongation' | 'tread_depth' | 'pad_thickness' | 'rotor_thickness';
+		/**
+		 * @description The unit of a measurement kind.
+		 * @enum {string}
+		 */
+		MeasurementUnit: 'percent' | 'mm';
 		/** @enum {string} */
 		Method: 'oauth' | 'api_key';
 		/** @description One interval during which a component hung on a parent. */
@@ -2473,7 +2482,7 @@ export interface components {
 				/** @description Stable identifier, e.g. `chain` or `rear_wheel`. */
 				key: components['schemas']['ComponentType'];
 				/** @description Activity types that count towards usage. */
-				counted_activity_types: string[];
+				counted_activity_types: components['schemas']['ActivityType'][];
 				/**
 				 * @description Places on a component of this type where other components are
 				 *     mounted, in display order. Each holds one component at a time.
@@ -2599,11 +2608,8 @@ export interface components {
 				 * @example 0.35
 				 */
 				value: number;
-				/**
-				 * @description `percent` or `mm`, fixed per kind.
-				 * @example percent
-				 */
-				unit: string;
+				/** @description Fixed per kind. */
+				unit: components['schemas']['MeasurementUnit'];
 				/**
 				 * @description How it was measured, e.g. `checker_tool`, `reference_chain` or `caliper`.
 				 * @example reference_chain
@@ -3354,11 +3360,7 @@ export interface components {
 		 */
 		Wear: {
 			kind: components['schemas']['MeasurementKind'];
-			/**
-			 * @description `percent` or `mm`.
-			 * @example percent
-			 */
-			unit: string;
+			unit: components['schemas']['MeasurementUnit'];
 			direction: components['schemas']['WearDirection'];
 			/**
 			 * Format: double
@@ -3410,8 +3412,7 @@ export interface components {
 			 * @description The wear limit it reached, in `unit`.
 			 */
 			limit: number;
-			/** @description `mm` or `percent`. */
-			unit: string;
+			unit: components['schemas']['MeasurementUnit'];
 		};
 	};
 	responses: never;

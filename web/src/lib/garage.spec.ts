@@ -75,7 +75,7 @@ describe('taskTitle', () => {
 		expect(taskTitle('sealant_refresh', 'Rear tire')).toBe('Top up sealant in Rear tire');
 		expect(taskTitle('sealant_refresh', null)).toBe('Top up sealant');
 		expect(taskTitle('brake_bleed', null)).toBe('Bleed brakes');
-		expect(taskTitle('true_wheel', 'Rear wheel')).toBe('True wheel Rear wheel');
+		expect(taskTitle('hub_service', 'Rear wheel')).toBe('Hub service Rear wheel');
 	});
 });
 

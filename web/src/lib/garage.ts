@@ -3,6 +3,7 @@ import { daysBetween, formatDistance, formatHours, type UnitSystem } from './for
 
 type Bike = components['schemas']['Bike'];
 type Component = components['schemas']['Component'];
+type ServiceKind = components['schemas']['ServiceKind'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 export type Status = 'ok' | 'soon' | 'due';
@@ -41,20 +42,26 @@ export interface Garage {
  * Task titles per service kind. `{part}` is the component's name; rules on a
  * bike itself have no part (the bike's name is in the detail line).
  */
-const titles: Record<string, string> = {
+const titles: Record<ServiceKind, string> = {
 	wax: 'Wax {part}',
 	lube: 'Lube {part}',
 	clean: 'Clean {part}',
 	sealant_refresh: 'Top up sealant in {part}',
 	brake_bleed: 'Bleed brakes',
+	pad_check: 'Pad check {part}',
+	check: 'Check {part}',
+	replace: 'Replace {part}',
+	truing: 'Truing {part}',
+	hub_service: 'Hub service {part}',
+	freehub_service: 'Freehub service {part}',
+	overhaul: 'Overhaul {part}',
 	lower_leg_service: 'Service lower legs of {part}',
 	air_can_service: 'Service air can of {part}',
 	damper_service: 'Full service {part}'
 };
 
-export function taskTitle(kind: string, part: string | null): string {
-	const words = kind.replaceAll('_', ' ');
-	const template = titles[kind] ?? `${words.charAt(0).toUpperCase()}${words.slice(1)} {part}`;
+export function taskTitle(kind: ServiceKind, part: string | null): string {
+	const template = titles[kind];
 	if (part === null) {
 		return template.replace(/\s*(in )?\{part\}/, '');
 	}

@@ -6,6 +6,7 @@ type BikeDetail = components['schemas']['BikeDetail'];
 type Component = components['schemas']['Component'];
 type ComponentNode = components['schemas']['ComponentNode'];
 type ComponentType = components['schemas']['ComponentType'];
+type ServiceKind = components['schemas']['ServiceKind'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 /** Groups of the part tree, in their default order (docs/design-system.md). */
@@ -79,7 +80,7 @@ export function partLabel(type: ComponentType, slot: string | null): string {
 }
 
 /** What a rule asks for, short: "Wax", "Top up sealant", "Bleed brakes". */
-export function ruleAction(kind: string): string {
+export function ruleAction(kind: ServiceKind): string {
 	return taskTitle(kind, null);
 }
 
@@ -94,7 +95,7 @@ export interface PartRow {
 	/** The rule that decides the status, `null` for parts without rules. */
 	ruleId: string | null;
 	/** Service kind of that rule, for "Log service" with it preselected. */
-	kind: string | null;
+	kind: ServiceKind | null;
 	/** The bike itself (rules on the frame) has no part page of its own. */
 	isBike: boolean;
 	/** Gets maintenance; a rigid fork only has swap and unmount. */
