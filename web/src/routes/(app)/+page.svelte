@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { BicycleIcon, CaretRightIcon, PlusIcon, StackIcon, UserIcon } from 'phosphor-svelte';
+	import {
+		BicycleIcon,
+		CaretRightIcon,
+		PlusIcon,
+		StackIcon,
+		UploadSimpleIcon,
+		UserIcon
+	} from 'phosphor-svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { StatusChip, StatusIcon } from '#lib/components/status/index.js';
 	import type { PageProps } from './$types';
@@ -91,6 +98,14 @@
 			</p>
 			<Button href={resolve('/(app)/bikes/new')} size="lg" class="mt-2 w-full max-w-sm">
 				<PlusIcon aria-hidden="true" /> Add bike
+			</Button>
+			<Button
+				href={resolve('/(app)/rides/import')}
+				variant="outline"
+				size="lg"
+				class="w-full max-w-sm"
+			>
+				<UploadSimpleIcon aria-hidden="true" /> Import Strava export
 			</Button>
 		</section>
 	{:else}
