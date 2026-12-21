@@ -25,20 +25,21 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(snooze_notification, unsnooze_notification))
 }
 
-/// The user behind a request: the session, else the link `token` of the
-/// notification `id`.
+/// The user behind a request: the link `token` of the notification `id`
+/// if one is sent, else the session. The token comes first, so an email
+/// link still works in a browser whose session expired or belongs to
+/// someone else.
 async fn user(
     state: &AppState,
-    auth: Option<CurrentUser>,
+    auth: Result<CurrentUser, ApiError>,
     id: Uuid,
     token: Option<&str>,
 ) -> Result<Uuid, ApiError> {
-    match (auth, token) {
-        (Some(auth), _) => Ok(auth.user_id),
-        (None, Some(token)) if !token.is_empty() => snooze::link_token_user(&state.db, id, token)
+    match token.filter(|token| !token.is_empty()) {
+        Some(token) => snooze::link_token_user(&state.db, id, token)
             .await?
             .ok_or(ApiError::Unauthenticated),
-        (None, _) => Err(ApiError::Unauthenticated),
+        None => auth.map(|auth| auth.user_id),
     }
 }
 
@@ -88,7 +89,7 @@ struct TokenQuery {
 )]
 async fn get_notification(
     State(state): State<AppState>,
-    auth: Option<CurrentUser>,
+    auth: Result<CurrentUser, ApiError>,
     IdPath(id): IdPath,
     QueryParams(query): QueryParams<TokenQuery>,
 ) -> Result<Json<NotificationView>, ApiError> {
@@ -127,7 +128,7 @@ async fn get_notification(
 )]
 async fn unsnooze_notification(
     State(state): State<AppState>,
-    auth: Option<CurrentUser>,
+    auth: Result<CurrentUser, ApiError>,
     IdPath(id): IdPath,
     QueryParams(query): QueryParams<TokenQuery>,
 ) -> Result<StatusCode, ApiError> {
@@ -194,7 +195,7 @@ pub struct SnoozedNotification {
 )]
 async fn snooze_notification(
     State(state): State<AppState>,
-    auth: Option<CurrentUser>,
+    auth: Result<CurrentUser, ApiError>,
     IdPath(id): IdPath,
     JsonBody(req): JsonBody<SnoozeRequest>,
 ) -> Result<Json<SnoozedNotification>, ApiError> {
