@@ -67,7 +67,7 @@ pub async fn snooze(
     if until < now + MIN_DELAY || until > now + MAX_DELAY {
         return Ok(Err(SnoozeError::InvalidUntil));
     }
-    let row: Option<(String, SqlJson<Notification>, Option<OffsetDateTime>)> = sqlx::query_as(
+    let row: Option<(Kind, SqlJson<Notification>, Option<OffsetDateTime>)> = sqlx::query_as(
         "SELECT kind, content, resurfaced_at FROM notification
          WHERE id = $1 AND user_id = $2
          FOR UPDATE",
@@ -78,9 +78,6 @@ pub async fn snooze(
     .await?;
     let Some((kind, SqlJson(content), resurfaced_at)) = row else {
         return Ok(Err(SnoozeError::NotFound));
-    };
-    let Some(kind) = Kind::ALL.into_iter().find(|k| k.as_str() == kind) else {
-        return Ok(Err(SnoozeError::NotSnoozable));
     };
     if !kind.snoozable() {
         return Ok(Err(SnoozeError::NotSnoozable));

@@ -20,7 +20,7 @@ use crate::{
     fields::Timestamp,
     notifications::{Notification, Notifier, PartWorn, part_worn::WornItem},
     reminders::places,
-    services::MeasurementKind,
+    services::{MeasurementKind, MeasurementUnit},
 };
 
 /// The limit for `kind` on `component_id`: its own, else the maker default
@@ -141,7 +141,7 @@ async fn items(
                 measurement: kind,
                 value,
                 limit,
-                unit: kind.unit().to_owned(),
+                unit: kind.unit(),
             }
         })
         .collect())
@@ -227,9 +227,7 @@ pub struct WearValue {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Wear {
     pub kind: MeasurementKind,
-    /// `percent` or `mm`.
-    #[schema(example = "percent")]
-    pub unit: String,
+    pub unit: MeasurementUnit,
     pub direction: WearDirection,
     /// Value of a new part where it is fixed (`0` for chain elongation),
     /// else `null`: then `first` is the best start of the bar.
@@ -283,7 +281,7 @@ pub(crate) async fn summary(
         let worn = matches!((&latest, limit), (Some(l), Some(lim)) if kind.worn(l.value, lim));
         out.push(Wear {
             kind,
-            unit: kind.unit().to_owned(),
+            unit: kind.unit(),
             direction: kind.direction(),
             new_value: kind.new_value(),
             limit,

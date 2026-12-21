@@ -33,8 +33,9 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 /// What kind of bike it is; clients draw the matching outline.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum BikeType {
     Road,
     Gravel,
@@ -59,18 +60,6 @@ impl BikeType {
             Self::Hardtail => "hardtail",
             Self::FullSuspension => "full_suspension",
         }
-    }
-
-    fn parse(raw: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|t| t.as_str() == raw)
-    }
-
-    pub(crate) fn from_db(raw: &str) -> Result<Self, ApiError> {
-        Self::parse(raw).ok_or_else(|| {
-            ApiError::Internal(anyhow::anyhow!(
-                "bike type {raw:?} in the database is unknown to the code"
-            ))
-        })
     }
 }
 
@@ -123,17 +112,13 @@ struct BikeRow {
     retired_at: Option<OffsetDateTime>,
     notes: Option<String>,
     created_at: OffsetDateTime,
-    bike_type: Option<String>,
+    bike_type: Option<BikeType>,
     is_default: bool,
 }
 
 impl BikeRow {
-    fn into_bike(self, usage: Usage) -> Result<Bike, ApiError> {
-        let bike_type = self
-            .bike_type
-            .map(|t| BikeType::parse(&t).ok_or_else(|| anyhow::anyhow!("unknown bike type {t:?}")))
-            .transpose()?;
-        Ok(Bike {
+    fn into_bike(self, usage: Usage) -> Bike {
+        Bike {
             id: self.id,
             name: self.name,
             brand: self.brand,
@@ -145,10 +130,10 @@ impl BikeRow {
             retired_at: self.retired_at.map(Timestamp),
             notes: self.notes,
             created_at: self.created_at.into(),
-            bike_type,
+            bike_type: self.bike_type,
             is_default: self.is_default,
             usage,
-        })
+        }
     }
 }
 
@@ -170,7 +155,7 @@ async fn load_bike(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<Bik
         .unwrap_or_default();
     let components = mounted_tree(db, user_id, id).await?;
     Ok(BikeDetail {
-        bike: row.into_bike(usage)?,
+        bike: row.into_bike(usage),
         components,
     })
 }
@@ -222,7 +207,7 @@ async fn set_bike_type(
                AND NOT COALESCE($2 = ANY (s.bike_types), false))",
     )
     .bind(id)
-    .bind(bike_type.map(BikeType::as_str))
+    .bind(bike_type)
     .fetch_one(&mut *db)
     .await?;
     if in_use {
@@ -233,7 +218,7 @@ async fn set_bike_type(
          ON CONFLICT (component_id) DO UPDATE SET bike_type = EXCLUDED.bike_type",
     )
     .bind(id)
-    .bind(bike_type.map(BikeType::as_str))
+    .bind(bike_type)
     .execute(&mut *db)
     .await?;
     Ok(())
@@ -293,7 +278,7 @@ async fn list_bikes(
             let u = usage.get(&row.id).copied().unwrap_or_default();
             row.into_bike(u)
         })
-        .collect::<Result<_, _>>()?;
+        .collect();
     Ok(Json(Page::new(bikes, limit, |b| b.id.to_string())))
 }
 

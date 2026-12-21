@@ -27,7 +27,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool, types::Json as SqlJson};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{Integrations, Provider, Service, UpstreamError, linked};
+use super::{ConnectionStatus, Integrations, Provider, Service, UpstreamError, linked};
 use crate::{
     activities::{self, Clash, NewActivity},
     conflicts,
@@ -265,7 +265,7 @@ async fn sync_from(
         return Ok(None);
     };
     let (status, history_from, without_gear, synced_at): (
-        String,
+        ConnectionStatus,
         Option<Date>,
         Option<Uuid>,
         Option<OffsetDateTime>,
@@ -281,7 +281,7 @@ async fn sync_from(
 
     let gear = service.gear(&linked).await?;
     store_gear(db, provider, user_id, &gear).await?;
-    if status != "active" {
+    if status != ConnectionStatus::Active {
         // Waiting for the mapping: only the gear is needed.
         return Ok(Some(Report::default()));
     }
@@ -515,7 +515,7 @@ async fn update(
     )
     .bind(id)
     .bind(bike)
-    .bind(new.r#type.as_str())
+    .bind(new.r#type)
     .bind(&new.name)
     .bind(new.distance)
     .bind(new.moving_time)

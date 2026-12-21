@@ -261,22 +261,14 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(webhooks::receive_webhook))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum Method {
     /// Through our OAuth app.
     Oauth,
     /// With the user's personal API key.
     ApiKey,
-}
-
-impl Method {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Oauth => "oauth",
-            Self::ApiKey => "api_key",
-        }
-    }
 }
 
 /// A linked account.
@@ -310,8 +302,9 @@ pub struct Connection {
     pub gear: Vec<ProviderBike>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum ConnectionStatus {
     /// Linked; map the gear with `POST /v1/integrations/{provider}/setup`
     /// to start importing.
@@ -344,10 +337,10 @@ pub struct ProviderBike {
 struct ConnectionRow {
     account_id: String,
     account_name: Option<String>,
-    method: String,
+    method: Method,
     scope: Option<String>,
     connected_at: time::OffsetDateTime,
-    status: String,
+    status: ConnectionStatus,
     history_from: Option<time::Date>,
     without_gear_bike_id: Option<Uuid>,
     synced_at: Option<time::OffsetDateTime>,
@@ -362,18 +355,10 @@ impl ConnectionRow {
             provider,
             account_id: self.account_id,
             account_name: self.account_name,
-            method: if self.method == "api_key" {
-                Method::ApiKey
-            } else {
-                Method::Oauth
-            },
+            method: self.method,
             scope: self.scope,
             connected_at: self.connected_at.into(),
-            status: if self.status == "active" {
-                ConnectionStatus::Active
-            } else {
-                ConnectionStatus::Setup
-            },
+            status: self.status,
             history_from: self.history_from.map(Day),
             without_gear_bike_id: self.without_gear_bike_id,
             synced_at: self.synced_at.map(Into::into),
@@ -460,7 +445,7 @@ pub async fn linked(
     provider: Provider,
     user_id: Uuid,
 ) -> anyhow::Result<Option<Linked>> {
-    let row: Option<(String, String, Vec<u8>)> = sqlx::query_as(
+    let row: Option<(String, Method, Vec<u8>)> = sqlx::query_as(
         "SELECT account_id, method, secret FROM integration
          WHERE user_id = $1 AND provider = $2",
     )
@@ -472,10 +457,9 @@ pub async fn linked(
         return Ok(None);
     };
     let secret = String::from_utf8(cipher.open(&secret, user_id.as_bytes())?)?;
-    let (method, credentials) = if method == "api_key" {
-        (Method::ApiKey, Credentials::ApiKey(secret))
-    } else {
-        (Method::Oauth, Credentials::Token(secret))
+    let credentials = match method {
+        Method::ApiKey => Credentials::ApiKey(secret),
+        Method::Oauth => Credentials::Token(secret),
     };
     Ok(Some(Linked {
         account_id,
@@ -761,7 +745,7 @@ async fn link(
     .bind(provider.as_str())
     .bind(&account.id)
     .bind(&account.name)
-    .bind(method.as_str())
+    .bind(method)
     .bind(&sealed)
     .bind(&scope)
     .execute(&mut *tx)

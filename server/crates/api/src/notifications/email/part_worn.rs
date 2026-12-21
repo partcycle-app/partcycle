@@ -20,12 +20,9 @@ pub(super) fn mail(worn: &PartWorn, snooze: Option<&str>) -> Mail {
             Some(bike) => format!("{} on {}", item.component, bike),
             None => item.component.clone(),
         };
-        let unit = match item.measurement.unit() {
-            "percent" => " %",
-            _ => " mm",
-        };
+        let unit = item.unit.symbol();
         body.push_str(&format!(
-            "- {}: {} {}{unit} (limit {}{unit})\n",
+            "- {}: {} {} {unit} (limit {} {unit})\n",
             one_line(&place),
             item.measurement.as_str().replace('_', " "),
             item.value,
@@ -55,7 +52,7 @@ mod tests {
             measurement: crate::services::MeasurementKind::PadThickness,
             value: 0.4,
             limit: 0.5,
-            unit: "mm".into(),
+            unit: crate::services::MeasurementUnit::Mm,
         };
         let mail = mail(&PartWorn { items: vec![item] }, None);
         assert_eq!(mail.subject, "Worn out: Front pads");

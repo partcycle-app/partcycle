@@ -3552,7 +3552,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit.",
+              "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit. Table `measurement_kind` holds the same keys.",
               "enum": [
                 "chain_elongation",
                 "tread_depth",
@@ -6244,7 +6244,7 @@
           "counted_activity_types": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ActivityType"
             },
             "description": "Activity types that count towards usage."
           },
@@ -7210,6 +7210,18 @@
           }
         }
       },
+      "FileCode": {
+        "type": "string",
+        "description": "Why a file or ride was not imported.",
+        "enum": [
+          "unsupported_file",
+          "invalid_file",
+          "no_timestamps",
+          "file_too_large",
+          "invalid_values",
+          "not_a_ride"
+        ]
+      },
       "FileResult": {
         "type": "object",
         "required": [
@@ -7242,11 +7254,15 @@
             "description": "The entry in the \"to resolve\" list (`conflict`)."
           },
           "code": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why it failed or was skipped: `unsupported_file`, `invalid_file`,\n`no_timestamps`, `file_too_large`, `invalid_values`, `not_a_ride`."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileCode",
+                "description": "Why it failed or was skipped."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -8036,9 +8052,8 @@
             "example": 0.35
           },
           "unit": {
-            "type": "string",
-            "description": "`percent` or `mm`, fixed per kind.",
-            "example": "percent"
+            "$ref": "#/components/schemas/MeasurementUnit",
+            "description": "Fixed per kind."
           },
           "tool": {
             "type": [
@@ -8064,12 +8079,20 @@
       },
       "MeasurementKind": {
         "type": "string",
-        "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit.",
+        "description": "What is measured. Each kind belongs to one component type and has a\nfixed unit. Table `measurement_kind` holds the same keys.",
         "enum": [
           "chain_elongation",
           "tread_depth",
           "pad_thickness",
           "rotor_thickness"
+        ]
+      },
+      "MeasurementUnit": {
+        "type": "string",
+        "description": "The unit of a measurement kind.",
+        "enum": [
+          "percent",
+          "mm"
         ]
       },
       "Method": {
@@ -9016,7 +9039,7 @@
                 "counted_activity_types": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/ActivityType"
                   },
                   "description": "Activity types that count towards usage."
                 },
@@ -9325,9 +9348,8 @@
                   "example": 0.35
                 },
                 "unit": {
-                  "type": "string",
-                  "description": "`percent` or `mm`, fixed per kind.",
-                  "example": "percent"
+                  "$ref": "#/components/schemas/MeasurementUnit",
+                  "description": "Fixed per kind."
                 },
                 "tool": {
                   "type": [
@@ -11180,9 +11202,7 @@
             "$ref": "#/components/schemas/MeasurementKind"
           },
           "unit": {
-            "type": "string",
-            "description": "`percent` or `mm`.",
-            "example": "percent"
+            "$ref": "#/components/schemas/MeasurementUnit"
           },
           "direction": {
             "$ref": "#/components/schemas/WearDirection"
@@ -11298,8 +11318,7 @@
             "description": "The wear limit it reached, in `unit`."
           },
           "unit": {
-            "type": "string",
-            "description": "`mm` or `percent`."
+            "$ref": "#/components/schemas/MeasurementUnit"
           }
         }
       }

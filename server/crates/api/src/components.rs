@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
+    activities::ActivityType,
     auth::CurrentUser,
     bikes::BikeType,
     catalog::InterfaceKind,
@@ -113,7 +114,7 @@ pub struct ComponentTypeEntry {
     /// Stable identifier, e.g. `chain` or `rear_wheel`.
     pub key: ComponentType,
     /// Activity types that count towards usage.
-    pub counted_activity_types: Vec<String>,
+    pub counted_activity_types: Vec<ActivityType>,
     /// Places on a component of this type where other components are
     /// mounted, in display order. Each holds one component at a time.
     pub slots: Vec<Slot>,
@@ -166,8 +167,8 @@ type SlotRow = (
     ComponentType,
     String,
     ComponentType,
-    Vec<String>,
-    Option<Vec<String>>,
+    Vec<InterfaceKind>,
+    Option<Vec<BikeType>>,
 );
 
 /// List component types.
@@ -183,7 +184,7 @@ async fn list_component_types(
     State(state): State<AppState>,
     _auth: CurrentUser,
 ) -> Result<Json<Page<ComponentTypeEntry>>, ApiError> {
-    let rows: Vec<(ComponentType, Vec<String>)> =
+    let rows: Vec<(ComponentType, Vec<ActivityType>)> =
         sqlx::query_as("SELECT key, counted_activity_types FROM component_type ORDER BY key")
             .fetch_all(&state.db)
             .await?;
@@ -206,18 +207,8 @@ async fn list_component_types(
         by_parent.entry(parent).or_default().push(Slot {
             key,
             component_type,
-            interface_kinds: interface_kinds
-                .iter()
-                .map(|k| InterfaceKind::from_db(k))
-                .collect::<Result<_, _>>()?,
-            bike_types: bike_types
-                .map(|types| {
-                    types
-                        .iter()
-                        .map(|t| BikeType::from_db(t))
-                        .collect::<Result<_, _>>()
-                })
-                .transpose()?,
+            interface_kinds,
+            bike_types,
         });
     }
     let types = rows

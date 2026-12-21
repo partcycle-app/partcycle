@@ -78,9 +78,36 @@ pub struct FileResult {
     pub activity_id: Option<Uuid>,
     /// The entry in the "to resolve" list (`conflict`).
     pub conflict_id: Option<Uuid>,
-    /// Why it failed or was skipped: `unsupported_file`, `invalid_file`,
-    /// `no_timestamps`, `file_too_large`, `invalid_values`, `not_a_ride`.
-    pub code: Option<String>,
+    /// Why it failed or was skipped.
+    pub code: Option<FileCode>,
+}
+
+/// Why a file or ride was not imported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FileCode {
+    /// Not a FIT, GPX or TCX file.
+    UnsupportedFile,
+    /// Broken or not what it claims to be.
+    InvalidFile,
+    /// The track has no times, so the ride cannot be placed.
+    NoTimestamps,
+    FileTooLarge,
+    /// Implausible values, e.g. a negative distance.
+    InvalidValues,
+    /// A run, hike or other sport (`skipped`).
+    NotARide,
+}
+
+impl From<import::FileError> for FileCode {
+    fn from(err: import::FileError) -> Self {
+        match err {
+            import::FileError::Unsupported => Self::UnsupportedFile,
+            import::FileError::Invalid => Self::InvalidFile,
+            import::FileError::NoTimestamps => Self::NoTimestamps,
+            import::FileError::TooLarge => Self::FileTooLarge,
+        }
+    }
 }
 
 /// Counts per outcome and one entry per ride or unreadable file.
@@ -206,7 +233,7 @@ async fn import_files(
                 outcome: Outcome::Failed,
                 activity_id: None,
                 conflict_id: None,
-                code: Some(err.code().to_owned()),
+                code: Some(err.into()),
             }),
         }
     }
@@ -224,15 +251,15 @@ async fn store(
     results: &mut Vec<FileResult>,
 ) -> Result<(), ApiError> {
     for (n, summary) in parsed.activities.iter().enumerate() {
-        let result = |outcome, activity_id, code: Option<&str>| FileResult {
+        let result = |outcome, activity_id, code| FileResult {
             file: file.to_owned(),
             outcome,
             activity_id,
             conflict_id: None,
-            code: code.map(str::to_owned),
+            code,
         };
         let Some(r#type) = summary.r#type.map(ActivityType::from) else {
-            results.push(result(Outcome::Skipped, None, Some("not_a_ride")));
+            results.push(result(Outcome::Skipped, None, Some(FileCode::NotARide)));
             continue;
         };
         let external_id = parsed.external_id(n);
@@ -258,7 +285,7 @@ async fn store(
         }
         .validated();
         let Ok(new) = new else {
-            results.push(result(Outcome::Failed, None, Some("invalid_values")));
+            results.push(result(Outcome::Failed, None, Some(FileCode::InvalidValues)));
             continue;
         };
         match activities::find_clash(db, user_id, &new, None).await? {

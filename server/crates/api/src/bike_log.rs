@@ -105,9 +105,20 @@ pub enum LogEvent {
     },
 }
 
+/// The kind of a row of [`EVENTS_SQL`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+enum EventKind {
+    Service,
+    Measurement,
+    Mounted,
+    Unmounted,
+    Replaced,
+}
+
 #[derive(sqlx::FromRow)]
 struct EventRow {
-    kind: String,
+    kind: EventKind,
     at: OffsetDateTime,
     id: Uuid,
     component_id: Uuid,
@@ -233,19 +244,20 @@ async fn get_bike_log(
         .fetch_all(&mut *db)
         .await?;
 
-    let ids_of = |kind: &str| -> Vec<Uuid> {
+    let ids_of = |kind: EventKind| -> Vec<Uuid> {
         rows.iter()
             .filter(|r| r.kind == kind)
             .map(|r| r.id)
             .collect()
     };
-    let mut services: HashMap<Uuid, Service> = services::load_many(&mut db, &ids_of("service"))
-        .await?
-        .into_iter()
-        .map(|s| (s.id, s))
-        .collect();
+    let mut services: HashMap<Uuid, Service> =
+        services::load_many(&mut db, &ids_of(EventKind::Service))
+            .await?
+            .into_iter()
+            .map(|s| (s.id, s))
+            .collect();
     let mut measurements: HashMap<Uuid, Measurement> =
-        services::load_measurements(&mut db, &ids_of("measurement"))
+        services::load_measurements(&mut db, &ids_of(EventKind::Measurement))
             .await?
             .into_iter()
             .map(|m| (m.id, m))
@@ -280,33 +292,32 @@ async fn get_bike_log(
                 .ok_or_else(|| ApiError::from(anyhow::anyhow!("mount without slot")))
         };
         let missing = || ApiError::from(anyhow::anyhow!("log entry {} vanished", row.id));
-        let event = match row.kind.as_str() {
-            "service" => LogEvent::Service {
+        let event = match row.kind {
+            EventKind::Service => LogEvent::Service {
                 component: part(Some(row.component_id))?,
                 service: services.remove(&row.id).ok_or_else(missing)?,
             },
-            "measurement" => LogEvent::Measurement {
+            EventKind::Measurement => LogEvent::Measurement {
                 component: part(Some(row.component_id))?,
                 measurement: measurements.remove(&row.id).ok_or_else(missing)?,
             },
-            "mounted" => LogEvent::Mounted {
+            EventKind::Mounted => LogEvent::Mounted {
                 component: part(Some(row.component_id))?,
                 parent: part(row.parent_id)?,
                 slot: slot()?,
             },
-            "unmounted" => LogEvent::Unmounted {
+            EventKind::Unmounted => LogEvent::Unmounted {
                 component: part(Some(row.component_id))?,
                 parent: part(row.parent_id)?,
                 slot: slot()?,
             },
-            "replaced" => LogEvent::Replaced {
+            EventKind::Replaced => LogEvent::Replaced {
                 component: part(Some(row.component_id))?,
                 replaced: part(row.replaced_id)?,
                 replaced_mount_id: row.replaced_mount_id.ok_or_else(missing)?,
                 parent: part(row.parent_id)?,
                 slot: slot()?,
             },
-            other => return Err(anyhow::anyhow!("unknown log kind {other:?}").into()),
         };
         entries.push(LogEntry {
             id: row.id,

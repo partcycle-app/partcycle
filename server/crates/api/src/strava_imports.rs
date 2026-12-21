@@ -63,8 +63,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(upload)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum ImportStatus {
     /// The export is being read; ask again in a moment.
     Processing,
@@ -145,7 +146,7 @@ pub struct StravaImport {
 #[derive(sqlx::FromRow)]
 struct ImportRow {
     id: Uuid,
-    status: String,
+    status: ImportStatus,
     error: Option<String>,
     bikes: Option<SqlJson<Vec<ExportBike>>>,
     rides: Option<SqlJson<Vec<ExportRide>>>,
@@ -155,16 +156,6 @@ struct ImportRow {
     files_done: Option<i32>,
     created_at: OffsetDateTime,
     expires_at: OffsetDateTime,
-}
-
-impl ImportRow {
-    fn status(&self) -> ImportStatus {
-        match self.status.as_str() {
-            "ready" => ImportStatus::Ready,
-            "failed" => ImportStatus::Failed,
-            _ => ImportStatus::Processing,
-        }
-    }
 }
 
 const IMPORT_COLUMNS: &str = "id, status, error, bikes, rides, not_rides, unreadable, \
@@ -244,7 +235,7 @@ async fn to_response(
     user_id: Uuid,
     row: ImportRow,
 ) -> Result<StravaImport, ApiError> {
-    let status = row.status();
+    let status = row.status;
     let summary = match (status, row.bikes, row.rides) {
         (ImportStatus::Ready, Some(SqlJson(bikes)), Some(SqlJson(rides))) => {
             // Existing bikes by Strava gear id and by lower-case name.
@@ -779,7 +770,7 @@ async fn apply_import(
     let mut tx = state.db.begin().await?;
     let row = load_row(&mut tx, user_id, id, true).await?;
     let (ImportStatus::Ready, Some(SqlJson(bikes)), Some(SqlJson(rides))) =
-        (row.status(), row.bikes, row.rides)
+        (row.status, row.bikes, row.rides)
     else {
         return Err(ApiError::conflict("import_not_ready"));
     };
