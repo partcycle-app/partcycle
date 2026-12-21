@@ -282,7 +282,7 @@
 			</p>
 		</section>
 	{:else if strava?.status === 'failed'}
-		<section role="alert" class="flex flex-col gap-2 rounded-lg border border-status-due p-4">
+		<section role="alert" class="flex flex-col gap-2 rounded-lg border border-destructive p-4">
 			<p class="font-semibold">The Strava export could not be read</p>
 			<p class="text-small text-muted-foreground">
 				{stravaErrors[strava.error ?? ''] ?? 'Something went wrong.'}
@@ -358,7 +358,7 @@
 		</section>
 	{/if}
 	{#if stravaError !== null}
-		<p role="alert" class="text-small text-status-due">{stravaError}</p>
+		<p role="alert" class="text-small text-destructive">{stravaError}</p>
 	{/if}
 
 	<h2 class={`${sectionTitle} mt-2`}>Add rides</h2>
@@ -437,7 +437,7 @@
 			</div>
 		{/if}
 		{#if fileError !== null}
-			<p role="alert" class="text-small text-status-due">{fileError}</p>
+			<p role="alert" class="text-small text-destructive">{fileError}</p>
 		{/if}
 	</section>
 
@@ -469,7 +469,7 @@
 					{reportLine(lastUpload.report)}
 				</p>
 				{#each failedFiles(lastUpload.report) as line (line)}
-					<p class="text-small text-status-due">{line}</p>
+					<p class="text-small text-destructive">{line}</p>
 				{/each}
 			{/if}
 			{#if conflicts > 0}

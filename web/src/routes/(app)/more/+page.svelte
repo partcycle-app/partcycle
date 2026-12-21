@@ -80,7 +80,7 @@
 			</button>
 		</div>
 		{#if error !== null}
-			<p role="alert" class="text-small text-status-due">{error}</p>
+			<p role="alert" class="text-small text-destructive">{error}</p>
 		{/if}
 	</section>
 </main>

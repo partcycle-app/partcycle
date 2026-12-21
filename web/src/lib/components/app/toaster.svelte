@@ -1,16 +1,20 @@
 <!-- The toast from showToast(): inverse colours, above the tab bar on mobile. -->
 <script lang="ts">
-	import { dismissToast, toasts } from '#lib/toast.svelte.js';
+	import { cancelToast, flushToast, toasts } from '#lib/toast.svelte.js';
 
+	// The action (Undo) drops a pending step instead of running it.
 	async function act(): Promise<void> {
 		const toast = toasts.current;
 		if (toast?.action === undefined) {
 			return;
 		}
-		dismissToast(toast.id);
+		cancelToast(toast.id);
 		await toast.action.run();
 	}
 </script>
+
+<!-- Leaving the app takes the pending step: the rider saw no Undo pressed. -->
+<svelte:window onpagehide={flushToast} />
 
 <div
 	role="status"
