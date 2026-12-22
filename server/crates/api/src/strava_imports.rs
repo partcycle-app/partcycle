@@ -888,7 +888,7 @@ async fn apply_import(
     if activities::default_bike(&mut tx, user_id).await?.is_none()
         && let Some((bike, _)) = new_active.iter().max_by_key(|(_, last)| *last)
     {
-        bikes::set_default(&mut tx, user_id, *bike, true).await?;
+        bikes::store::set_default(&mut tx, user_id, *bike, true).await?;
     }
 
     sqlx::query("DELETE FROM strava_import WHERE id = $1")

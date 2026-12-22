@@ -1,179 +1,22 @@
-//! Bike builds in the catalog: a bike type with the parts it comes with.
-//!
-//! The setup guide lists them (`GET /v1/catalog/builds`) and creates a bike
-//! from one in a single step (`POST /v1/bikes` with `build`): the bike, its
-//! parts mounted in their slots and the suggested service rules, in one
-//! transaction. Generic builds ("Gravel 1×12") stand for a kind of bike;
-//! builds of real bikes can follow as catalog data.
+//! Creating a bike from a catalog build ([`crate::catalog::builds`]): its
+//! parts mounted in their slots and the suggested service rules, in the
+//! transaction that creates the bike.
 
-use domain::{
-    part::{BikeType, ComponentType},
-    timestamp::Timestamp,
-};
 use std::collections::{HashMap, HashSet};
 
-use axum::{Json, extract::State};
-use serde::{Deserialize, Serialize};
+use domain::timestamp::Timestamp;
+use serde::Deserialize;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
-use utoipa::{IntoParams, ToSchema};
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    AppState,
-    auth::CurrentUser,
+    catalog::builds::{self, BuildPart},
     components::mounts,
-    error::{ApiError, QueryParams},
-    pagination::Page,
+    error::ApiError,
     service_rules,
 };
-
-pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(list_builds))
-}
-
-/// A bike as it comes: its type and parts.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct CatalogBuild {
-    pub id: Uuid,
-    #[schema(example = "Gravel 1×12")]
-    pub name: String,
-    /// "Generic" for generic builds.
-    pub brand: String,
-    pub bike_type: BikeType,
-    /// Stands for a kind of bike rather than a model you can buy.
-    pub generic: bool,
-    /// Parents before the parts mounted on them.
-    pub parts: Vec<BuildPart>,
-}
-
-/// One part of a build.
-#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
-pub struct BuildPart {
-    /// Slot keys from the bike down to this part, e.g.
-    /// `fork/front_wheel/tire`. The last key is its slot, the rest the path
-    /// of the part it is mounted on.
-    #[schema(example = "rear_wheel/tire")]
-    pub path: String,
-    #[sqlx(rename = "component_type")]
-    pub r#type: ComponentType,
-    /// e.g. `rigid` for the fork of a gravel bike.
-    pub subtype: Option<String>,
-    /// The catalog entry the part is, if the build says.
-    pub catalog_item_id: Option<Uuid>,
-    /// Name of the new part, e.g. "Rear tire".
-    pub name: String,
-    /// Offered, but only added when the client asks for it (wheel
-    /// bearings); see `include` when creating a bike.
-    pub optional: bool,
-}
-
-impl BuildPart {
-    /// The path of the part this one is mounted on; `None` for the bike.
-    pub fn parent(&self) -> Option<&str> {
-        self.path.rsplit_once('/').map(|(parent, _)| parent)
-    }
-
-    pub fn slot(&self) -> &str {
-        self.path
-            .rsplit_once('/')
-            .map_or(self.path.as_str(), |(_, slot)| slot)
-    }
-
-    fn depth(&self) -> usize {
-        self.path.matches('/').count()
-    }
-}
-
-#[derive(Debug, sqlx::FromRow)]
-struct BuildRow {
-    id: Uuid,
-    name: String,
-    brand: String,
-    bike_type: BikeType,
-    generic: bool,
-}
-
-/// Parts of the given builds, parents first.
-async fn parts_of(
-    db: &mut PgConnection,
-    builds: &[Uuid],
-) -> Result<HashMap<Uuid, Vec<BuildPart>>, ApiError> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        build_id: Uuid,
-        #[sqlx(flatten)]
-        part: BuildPart,
-    }
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT build_id, path, component_type, subtype, catalog_item_id, name, optional
-         FROM catalog_build_part WHERE build_id = ANY ($1)
-         ORDER BY build_id, position, path",
-    )
-    .bind(builds)
-    .fetch_all(db)
-    .await?;
-    let mut parts: HashMap<Uuid, Vec<BuildPart>> = HashMap::new();
-    for row in rows {
-        parts.entry(row.build_id).or_default().push(row.part);
-    }
-    for list in parts.values_mut() {
-        // Stable: keeps the display position within a depth.
-        list.sort_by_key(BuildPart::depth);
-    }
-    Ok(parts)
-}
-
-#[derive(Debug, Default, Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-struct ListBuildsParams {
-    /// Only builds of this bike type.
-    bike_type: Option<BikeType>,
-}
-
-/// List bike builds.
-///
-/// Generic builds first, one per bike type. A short list, always on one page.
-#[utoipa::path(
-    get,
-    path = "/catalog/builds",
-    tag = "catalog",
-    params(ListBuildsParams),
-    responses(
-        (status = 200, description = "Builds with their parts", body = Page<CatalogBuild>),
-        (status = 422, description = "`invalid_query`", body = crate::error::Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn list_builds(
-    State(state): State<AppState>,
-    _auth: CurrentUser,
-    QueryParams(filter): QueryParams<ListBuildsParams>,
-) -> Result<Json<Page<CatalogBuild>>, ApiError> {
-    let mut db = state.db.acquire().await?;
-    let rows: Vec<BuildRow> = sqlx::query_as(
-        "SELECT id, name, brand, bike_type, generic FROM catalog_build
-         WHERE $1::text IS NULL OR bike_type = $1
-         ORDER BY NOT generic, position, lower(brand), lower(name)",
-    )
-    .bind(filter.bike_type)
-    .fetch_all(&mut *db)
-    .await?;
-    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let mut parts = parts_of(&mut db, &ids).await?;
-    let builds = rows
-        .into_iter()
-        .map(|row| CatalogBuild {
-            parts: parts.remove(&row.id).unwrap_or_default(),
-            id: row.id,
-            name: row.name,
-            brand: row.brand,
-            bike_type: row.bike_type,
-            generic: row.generic,
-        })
-        .collect();
-    Ok(Json(Page::single(builds)))
-}
 
 /// Create the bike from a build (`POST /v1/bikes`).
 #[derive(Debug, Deserialize, ToSchema)]
@@ -205,15 +48,6 @@ pub struct BuildRule {
     /// A template from `/v1/service-rule-templates` that fits the part.
     #[schema(example = "chain_wax")]
     pub template: String,
-}
-
-/// The build's bike type; `422 unknown_build` if there is no such build.
-pub(crate) async fn bike_type_of(db: &mut PgConnection, id: Uuid) -> Result<BikeType, ApiError> {
-    sqlx::query_scalar("SELECT bike_type FROM catalog_build WHERE id = $1")
-        .bind(id)
-        .fetch_optional(db)
-        .await?
-        .ok_or(ApiError::invalid("unknown_build"))
 }
 
 /// The parts to add: not omitted, optional ones only when included, and
@@ -257,7 +91,7 @@ pub(crate) async fn apply(
     bike_id: Uuid,
     build: FromBuild,
 ) -> Result<(), ApiError> {
-    let parts = parts_of(&mut *db, &[build.id])
+    let parts = builds::parts_of(&mut *db, &[build.id])
         .await?
         .remove(&build.id)
         .unwrap_or_default();
@@ -326,6 +160,8 @@ pub(crate) async fn apply(
 
 #[cfg(test)]
 mod tests {
+    use domain::part::ComponentType;
+
     use super::*;
 
     fn part(path: &str, optional: bool) -> BuildPart {
@@ -341,16 +177,6 @@ mod tests {
 
     fn paths(parts: &[BuildPart]) -> Vec<&str> {
         parts.iter().map(|p| p.path.as_str()).collect()
-    }
-
-    #[test]
-    fn splits_path_into_parent_and_slot() {
-        let p = part("fork/front_wheel/tire", false);
-        assert_eq!(p.parent(), Some("fork/front_wheel"));
-        assert_eq!(p.slot(), "tire");
-        let top = part("chain", false);
-        assert_eq!(top.parent(), None);
-        assert_eq!(top.slot(), "chain");
     }
 
     #[test]
