@@ -10,7 +10,7 @@ use std::{sync::Arc, time::Duration};
 use reqwest::{StatusCode, Url, header};
 use serde::{Deserialize, Serialize};
 
-pub use crate::integrations::{Credentials, UpstreamError as Error};
+pub use crate::integrations::provider::{Credentials, UpstreamError as Error};
 
 /// The athlete behind a token or key.
 #[derive(Debug, Clone, Deserialize)]

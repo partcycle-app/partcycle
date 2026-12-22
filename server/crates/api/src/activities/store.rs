@@ -540,3 +540,57 @@ pub async fn update(
     .map_err(overlap_error)?;
     load(db, user_id, id).await
 }
+
+/// The ride a provider gave us under `external_id`: its id, bike and gear.
+pub async fn find_external(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    source: Source,
+    external_id: Option<&str>,
+) -> Result<Option<(Uuid, Option<Uuid>, Option<String>)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, bike_id, source_gear_id FROM activity
+         WHERE user_id = $1 AND source = $2 AND external_id = $3",
+    )
+    .bind(user_id)
+    .bind(source)
+    .bind(external_id)
+    .fetch_optional(db)
+    .await
+}
+
+/// Brings a ride up to date with its provider, times only if `with_times`.
+pub async fn refresh(
+    db: &mut PgConnection,
+    id: Uuid,
+    bike_id: Option<Uuid>,
+    new: &NewActivity,
+    with_times: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE activity
+         SET bike_id = $2, type = $3, name = $4, distance = $5, moving_time = $6,
+             elevation_gain = $7, source_gear_id = $8, origin = $12, device_name = $13,
+             elevation_loss = $14,
+             started_at = CASE WHEN $9 THEN $10 ELSE started_at END,
+             ended_at = CASE WHEN $9 THEN $11 ELSE ended_at END
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(bike_id)
+    .bind(new.r#type)
+    .bind(&new.name)
+    .bind(new.distance)
+    .bind(new.moving_time)
+    .bind(new.elevation_gain)
+    .bind(&new.source_gear_id)
+    .bind(with_times)
+    .bind(new.started_at)
+    .bind(new.ended_at())
+    .bind(&new.origin)
+    .bind(&new.device_name)
+    .bind(new.elevation_loss)
+    .execute(db)
+    .await?;
+    Ok(())
+}
