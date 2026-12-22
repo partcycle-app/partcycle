@@ -5,7 +5,19 @@ import { extendTailwindMerge } from 'tailwind-merge';
 // as a size and keeps it next to a colour such as `text-primary-foreground`.
 const twMerge = extendTailwindMerge({
 	extend: {
-		theme: { text: ['label', 'small', 'body', 'lead', 'title', 'heading', 'figure'] }
+		theme: {
+			text: [
+				'label',
+				'caption',
+				'small',
+				'body',
+				'lead',
+				'card-title',
+				'title',
+				'figure',
+				'heading'
+			]
+		}
 	}
 });
 

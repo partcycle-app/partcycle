@@ -5,8 +5,7 @@
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/google-sans-flex';
 @import '../lib/styles/tokens.css';
 
 /* `dark:` follows the resolved theme on <html> (see app.html), not only the device. */
@@ -20,11 +19,11 @@
 	--foreground: var(--token-color-foreground);
 	--card: var(--token-color-surface);
 	--card-foreground: var(--token-color-foreground);
-	--popover: var(--token-color-surface);
+	--popover: var(--token-color-raised);
 	--popover-foreground: var(--token-color-foreground);
 	--primary: var(--token-color-primary);
 	--primary-foreground: var(--token-color-on-primary);
-	--secondary: var(--token-color-surface);
+	--secondary: var(--token-color-raised);
 	--secondary-foreground: var(--token-color-foreground);
 	--accent: var(--token-color-selected);
 	--accent-foreground: var(--token-color-foreground);
@@ -32,10 +31,26 @@
 	--muted-foreground: var(--token-color-muted);
 	--border: var(--token-color-border);
 	--input: var(--token-color-border-strong);
-	--ring: var(--token-color-brand);
-	--destructive: var(--token-color-status-due-bg);
-	--destructive-foreground: var(--token-color-status-due-fg);
-	--radius: var(--token-radius-md);
+	--ring: var(--token-color-foreground);
+	--destructive: var(--token-color-danger);
+	--destructive-foreground: var(--token-color-background);
+	--radius: var(--token-radius-lg);
+
+	/*
+	 * Legacy: names of the previous design that screens still use. Each screen
+	 * drops them when it moves to the new components (docs/design-system.md,
+	 * "Moving the web app over"); the block goes with the last one.
+	 */
+	--token-color-illustration-wheel: var(--token-color-illustration-component);
+	--token-color-illustration-detail: var(--token-color-illustration-component);
+	--token-color-illustration-leader: var(--token-color-illustration-frame);
+	--token-color-illustration-ground: var(--token-color-background);
+	--token-color-status-ok-fg: var(--token-color-muted);
+	--token-color-status-ok-bg: var(--token-color-surface);
+	--token-color-status-ok-border: var(--token-color-border-strong);
+	--token-color-status-soon-bg: transparent;
+	--token-color-status-soon-border: var(--token-color-status-soon-fg);
+	--token-color-status-due-border: var(--token-color-status-due-bg);
 }
 
 :root[data-theme='light'] {
@@ -69,53 +84,68 @@
 	--color-destructive-foreground: var(--destructive-foreground);
 
 	/* Our own roles */
+	--color-panel: var(--token-color-panel);
 	--color-surface: var(--token-color-surface);
+	--color-raised: var(--token-color-raised);
 	--color-selected: var(--token-color-selected);
 	--color-border-strong: var(--token-color-border-strong);
-	--color-brand: var(--token-color-brand);
-	--color-on-brand: var(--token-color-on-brand);
 	--color-track: var(--token-color-track);
 	--color-gauge: var(--token-color-gauge);
 	--color-scrim: var(--token-color-scrim);
-	--color-link: var(--token-color-link);
+	--color-status-soon: var(--token-color-status-soon-fg);
+	--color-status-due: var(--token-color-status-due-fg);
+	--color-status-due-bg: var(--token-color-status-due-bg);
+	--color-status-due-muted: var(--token-color-status-due-muted);
+	--color-status-due-action: var(--token-color-status-due-action);
+	--color-illustration-frame: var(--token-color-illustration-frame);
+	--color-illustration-component: var(--token-color-illustration-component);
+	--color-illustration-rim: var(--token-color-illustration-rim);
+
+	/* Legacy roles, see above */
+	--color-brand: var(--token-color-foreground);
+	--color-link: var(--token-color-foreground);
 	--color-status-ok: var(--token-color-status-ok-fg);
 	--color-status-ok-bg: var(--token-color-status-ok-bg);
 	--color-status-ok-border: var(--token-color-status-ok-border);
-	--color-status-soon: var(--token-color-status-soon-fg);
 	--color-status-soon-bg: var(--token-color-status-soon-bg);
 	--color-status-soon-border: var(--token-color-status-soon-border);
-	--color-status-due: var(--token-color-status-due-fg);
-	--color-status-due-bg: var(--token-color-status-due-bg);
 	--color-status-due-border: var(--token-color-status-due-border);
-	--color-illustration-frame: var(--token-color-illustration-frame);
-	--color-illustration-wheel: var(--token-color-illustration-wheel);
-	--color-illustration-detail: var(--token-color-illustration-detail);
-	--color-illustration-leader: var(--token-color-illustration-leader);
-	--color-illustration-ground: var(--token-color-illustration-ground);
 
-	--font-sans: 'Inter Variable', var(--token-font-family-sans);
-	--font-mono: 'JetBrains Mono Variable', var(--token-font-family-mono);
+	--font-sans: 'Google Sans Flex Variable', var(--token-font-family-sans);
+	/* Legacy: numbers no longer have their own font. */
+	--font-mono: 'Google Sans Flex Variable', var(--token-font-family-sans);
 
 	--text-label: var(--token-font-size-label);
+	--text-caption: var(--token-font-size-caption);
 	--text-small: var(--token-font-size-small);
 	--text-body: var(--token-font-size-body);
 	--text-lead: var(--token-font-size-lead);
+	--text-card-title: var(--token-font-size-card-title);
 	--text-title: var(--token-font-size-title);
-	--text-heading: var(--token-font-size-heading);
 	--text-figure: var(--token-font-size-figure);
-	--font-weight-heading: var(--token-font-weight-heading);
+	--text-heading: var(--token-font-size-heading);
+	/* Legacy: headings are semibold. */
+	--font-weight-heading: var(--token-font-weight-semibold);
+	--font-weight-bold: var(--token-font-weight-semibold);
 
-	/*
-	 * shadcn-svelte components use `rounded-lg` as "the" radius, so the scale is
-	 * shifted against the token names: lg = radius.md (cards, buttons, inputs),
-	 * xl = radius.lg (desktop panels), 2xl = radius.xl (FAB, sheets).
-	 */
+	/* Same names as the tokens; `rounded-full` is radius.pill. */
+	--radius-xs: var(--token-radius-xs);
 	--radius-sm: var(--token-radius-sm);
-	--radius-md: calc(var(--token-radius-md) - 2px);
-	--radius-lg: var(--token-radius-md);
-	--radius-xl: var(--token-radius-lg);
-	--radius-2xl: var(--token-radius-xl);
+	--radius-md: var(--token-radius-md);
+	--radius-lg: var(--token-radius-lg);
+	--radius-xl: var(--token-radius-xl);
+	--radius-2xl: var(--token-radius-2xl);
 
+	--spacing-segment: var(--token-space-segment);
+	--spacing-dense: var(--token-size-control-dense);
+	--spacing-action: var(--token-size-action);
+	--spacing-row: var(--token-size-row);
+	--spacing-row-dense: var(--token-size-row-dense);
+	--spacing-table-row: var(--token-size-table-row);
+	--spacing-nav-bar: var(--token-size-nav-bar);
+	--spacing-menu: var(--token-size-menu);
+	--spacing-menu-closed: var(--token-size-menu-closed);
+	--spacing-detail-pane: var(--token-size-detail-pane);
 	--spacing-touch: var(--token-size-touch-target);
 
 	--animate-caret-blink: caret-blink 1.25s ease-out infinite;
@@ -138,6 +168,6 @@
 	}
 
 	body {
-		@apply bg-background font-sans text-body text-foreground antialiased;
+		@apply bg-background font-sans text-body text-foreground tabular-nums antialiased;
 	}
 }

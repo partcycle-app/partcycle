@@ -6,188 +6,248 @@ truth is the token files in [`design/tokens/`](../design/tokens/), written in th
 (W3C Community Group, stable). CSS variables for the web and Dart constants for
 Flutter are generated from them; never hard-code a colour or size in a component.
 
-| File | Contents |
-| --- | --- |
-| `base.tokens.json` | Fonts, type sizes, radii, spacing, touch target |
-| `dark.tokens.json` | Colours for dark mode (the default look) |
-| `light.tokens.json` | Colours for light mode |
+| File                | Contents                                                |
+| ------------------- | ------------------------------------------------------- |
+| `base.tokens.json`  | Font, type sizes, radii, spacing, control and row sizes |
+| `dark.tokens.json`  | Colours for dark mode                                   |
+| `light.tokens.json` | Colours for light mode                                  |
+| `../icons/*.svg`    | Our own part icons                                      |
 
 The app follows the device setting (`prefers-color-scheme`); both modes are
-first-class.
+first-class. The web app is still moving to this design, see
+[Moving the web app over](#moving-the-web-app-over).
 
 ## Character
 
-Precise like a tool, calm until something needs you. A cool blue-grey graphite
-ground, one warm accent (amber) for the brand, big tabular numbers.
+Calm until something needs you, and still a workshop tool: a cool graphite
+ground, lists cut into segments, and the bike drawing as the centrepiece. Amber
+is the only colour that speaks.
+
+1. **Only what needs you gets a mark.** A part that is fine shows its value and
+   nothing else: no tick, no "OK".
+2. **One amber action per screen.** Everything else is tonal or plain.
+3. **Phone and desktop are two layouts.** The phone follows Material 3 (big
+   targets, sheets, navigation bar). The desktop is made for a large display and
+   a mouse (tables, a detail pane, hover, keys), not a stretched phone.
 
 ## Colour roles
 
-| Token | Use |
-| --- | --- |
-| `background` | App ground |
-| `surface` | Cards, sheets, inputs |
-| `selected` | Selected row, active nav item, pressed surface |
-| `border` | Hairlines and card outlines |
-| `border-strong` | Input outlines, switch track when off, dashed placeholders |
-| `foreground` / `muted` | Primary and secondary text |
-| `brand` | Amber: FAB, active tab, key figures, brand marks |
-| `primary` / `on-primary` | Primary buttons and FAB: amber fill with dark text in both modes |
-| `track` / `gauge` | Empty and filled part of gauges and progress bars |
-| `scrim` | Backdrop behind sheets and dialogs |
-| `link` | Text links and back links |
-| `illustration.*` | Generic bike drawings: frame, wheel, detail, leader (lines, hidden parts) and the ground card behind them |
-| `status.{ok,soon,due}.{fg,bg,border}` | Wear and maintenance status |
+| Token                    | Use                                                                      |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `background`             | App ground                                                               |
+| `panel`                  | Navigation bar, side menu, detail pane, sheets, nested rows              |
+| `surface`                | List segments, tiles, search fields, hovered table rows                  |
+| `raised`                 | Tonal buttons, unselected segments of a button group, menus              |
+| `selected`               | Current nav item, selected table row                                     |
+| `foreground` / `muted`   | Primary and secondary text. `foreground` also fills whatever is selected |
+| `border`                 | Decorative hairlines and key caps                                        |
+| `border-strong`          | Outlines of inputs, radios and checkboxes                                |
+| `primary` / `on-primary` | Amber fill of the one main action                                        |
+| `track` / `gauge`        | Empty and filled part of bars                                            |
+| `status.soon.fg`         | Amber text and icon for "due soon"                                       |
+| `status.due.*`           | Amber fill for "due", its text, secondary text and button label          |
+| `danger`                 | Error messages and invalid fields. Never for wear                        |
+| `scrim`                  | Backdrop behind sheets                                                   |
+| `illustration.*`         | Bike drawing: frame, component, rim                                      |
 
-In light mode amber is used only as a fill (with dark text, 9.3:1) or for
-icons and outlines in the darker `brand` shade. Amber text on a light ground
-fails contrast.
+Depth comes from these steps (`background`, `panel`, `surface`, `raised`), not
+from shadows or outlines. Only menus have a shadow.
 
-**Amber is never a status.** Status uses its own colours, so a status chip can
-never be mistaken for a button.
+**Amber means "this needs you" or "do this".** It marks what is due or soon and
+fills the main action. It never marks a selection: selected options, switches and
+the focus ring use `foreground` on `background`, the selected row `selected`.
+
+In light mode amber is only ever a fill with dark text. Amber text uses the darker
+`status.soon.fg`.
 
 ## Status
 
-Every status shows **icon + label + shape**, so it reads without colour
-(colour-blind users, greyscale, bright sunlight):
+Status is never told by colour alone. It always has its own shape and its own words:
 
-| Status | Look | Icon | Meaning |
-| --- | --- | --- | --- |
-| OK | blue, solid outline, tinted fill | check | Fine |
-| Soon | coral, **dashed** outline | clock | Attention soon, e.g. ≥ 80 % of a limit |
-| Due | coral, **solid fill** | warning triangle | Due or over the limit |
+| Status | Look                                            | Words           |
+| ------ | ----------------------------------------------- | --------------- |
+| Due    | filled amber pill, bold warning icon, dark text | "10 km over"    |
+| Soon   | amber text, bold clock icon, no fill            | "60 km left"    |
+| Fine   | plain text                                      | "1,170 km left" |
 
-Soon and Due share one hue on purpose: one colour means "deal with this", and
-the fill says how urgent it is.
+- **Bars show what is left**, never what is used up. A bar is amber when the part
+  is soon or due, otherwise `gauge`. It is decoration (`aria-hidden`); the value
+  next to it says the same.
+- **Every distance says what it is**: "left" or "over" for a rule, "ridden" for
+  distance behind the part. Where a column header says it, the cell doesn't repeat it.
+- **Due card**: the most urgent job on a page is an amber card at the top of its
+  list, with a title ("Wax Chain B"), why ("10 km over, every 500 km") and its
+  action as a dark button. One per page.
+- **Badges**: the side menu shows "1 due" as a pill and "5 days" as soon next to a
+  bike. Rides carries a neutral badge with the number of rides that need a decision.
 
-Where status shows up:
+## Bike drawing
 
-- **Chip** (icon + label) next to a title, in tables and on bike cards.
-- **Leading icon** in task lists ("Needs attention"): a 36 px circle in the
-  status style (Due filled with warning, Soon dashed with clock), no chip in
-  the row. Lists are sorted by urgency.
-- **Icon-only chip** in dense rows (part tree): the icon keeps an accessible
-  label (`role="img"`, `aria-label="OK"`).
-- **Group chips** on the part tree: a group (Drivetrain, Rear wheel, …) shows
-  the worst status among its parts plus a count of the others that need
-  attention ("Tire soon +1"), in the due style as soon as any part is due.
-- **Markers on the bike drawing** (bike overview): Due = coral filled pill with
-  label, Soon = dashed pill, OK = small blue ring with a check. Wheel markers
-  sit on the spokes at hub height. Each marker has a 34 px hit area and an
-  accessible label ("Chain: due"); the part tree below the drawing repeats
-  everything that needs attention, so nobody has to hit a small marker.
+The solid grey bike is the app's signature; keep it on the garage, the bike page
+and every empty state.
+
+- Frame in `illustration.frame`, tyres, drivetrain and cockpit in
+  `illustration.component`, rims and spokes in `illustration.rim`. No card behind it.
+- Due parts are redrawn on top in `primary`. On the desktop the selected part is
+  drawn in `foreground`.
+- The drawing is decoration: the list or table next to it names every part, so
+  nobody has to read or hit the drawing.
 
 ## Typography
 
-- **Inter** for headings (800) and body (400 to 600).
-- **JetBrains Mono** for every number with a unit (km, h, %, mm), dates in
-  lists and small uppercase section labels. Numbers use tabular figures so
-  columns line up.
-- Key figures (distance on a part) are large (`font.size.figure`, 40 px).
-- Page titles use `font.size.heading` (28 px) on every screen, sheet and panel
-  titles `font.size.title` (20 px).
+**Google Sans Flex** for everything (OFL, self-hosted). Numbers always use tabular
+figures, so there is no separate font for them. Weights: 400 for text, 500 for
+names in rows and tonal buttons, 600 for headings, values, the main action and
+whatever is selected. Nothing heavier.
+
+| Token        | px  | Use                                                       |
+| ------------ | --- | --------------------------------------------------------- |
+| `label`      | 12  | Navigation bar, badges, key caps                          |
+| `caption`    | 13  | Table headers, counts in the side menu                    |
+| `small`      | 14  | Secondary lines, section labels; **body text on desktop** |
+| `body`       | 16  | Body text on phones                                       |
+| `lead`       | 18  | Bike names, headings inside a pane                        |
+| `card-title` | 20  | Title of the due card                                     |
+| `title`      | 22  | Sheet and pane titles, values in desktop tiles            |
+| `figure`     | 24  | Key figures on a part                                     |
+| `heading`    | 28  | Page titles                                               |
+
+Sentence case everywhere, no uppercase labels.
 
 ## Shape and density
 
-- Radius `md` (8 px) for cards, buttons, inputs and the drawing card;
-  status and filter chips are pills; FAB and bottom sheets use `xl` (16 px).
-- Mobile pages start 44 px from the top (below the status bar), with 20 px
-  side margins; pages with a back link put it at the same height.
-- Grouped lists (settings, forms): `space.6` (24 px) above each group
-  header; a sub-label inside a group ("Notify me about") sits closer, at
-  `space.3` (12 px), so it reads as part of the group above.
-- **Selection**: chips and segmented controls show the selected option as an
-  amber fill with dark text; selectable cards (templates, rides to keep) show
-  an amber outline. Tabs use an amber underline.
-- Mobile: airy cards, one action per row, touch targets ≥ 44 px.
-- Desktop: denser rows in the part tree; same tokens.
+| Radius | px  | Use                                         |
+| ------ | --- | ------------------------------------------- |
+| `xs`   | 4   | Inner corners between list segments         |
+| `sm`   | 8   | Inner corners of a button group, menu items |
+| `md`   | 10  | Table rows, icon buttons on desktop         |
+| `lg`   | 16  | Text fields, toasts, menus                  |
+| `xl`   | 20  | Outer corners of a list group, cards        |
+| `2xl`  | 28  | Top corners of sheets                       |
+| `pill` |     | Buttons, search, nav items, status pill     |
 
-## Icons and actions
+| Size (`size.*`) | Phone                     | Desktop                    |
+| --------------- | ------------------------- | -------------------------- |
+| Buttons         | 48 (`touch-target`)       | 36 (`control-dense`)       |
+| Main action     | 56 (`action`), full width | 36, as wide as its label   |
+| List row        | 64 (`row`)                | 52 (`row-dense`) in a pane |
+| Table row       |                           | 38 (`table-row`)           |
+| Side margin     | 16                        | 28                         |
 
-Icons are [Phosphor](https://phosphoricons.com) (`phosphor-svelte` on the
-web; Flutter later via `phosphor_flutter`). Weight **regular** by default,
-**bold** at 16 px and below so small icons keep their contrast, and **fill**
-only for the active tab in the tab bar (More stays bold, as its filled glyph
-reads as a block). No other weights (thin, light, duotone).
-Sizes: `icon.size.sm` 16 px in chips and small buttons, `md` 20 px in
-buttons and rows, `lg` 24 px in the tab bar and FAB.
+Anything tappable on a touch screen has a hit area of at least 48 px, even if it
+looks smaller. The dense desktop sizes are for a mouse only
+(`@media (pointer: fine)`); a tablet with a wide screen keeps the touch sizes.
 
-- **Icon + short label** for most buttons: Service (wrench), Swap
-  (arrows-left-right), Mount (plus-circle), Unmount (minus-circle), Import
-  (upload-simple), Add part (plus), Save (check), Continue / Send code (arrow after the label).
-- **Icon only** for actions everyone knows: close (x), sync, stepper − / +,
-  account (user), FAB (plus) and the row menu (dots-three). Icon-only buttons
-  always have an `aria-label` and a 44 px target.
-- **No quick check buttons on rows.** A due or soon task is never confirmed
-  from a list with a bare check icon; the action is labelled where it happens
-  (see *Tasks* below).
-- **Leading icons** in settings rows and in the desktop navigation; a
-  caret-right at the end of rows that open a page.
-- Don't overload: one icon per button, no icons on status-free text, tabs
-  and segmented controls stay text (theme switch may show monitor/moon/sun).
+## Layout
 
-## Patterns
+**Phone (below 1024 px)**: title row, content, navigation bar with Garage, Rides,
+Parts and More. Actions on a part open as a sheet from the bottom.
 
-- **Log service sheet**: bottom sheet over `scrim`; type chips (Wax, Clean,
-  Lube, Measure), the due one preselected; optional measurement with a
-  stepper; Save as the full-width primary button.
-- **Tasks**: tapping a part row opens the part's detail page. Its rule cards
-  carry a labelled action for the due or soon task (wrench + "Wax",
-  "Top up", …) that opens the service sheet with the right type preselected.
-- **Row menu** (dots-three, also on long press or right click): the shortcut
-  for rows that would otherwise need a trip to the detail page. Part rows
-  offer Log service, Swap part, Unmount and Open part.
-- **Bike page**: one header (name, model, km and hours on the right) and
-  three tabs: Overview, Log, Rides. The garage opens a bike on Overview;
-  desktop uses the same tabs.
-  - **Overview** shows the bike drawing with its markers and, directly
-    under it, the part tree. Groups (Drivetrain, Rear wheel, Front wheel,
-    Brakes, Suspension, Cockpit, Frame) start collapsed; groups with a due or soon part
-    start open and move to the top. Tapping a group chip on the drawing
-    opens that group and scrolls to it; a chip for a single part opens the
-    part.
-  - **Log** lists services, mounts and swaps, newest first.
-  - **Desktop**: drawing and part tree side by side, the latest Log entries
-    below them.
-- **Counts on bike cards** say "2 tasks"; the chip shows the worst status.
-- **Choosing between items** (e.g. overlapping rides): tap the card to pick
-  it, no extra "Keep" buttons; an undo toast ("Kept Morning Gravel · Undo")
-  replaces a confirmation dialog.
-- **Settings**: switches (`primary` fill when on, `border-strong` track when
-  off, disabled at 45 % opacity) for channels and events; segmented controls
-  for unit system (Metric / Imperial) and theme (System / Dark / Light, stored
-  on the device only).
+**Desktop (from 1024 px)**: side menu, main column, detail pane.
+
+- **Side menu**: 232 px with names, or 72 px with icons. It lists the bikes under
+  Garage with their status; Import and Settings are entries of their own, so there
+  is no More.
+- **Main column**: a sortable table with a heading per group. It answers "what is
+  next" without a click.
+- **Detail pane**: 392 px, resizable. Clicking a row fills it. Log service, swap
+  and unmount happen in the pane, so the table stays visible; no dialogs.
+- **Hover** shows row actions (log service, swap, more). The same actions are in
+  the row menu and the pane, so they never depend on hover.
+- **Keys**: arrows move the selection, `L` logs service, `S` swaps, `/` searches,
+  `Esc` closes the pane. Buttons show their key as a cap.
+- Below 1280 px the menu starts closed.
 
 ## Components
 
-The web app uses [shadcn-svelte](https://shadcn-svelte.com) (Bits UI +
-Tailwind). Its CSS variables are filled from the tokens:
+| Component           | Rules                                                                                                                                                                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Segmented list**  | The base of every screen. Rows in `surface`, 2 px apart (`space.segment`), inner corners `xs`, outer corners `xl`. A row has a leading icon (24), name, secondary line, value with bar. Nested rows use `panel` and are indented to the name. |
+| **Section label**   | `small`, medium, `muted`, above a list. No divider lines.                                                                                                                                                                                     |
+| **Button**          | _Main_: `primary` fill, one per screen. _Tonal_: `raised`. _On a due card_: `status.due.fg` fill with `status.due.action` text. _Icon only_: no fill, with `aria-label`.                                                                      |
+| **Button group**    | 2 px apart, outer ends round, inner corners `sm`. For choices (Stock / Retired, Metric / Imperial, Parts / Log / Rides) the selected one is a `foreground` pill with `background` text.                                                       |
+| **Status value**    | Due pill, soon text or plain value, see [Status](#status).                                                                                                                                                                                    |
+| **Bar**             | 6 px high, 84 px wide in rows, 64 px in tables.                                                                                                                                                                                               |
+| **Navigation bar**  | 80 px on `panel`. The current item has a 56 × 32 pill in `selected` and a filled icon.                                                                                                                                                        |
+| **Sheet**           | `panel` with a handle, icon, title, one line about the part, close button; main action at the bottom.                                                                                                                                         |
+| **Table**           | 38 px rows without lines. Hover `surface`, selected `selected`, corners `md`. Numbers right-aligned.                                                                                                                                          |
+| **Text field**      | 56 px, radius `lg`, outline `border-strong`, label above. Focus: 2 px `foreground`.                                                                                                                                                           |
+| **Switch**          | On: `foreground` track. Off: `track` with a `border-strong` thumb. The whole row is the target.                                                                                                                                               |
+| **Radio, checkbox** | Selected in `foreground`, never amber.                                                                                                                                                                                                        |
+| **Toast**           | Inverse (`foreground` ground), radius `lg`, with Undo. Replaces confirmation dialogs.                                                                                                                                                         |
+| **Empty state**     | The grey bike, one sentence, the main action, and other ways in as a list below.                                                                                                                                                              |
+| **Focus**           | 2 px `foreground` ring, 2 px away, on every control.                                                                                                                                                                                          |
 
-| shadcn-svelte variable | Token |
-| --- | --- |
-| `--background` | `color.background` |
-| `--foreground` | `color.foreground` |
-| `--card`, `--popover` | `color.surface` |
-| `--card-foreground`, `--popover-foreground` | `color.foreground` |
-| `--primary` / `--primary-foreground` | `color.primary` / `color.on-primary` |
-| `--secondary` | `color.surface` |
-| `--accent` | `color.selected` |
-| `--muted` / `--muted-foreground` | `color.surface` / `color.muted` |
-| `--border` | `color.border` |
-| `--input` | `color.border-strong` |
-| `--ring` | `color.brand` |
-| `--destructive` | `color.status.due.bg` |
-| `--radius` | `radius.md` |
+The web app uses [shadcn-svelte](https://shadcn-svelte.com) (Bits UI + Tailwind).
+Its variables are filled from the tokens in `web/src/routes/layout.css`:
 
-Status chips, the wear gauge, the bike drawing and the brand colour are our
-own additions (`--status-*`, `--brand`, `--track`, `--gauge`, `--link`,
-`--scrim`, `--illustration-*`).
+| shadcn-svelte variable               | Token                       |
+| ------------------------------------ | --------------------------- |
+| `--background` / `--foreground`      | `background` / `foreground` |
+| `--card`, `--muted`                  | `surface`                   |
+| `--popover`, `--secondary`           | `raised`                    |
+| `--primary` / `--primary-foreground` | `primary` / `on-primary`    |
+| `--accent`                           | `selected`                  |
+| `--muted-foreground`                 | `muted`                     |
+| `--border` / `--input`               | `border` / `border-strong`  |
+| `--ring`                             | `foreground`                |
+| `--destructive`                      | `danger`                    |
+| `--radius`                           | `radius.lg`                 |
+
+Tailwind has a class for each token of ours: `bg-panel`, `bg-raised`,
+`text-status-soon`, `rounded-xl`, `min-h-row`, `gap-segment`, `text-card-title`.
+
+## Icons
+
+[Phosphor](https://phosphoricons.com) for everything general: **regular**, **bold**
+at 16 px and below, **fill** only for the current nav item. Part icons are our own
+([`design/icons/`](../design/icons/), 24 px grid, 1.7 px line), because
+Phosphor has none: chain, cassette, bearing, brake-pads, tire, wheel, rotor, hub,
+fork, headset, cockpit, sealant. The cassette also stands for the drivetrain.
+They use `currentColor` and are decoration next to the part's name.
+
+Sizes: 16 in status and small hints, 20 in buttons and tables, 24 in lists and the
+navigation bar.
+
+## Words
+
+- "Log wax", "Log service": the button says what it records.
+- **Push back** is the one term for moving a job to later.
+- "left", "over", "ridden", as described under [Status](#status).
+- Short and plain, no explanations of the obvious.
+
+## Patterns
+
+- **Log service**: types as a button group with the due one selected, optional
+  measurement, date, main action. Afterwards a toast with Undo.
+- **Swap**: pick the new part (own stock or catalog), say where the old one goes,
+  date and distance prefilled.
+- **Push back**: presets in the unit of the rule, with the new due point.
+- **Choosing between rides** that overlap: pick the one to keep, then a toast with
+  Undo.
+- **Bike page**: Parts, Log and Rides. Groups with something due or soon come first
+  and start open.
 
 ## Accessibility
 
-Target WCAG 2.2 AA. All text pairs in the token files reach at least 4.5:1
-(checked: lowest is light-mode `brand` on `background` at 5.1:1). Input
-outlines and the off switch track (`border-strong`) reach at least 3:1 against
-`surface` and `background` (non-text contrast). `border` is decorative only;
-never use it as the sole outline of a control. Bike drawings are decorative
-(`aria-hidden`); the markers on top carry the information. Custom part icons
-(chain, cassette, wheel, …) follow Phosphor's grid and the regular weight's line thickness.
+Target WCAG 2.2 AA. All text pairs reach at least 4.5:1 in both modes; the lowest
+is 4.73:1 (`status.soon.fg` on `selected`, light). `border-strong` and `gauge`
+reach at least 3:1. `border`, and an amber bar on `track` in light mode, do not:
+neither may be the only sign of anything.
+
+## Moving the web app over
+
+`web/src/routes/layout.css` has a block marked _Legacy_ that keeps the previous
+names working (`brand`, `link`, `status-ok`, `font-mono`, …), so screens can move
+one at a time. New code must not use them. The last screen to move deletes the block.
+
+### Ideas, not decided
+
+The design boards show a few things the app can't do yet. They are ideas, not
+requirements; build them only once they are agreed:
+
+- matching the bikes of a Strava export while the import is still running
+- "Decide per ride" for imported rides without a bike
+- comparing the old and the new part when swapping
+- "Running low" for parts in stock
+- an estimated date next to the remaining distance
