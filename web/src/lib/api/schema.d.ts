@@ -575,6 +575,27 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/activities/{id}/effects': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * What an activity did to the parts of its bike.
+		 * @description Every part that was mounted when it started, with what it counted and
+		 *     its service rules before and after, all as of the activity.
+		 */
+		get: operations['get_activity_effects'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/services': {
 		parameters: {
 			query?: never;
@@ -1140,6 +1161,15 @@ export interface components {
 			/** @description Where the rides came from. */
 			source: components['schemas']['Source'];
 			items: components['schemas']['ConflictItem'][];
+		};
+		/** @description What an activity did to the parts of its bike. */
+		ActivityEffects: {
+			/**
+			 * @description The bike and every part mounted on it when the activity started, at
+			 *     any depth, also those that hang elsewhere today; parents come before
+			 *     their parts. Empty while the activity has no bike.
+			 */
+			parts: components['schemas']['PartEffect'][];
 		};
 		/**
 		 * @description Kind of ride. Decides which components count it, e.g. tyres ignore
@@ -2861,6 +2891,29 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
+		/** @description What an activity did to one part. */
+		PartEffect: {
+			/** Format: uuid */
+			id: string;
+			type: components['schemas']['ComponentType'];
+			name: string;
+			/**
+			 * Format: uuid
+			 * @description What it was mounted on; `null` for the bike.
+			 */
+			parent_id?: string | null;
+			/** @description The slot it was in; `null` for the bike. */
+			slot?: string | null;
+			counted?: components['schemas']['Usage'] | null;
+			/** @description Usage of the part up to and including the activity. */
+			usage_after: components['schemas']['Usage'];
+			/**
+			 * @description Its service rules that count distance or moving time, closest to due
+			 *     first. Without rules that count days only, those that started after
+			 *     the activity, and all rules of parts that did not count it.
+			 */
+			rules: components['schemas']['RuleEffect'][];
+		};
 		/** @description One or more parts of a user that reached their wear limit. */
 		PartWorn: {
 			items: components['schemas']['WornItem'][];
@@ -2959,6 +3012,42 @@ export interface components {
 			replaced: components['schemas']['Component'];
 			/** @description The component now in its place. */
 			replacement: components['schemas']['Component'];
+		};
+		/** @description The service that reset a rule. */
+		ResetBy: {
+			/** Format: uuid */
+			service_id: string;
+			performed_at: components['schemas']['Timestamp'];
+		};
+		/** @description A service rule before and after an activity. */
+		RuleEffect: {
+			/** Format: uuid */
+			id: string;
+			kind: components['schemas']['ServiceKind'];
+			/**
+			 * Format: int64
+			 * @description Metres, as set today.
+			 * @example 400000
+			 */
+			interval_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds, as set today.
+			 */
+			interval_moving_time?: number | null;
+			/**
+			 * Format: int32
+			 * @description Days, as set today.
+			 */
+			interval_days?: number | null;
+			/** @description The state without the activity. */
+			before: components['schemas']['RuleStatus'];
+			/**
+			 * @description The state with it. Days count up to the start of the activity in
+			 *     both, so they differ only by the activity.
+			 */
+			after: components['schemas']['RuleStatus'];
+			reset_by?: components['schemas']['ResetBy'] | null;
 		};
 		/** @description How far a rule is towards being due. */
 		RuleStatus: {
@@ -5772,6 +5861,56 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['Activity'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_activity_effects: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Activity id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The effects */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ActivityEffects'];
 				};
 			};
 			/** @description Missing or invalid session */

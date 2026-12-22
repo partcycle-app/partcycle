@@ -613,6 +613,29 @@ others:
   `POST` with `replace_overlapping: true` keeps the new activity and deletes
   the ones it overlaps.
 
+### What a ride did to the parts
+
+`GET /v1/activities/{id}/effects` answers `{"parts": [...]}`: the bike and
+every part mounted on it when the ride started, at any depth, also those that
+hang elsewhere today. The bike comes first and parents before their parts
+(`parent_id`, `slot`). A ride without a bike has no parts. Each part has
+
+- `counted`: the distance and moving time it counted, `null` if its type does
+  not count this type of ride (tyres on a `virtual_ride`),
+- `usage_after`: its usage up to and including the ride,
+- `rules`: its service rules that count distance or moving time, closest to
+  due first, each with its status `before` and `after` the ride (the `status`
+  of a service rule). A ride made a service due if `due` is false before and
+  true after.
+
+Everything is as of the ride: an old ride shows the cycle it was in, with the
+services and push-backs made up to its start. `reset_by` is the service that
+ended that cycle later. Days are counted up to the start of the ride in both
+states, so they differ only by the ride. Rules that count days only, rules that
+started after the ride and rules of parts that did not count it are left out.
+Intervals are today's, earlier ones are not kept. Nothing of this is stored, so
+moving a ride to another bike or correcting it needs no recalculation.
+
 ### Importing files
 
 `POST /v1/activities/import` takes `multipart/form-data` with one `files`
