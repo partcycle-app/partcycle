@@ -1,0 +1,276 @@
+//! The endpoints: login codes, sessions and the logged-in user.
+
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
+
+use super::{
+    CODE_TTL_MINUTES, MAX_CODES_PER_HOUR, SESSION_TTL_DAYS,
+    hash::{code_hash, token_hash},
+    session::{CurrentUser, session_cookie},
+    store,
+    user::{UnitSystem, User},
+};
+use crate::{
+    AppState, PRODUCT_NAME,
+    error::{ApiError, JsonBody, Problem},
+    mail::Email,
+};
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(create_login_code))
+        .routes(routes!(create_session))
+        .routes(routes!(delete_current_session))
+        .routes(routes!(me, update_me))
+}
+
+/// Trims and checks the address. Returns `None` if it is not a valid mailbox.
+fn normalize_email(raw: &str) -> Option<String> {
+    let email = raw.trim();
+    if email.len() > 254 {
+        return None;
+    }
+    email
+        .parse::<lettre::Address>()
+        .ok()
+        .map(|_| email.to_owned())
+}
+
+#[derive(Deserialize, ToSchema)]
+struct CreateLoginCode {
+    email: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct LoginCode {
+    id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    expires_at: OffsetDateTime,
+}
+
+/// Mail a one-time login code.
+///
+/// The response is the same whether or not an account exists for the address.
+#[utoipa::path(
+    post,
+    path = "/login-codes",
+    tag = "auth",
+    security(()),
+    request_body = CreateLoginCode,
+    responses(
+        (status = 201, description = "Code sent", body = LoginCode),
+        (status = 422, description = "`invalid_email`", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "Too many codes for this address; see `Retry-After`", body = Problem, content_type = "application/problem+json",
+            headers(("Retry-After" = u64, description = "Seconds until a new code can be requested"))),
+    ),
+)]
+async fn create_login_code(
+    State(state): State<AppState>,
+    JsonBody(req): JsonBody<CreateLoginCode>,
+) -> Result<(StatusCode, Json<LoginCode>), ApiError> {
+    let email = normalize_email(&req.email).ok_or(ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_email",
+    ))?;
+
+    let (recent, retry_after) = store::recent_codes(&state.db, &email).await?;
+    if recent >= MAX_CODES_PER_HOUR {
+        let retry_after = retry_after.unwrap_or(1).max(1).unsigned_abs();
+        return Err(ApiError::TooManyRequests { retry_after });
+    }
+
+    let code = format!("{:06}", rand::random_range(0..1_000_000u32));
+    let login_id = Uuid::now_v7();
+    let expires_at =
+        store::create_code(&state.db, login_id, &email, &code_hash(login_id, &code)).await?;
+
+    state
+        .mailer
+        .send(Email {
+            to: email,
+            subject: format!("{PRODUCT_NAME} login code: {code}"),
+            body: format!(
+                "Your login code is {code}\n\n\
+                 It is valid for {CODE_TTL_MINUTES} minutes. If you did not try to log in, \
+                 you can ignore this email.\n"
+            ),
+            id: None,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(LoginCode {
+            id: login_id,
+            expires_at,
+        }),
+    ))
+}
+
+#[derive(Deserialize, ToSchema)]
+struct CreateSession {
+    login_code_id: Uuid,
+    code: String,
+    /// Unit system for a new account, from the device's locale. Ignored for
+    /// existing accounts. Without it, the region in `Accept-Language`
+    /// decides (`imperial` for the US, Liberia and Myanmar).
+    #[serde(default)]
+    unit_system: Option<UnitSystem>,
+}
+
+/// Changes to the logged-in user (JSON merge patch).
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct UpdateUser {
+    #[serde(default)]
+    unit_system: Option<UnitSystem>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Session {
+    id: Uuid,
+    user: User,
+    token: String,
+    #[serde(with = "time::serde::rfc3339")]
+    expires_at: OffsetDateTime,
+}
+
+/// Log in with a login code.
+///
+/// Creates the account on first login. The token is returned in the body for
+/// apps and set as an HttpOnly cookie for the web.
+#[utoipa::path(
+    post,
+    path = "/sessions",
+    tag = "auth",
+    security(()),
+    request_body = CreateSession,
+    responses(
+        (status = 201, description = "Logged in", body = Session,
+            headers(("Set-Cookie" = String, description = "Session cookie"))),
+        (status = 401, description = "`invalid_code` or `code_expired`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn create_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    JsonBody(req): JsonBody<CreateSession>,
+) -> Result<Response, ApiError> {
+    let login_id = req.login_code_id;
+    let mut tx = state.db.begin().await?;
+
+    // Count the attempt first, so parallel guesses cannot exceed the limit.
+    let Some((email, expected)) = store::try_code(&mut tx, login_id).await? else {
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "code_expired"));
+    };
+
+    if code_hash(login_id, req.code.trim()) != expected {
+        // Keep the attempt count.
+        tx.commit().await?;
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "invalid_code"));
+    }
+
+    store::consume_code(&mut tx, login_id).await?;
+
+    // First successful login creates the account.
+    let unit_system = req.unit_system.unwrap_or_else(|| {
+        headers
+            .get(header::ACCEPT_LANGUAGE)
+            .and_then(|v| v.to_str().ok())
+            .map_or(UnitSystem::Metric, UnitSystem::from_accept_language)
+    });
+    let user = store::find_or_create_user(&mut tx, &email, unit_system).await?;
+
+    let token = hex::encode(rand::random::<[u8; 32]>());
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(|ua| ua.chars().take(512).collect::<String>());
+    let (session_id, expires_at) =
+        store::create_session(&mut tx, user.id, &token_hash(&token), user_agent.as_deref()).await?;
+    tx.commit().await?;
+
+    let cookie = session_cookie(&token, SESSION_TTL_DAYS * 86_400, state.cookie_secure);
+    let body = Json(Session {
+        id: session_id,
+        user,
+        token,
+        expires_at,
+    });
+    Ok((StatusCode::CREATED, [(header::SET_COOKIE, cookie)], body).into_response())
+}
+
+/// Log out: delete the current session.
+#[utoipa::path(
+    delete,
+    path = "/sessions/current",
+    tag = "auth",
+    responses((status = 204, description = "Logged out, cookie cleared")),
+)]
+async fn delete_current_session(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+) -> Result<Response, ApiError> {
+    store::delete_session(&state.db, auth.session_id).await?;
+    let cookie = session_cookie("", 0, state.cookie_secure);
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+}
+
+/// The logged-in user.
+#[utoipa::path(
+    get,
+    path = "/users/me",
+    tag = "auth",
+    responses((status = 200, description = "The user", body = User)),
+)]
+async fn me(State(state): State<AppState>, auth: CurrentUser) -> Result<Json<User>, ApiError> {
+    Ok(Json(store::user(&state.db, auth.user_id).await?))
+}
+
+/// Change the logged-in user's settings (JSON merge patch).
+#[utoipa::path(
+    patch,
+    path = "/users/me",
+    tag = "auth",
+    request_body = UpdateUser,
+    responses(
+        (status = 200, description = "The updated user", body = User),
+        (status = 422, description = "`invalid_body`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn update_me(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    JsonBody(req): JsonBody<UpdateUser>,
+) -> Result<Json<User>, ApiError> {
+    let user = store::update_user(&state.db, auth.user_id, req.unit_system).await?;
+    Ok(Json(user))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn email_is_trimmed_and_validated() {
+        assert_eq!(
+            normalize_email("  Rider@Example.com "),
+            Some("Rider@Example.com".to_owned())
+        );
+        assert_eq!(normalize_email("not an email"), None);
+        assert_eq!(normalize_email(""), None);
+        assert_eq!(
+            normalize_email(&format!("{}@example.com", "a".repeat(250))),
+            None
+        );
+    }
+}
