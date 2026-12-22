@@ -1,5 +1,5 @@
 //! Rides a background import parked because they overlap rides the user
-//! already has (see [`crate::conflicts`]). Only what happened; each channel
+//! already has (see [`crate::activities::conflicts`]). Only what happened; each channel
 //! shapes its own text from it.
 
 use domain::{activity::Source, timestamp::Timestamp};

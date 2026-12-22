@@ -17,7 +17,7 @@ use super::{
     webhooks::same_secret,
 };
 use crate::{
-    activities::NewActivity,
+    activities::store::NewActivity,
     error::ApiError,
     fields::{MAX_NAME_LEN, saturating_i64},
 };

@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    conflicts,
+    activities::conflicts::store as conflicts,
     maintenance::{reminders, wear_alerts},
     notifications::{Notification, Notifier, snooze::Resurface},
 };

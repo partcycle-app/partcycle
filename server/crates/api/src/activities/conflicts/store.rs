@@ -1,11 +1,5 @@
-//! The "to resolve" list: imported rides that overlap existing activities
-//! without being the same ride.
-//!
-//! Imports never ask per ride. A conflicting ride is parked in
-//! `activity_conflict` and the user decides later: keep it (it replaces the
-//! activities it overlaps) or drop it.
+//! Parking, listing and resolving conflicts in the database.
 
-use axum::{Json, extract::State, http::StatusCode};
 use domain::{
     activity::{ActivityType, Source},
     timestamp::Timestamp,
@@ -14,24 +8,13 @@ use serde::Serialize;
 use sqlx::{PgConnection, Postgres, Transaction};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
-use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
-    AppState,
-    activities::{self, Activity, NewActivity, Point},
-    auth::CurrentUser,
-    error::{ApiError, IdPath, Problem, QueryParams},
+    activities::store::{self as activities, Activity, NewActivity, Point},
+    error::ApiError,
     notifications::activity_conflicts::{ActivityConflicts, ConflictItem},
-    pagination::{Page, PageParams},
 };
-
-pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(list_conflicts))
-        .routes(routes!(get_conflict, drop_conflict))
-        .routes(routes!(accept_conflict))
-}
 
 /// Parks a ride that overlaps other activities, or refreshes the entry if
 /// the same ride (source and external id) is already waiting. Returns its id
@@ -199,7 +182,7 @@ async fn to_response(
     let ids = activities::find_clash(db, user_id, &new, None).await?.ids();
     let mut existing = Vec::with_capacity(ids.len());
     for id in ids {
-        existing.push(activities::load_activity(db, user_id, id).await?);
+        existing.push(activities::load(db, user_id, id).await?);
     }
     Ok(ActivityConflict {
         id: row.id,
@@ -222,135 +205,71 @@ async fn to_response(
     })
 }
 
-/// List the conflicts to resolve, oldest first.
-#[utoipa::path(
-    get,
-    path = "/activity-conflicts",
-    tag = "activities",
-    params(PageParams),
-    responses(
-        (status = 200, description = "Conflicts, oldest first", body = Page<ActivityConflict>),
-        (status = 422, description = "`invalid_query` or `invalid_cursor`", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn list_conflicts(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    QueryParams(page): QueryParams<PageParams>,
-) -> Result<Json<Page<ActivityConflict>>, ApiError> {
-    let limit = page.limit()?;
-    let after = page
-        .cursor()?
-        .map(|c| {
-            c.parse::<Uuid>()
-                .map_err(|_| ApiError::invalid("invalid_cursor"))
-        })
-        .transpose()?;
-    let mut db = state.db.acquire().await?;
+/// The user's conflicts, oldest first, those after the id `after`, at most
+/// `limit`.
+pub async fn list(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<ActivityConflict>, ApiError> {
     let rows: Vec<ConflictRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {CONFLICT_COLUMNS} FROM activity_conflict
          WHERE user_id = $1 AND ($2::uuid IS NULL OR id > $2)
          ORDER BY id LIMIT $3"
     )))
-    .bind(auth.user_id)
+    .bind(user_id)
     .bind(after)
-    .bind(i64::from(limit) + 1)
+    .bind(limit)
     .fetch_all(&mut *db)
     .await?;
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
-        items.push(to_response(&mut db, auth.user_id, row).await?);
+        items.push(to_response(&mut *db, user_id, row).await?);
     }
-    Ok(Json(Page::new(items, limit, |c| c.id.to_string())))
+    Ok(items)
 }
 
-/// Get a conflict with the activities it overlaps.
-#[utoipa::path(
-    get,
-    path = "/activity-conflicts/{id}",
-    tag = "activities",
-    params(("id" = Uuid, Path, description = "Conflict id")),
-    responses(
-        (status = 200, description = "The conflict", body = ActivityConflict),
-        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn get_conflict(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    IdPath(id): IdPath,
-) -> Result<Json<ActivityConflict>, ApiError> {
-    let mut db = state.db.acquire().await?;
-    let row = load_row(&mut db, auth.user_id, id).await?;
-    Ok(Json(to_response(&mut db, auth.user_id, row).await?))
+/// One conflict with the activities it overlaps.
+pub async fn load(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<ActivityConflict, ApiError> {
+    let row = load_row(&mut *db, user_id, id).await?;
+    to_response(db, user_id, row).await
 }
 
-/// Keep the incoming ride.
-///
-/// Deletes the activities it overlaps and stores it as an activity.
-#[utoipa::path(
-    post,
-    path = "/activity-conflicts/{id}/accept",
-    tag = "activities",
-    params(("id" = Uuid, Path, description = "Conflict id")),
-    responses(
-        (status = 201, description = "Stored; the conflict is gone", body = Activity),
-        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn accept_conflict(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    IdPath(id): IdPath,
-) -> Result<(StatusCode, Json<Activity>), ApiError> {
-    let mut tx = state.db.begin().await?;
-    activities::lock_user(&mut tx, auth.user_id).await?;
-    let row = load_row(&mut tx, auth.user_id, id).await?;
+/// Stores the incoming ride in place of the activities it overlaps.
+pub async fn accept(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<Activity, ApiError> {
+    activities::lock_user(&mut *db, user_id).await?;
+    let row = load_row(&mut *db, user_id, id).await?;
     let new = row.new_activity();
-    let clash = activities::find_clash(&mut tx, auth.user_id, &new, None).await?;
-    activities::delete_activities(&mut tx, auth.user_id, &clash.ids()).await?;
-    let activity_id = new.insert(&mut tx, auth.user_id).await?;
+    let clash = activities::find_clash(&mut *db, user_id, &new, None).await?;
+    activities::delete(&mut *db, user_id, &clash.ids()).await?;
+    let activity_id = new.insert(&mut *db, user_id).await?;
     sqlx::query("DELETE FROM activity_conflict WHERE id = $1")
         .bind(id)
-        .execute(&mut *tx)
+        .execute(&mut *db)
         .await?;
-    let activity = activities::load_activity(&mut tx, auth.user_id, activity_id).await?;
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(activity)))
+    activities::load(db, user_id, activity_id).await
 }
 
-/// Keep the existing activities and drop the incoming ride.
-#[utoipa::path(
-    delete,
-    path = "/activity-conflicts/{id}",
-    tag = "activities",
-    params(("id" = Uuid, Path, description = "Conflict id")),
-    responses(
-        (status = 204, description = "Dropped"),
-        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn drop_conflict(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    IdPath(id): IdPath,
-) -> Result<StatusCode, ApiError> {
-    let mut tx = state.db.begin().await?;
+/// Drops the incoming ride, so that a sync does not bring it back.
+pub async fn discard(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<(), ApiError> {
     let dropped: Option<(Source, String)> = sqlx::query_as(
         "DELETE FROM activity_conflict WHERE id = $1 AND user_id = $2
          RETURNING source, external_id",
     )
     .bind(id)
-    .bind(auth.user_id)
-    .fetch_optional(&mut *tx)
+    .bind(user_id)
+    .fetch_optional(&mut *db)
     .await?;
     let Some((source, external_id)) = dropped else {
         return Err(ApiError::not_found());
     };
     // A sync reads overlapping windows; it must not bring the ride back.
-    activities::dismiss_external(&mut tx, auth.user_id, source, &external_id).await?;
-    tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    activities::dismiss_external(db, user_id, source, &external_id).await
 }
 
 /// The items of `conflicts` that still wait for the user (limited to

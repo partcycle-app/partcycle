@@ -37,12 +37,16 @@ use uuid::Uuid;
 use crate::fields::saturating_i64;
 use crate::{
     AppState,
-    activities::{self, Clash, NewActivity},
+    activities::{
+        conflicts::store as conflicts,
+        store::{self as activities, Clash, NewActivity},
+    },
     auth::CurrentUser,
-    bike_mapping::{self, BikeMapping, ImportedBike, MappingAction},
-    bikes,
+    bikes::{
+        mapping::{self, BikeMapping, ImportedBike, MappingAction},
+        store as bikes,
+    },
     config::ImportConfig,
-    conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
     fields::MAX_NAME_LEN,
     notifications::{
@@ -253,7 +257,7 @@ async fn to_response(
     let summary = match (status, row.bikes, row.rides) {
         (ImportStatus::Ready, Some(SqlJson(bikes)), Some(SqlJson(rides))) => {
             // Existing bikes by Strava gear id, else by lower-case name.
-            let by_gear = bike_mapping::by_gear(&mut *db, user_id, Source::Strava).await?;
+            let by_gear = mapping::by_gear(&mut *db, user_id, Source::Strava).await?;
             let by_name: Vec<(Uuid, String)> = sqlx::query_as(
                 "SELECT id, lower(name) FROM component
                  WHERE user_id = $1 AND type = 'bike' ORDER BY id",
@@ -776,7 +780,7 @@ async fn apply_import(
 
     // Validate the mapping against the export.
     let known: HashMap<&str, &ExportBike> = bikes.iter().map(|b| (b.key.as_str(), b)).collect();
-    let mapped_keys = bike_mapping::check(&mut tx, user_id, &known, &req.bikes).await?;
+    let mapped_keys = mapping::check(&mut tx, user_id, &known, &req.bikes).await?;
     if rides
         .iter()
         .filter_map(|r| r.gear.as_deref())
@@ -784,7 +788,7 @@ async fn apply_import(
     {
         return Err(ApiError::invalid("missing_bike_mapping"));
     }
-    activities::check_bike(&mut tx, user_id, req.without_gear).await?;
+    bikes::check_bike(&mut tx, user_id, req.without_gear).await?;
 
     // Bikes: create or remember the Strava gear id on the mapped bike.
     let mut target: HashMap<String, Option<Uuid>> = HashMap::new();
@@ -828,7 +832,7 @@ async fn apply_import(
             }
         };
         if let (Some(bike), Some(gear_id)) = (bike_id, &export.gear_id) {
-            bike_mapping::remember(&mut tx, user_id, Source::Strava, gear_id, Some(bike)).await?;
+            mapping::remember(&mut tx, user_id, Source::Strava, gear_id, Some(bike)).await?;
         }
         target.insert(m.key.clone(), bike_id);
         mapped.push(MappedBike {
@@ -885,10 +889,10 @@ async fn apply_import(
         }
     }
 
-    if activities::default_bike(&mut tx, user_id).await?.is_none()
+    if bikes::default_bike(&mut tx, user_id).await?.is_none()
         && let Some((bike, _)) = new_active.iter().max_by_key(|(_, last)| *last)
     {
-        bikes::store::set_default(&mut tx, user_id, *bike, true).await?;
+        bikes::set_default(&mut tx, user_id, *bike, true).await?;
     }
 
     sqlx::query("DELETE FROM strava_import WHERE id = $1")

@@ -1,54 +1,20 @@
-//! `POST /v1/activities/import`: upload FIT, GPX or TCX files (plain or
-//! gzipped). Every file is parsed, its rides are stored as summaries and the
-//! file is dropped. The bike choice applies to the whole upload.
+//! Storing the rides of uploaded files.
 
-use axum::{
-    Json,
-    extract::{DefaultBodyLimit, Multipart, State, multipart::MultipartRejection},
-    http::StatusCode,
-};
+use import::ParsedFile;
 use serde::Serialize;
+use sqlx::PgConnection;
 use utoipa::ToSchema;
-use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
-use crate::fields::saturating_i64;
 use crate::{
-    AppState,
-    activities::{self, Clash, NewActivity, Point},
-    auth::CurrentUser,
-    conflicts,
-    error::{ApiError, Problem},
-    fields::MAX_NAME_LEN,
+    activities::{
+        conflicts::store as conflicts,
+        store::{self as activities, Clash, NewActivity, Point},
+    },
+    bikes::store as bikes,
+    error::ApiError,
+    fields::{MAX_NAME_LEN, saturating_i64},
 };
-use import::ParsedFile;
-
-/// Largest upload in one request, all files together.
-pub const MAX_UPLOAD_BYTES: usize = 100 * 1024 * 1024;
-
-pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(import_files))
-        .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
-}
-
-/// Multipart form of an upload.
-#[derive(ToSchema)]
-#[expect(
-    dead_code,
-    reason = "only describes the upload in the OpenAPI document"
-)]
-struct ImportFiles {
-    /// One part per file: FIT, GPX or TCX, optionally gzipped (`.fit.gz`).
-    /// The format is detected from the content.
-    #[schema(value_type = Vec<String>, format = Binary)]
-    files: Vec<Vec<u8>>,
-    /// Bike for every ride in the upload. Without it (and without
-    /// `unassigned`) the rides go to the default bike.
-    bike_id: Option<Uuid>,
-    /// `true` leaves the rides unassigned.
-    unassigned: Option<bool>,
-}
 
 /// What happened to one ride (or one file that could not be read).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -122,7 +88,7 @@ pub struct ImportReport {
 }
 
 impl ImportReport {
-    pub fn new(results: Vec<FileResult>) -> Self {
+    fn new(results: Vec<FileResult>) -> Self {
         let count = |o| results.iter().filter(|r| r.outcome == o).count();
         Self {
             created: count(Outcome::Created),
@@ -135,90 +101,39 @@ impl ImportReport {
     }
 }
 
-/// Import activities from files.
-///
-/// Rides that are already there (same file, or a nearly identical activity)
-/// are reported as duplicates and left alone, so uploading the same files
-/// again is harmless. Rides that overlap other activities otherwise go to the
-/// "to resolve" list (`/v1/activity-conflicts`). Files are parsed and
-/// discarded; only the summaries are stored.
-#[utoipa::path(
-    post,
-    path = "/activities/import",
-    tag = "activities",
-    request_body(content = ImportFiles, content_type = "multipart/form-data"),
-    responses(
-        (status = 200, description = "What happened to each ride and file", body = ImportReport),
-        (status = 400, description = "`malformed_body`: not a readable multipart body", body = Problem, content_type = "application/problem+json"),
-        (status = 413, description = "`payload_too_large`: more than 100 MiB in one upload", body = Problem, content_type = "application/problem+json"),
-        (status = 415, description = "`unsupported_media_type`: not `multipart/form-data`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`no_files`, `unknown_bike` or `invalid_body` (bad `bike_id`/`unassigned`)", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn import_files(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    multipart: Result<Multipart, MultipartRejection>,
-) -> Result<Json<ImportReport>, ApiError> {
-    let mut multipart = multipart
-        .map_err(|_| ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type"))?;
+/// The bike the rides of an upload go to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BikeChoice {
+    /// The user's default bike, if there is one.
+    Default,
+    Bike(Uuid),
+    /// No bike.
+    None,
+}
 
-    let mut files = Vec::new();
-    let mut bike_id = None;
-    let mut unassigned = false;
-    while let Some(field) = multipart.next_field().await.map_err(ApiError::multipart)? {
-        match field.name() {
-            Some("files") => {
-                let name = field.file_name().unwrap_or("").to_owned();
-                let bytes = field.bytes().await.map_err(ApiError::multipart)?;
-                files.push((name, bytes));
-            }
-            Some("bike_id") => {
-                let text = field.text().await.map_err(ApiError::multipart)?;
-                bike_id = Some(
-                    text.trim()
-                        .parse::<Uuid>()
-                        .map_err(|_| ApiError::invalid("invalid_body"))?,
-                );
-            }
-            Some("unassigned") => {
-                let text = field.text().await.map_err(ApiError::multipart)?;
-                unassigned = match text.trim() {
-                    "true" => true,
-                    "false" => false,
-                    _ => return Err(ApiError::invalid("invalid_body")),
-                };
-            }
-            // Unknown parts are ignored, as unknown JSON fields are.
-            _ => {}
-        }
-    }
-    if files.is_empty() {
-        return Err(ApiError::invalid("no_files"));
-    }
-    if unassigned && bike_id.is_some() {
-        return Err(ApiError::invalid("invalid_body"));
-    }
-
-    // CPU-bound: off the async runtime, spread over all cores.
-    let parsed = tokio::task::spawn_blocking(move || import::parse_many(files)).await?;
-
-    let mut tx = state.db.begin().await?;
-    let bike_id = match (unassigned, bike_id) {
-        (true, _) => None,
-        (false, Some(id)) => {
-            activities::check_bike(&mut tx, auth.user_id, Some(id)).await?;
+/// Stores the rides of the parsed files (by name) and says what happened to
+/// each.
+pub async fn store_all(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    bike: BikeChoice,
+    parsed: Vec<(String, Result<ParsedFile, import::FileError>)>,
+) -> Result<ImportReport, ApiError> {
+    let bike_id = match bike {
+        BikeChoice::None => None,
+        BikeChoice::Bike(id) => {
+            bikes::check_bike(&mut *db, user_id, Some(id)).await?;
             Some(id)
         }
-        (false, None) => activities::default_bike(&mut tx, auth.user_id).await?,
+        BikeChoice::Default => bikes::default_bike(&mut *db, user_id).await?,
     };
-    activities::lock_user(&mut tx, auth.user_id).await?;
+    activities::lock_user(&mut *db, user_id).await?;
 
     let mut results = Vec::new();
     for (file, parsed) in parsed {
         match parsed {
             Ok(parsed) => {
-                store(&mut tx, auth.user_id, bike_id, &file, &parsed, &mut results).await?;
+                store(&mut *db, user_id, bike_id, &file, &parsed, &mut results).await?;
             }
             Err(err) => results.push(FileResult {
                 file,
@@ -229,13 +144,12 @@ async fn import_files(
             }),
         }
     }
-    tx.commit().await?;
-    Ok(Json(ImportReport::new(results)))
+    Ok(ImportReport::new(results))
 }
 
 /// Stores the rides of one parsed file, skipping duplicates and non-rides.
 async fn store(
-    db: &mut sqlx::PgConnection,
+    db: &mut PgConnection,
     user_id: Uuid,
     bike_id: Option<Uuid>,
     file: &str,

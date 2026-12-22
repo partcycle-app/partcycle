@@ -7,6 +7,7 @@
 pub mod build;
 mod http;
 pub mod log;
+pub mod mapping;
 pub mod store;
 
 pub use http::router;

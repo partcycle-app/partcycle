@@ -197,3 +197,31 @@ pub async fn list(
         })
         .collect())
 }
+
+/// Checks that `bike_id` is one of the user's bikes (`unknown_bike` otherwise).
+pub async fn check_bike(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    bike_id: Option<Uuid>,
+) -> Result<(), ApiError> {
+    let Some(bike_id) = bike_id else {
+        return Ok(());
+    };
+    let found: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM component WHERE id = $1 AND user_id = $2 AND type = 'bike'",
+    )
+    .bind(bike_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    found.map(|_| ()).ok_or(ApiError::invalid("unknown_bike"))
+}
+
+/// The user's default bike, if there is one.
+pub async fn default_bike(db: &mut PgConnection, user_id: Uuid) -> Result<Option<Uuid>, ApiError> {
+    let id: Option<Uuid> = sqlx::query_scalar("SELECT default_bike_id FROM app_user WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(db)
+        .await?;
+    Ok(id)
+}
