@@ -19,8 +19,6 @@ pub mod integrations;
 pub mod jobs;
 pub mod mail;
 pub mod maintenance;
-pub mod notification_settings;
-pub mod notification_snooze;
 pub mod notifications;
 pub mod openapi;
 pub mod pagination;
