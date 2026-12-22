@@ -30,6 +30,10 @@ pub const QUEUE: &str = "reminders";
 /// How often due rules are checked, unless configured otherwise.
 pub const DEFAULT_CHECK_EVERY: std::time::Duration = std::time::Duration::from_hours(1);
 
+/// How many users are checked with one query. Keeps the rules held in memory
+/// and the length of a query independent of the number of users.
+const USERS_PER_BLOCK: i64 = 1000;
+
 /// Job: find due rules and notify their users. Periodic, so a failed run is
 /// not retried for long: the next one comes within the hour.
 #[derive(Debug, Clone, Serialize, Deserialize, JobArgs)]
@@ -80,29 +84,34 @@ pub async fn queue_due(
     jobs: &riverqueue::Client,
     now: OffsetDateTime,
 ) -> anyhow::Result<usize> {
-    let mut conn = db.acquire().await?;
-    let rows = rules::load(&mut conn, Filter::Reminders).await?;
-    drop(conn);
-
-    let mut by_user: BTreeMap<Uuid, Vec<DueRule>> = BTreeMap::new();
-    for row in rows {
-        let status = row.status(now);
-        let reminded = row.reminded_from == Some(row.counted_from);
-        if status.due && !reminded {
-            by_user
-                .entry(row.user_id)
-                .or_default()
-                .push(DueRule { status, row });
-        }
-    }
-
     let mut queued = 0;
-    for (user_id, rules) in by_user {
-        if remind(db, jobs, user_id, rules, now).await? {
-            queued += 1;
+    let mut after = None;
+    loop {
+        let mut conn = db.acquire().await?;
+        let users = rules::users_with_reminders(&mut conn, after, USERS_PER_BLOCK).await?;
+        let Some(&last) = users.last() else {
+            return Ok(queued);
+        };
+        let rows = rules::load(&mut conn, Filter::NewReminders(&users)).await?;
+        drop(conn);
+        after = Some(last);
+
+        let mut by_user: BTreeMap<Uuid, Vec<DueRule>> = BTreeMap::new();
+        for row in rows {
+            let status = row.status(now);
+            if status.due {
+                by_user
+                    .entry(row.user_id)
+                    .or_default()
+                    .push(DueRule { status, row });
+            }
+        }
+        for (user_id, rules) in by_user {
+            if remind(db, jobs, user_id, rules, now).await? {
+                queued += 1;
+            }
         }
     }
-    Ok(queued)
 }
 
 /// Claims `rules` and creates the user's notification, all or nothing.
