@@ -494,13 +494,10 @@ pub async fn check_bike(
 
 /// The user's default bike, if there is one.
 pub async fn default_bike(db: &mut PgConnection, user_id: Uuid) -> Result<Option<Uuid>, ApiError> {
-    let id = sqlx::query_scalar(
-        "SELECT c.id FROM component c JOIN bike_profile bp ON bp.component_id = c.id
-         WHERE c.user_id = $1 AND bp.is_default",
-    )
-    .bind(user_id)
-    .fetch_optional(db)
-    .await?;
+    let id: Option<Uuid> = sqlx::query_scalar("SELECT default_bike_id FROM app_user WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(db)
+        .await?;
     Ok(id)
 }
 

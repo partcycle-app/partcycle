@@ -4,14 +4,14 @@ use std::collections::HashMap;
 
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;
-use sqlx::{AssertSqlSafe, types::Json as SqlJson};
+use sqlx::types::Json as SqlJson;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{
     Connection, ConnectionStatus, ProviderPath, load_connection,
-    sync::{self, IntegrationSync, RemoteBike},
+    sync::{IntegrationSync, RemoteBike},
 };
 use crate::{
     AppState, activities,
@@ -58,9 +58,7 @@ pub(super) async fn setup_integration(
     JsonBody(req): JsonBody<Setup>,
 ) -> Result<(StatusCode, Json<Connection>), ApiError> {
     let user_id = auth.user_id;
-    let source = provider.source().as_str();
-    // A fixed column name per provider, never user input.
-    let column = provider.gear_column();
+    let source = provider.source();
     let mut tx = state.db.begin().await?;
     activities::lock_user(&mut tx, user_id).await?;
     let current: Option<(SqlJson<Vec<RemoteBike>>, Option<Uuid>)> = sqlx::query_as(
@@ -77,7 +75,7 @@ pub(super) async fn setup_integration(
     bike_mapping::check(&mut tx, user_id, &known, &req.bikes).await?;
     activities::check_bike(&mut tx, user_id, req.without_gear).await?;
 
-    let old = sync::gear_mapping(&mut tx, provider, user_id).await?;
+    let old = bike_mapping::by_gear(&mut tx, user_id, source).await?;
     for m in &req.bikes {
         let bike_id = match m.action {
             MappingAction::Unassigned => None,
@@ -92,28 +90,7 @@ pub(super) async fn setup_integration(
                 Some(bike.create(&mut tx, user_id).await?)
             }
         };
-        // One gear per bike and one bike per gear.
-        sqlx::query(AssertSqlSafe(format!(
-            "UPDATE bike_profile bp SET {column} = NULL
-             FROM component c
-             WHERE c.id = bp.component_id AND c.user_id = $1
-               AND (bp.{column} = $2 OR c.id = $3)"
-        )))
-        .bind(user_id)
-        .bind(&m.key)
-        .bind(bike_id)
-        .execute(&mut *tx)
-        .await?;
-        if let Some(bike) = bike_id {
-            sqlx::query(AssertSqlSafe(format!(
-                "INSERT INTO bike_profile (component_id, {column}) VALUES ($1, $2)
-                 ON CONFLICT (component_id) DO UPDATE SET {column} = EXCLUDED.{column}"
-            )))
-            .bind(bike)
-            .bind(&m.key)
-            .execute(&mut *tx)
-            .await?;
-        }
+        bike_mapping::remember(&mut tx, user_id, source, &m.key, bike_id).await?;
         // Rides still where the old mapping put them follow the new one.
         sqlx::query(
             "UPDATE activity SET bike_id = $5

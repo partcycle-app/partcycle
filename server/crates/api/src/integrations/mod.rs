@@ -45,6 +45,7 @@ use crate::{
     AppState,
     activities::Source,
     auth::CurrentUser,
+    bike_mapping,
     crypto::{self, Cipher},
     error::{ApiError, JsonBody, Problem},
     fields::Day,
@@ -120,13 +121,6 @@ impl Provider {
     pub fn source(self) -> Source {
         match self {
             Self::Intervals => Source::Intervals,
-        }
-    }
-
-    /// The `bike_profile` column with the provider's gear id of a bike.
-    fn gear_column(self) -> &'static str {
-        match self {
-            Self::Intervals => "intervals_gear_id",
         }
     }
 }
@@ -389,7 +383,7 @@ async fn load_connection(
     .await?;
     let Some(row) = row else { return Ok(None) };
 
-    let mapping = sync::gear_mapping(&mut *db, provider, user_id).await?;
+    let mapping = bike_mapping::by_gear(&mut *db, user_id, provider.source()).await?;
     let names: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT id, lower(name) FROM component WHERE user_id = $1 AND type = 'bike' ORDER BY id",
     )

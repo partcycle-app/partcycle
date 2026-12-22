@@ -314,8 +314,9 @@ async fn mount(
     until: Option<&str>,
 ) {
     sqlx::query(
-        "INSERT INTO mount (child_id, parent_id, slot, mounted_at, unmounted_at)
-         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz)",
+        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ((SELECT user_id FROM component WHERE id = $1), $1, $2, $3,
+                 $4::timestamptz, $5::timestamptz)",
     )
     .bind(child)
     .bind(parent)
@@ -591,4 +592,48 @@ async fn rear_shock_slot_only_on_full_suspension_bikes(db: PgPool) {
         .patch(&path, json!({ "bike_type": "hardtail" }))
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn simultaneous_changes_leave_one_default_bike(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let mut paths = Vec::new();
+    for name in ["A", "B", "C", "D", "E"] {
+        let bike = client.create("/v1/bikes", json!({ "name": name })).await;
+        paths.push(format!("/v1/bikes/{}", id(&bike)));
+    }
+    let make_default = |path| client.patch(path, json!({ "is_default": true }));
+    let (a, b, c, d, e) = tokio::join!(
+        make_default(&paths[0]),
+        make_default(&paths[1]),
+        make_default(&paths[2]),
+        make_default(&paths[3]),
+        make_default(&paths[4]),
+    );
+    for reply in [a, b, c, d, e] {
+        assert_eq!(reply.status, StatusCode::OK);
+    }
+    let list = client.get("/v1/bikes").await;
+    let defaults = list.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["is_default"] == true)
+        .count();
+    assert_eq!(defaults, 1);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn deleting_the_default_bike_leaves_none(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let bike = client
+        .create("/v1/bikes", json!({ "name": "A", "is_default": true }))
+        .await;
+    let reply = client.delete(&format!("/v1/bikes/{}", id(&bike))).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    let default: Option<Uuid> = sqlx::query_scalar("SELECT default_bike_id FROM app_user")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(default, None);
 }

@@ -8,7 +8,10 @@ ALTER TABLE integration
     -- First day to import (the user's local date); NULL: everything.
     ADD COLUMN history_from date,
     -- Bike for rides without gear at the provider; NULL: leave them unassigned.
-    ADD COLUMN without_gear_bike_id uuid REFERENCES component (id) ON DELETE SET NULL,
+    ADD COLUMN without_gear_bike_id uuid,
+    ADD CONSTRAINT integration_without_gear_bike_fkey
+        FOREIGN KEY (without_gear_bike_id, user_id) REFERENCES component (id, user_id)
+        ON DELETE SET NULL (without_gear_bike_id),
     -- The account's bikes as last read, for the mapping screen.
     ADD COLUMN gear jsonb NOT NULL DEFAULT '[]',
     -- When the last sync started that went through; the next one reads

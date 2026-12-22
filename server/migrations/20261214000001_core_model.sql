@@ -43,37 +43,67 @@ CREATE TABLE component (
     purchased_at      date,
     price             numeric(10, 2),
     -- Usage before the first imported activity (metres / seconds).
-    initial_distance     bigint      NOT NULL DEFAULT 0 CHECK (initial_distance >= 0),
-    initial_moving_time  bigint      NOT NULL DEFAULT 0 CHECK (initial_moving_time >= 0),
+    initial_distance     bigint   NOT NULL DEFAULT 0
+        CHECK (initial_distance BETWEEN 0 AND 1000000000),
+    initial_moving_time  bigint   NOT NULL DEFAULT 0
+        CHECK (initial_moving_time BETWEEN 0 AND 360000000),
     retired_at        timestamptz,
     notes             text,
-    created_at        timestamptz NOT NULL DEFAULT now()
+    created_at        timestamptz NOT NULL DEFAULT now(),
+
+    -- Target of foreign keys that also name the owner, so that nothing can
+    -- point at a component of another user.
+    CONSTRAINT component_id_user_key UNIQUE (id, user_id)
 );
 
 CREATE INDEX component_user_idx ON component (user_id);
 
 -- Extra data for components of type 'bike'. A bike is a component without a parent.
 CREATE TABLE bike_profile (
-    component_id       uuid    PRIMARY KEY REFERENCES component (id) ON DELETE CASCADE,
-    is_default         boolean NOT NULL DEFAULT false,
-    strava_gear_id     text,
-    intervals_gear_id  text
+    component_id  uuid  PRIMARY KEY REFERENCES component (id) ON DELETE CASCADE
 );
 
--- At most one default bike per user is enforced in the application layer for now,
--- since user_id lives on component.
+-- Where rides without a bike go; NULL = no default bike.
+ALTER TABLE app_user
+    ADD COLUMN default_bike_id uuid,
+    ADD CONSTRAINT app_user_default_bike_fkey
+        FOREIGN KEY (default_bike_id, id) REFERENCES component (id, user_id)
+        ON DELETE SET NULL (default_bike_id);
+
+-- Which bike the gear of a source stands for, so its rides find their bike.
+-- Several gears may stand for one bike, e.g. after a rename at the source.
+CREATE TABLE gear_mapping (
+    user_id  uuid  NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
+    -- As in activity.source.
+    source   text  NOT NULL CHECK (source IN ('strava', 'intervals')),
+    -- The bike's id at the source.
+    gear_id  text  NOT NULL,
+    bike_id  uuid  NOT NULL,
+
+    PRIMARY KEY (user_id, source, gear_id),
+    CONSTRAINT gear_mapping_bike_fkey FOREIGN KEY (bike_id, user_id)
+        REFERENCES component (id, user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX gear_mapping_bike_idx ON gear_mapping (bike_id);
 
 -- A component hangs on another component for a time interval.
 -- unmounted_at NULL means the mount is still open.
 CREATE TABLE mount (
     id            uuid        PRIMARY KEY DEFAULT uuidv7(),
-    child_id      uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
-    parent_id     uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
+    -- Owner of both, see the foreign keys.
+    user_id       uuid        NOT NULL,
+    child_id      uuid        NOT NULL,
+    parent_id     uuid        NOT NULL,
     -- A slot of the parent's type (table slot, see the slots migration).
     slot          text        NOT NULL,
     mounted_at    timestamptz NOT NULL,
     unmounted_at  timestamptz,
 
+    CONSTRAINT mount_child_fkey FOREIGN KEY (child_id, user_id)
+        REFERENCES component (id, user_id) ON DELETE CASCADE,
+    CONSTRAINT mount_parent_fkey FOREIGN KEY (parent_id, user_id)
+        REFERENCES component (id, user_id) ON DELETE CASCADE,
     CONSTRAINT mount_not_self CHECK (child_id <> parent_id),
     CONSTRAINT mount_interval_valid CHECK (unmounted_at IS NULL OR unmounted_at > mounted_at),
     -- A component is mounted at most once at any point in time.
@@ -98,7 +128,7 @@ CREATE TABLE activity (
     id           uuid             PRIMARY KEY DEFAULT uuidv7(),
     user_id      uuid             NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
     -- NULL = not assigned to a bike yet (shown in an "unassigned" list).
-    bike_id      uuid             REFERENCES component (id) ON DELETE SET NULL,
+    bike_id      uuid,
     type         text             NOT NULL,
     started_at   timestamptz      NOT NULL,
     moving_time  integer          NOT NULL CHECK (moving_time >= 0),  -- seconds
@@ -111,6 +141,8 @@ CREATE TABLE activity (
     external_id  text,
     created_at   timestamptz      NOT NULL DEFAULT now(),
 
+    CONSTRAINT activity_bike_fkey FOREIGN KEY (bike_id, user_id)
+        REFERENCES component (id, user_id) ON DELETE SET NULL (bike_id),
     CONSTRAINT activity_source_external_key UNIQUE (user_id, source, external_id)
 );
 

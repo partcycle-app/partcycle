@@ -50,8 +50,8 @@ async fn mount(
     until: Option<OffsetDateTime>,
 ) -> sqlx::Result<()> {
     sqlx::query(
-        "INSERT INTO mount (child_id, parent_id, slot, mounted_at, unmounted_at)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ((SELECT user_id FROM component WHERE id = $1), $1, $2, $3, $4, $5)",
     )
     .bind(child)
     .bind(parent)

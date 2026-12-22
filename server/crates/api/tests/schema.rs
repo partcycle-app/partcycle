@@ -412,3 +412,54 @@ async fn kind_tables_match_the_code(db: PgPool) {
         )
     );
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn components_are_only_linked_within_one_account(db: PgPool) {
+    let alice = user(&db, "alice@example.com").await;
+    let bob = user(&db, "bob@example.com").await;
+    let mine = chain(&db, alice).await;
+    let theirs = chain(&db, bob).await;
+
+    for (child, parent, constraint) in [
+        (theirs, mine, "mount_child_fkey"),
+        (mine, theirs, "mount_parent_fkey"),
+    ] {
+        let err = sqlx::query(
+            "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at)
+             VALUES ($1, $2, $3, 'chain', now())",
+        )
+        .bind(alice)
+        .bind(child)
+        .bind(parent)
+        .execute(&db)
+        .await
+        .unwrap_err();
+        assert_constraint(err, constraint);
+    }
+
+    let err = sqlx::query("UPDATE app_user SET default_bike_id = $2 WHERE id = $1")
+        .bind(alice)
+        .bind(theirs)
+        .execute(&db)
+        .await
+        .unwrap_err();
+    assert_constraint(err, "app_user_default_bike_fkey");
+
+    let err = sqlx::query(
+        "INSERT INTO gear_mapping (user_id, source, gear_id, bike_id)
+         VALUES ($1, 'strava', 'b1', $2)",
+    )
+    .bind(alice)
+    .bind(theirs)
+    .execute(&db)
+    .await
+    .unwrap_err();
+    assert_constraint(err, "gear_mapping_bike_fkey");
+
+    // Deleting an account still takes everything along.
+    sqlx::query("DELETE FROM app_user WHERE id = $1")
+        .bind(bob)
+        .execute(&db)
+        .await
+        .unwrap();
+}

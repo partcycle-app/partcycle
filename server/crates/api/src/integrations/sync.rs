@@ -9,7 +9,7 @@
 //! queues incremental ones, which reread a few days before the last sync so
 //! late uploads and edits are seen.
 //!
-//! The bike follows the gear mapping (`bike_profile.<provider>_gear_id`):
+//! The bike follows the gear mapping (table `gear_mapping`):
 //! mapped gear → that bike, no gear → the link's `without_gear` bike,
 //! unmapped gear → no bike until the user maps it. A ride the user moved to
 //! another bike by hand keeps it.
@@ -23,14 +23,14 @@ use riverqueue::{
     BoxError, Job, JobArgs, WorkCancelled, WorkContext, WorkOutcome, Worker, WorkerTimeout,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{AssertSqlSafe, PgConnection, PgPool, types::Json as SqlJson};
+use sqlx::{PgConnection, PgPool, types::Json as SqlJson};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{ConnectionStatus, Integrations, Provider, Service, UpstreamError, linked};
 use crate::{
     activities::{self, Clash, NewActivity},
-    conflicts,
+    bike_mapping, conflicts,
     error::ApiError,
     notifications::{
         Notification, Notifier,
@@ -291,7 +291,7 @@ async fn sync_from(
 
     let mut tx = db.begin().await?;
     activities::lock_user(&mut tx, user_id).await.map_err(api)?;
-    let mapping = gear_mapping(&mut tx, provider, user_id).await?;
+    let mapping = bike_mapping::by_gear(&mut tx, user_id, provider.source()).await?;
     let dismissed: HashSet<String> = sqlx::query_scalar(
         "SELECT external_id FROM integration_dismissed WHERE user_id = $1 AND provider = $2",
     )
@@ -383,25 +383,6 @@ pub(super) async fn store_gear(
         .execute(db)
         .await?;
     Ok(())
-}
-
-/// The provider's gear id → app bike.
-pub(super) async fn gear_mapping(
-    db: &mut PgConnection,
-    provider: Provider,
-    user_id: Uuid,
-) -> Result<HashMap<String, Uuid>, sqlx::Error> {
-    // A fixed column name per provider, never user input.
-    let column = provider.gear_column();
-    let rows: Vec<(String, Uuid)> = sqlx::query_as(AssertSqlSafe(format!(
-        "SELECT bp.{column}, c.id
-         FROM component c JOIN bike_profile bp ON bp.component_id = c.id
-         WHERE c.user_id = $1 AND bp.{column} IS NOT NULL"
-    )))
-    .bind(user_id)
-    .fetch_all(db)
-    .await?;
-    Ok(rows.into_iter().collect())
 }
 
 /// Where rides go by their gear.
