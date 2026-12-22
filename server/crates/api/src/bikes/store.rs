@@ -187,7 +187,8 @@ pub async fn list(
     .bind(limit)
     .fetch_all(&mut *db)
     .await?;
-    let usage = usage::for_user(&mut *db, user_id).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let usage = usage::for_components(&mut *db, &ids).await?;
 
     Ok(rows
         .into_iter()
