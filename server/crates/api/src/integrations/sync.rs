@@ -30,8 +30,11 @@ use uuid::Uuid;
 
 use super::{ConnectionStatus, Integrations, Service, UpstreamError, linked};
 use crate::{
-    activities::{self, Clash, NewActivity},
-    bike_mapping, conflicts,
+    activities::{
+        conflicts::store as conflicts,
+        store::{self as activities, Clash, NewActivity},
+    },
+    bikes::mapping,
     error::ApiError,
     notifications::{
         Notification, Notifier,
@@ -292,7 +295,7 @@ async fn sync_from(
 
     let mut tx = db.begin().await?;
     activities::lock_user(&mut tx, user_id).await.map_err(api)?;
-    let mapping = bike_mapping::by_gear(&mut tx, user_id, provider.source()).await?;
+    let mapping = mapping::by_gear(&mut tx, user_id, provider.source()).await?;
     let dismissed: HashSet<String> = sqlx::query_scalar(
         "SELECT external_id FROM integration_dismissed WHERE user_id = $1 AND provider = $2",
     )

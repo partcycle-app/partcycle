@@ -8,16 +8,13 @@
 
 pub mod activities;
 pub mod auth;
-pub mod bike_mapping;
 pub mod bikes;
 pub mod catalog;
 pub mod components;
 pub mod config;
-pub mod conflicts;
 pub mod crypto;
 pub mod error;
 pub mod fields;
-pub mod file_import;
 pub mod integrations;
 pub mod jobs;
 pub mod mail;

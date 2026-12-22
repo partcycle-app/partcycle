@@ -14,9 +14,13 @@ use super::{
     sync::{IntegrationSync, RemoteBike},
 };
 use crate::{
-    AppState, activities,
+    AppState,
+    activities::store as activities,
     auth::CurrentUser,
-    bike_mapping::{self, BikeMapping, ImportedBike, MappingAction},
+    bikes::{
+        mapping::{self, BikeMapping, ImportedBike, MappingAction},
+        store as bikes,
+    },
     error::{ApiError, JsonBody, Problem},
     fields::Day,
 };
@@ -72,10 +76,10 @@ pub(super) async fn setup_integration(
     let (SqlJson(gear), old_without_gear) = current.ok_or_else(ApiError::not_found)?;
 
     let known: HashMap<&str, &RemoteBike> = gear.iter().map(|g| (g.id.as_str(), g)).collect();
-    bike_mapping::check(&mut tx, user_id, &known, &req.bikes).await?;
-    activities::check_bike(&mut tx, user_id, req.without_gear).await?;
+    mapping::check(&mut tx, user_id, &known, &req.bikes).await?;
+    bikes::check_bike(&mut tx, user_id, req.without_gear).await?;
 
-    let old = bike_mapping::by_gear(&mut tx, user_id, source).await?;
+    let old = mapping::by_gear(&mut tx, user_id, source).await?;
     for m in &req.bikes {
         let bike_id = match m.action {
             MappingAction::Unassigned => None,
@@ -90,7 +94,7 @@ pub(super) async fn setup_integration(
                 Some(bike.create(&mut tx, user_id).await?)
             }
         };
-        bike_mapping::remember(&mut tx, user_id, source, &m.key, bike_id).await?;
+        mapping::remember(&mut tx, user_id, source, &m.key, bike_id).await?;
         // Rides still where the old mapping put them follow the new one.
         sqlx::query(
             "UPDATE activity SET bike_id = $5

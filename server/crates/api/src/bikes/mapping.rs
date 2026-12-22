@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    activities,
+    bikes::store::check_bike,
     components::fields::{Fields, NewFields},
     error::ApiError,
     fields::MAX_NAME_LEN,
@@ -64,7 +64,7 @@ pub(crate) async fn check<'a, B: Sync>(
         match (m.action, m.bike_id) {
             (MappingAction::Assign, None) => return Err(ApiError::invalid("invalid_body")),
             (MappingAction::Assign, bike) => {
-                activities::check_bike(&mut *db, user_id, bike).await?;
+                check_bike(&mut *db, user_id, bike).await?;
             }
             (_, Some(_)) => return Err(ApiError::invalid("invalid_body")),
             _ => {}
