@@ -1,4 +1,4 @@
-import { expect, ok, test } from './support/fixtures.ts';
+import { type Api, expect, ok, test } from './support/fixtures.ts';
 import { waitForEmail } from './support/mailpit.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 import { webUrl } from './support/env.ts';
@@ -18,4 +18,71 @@ test('a rule that became due sends one reminder email', async ({ user }) => {
 	expect(email.text).toContain(`${chain.name} on ${bike.name}: wax`);
 	expect(email.text).toContain('25 of 20 km');
 	expect(email.text).toContain(`${webUrl}/notifications/`);
+});
+
+/** Two due rules on the chain and the reminder's "remind me later" link. */
+async function dueReminder(user: { email: string; api: Api }) {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	for (const kind of ['wax', 'clean'] as const) {
+		ok(
+			await user.api.POST('/v1/service-rules', {
+				body: { component_id: chain.id, kind, interval_distance: 20_000, starts_at: builtAt }
+			})
+		);
+	}
+	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
+	const email = await waitForEmail(user.email, /^2 maintenance tasks due/, 30_000);
+	const link = /https?:\/\/\S+\/notifications\/([0-9a-f-]+)\/snooze\?token=\S+/.exec(email.text);
+	if (link === null) {
+		throw new Error(`no snooze link in: ${email.text}`);
+	}
+	return { link: link[0], id: link[1] ?? '', chain };
+}
+
+test('the email link snoozes some parts without signing in', async ({ browser, user }) => {
+	const { link, id, chain } = await dueReminder(user);
+
+	// A browser without a session: the link's token is enough.
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	await page.goto(link);
+	const sheet = page.getByRole('dialog', { name: 'Remind me later' });
+	await expect(sheet.getByText('Which parts?')).toBeVisible();
+	await expect(
+		sheet.getByRole('checkbox', { name: new RegExp(`${chain.name} · Wax`) })
+	).toBeChecked();
+	await sheet.getByRole('checkbox', { name: new RegExp(`${chain.name} · Clean`) }).uncheck();
+	await sheet.getByRole('radio', { name: 'In 3 days' }).click();
+	await expect(sheet).toContainText('08:00 · the parts stay due');
+	await sheet.getByRole('button', { name: 'Remind me' }).click();
+
+	await expect(page.getByRole('heading', { name: /^Reminding you \w{3} 08:00$/ })).toBeVisible();
+	const snoozed = ok(await user.api.GET('/v1/notifications/{id}', { params: { path: { id } } }));
+	expect(new Date(snoozed.snoozed_until ?? 0).getHours()).toBe(8);
+	expect(snoozed.snoozed_items).toHaveLength(1);
+
+	// Undo from the toast.
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(sheet).toBeVisible();
+	await expect
+		.poll(async () => {
+			const view = ok(await user.api.GET('/v1/notifications/{id}', { params: { path: { id } } }));
+			return view.snoozed_until ?? null;
+		})
+		.toBeNull();
+	await context.close();
+});
+
+test('signed in, the email link lands on the garage', async ({ page, user }) => {
+	const { link, id } = await dueReminder(user);
+
+	await page.goto(link);
+	const sheet = page.getByRole('dialog', { name: 'Remind me later' });
+	await sheet.getByRole('button', { name: 'Remind me' }).click();
+
+	await expect(page.getByText(/^Reminding you (Mon|Tue|Wed|Thu|Fri|Sat|Sun) 08:00$/)).toBeVisible();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.getByRole('heading', { name: 'Garage' })).toBeVisible();
+	const snoozed = ok(await user.api.GET('/v1/notifications/{id}', { params: { path: { id } } }));
+	expect(snoozed.snoozed_items).toBeNull();
 });

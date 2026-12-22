@@ -261,6 +261,12 @@ async fn single_parts_and_undo(db: PgPool) {
     assert_eq!(view.body["content"]["kind"], "service_due");
     assert_eq!(view.body["snoozable"], true);
     assert_eq!(view.body["snooze_count"], 0);
+    // The token wins over a session: the link works in a browser signed in
+    // as someone else (or with an expired session).
+    let other = client.other_user("someone@example.com").await;
+    assert_eq!(other.get(&path).await.status, StatusCode::NOT_FOUND);
+    let view = other.get(&format!("{path}?token={token}")).await;
+    assert_eq!(view.status, StatusCode::OK, "{:?}", view.body);
     let items = view.body["content"]["items"].as_array().unwrap().clone();
     assert_eq!(items.len(), 2);
     let clean = items.iter().find(|i| i["kind"] == "clean").unwrap()["rule_id"].clone();
