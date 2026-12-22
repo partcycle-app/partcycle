@@ -5,7 +5,7 @@
 CREATE TABLE activity_conflict (
     id           uuid             PRIMARY KEY DEFAULT uuidv7(),
     user_id      uuid             NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
-    bike_id      uuid             REFERENCES component (id) ON DELETE SET NULL,
+    bike_id      uuid,
     type         text             NOT NULL,
     name         text,
     started_at   timestamptz      NOT NULL,
@@ -20,5 +20,7 @@ CREATE TABLE activity_conflict (
     external_id  text             NOT NULL,
     created_at   timestamptz      NOT NULL DEFAULT now(),
 
+    CONSTRAINT activity_conflict_bike_fkey FOREIGN KEY (bike_id, user_id)
+        REFERENCES component (id, user_id) ON DELETE SET NULL (bike_id),
     CONSTRAINT activity_conflict_source_external_key UNIQUE (user_id, source, external_id)
 );

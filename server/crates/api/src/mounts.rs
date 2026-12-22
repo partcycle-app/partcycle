@@ -92,8 +92,7 @@ async fn load_mount(
     lock: bool,
 ) -> Result<MountRow, ApiError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {MOUNT_COLUMNS} FROM mount m JOIN component c ON c.id = m.child_id
-         WHERE m.id = $1 AND c.user_id = $2 {}",
+        "SELECT {MOUNT_COLUMNS} FROM mount m WHERE m.id = $1 AND m.user_id = $2 {}",
         if lock { "FOR UPDATE OF m" } else { "" }
     )))
     .bind(id)
@@ -204,10 +203,11 @@ async fn validate(db: &mut PgConnection, user_id: Uuid, plan: &Planned) -> Resul
 async fn insert(db: &mut PgConnection, user_id: Uuid, plan: Planned) -> Result<Mount, ApiError> {
     validate(db, user_id, &plan).await?;
     let row: MountRow = sqlx::query_as(
-        "INSERT INTO mount (child_id, parent_id, slot, mounted_at, unmounted_at)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at",
     )
+    .bind(user_id)
     .bind(plan.child)
     .bind(plan.parent)
     .bind(&plan.slot)
@@ -408,15 +408,12 @@ async fn delete_mount(
     auth: CurrentUser,
     IdPath(id): IdPath,
 ) -> Result<StatusCode, ApiError> {
-    let deleted = sqlx::query(
-        "DELETE FROM mount m USING component c
-         WHERE m.id = $1 AND c.id = m.child_id AND c.user_id = $2",
-    )
-    .bind(id)
-    .bind(auth.user_id)
-    .execute(&state.db)
-    .await?
-    .rows_affected();
+    let deleted = sqlx::query("DELETE FROM mount WHERE id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(auth.user_id)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
     if deleted == 0 {
         return Err(ApiError::not_found());
     }

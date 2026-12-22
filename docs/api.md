@@ -750,7 +750,8 @@ The mapping has the same shape as the Strava import's: `key` is the bike's
 turns `active` and a full sync from `history_from` (`null`: everything) runs
 in the background. Mapping again later, e.g. for a new bike, moves the rides
 that sit where the old mapping put them or nowhere; rides moved by hand
-stay. A ride's bike: mapped gear → that bike, no gear → `without_gear`,
+stay. A ride's bike: mapped gear → that bike (several gears
+may share one), no gear → `without_gear`,
 unmapped gear → none (the bike's `unassigned_rides` counts them). Codes:
 `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`.
 

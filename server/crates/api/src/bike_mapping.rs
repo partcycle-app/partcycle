@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    activities,
+    activities::{self, Source},
     components::{Fields, NewFields},
     error::ApiError,
     fields::MAX_NAME_LEN,
@@ -83,7 +83,7 @@ pub(crate) struct ImportedBike<'a> {
 }
 
 impl ImportedBike<'_> {
-    /// Creates the bike with a bike profile. Texts longer than ours are cut;
+    /// Creates the bike. Texts longer than ours are cut;
     /// one without a name is called "Bike".
     pub async fn create(self, db: &mut PgConnection, user_id: Uuid) -> Result<Uuid, ApiError> {
         let short = |s: &str| s.trim().chars().take(MAX_NAME_LEN).collect::<String>();
@@ -109,10 +109,50 @@ impl ImportedBike<'_> {
             .bind(self.retired_at)
             .execute(&mut *db)
             .await?;
-        sqlx::query("INSERT INTO bike_profile (component_id, is_default) VALUES ($1, false)")
-            .bind(id)
-            .execute(&mut *db)
-            .await?;
         Ok(id)
     }
+}
+
+/// The user's bikes by the gear ids of `source`.
+pub(crate) async fn by_gear(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    source: Source,
+) -> sqlx::Result<HashMap<String, Uuid>> {
+    let rows: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT gear_id, bike_id FROM gear_mapping WHERE user_id = $1 AND source = $2",
+    )
+    .bind(user_id)
+    .bind(source)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// Remembers which bike a gear of `source` stands for; `None` forgets it.
+pub(crate) async fn remember(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    source: Source,
+    gear_id: &str,
+    bike_id: Option<Uuid>,
+) -> sqlx::Result<()> {
+    let query = match bike_id {
+        Some(bike_id) => sqlx::query(
+            "INSERT INTO gear_mapping (user_id, source, gear_id, bike_id) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (user_id, source, gear_id) DO UPDATE SET bike_id = EXCLUDED.bike_id",
+        )
+        .bind(user_id)
+        .bind(source)
+        .bind(gear_id)
+        .bind(bike_id),
+        None => sqlx::query(
+            "DELETE FROM gear_mapping WHERE user_id = $1 AND source = $2 AND gear_id = $3",
+        )
+        .bind(user_id)
+        .bind(source)
+        .bind(gear_id),
+    };
+    query.execute(db).await?;
+    Ok(())
 }

@@ -112,8 +112,9 @@ impl BikeRow {
 
 const BIKE_SELECT: &str = "SELECT c.id, c.name, c.brand, c.model, c.purchased_at, \
      c.price::text AS price, c.initial_distance, c.initial_moving_time, c.retired_at, c.notes, \
-     c.created_at, bp.bike_type, COALESCE(bp.is_default, false) AS is_default \
-     FROM component c LEFT JOIN bike_profile bp ON bp.component_id = c.id \
+     c.created_at, bp.bike_type, (c.id = u.default_bike_id) IS TRUE AS is_default \
+     FROM component c JOIN app_user u ON u.id = c.user_id \
+     LEFT JOIN bike_profile bp ON bp.component_id = c.id \
      WHERE c.type = 'bike' AND c.user_id = $1";
 
 async fn load_bike(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<BikeDetail, ApiError> {
@@ -133,32 +134,21 @@ async fn load_bike(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<Bik
     })
 }
 
-/// Makes `id` the only default bike of the user, or clears its flag.
-async fn set_default(
+/// Makes `id` the default bike of the user, or stops it being the one.
+pub(crate) async fn set_default(
     db: &mut PgConnection,
     user_id: Uuid,
     id: Uuid,
     is_default: bool,
 ) -> Result<(), ApiError> {
-    if is_default {
-        sqlx::query(
-            "UPDATE bike_profile bp SET is_default = false
-             FROM component c
-             WHERE c.id = bp.component_id AND c.user_id = $1 AND bp.component_id <> $2
-               AND bp.is_default",
-        )
-        .bind(user_id)
-        .bind(id)
-        .execute(&mut *db)
-        .await?;
-    }
     sqlx::query(
-        "INSERT INTO bike_profile (component_id, is_default) VALUES ($1, $2)
-         ON CONFLICT (component_id) DO UPDATE SET is_default = EXCLUDED.is_default",
+        "UPDATE app_user SET default_bike_id = CASE WHEN $3 THEN $2 END
+         WHERE id = $1 AND ($3 OR default_bike_id = $2)",
     )
+    .bind(user_id)
     .bind(id)
     .bind(is_default)
-    .execute(&mut *db)
+    .execute(db)
     .await?;
     Ok(())
 }

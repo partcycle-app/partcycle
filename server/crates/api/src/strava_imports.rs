@@ -40,6 +40,7 @@ use crate::{
     activities::{self, Clash, NewActivity, Source},
     auth::CurrentUser,
     bike_mapping::{self, BikeMapping, ImportedBike, MappingAction},
+    bikes,
     config::ImportConfig,
     conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
@@ -251,28 +252,21 @@ async fn to_response(
     let status = row.status;
     let summary = match (status, row.bikes, row.rides) {
         (ImportStatus::Ready, Some(SqlJson(bikes)), Some(SqlJson(rides))) => {
-            // Existing bikes by Strava gear id and by lower-case name.
-            let known: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
-                "SELECT c.id, lower(c.name), bp.strava_gear_id
-                 FROM component c LEFT JOIN bike_profile bp ON bp.component_id = c.id
-                 WHERE c.user_id = $1 AND c.type = 'bike' ORDER BY c.id",
+            // Existing bikes by Strava gear id, else by lower-case name.
+            let by_gear = bike_mapping::by_gear(&mut *db, user_id, Source::Strava).await?;
+            let by_name: Vec<(Uuid, String)> = sqlx::query_as(
+                "SELECT id, lower(name) FROM component
+                 WHERE user_id = $1 AND type = 'bike' ORDER BY id",
             )
             .bind(user_id)
             .fetch_all(&mut *db)
             .await?;
             let suggest = |b: &ExportBike| {
-                let by_gear = b.gear_id.as_ref().and_then(|g| {
-                    known
-                        .iter()
-                        .find(|(_, _, k)| k.as_ref() == Some(g))
-                        .map(|(id, _, _)| *id)
-                });
-                by_gear.or_else(|| {
-                    let name = b.key.to_lowercase();
-                    known
-                        .iter()
-                        .find(|(_, n, _)| *n == name)
-                        .map(|(id, _, _)| *id)
+                let gear = b.gear_id.as_ref().and_then(|g| by_gear.get(g).copied());
+                gear.or_else(|| {
+                    let key = b.key.to_lowercase();
+                    let (id, _) = by_name.iter().find(|(_, name)| *name == key)?;
+                    Some(*id)
                 })
             };
             let bikes = bikes
@@ -834,15 +828,7 @@ async fn apply_import(
             }
         };
         if let (Some(bike), Some(gear_id)) = (bike_id, &export.gear_id) {
-            sqlx::query(
-                "INSERT INTO bike_profile (component_id, strava_gear_id) VALUES ($1, $2)
-                 ON CONFLICT (component_id) DO UPDATE
-                 SET strava_gear_id = COALESCE(bike_profile.strava_gear_id, EXCLUDED.strava_gear_id)",
-            )
-            .bind(bike)
-            .bind(gear_id)
-            .execute(&mut *tx)
-            .await?;
+            bike_mapping::remember(&mut tx, user_id, Source::Strava, gear_id, Some(bike)).await?;
         }
         target.insert(m.key.clone(), bike_id);
         mapped.push(MappedBike {
@@ -902,10 +888,7 @@ async fn apply_import(
     if activities::default_bike(&mut tx, user_id).await?.is_none()
         && let Some((bike, _)) = new_active.iter().max_by_key(|(_, last)| *last)
     {
-        sqlx::query("UPDATE bike_profile SET is_default = true WHERE component_id = $1")
-            .bind(bike)
-            .execute(&mut *tx)
-            .await?;
+        bikes::set_default(&mut tx, user_id, *bike, true).await?;
     }
 
     sqlx::query("DELETE FROM strava_import WHERE id = $1")
