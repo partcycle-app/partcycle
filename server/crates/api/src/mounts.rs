@@ -15,6 +15,7 @@
 //! half-open, so a ride at exactly that time counts once, for the new place.
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::{part::ComponentType, timestamp::Timestamp};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -25,10 +26,10 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::{Component, ComponentType, close_open_mounts, load_component, mount_error},
+    components::{Component, close_open_mounts, load_component, mount_error},
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::{Timestamp, nullable},
-    pagination::{Page, PageParams},
+    fields::nullable,
+    pagination::{Page, PageParams, parse_time_id, time_id_key},
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -441,20 +442,7 @@ async fn list_component_mounts(
     QueryParams(page): QueryParams<PageParams>,
 ) -> Result<Json<Page<Mount>>, ApiError> {
     let limit = page.limit()?;
-    // Cursor: "<mounted_at RFC 3339>|<id>" of the last mount on the page.
-    let after = page
-        .cursor()?
-        .map(|c| {
-            c.split_once('|')
-                .and_then(|(at, id)| {
-                    let at =
-                        OffsetDateTime::parse(at, &time::format_description::well_known::Rfc3339)
-                            .ok()?;
-                    Some((at, id.parse::<Uuid>().ok()?))
-                })
-                .ok_or(ApiError::invalid("invalid_cursor"))
-        })
-        .transpose()?;
+    let after = parse_time_id(&page)?;
 
     let mut db = state.db.acquire().await?;
     let owned: bool = sqlx::query_scalar(
@@ -484,12 +472,7 @@ async fn list_component_mounts(
 
     let mounts: Vec<Mount> = rows.into_iter().map(Mount::from).collect();
     Ok(Json(Page::new(mounts, limit, |m| {
-        let at = m
-            .mounted_at
-            .0
-            .format(&time::format_description::well_known::Rfc3339)
-            .unwrap_or_default();
-        format!("{at}|{}", m.id)
+        time_id_key(m.mounted_at.0, m.id)
     })))
 }
 

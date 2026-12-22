@@ -1,7 +1,7 @@
 use anyhow::Context;
 use api::{
-    AppState, MIGRATOR, check_postgres_version, config::Config, jobs, mail::Mailer, routes,
-    strava_imports,
+    AppParts, AppState, MIGRATOR, check_postgres_version, config::Config, jobs, mail::Mailer,
+    routes, strava_imports,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::time::Duration;
@@ -46,15 +46,15 @@ async fn main() -> anyhow::Result<()> {
         Mailer::Log
     };
 
-    let state = AppState::new(
+    let state = AppState::new(AppParts {
         db,
         mailer,
-        config.cookie_secure,
-        config.imports,
-        config.integrations,
-        config.web_url,
-        config.reminder_check_every,
-    )
+        cookie_secure: config.cookie_secure,
+        imports: config.imports,
+        integrations: config.integrations,
+        web_url: config.web_url,
+        reminder_check_every: config.reminder_check_every,
+    })
     .context("failed to set up jobs")?;
     let mut job_runner = state.jobs.start().context("failed to start job workers")?;
     let app = routes::router(state).layer(TraceLayer::new_for_http());

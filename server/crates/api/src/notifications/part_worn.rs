@@ -1,10 +1,9 @@
 //! Parts a measurement shows worn out (see [`crate::wear`]). Only what
 //! happened; each channel shapes its own text from it.
 
+use domain::measurement::{MeasurementKind, MeasurementUnit};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-
-use crate::services::{MeasurementKind, MeasurementUnit};
 
 /// One or more parts of a user that reached their wear limit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]

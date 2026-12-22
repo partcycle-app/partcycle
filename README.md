@@ -90,6 +90,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 | --- | --- |
 | `server/` | Rust workspace for the backend |
 | `server/crates/api` | HTTP API (axum), config, login, usage calculation, background jobs |
+| `server/crates/domain` | Maintenance rules: part, service and measurement kinds, when a service is due, when a part is worn. No queries, no HTTP |
 | `server/crates/import` | Reading activity files (FIT, GPX, TCX) and Strava exports, without HTTP or database |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web app (SvelteKit single-page app), see [web/README.md](web/README.md) |

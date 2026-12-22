@@ -9,6 +9,11 @@
 //! Measuring again while still worn sends nothing more; "remind me later"
 //! brings it back while the part is still in use and worn.
 
+use domain::{
+    measurement::{MeasurementKind, MeasurementUnit, WearDirection},
+    part::ComponentType,
+    timestamp::Timestamp,
+};
 use serde::Serialize;
 use sqlx::{PgConnection, Postgres, Transaction};
 use time::OffsetDateTime;
@@ -16,11 +21,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    components::ComponentType,
-    fields::Timestamp,
     notifications::{Notification, Notifier, PartWorn, part_worn::WornItem},
     reminders::places,
-    services::{MeasurementKind, MeasurementUnit},
 };
 
 /// The limit for `kind` on `component_id`: its own, else the maker default
@@ -39,7 +41,7 @@ async fn limit(
          FROM component c WHERE c.id = $1",
     )
     .bind(component_id)
-    .bind(kind.as_str())
+    .bind(kind)
     .fetch_one(db)
     .await?;
     Ok(own.or(kind.default_limit(speeds)))
@@ -57,7 +59,7 @@ async fn values(
          ORDER BY measured_at DESC, id DESC",
     )
     .bind(component_id)
-    .bind(kind.as_str())
+    .bind(kind)
     .fetch_all(db)
     .await
 }
@@ -185,35 +187,6 @@ pub async fn still_worn(
     }))
 }
 
-/// Which way a measured value moves as the part wears.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum WearDirection {
-    /// Chain elongation: new is 0, worn at or above the limit.
-    Grows,
-    /// Tread, pad and rotor thickness: worn at or below the limit.
-    Shrinks,
-}
-
-impl MeasurementKind {
-    pub fn direction(self) -> WearDirection {
-        match self {
-            Self::ChainElongation => WearDirection::Grows,
-            Self::TreadDepth | Self::PadThickness | Self::RotorThickness => WearDirection::Shrinks,
-        }
-    }
-
-    /// The value of a new part where it is the same for every part
-    /// (a new chain has no elongation); `None` where it depends on the
-    /// product (thicknesses).
-    pub fn new_value(self) -> Option<f64> {
-        match self {
-            Self::ChainElongation => Some(0.0),
-            Self::TreadDepth | Self::PadThickness | Self::RotorThickness => None,
-        }
-    }
-}
-
 /// One measured value with its time.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WearValue {
@@ -265,7 +238,7 @@ pub(crate) async fn summary(
               ORDER BY measured_at DESC, id DESC LIMIT 1)",
         )
         .bind(component_id)
-        .bind(kind.as_str())
+        .bind(kind)
         .fetch_all(&mut *db)
         .await?;
         let value = |(value, at): (f64, OffsetDateTime)| WearValue {

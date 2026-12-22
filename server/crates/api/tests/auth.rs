@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex};
 
 use api::{
-    AppState,
+    AppParts, AppState,
     auth::{MAX_CODE_ATTEMPTS, MAX_CODES_PER_HOUR, SESSION_COOKIE},
     mail::{Email, Mailer},
     routes,
@@ -41,15 +41,15 @@ impl TestApp {
     fn new(db: PgPool) -> Self {
         let (mailer, outbox) = Mailer::memory();
         let app = routes::router(
-            AppState::new(
+            AppState::new(AppParts {
                 db,
                 mailer,
-                true,
-                api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
-                api::integrations::Integrations::disabled(),
-                None,
-                api::reminders::DEFAULT_CHECK_EVERY,
-            )
+                cookie_secure: true,
+                imports: api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
+                integrations: api::integrations::Integrations::disabled(),
+                web_url: None,
+                reminder_check_every: api::reminders::DEFAULT_CHECK_EVERY,
+            })
             .unwrap(),
         );
         Self { app, outbox }

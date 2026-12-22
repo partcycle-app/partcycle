@@ -160,6 +160,14 @@ async fn validates_bikes(db: PgPool) {
             "invalid_initial_distance",
         ),
         (
+            json!({ "name": "B", "initial_distance": 1_000_000_001 }),
+            "invalid_initial_distance",
+        ),
+        (
+            json!({ "name": "B", "initial_moving_time": 360_000_001 }),
+            "invalid_initial_moving_time",
+        ),
+        (
             json!({ "name": "B", "purchased_at": "01.03.2026" }),
             "invalid_body",
         ),

@@ -4,6 +4,13 @@
 //! types, loading from the database, validation of the editable fields and the
 //! component type catalog. Usage is never stored, see [`crate::usage`].
 
+use domain::{
+    measurement::MeasurementKind,
+    part::{BikeType, ComponentType, InterfaceKind, serviceable},
+    rule::{MAX_DISTANCE, MAX_MOVING_TIME},
+    service::ServiceKind,
+    timestamp::Timestamp,
+};
 use std::collections::HashMap;
 
 use axum::{Json, extract::State, http::StatusCode};
@@ -19,13 +26,10 @@ use crate::{
     AppState,
     activities::ActivityType,
     auth::CurrentUser,
-    bikes::BikeType,
-    catalog::InterfaceKind,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, Timestamp, nullable},
+    fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, nullable},
     mounts,
     pagination::{Page, PageParams},
-    services::{MeasurementKind, ServiceKind},
     usage::{self, Usage},
 };
 
@@ -34,78 +38,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_component_types))
         .routes(routes!(list_components, create_component))
         .routes(routes!(get_component, update_component, delete_component))
-}
-
-/// What a component is. A fixed vocabulary, since code decides by it
-/// (service kinds, measurements, serviceable); table `component_type`
-/// holds the same keys for foreign keys and the data that stays data
-/// (counted activity types, slots), and a test compares the two.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-pub enum ComponentType {
-    /// A whole bike, the root of a part tree. Created via `/v1/bikes`.
-    Bike,
-    Chain,
-    Cassette,
-    Tire,
-    /// Brake rotor.
-    Rotor,
-    /// Brake pads (one pair).
-    Pads,
-    FrontWheel,
-    RearWheel,
-    /// Freehub body.
-    Freehub,
-    /// A single cartridge or cup-and-cone bearing, e.g. in a hub.
-    Bearing,
-    BottomBracket,
-    Headset,
-    /// Suspension or rigid fork; carries the front wheel.
-    Fork,
-    RearShock,
-}
-
-impl ComponentType {
-    pub const ALL: [Self; 14] = [
-        Self::Bike,
-        Self::Chain,
-        Self::Cassette,
-        Self::Tire,
-        Self::Rotor,
-        Self::Pads,
-        Self::FrontWheel,
-        Self::RearWheel,
-        Self::Freehub,
-        Self::Bearing,
-        Self::BottomBracket,
-        Self::Headset,
-        Self::Fork,
-        Self::RearShock,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Bike => "bike",
-            Self::Chain => "chain",
-            Self::Cassette => "cassette",
-            Self::Tire => "tire",
-            Self::Rotor => "rotor",
-            Self::Pads => "pads",
-            Self::FrontWheel => "front_wheel",
-            Self::RearWheel => "rear_wheel",
-            Self::Freehub => "freehub",
-            Self::Bearing => "bearing",
-            Self::BottomBracket => "bottom_bracket",
-            Self::Headset => "headset",
-            Self::Fork => "fork",
-            Self::RearShock => "rear_shock",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|t| t.as_str() == s)
-    }
 }
 
 /// A kind of component and where other components mount on it.
@@ -144,7 +76,7 @@ pub struct SubtypeOverride {
 }
 
 /// A place on a parent component that takes one component of one type.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
 pub struct Slot {
     /// Unique within the parent type, e.g. `bearing_left`.
     #[schema(example = "bearing_left")]
@@ -162,14 +94,13 @@ pub struct Slot {
     pub bike_types: Option<Vec<BikeType>>,
 }
 
-/// A `slot` row: parent type, key, child type, interface kinds, bike types.
-type SlotRow = (
-    ComponentType,
-    String,
-    ComponentType,
-    Vec<InterfaceKind>,
-    Option<Vec<BikeType>>,
-);
+/// A slot with the component type that has it.
+#[derive(sqlx::FromRow)]
+struct SlotRow {
+    parent_type: ComponentType,
+    #[sqlx(flatten)]
+    slot: Slot,
+}
 
 /// List component types.
 ///
@@ -189,7 +120,7 @@ async fn list_component_types(
             .fetch_all(&state.db)
             .await?;
     let slots: Vec<SlotRow> = sqlx::query_as(
-        "SELECT parent_type, key, child_type, interface_kinds, bike_types FROM slot
+        "SELECT parent_type, key, child_type AS component_type, interface_kinds, bike_types FROM slot
          ORDER BY parent_type, position",
     )
     .fetch_all(&state.db)
@@ -203,13 +134,8 @@ async fn list_component_types(
     .fetch_all(&state.db)
     .await?;
     let mut by_parent: HashMap<ComponentType, Vec<Slot>> = HashMap::new();
-    for (parent, key, component_type, interface_kinds, bike_types) in slots {
-        by_parent.entry(parent).or_default().push(Slot {
-            key,
-            component_type,
-            interface_kinds,
-            bike_types,
-        });
+    for row in slots {
+        by_parent.entry(row.parent_type).or_default().push(row.slot);
     }
     let types = rows
         .into_iter()
@@ -222,7 +148,7 @@ async fn list_component_types(
                 .filter(|(t, _)| *t == key)
                 .filter_map(|(_, sub)| {
                     let kinds = ServiceKind::allowed_on_part(key, Some(sub));
-                    let serviceable = crate::services::serviceable(key, Some(sub));
+                    let serviceable = serviceable(key, Some(sub));
                     (kinds != ServiceKind::allowed_on(key) || !serviceable).then(|| {
                         SubtypeOverride {
                             subtype: sub.clone(),
@@ -233,7 +159,7 @@ async fn list_component_types(
                 })
                 .collect();
             ComponentTypeEntry {
-                serviceable: crate::services::serviceable(key, None),
+                serviceable: serviceable(key, None),
                 subtype_overrides,
                 slots: by_parent.remove(&key).unwrap_or_default(),
                 service_kinds: ServiceKind::allowed_on(key).to_vec(),
@@ -343,7 +269,7 @@ impl ComponentRow {
             }),
             _ => None,
         };
-        let serviceable = crate::services::serviceable(self.r#type, self.subtype.as_deref());
+        let serviceable = serviceable(self.r#type, self.subtype.as_deref());
         Component {
             id: self.id,
             r#type: self.r#type,
@@ -509,12 +435,14 @@ impl Fields {
             model: fields::optional_text(new.model.as_deref(), MAX_NAME_LEN, "invalid_model")?,
             purchased_at: new.purchased_at.map(|d| d.0),
             price: fields::price(new.price.as_deref())?,
-            initial_distance: fields::non_negative(
+            initial_distance: fields::initial_usage(
                 new.initial_distance,
+                MAX_DISTANCE,
                 "invalid_initial_distance",
             )?,
-            initial_moving_time: fields::non_negative(
+            initial_moving_time: fields::initial_usage(
                 new.initial_moving_time,
+                i64::from(MAX_MOVING_TIME),
                 "invalid_initial_moving_time",
             )?,
             notes: fields::optional_text(new.notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?,
@@ -540,10 +468,15 @@ impl Fields {
             self.price = fields::price(price.as_deref())?;
         }
         if let Some(distance) = patch.initial_distance {
-            self.initial_distance = fields::non_negative(distance, "invalid_initial_distance")?;
+            self.initial_distance =
+                fields::initial_usage(distance, MAX_DISTANCE, "invalid_initial_distance")?;
         }
         if let Some(time) = patch.initial_moving_time {
-            self.initial_moving_time = fields::non_negative(time, "invalid_initial_moving_time")?;
+            self.initial_moving_time = fields::initial_usage(
+                time,
+                i64::from(MAX_MOVING_TIME),
+                "invalid_initial_moving_time",
+            )?;
         }
         if let Some(notes) = patch.notes {
             self.notes = fields::optional_text(notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
@@ -994,7 +927,7 @@ async fn update_component(
             Some(s) => Some(check_subtype(&mut tx, r#type, s).await?),
             None => None,
         };
-        if !crate::services::serviceable(r#type, subtype.as_deref()) {
+        if !serviceable(r#type, subtype.as_deref()) {
             let has_rules: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM service_rule WHERE component_id = $1)",
             )
@@ -1057,22 +990,4 @@ async fn delete_component(
         return Err(ApiError::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn component_types_round_trip() {
-        for t in ComponentType::ALL {
-            assert_eq!(ComponentType::parse(t.as_str()), Some(t));
-            // serde and sqlx derive their names; they must agree with as_str.
-            assert_eq!(
-                serde_json::to_value(t).expect("serializes"),
-                serde_json::Value::from(t.as_str())
-            );
-        }
-        assert_eq!(ComponentType::parse("rocket"), None);
-    }
 }

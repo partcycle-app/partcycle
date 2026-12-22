@@ -1,10 +1,11 @@
 //! After linking: mapping the provider's bikes to ours, and syncing.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;
-use sqlx::{AssertSqlSafe, PgConnection, types::Json as SqlJson};
+use sqlx::{AssertSqlSafe, types::Json as SqlJson};
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -15,10 +16,9 @@ use super::{
 use crate::{
     AppState, activities,
     auth::CurrentUser,
-    bike_mapping::{BikeMapping, MappingAction},
-    components::{ComponentType, Fields, NewFields},
+    bike_mapping::{self, BikeMapping, ImportedBike, MappingAction},
     error::{ApiError, JsonBody, Problem},
-    fields::{Day, MAX_NAME_LEN},
+    fields::Day,
 };
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -68,27 +68,13 @@ pub(super) async fn setup_integration(
          WHERE user_id = $1 AND provider = $2 FOR UPDATE",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .fetch_optional(&mut *tx)
     .await?;
     let (SqlJson(gear), old_without_gear) = current.ok_or_else(ApiError::not_found)?;
 
     let known: HashMap<&str, &RemoteBike> = gear.iter().map(|g| (g.id.as_str(), g)).collect();
-    let mut seen = HashSet::new();
-    for m in &req.bikes {
-        if !known.contains_key(m.key.as_str()) {
-            return Err(ApiError::invalid("unknown_bike_key"));
-        }
-        if !seen.insert(m.key.as_str()) {
-            return Err(ApiError::invalid("duplicate_bike_key"));
-        }
-        match (m.action, m.bike_id) {
-            (MappingAction::Assign, None) => return Err(ApiError::invalid("invalid_body")),
-            (MappingAction::Assign, bike) => activities::check_bike(&mut tx, user_id, bike).await?,
-            (_, Some(_)) => return Err(ApiError::invalid("invalid_body")),
-            _ => {}
-        }
-    }
+    bike_mapping::check(&mut tx, user_id, &known, &req.bikes).await?;
     activities::check_bike(&mut tx, user_id, req.without_gear).await?;
 
     let old = sync::gear_mapping(&mut tx, provider, user_id).await?;
@@ -97,7 +83,13 @@ pub(super) async fn setup_integration(
             MappingAction::Unassigned => None,
             MappingAction::Assign => m.bike_id,
             MappingAction::Create => {
-                Some(create_bike(&mut tx, user_id, known[m.key.as_str()], m.retired).await?)
+                let bike = ImportedBike {
+                    name: known[m.key.as_str()].name.as_deref(),
+                    brand: None,
+                    model: None,
+                    retired_at: m.retired.then(OffsetDateTime::now_utc),
+                };
+                Some(bike.create(&mut tx, user_id).await?)
             }
         };
         // One gear per bike and one bike per gear.
@@ -154,7 +146,7 @@ pub(super) async fn setup_integration(
          WHERE user_id = $1 AND provider = $2",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .bind(req.history_from.map(|d| d.0))
     .bind(req.without_gear)
     .execute(&mut *tx)
@@ -174,45 +166,6 @@ pub(super) async fn setup_integration(
         .ok_or_else(|| anyhow::anyhow!("connection vanished"))?;
     tx.commit().await?;
     Ok((StatusCode::ACCEPTED, Json(connection)))
-}
-
-/// Creates a bike named like the provider's, with a bike profile.
-async fn create_bike(
-    db: &mut PgConnection,
-    user_id: Uuid,
-    gear: &RemoteBike,
-    retired: bool,
-) -> Result<Uuid, ApiError> {
-    let name = gear
-        .name
-        .as_deref()
-        .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect::<String>())
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| "Bike".to_owned());
-    let fields = Fields::from_new(NewFields {
-        name,
-        brand: None,
-        model: None,
-        purchased_at: None,
-        price: None,
-        initial_distance: 0,
-        initial_moving_time: 0,
-        notes: None,
-    })?;
-    let id = fields
-        .insert(&mut *db, user_id, ComponentType::Bike, None)
-        .await?;
-    if retired {
-        sqlx::query("UPDATE component SET retired_at = now() WHERE id = $1")
-            .bind(id)
-            .execute(&mut *db)
-            .await?;
-    }
-    sqlx::query("INSERT INTO bike_profile (component_id, is_default) VALUES ($1, false)")
-        .bind(id)
-        .execute(&mut *db)
-        .await?;
-    Ok(id)
 }
 
 /// Sync now, e.g. after recording a ride. Reads the last few days.
@@ -235,7 +188,7 @@ pub(super) async fn request_sync(
     let status: Option<ConnectionStatus> =
         sqlx::query_scalar("SELECT status FROM integration WHERE user_id = $1 AND provider = $2")
             .bind(auth.user_id)
-            .bind(provider.as_str())
+            .bind(provider)
             .fetch_optional(&state.db)
             .await?;
     match status {

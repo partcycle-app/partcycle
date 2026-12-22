@@ -11,6 +11,7 @@
 //!    bike. Rides already in the app are skipped, so a second export later
 //!    only adds what is new.
 
+use domain::{ride::RideSpan, timestamp::Timestamp};
 use std::{
     collections::{HashMap, HashSet},
     io::Write,
@@ -38,12 +39,11 @@ use crate::{
     AppState,
     activities::{self, Clash, NewActivity, Source},
     auth::CurrentUser,
-    bike_mapping::{BikeMapping, MappingAction},
-    components::{ComponentType, Fields, NewFields},
+    bike_mapping::{self, BikeMapping, ImportedBike, MappingAction},
     config::ImportConfig,
     conflicts,
     error::{ApiError, IdPath, JsonBody, Problem},
-    fields::{MAX_NAME_LEN, Timestamp},
+    fields::MAX_NAME_LEN,
     notifications::{
         Notification, Notifier,
         import_finished::{ImportFinished, ImportOutcome, ImportSource},
@@ -179,6 +179,15 @@ async fn load_row(
     .ok_or_else(ApiError::not_found)
 }
 
+/// A stored activity, as [`classify`] compares it with the export.
+#[derive(sqlx::FromRow)]
+struct Existing {
+    #[sqlx(flatten)]
+    span: RideSpan,
+    source: Source,
+    external_id: Option<String>,
+}
+
 /// How many rides of the export are already in the app (`.0`) and how many
 /// overlap other activities without being the same ride (`.1`), by the rule
 /// of [`activities::find_clash`]. Computed in memory: an export has
@@ -188,18 +197,17 @@ async fn classify(
     user_id: Uuid,
     rides: &[ExportRide],
 ) -> Result<(usize, usize), ApiError> {
-    let existing: Vec<(OffsetDateTime, OffsetDateTime, i64, String, Option<String>)> =
-        sqlx::query_as(
-            "SELECT started_at, ended_at, distance, source, external_id FROM activity
+    let existing: Vec<Existing> = sqlx::query_as(
+        "SELECT started_at, ended_at, distance, source, external_id FROM activity
              WHERE user_id = $1 ORDER BY started_at",
-        )
-        .bind(user_id)
-        .fetch_all(db)
-        .await?;
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
     let strava_ids: HashSet<&str> = existing
         .iter()
-        .filter(|e| e.3 == "strava")
-        .filter_map(|e| e.4.as_deref())
+        .filter(|e| e.source == Source::Strava)
+        .filter_map(|e| e.external_id.as_deref())
         .collect();
     let (mut duplicates, mut conflicts) = (0, 0);
     for ride in rides {
@@ -208,20 +216,25 @@ async fn classify(
             continue;
         }
         let start = ride.started_at;
-        let end = start
-            + Duration::seconds(saturating_i64(
-                ride.elapsed_time.max(ride.moving_time).round(),
-            ));
-        let distance = saturating_i64(ride.distance.round());
+        let end = start.saturating_add(Duration::seconds(saturating_i64(
+            ride.elapsed_time.max(ride.moving_time).round(),
+        )));
+        let span = RideSpan {
+            started_at: start,
+            ended_at: end,
+            distance: saturating_i64(ride.distance.round()),
+        };
         // Sorted by start: everything after `end` cannot overlap.
-        let upto = existing.partition_point(|e| e.0 < end || (e.0 == end && start == end));
+        let upto = existing.partition_point(|e| {
+            e.span.started_at < end || (e.span.started_at == end && start == end)
+        });
         let overlapping: Vec<_> = existing[..upto]
             .iter()
-            .filter(|e| e.1 > start && e.0 < e.1)
+            .filter(|e| e.span.ended_at > start && e.span.started_at < e.span.ended_at)
             .collect();
         match overlapping.as_slice() {
             [] => {}
-            [e] if activities::same_ride((e.0, e.1, e.2), (start, end, distance)) => {
+            [e] if e.span.same_ride(span) => {
                 duplicates += 1;
             }
             _ => conflicts += 1,
@@ -324,14 +337,6 @@ struct UploadExport {
     file: Vec<u8>,
 }
 
-fn multipart_error(err: axum::extract::multipart::MultipartError) -> ApiError {
-    if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large")
-    } else {
-        ApiError::new(StatusCode::BAD_REQUEST, "malformed_body")
-    }
-}
-
 /// Upload a Strava bulk export.
 ///
 /// Answers `202` right away; the export is read in the background. Poll
@@ -374,13 +379,13 @@ async fn create_import(
     // Spool to a temporary file in the spool folder: exports are far too
     // big for memory. It is deleted on drop unless handed to the job.
     let mut spooled = None;
-    while let Some(mut field) = multipart.next_field().await.map_err(multipart_error)? {
+    while let Some(mut field) = multipart.next_field().await.map_err(ApiError::multipart)? {
         if field.name() != Some("file") || spooled.is_some() {
             continue;
         }
         let mut file = tempfile::NamedTempFile::new_in(&state.imports.spool_dir)?;
         let mut size = 0u64;
-        while let Some(chunk) = field.chunk().await.map_err(multipart_error)? {
+        while let Some(chunk) = field.chunk().await.map_err(ApiError::multipart)? {
             size += chunk.len() as u64;
             if size > state.imports.max_export_bytes {
                 return Err(ApiError::new(
@@ -777,25 +782,11 @@ async fn apply_import(
 
     // Validate the mapping against the export.
     let known: HashMap<&str, &ExportBike> = bikes.iter().map(|b| (b.key.as_str(), b)).collect();
-    let mut seen = HashSet::new();
-    for m in &req.bikes {
-        if !known.contains_key(m.key.as_str()) {
-            return Err(ApiError::invalid("unknown_bike_key"));
-        }
-        if !seen.insert(m.key.as_str()) {
-            return Err(ApiError::invalid("duplicate_bike_key"));
-        }
-        match (m.action, m.bike_id) {
-            (MappingAction::Assign, None) => return Err(ApiError::invalid("invalid_body")),
-            (MappingAction::Assign, bike) => activities::check_bike(&mut tx, user_id, bike).await?,
-            (_, Some(_)) => return Err(ApiError::invalid("invalid_body")),
-            _ => {}
-        }
-    }
+    let mapped_keys = bike_mapping::check(&mut tx, user_id, &known, &req.bikes).await?;
     if rides
         .iter()
         .filter_map(|r| r.gear.as_deref())
-        .any(|g| !seen.contains(g))
+        .any(|g| !mapped_keys.contains(g))
     {
         return Err(ApiError::invalid("missing_bike_mapping"));
     }
@@ -819,13 +810,23 @@ async fn apply_import(
             MappingAction::Create => {
                 let end_of_last_ride = mine
                     .map(|r| {
-                        r.started_at + Duration::seconds_f64(r.elapsed_time.max(r.moving_time))
+                        r.started_at
+                            .saturating_add(Duration::saturating_seconds_f64(
+                                r.elapsed_time.max(r.moving_time),
+                            ))
                     })
                     .max();
                 let retired_at = m.retired.then(|| {
                     end_of_last_ride.unwrap_or_else(OffsetDateTime::now_utc) + Duration::SECOND
                 });
-                let id = create_bike(&mut tx, user_id, export, retired_at).await?;
+                let id = ImportedBike {
+                    name: Some(&export.key),
+                    brand: export.brand.as_deref(),
+                    model: export.model.as_deref(),
+                    retired_at,
+                }
+                .create(&mut tx, user_id)
+                .await?;
                 if retired_at.is_none() {
                     new_active.push((id, last));
                 }
@@ -918,39 +919,6 @@ async fn apply_import(
         conflicts: parked,
         bikes: mapped,
     }))
-}
-
-/// Creates a bike from the export, with a bike profile.
-async fn create_bike(
-    db: &mut PgConnection,
-    user_id: Uuid,
-    export: &ExportBike,
-    retired_at: Option<OffsetDateTime>,
-) -> Result<Uuid, ApiError> {
-    let short = |s: &str| s.trim().chars().take(MAX_NAME_LEN).collect::<String>();
-    let fields = Fields::from_new(NewFields {
-        name: short(&export.key),
-        brand: export.brand.as_deref().map(short),
-        model: export.model.as_deref().map(short),
-        purchased_at: None,
-        price: None,
-        initial_distance: 0,
-        initial_moving_time: 0,
-        notes: None,
-    })?;
-    let id = fields
-        .insert(&mut *db, user_id, ComponentType::Bike, None)
-        .await?;
-    sqlx::query("UPDATE component SET retired_at = $2 WHERE id = $1")
-        .bind(id)
-        .bind(retired_at)
-        .execute(&mut *db)
-        .await?;
-    sqlx::query("INSERT INTO bike_profile (component_id, is_default) VALUES ($1, false)")
-        .bind(id)
-        .execute(&mut *db)
-        .await?;
-    Ok(id)
 }
 
 /// A count for an `int4` column; no export comes near `i32::MAX` files.

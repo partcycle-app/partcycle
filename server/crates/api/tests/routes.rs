@@ -3,7 +3,7 @@
     reason = "tests and their helpers fail by panicking"
 )]
 
-use api::{AppState, routes};
+use api::{AppParts, AppState, routes};
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use sqlx::PgPool;
@@ -13,15 +13,15 @@ use tower::ServiceExt;
 async fn health_and_readiness(db: PgPool) {
     let (mailer, _) = api::mail::Mailer::memory();
     let app = routes::router(
-        AppState::new(
+        AppState::new(AppParts {
             db,
             mailer,
-            true,
-            api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
-            api::integrations::Integrations::disabled(),
-            None,
-            api::reminders::DEFAULT_CHECK_EVERY,
-        )
+            cookie_secure: true,
+            imports: api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
+            integrations: api::integrations::Integrations::disabled(),
+            web_url: None,
+            reminder_check_every: api::reminders::DEFAULT_CHECK_EVERY,
+        })
         .unwrap(),
     );
 

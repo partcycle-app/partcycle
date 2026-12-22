@@ -2,6 +2,7 @@
 //! (see [`crate::notifications::snooze`]).
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
@@ -12,7 +13,6 @@ use crate::{
     AppState,
     auth::CurrentUser,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::Timestamp,
     notifications::{
         Kind, Notification,
         snooze::{self, SnoozeError},

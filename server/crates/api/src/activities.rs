@@ -11,6 +11,7 @@
 //! user has to resolve ([`Clash::Overlap`]).
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::{ride::RideSpan, timestamp::Timestamp};
 use serde::{Deserialize, Serialize};
 // Dynamic SQL below only splices in constant fragments; values are bound.
 use sqlx::{AssertSqlSafe, PgConnection};
@@ -19,12 +20,11 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
-use crate::fields::saturating_i64;
 use crate::{
     AppState,
     auth::CurrentUser,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    fields::{self, MAX_NAME_LEN, Timestamp, nullable},
+    fields::{self, MAX_NAME_LEN, nullable},
     pagination::{Page, PageParams},
 };
 
@@ -33,14 +33,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_activities, create_activity))
         .routes(routes!(get_activity, update_activity, delete_activity))
 }
-
-/// Two overlapping activities are the same ride if their time intervals
-/// share at least this fraction (intersection over union) ...
-pub const SAME_RIDE_MIN_OVERLAP: f64 = 0.9;
-/// ... and their distances differ by at most this fraction ...
-pub const SAME_RIDE_MAX_DISTANCE_DIFF: f64 = 0.05;
-/// ... or by at most this many metres (short rides, GPS noise).
-pub const SAME_RIDE_MAX_DISTANCE_DIFF_M: i64 = 200;
 
 /// Longest plausible single activity: 1000 hours, 100 000 km.
 const MAX_MOVING_TIME: i64 = 3_600_000;
@@ -287,6 +279,10 @@ impl NewActivity {
     /// with [`check_bike`].
     pub fn validated(mut self) -> Result<Self, ApiError> {
         self.name = fields::optional_text(self.name.as_deref(), MAX_NAME_LEN, "invalid_name")?;
+        // Requests are held to these years already, files are not.
+        if !Timestamp::is_plausible(self.started_at) {
+            return Err(ApiError::invalid("invalid_started_at"));
+        }
         if !(0..=MAX_DISTANCE).contains(&self.distance) {
             return Err(ApiError::invalid("invalid_distance"));
         }
@@ -309,6 +305,14 @@ impl NewActivity {
 
     pub fn ended_at(&self) -> OffsetDateTime {
         self.started_at + time::Duration::seconds(self.elapsed_time)
+    }
+
+    pub fn span(&self) -> RideSpan {
+        RideSpan {
+            started_at: self.started_at,
+            ended_at: self.ended_at(),
+            distance: self.distance,
+        }
     }
 
     /// Inserts the activity and returns its id. Run [`lock_user`] and
@@ -380,19 +384,12 @@ pub enum Clash {
     Overlap(Vec<Uuid>),
 }
 
-/// Whether two rides are the same one, recorded twice: their intervals
-/// share at least [`SAME_RIDE_MIN_OVERLAP`] and their distances are close.
-pub fn same_ride(
-    a: (OffsetDateTime, OffsetDateTime, i64),
-    b: (OffsetDateTime, OffsetDateTime, i64),
-) -> bool {
-    let intersection = (a.1.min(b.1) - a.0.max(b.0)).as_seconds_f64();
-    let union = (a.1.max(b.1) - a.0.min(b.0)).as_seconds_f64();
-    let time_ok = union <= 0.0 || intersection / union >= SAME_RIDE_MIN_OVERLAP;
-    let diff = (a.2 - b.2).abs();
-    let allowed = saturating_i64(a.2.max(b.2) as f64 * SAME_RIDE_MAX_DISTANCE_DIFF)
-        .max(SAME_RIDE_MAX_DISTANCE_DIFF_M);
-    time_ok && diff <= allowed
+/// An activity whose time span overlaps another one's.
+#[derive(sqlx::FromRow)]
+struct Overlapping {
+    id: Uuid,
+    #[sqlx(flatten)]
+    span: RideSpan,
 }
 
 /// Finds what `new` clashes with. `except` leaves out the activity being
@@ -419,9 +416,9 @@ pub async fn find_clash(
             return Ok(Clash::Duplicate(id));
         }
     }
-    let end = new.ended_at();
+    let span = new.span();
     // A ride without duration still must not sit inside another one.
-    let overlapping: Vec<(Uuid, OffsetDateTime, OffsetDateTime, i64)> = sqlx::query_as(
+    let overlapping: Vec<Overlapping> = sqlx::query_as(
         "SELECT id, started_at, ended_at, distance FROM activity
          WHERE user_id = $1 AND ($4::uuid IS NULL OR id <> $4)
            AND tstzrange(started_at, ended_at) && tstzrange($2, $3, '[]')
@@ -430,22 +427,15 @@ pub async fn find_clash(
          ORDER BY started_at",
     )
     .bind(user_id)
-    .bind(new.started_at)
-    .bind(end)
+    .bind(span.started_at)
+    .bind(span.ended_at)
     .bind(except)
     .fetch_all(&mut *db)
     .await?;
     Ok(match overlapping.as_slice() {
         [] => Clash::None,
-        [(id, start, stop, distance)]
-            if same_ride(
-                (*start, *stop, *distance),
-                (new.started_at, end, new.distance),
-            ) =>
-        {
-            Clash::Duplicate(*id)
-        }
-        all => Clash::Overlap(all.iter().map(|(id, ..)| *id).collect()),
+        [other] if other.span.same_ride(span) => Clash::Duplicate(other.id),
+        all => Clash::Overlap(all.iter().map(|other| other.id).collect()),
     })
 }
 
@@ -866,23 +856,6 @@ mod tests {
         assert_eq!(parse_cursor(&raw).unwrap(), (at, id));
         assert!(parse_cursor("nope").is_err());
         assert!(parse_cursor("12|nope").is_err());
-    }
-
-    #[test]
-    fn same_ride_needs_close_times_and_distances() {
-        use time::{Duration, macros::datetime};
-        let t = datetime!(2027-03-01 10:00 UTC);
-        let ride = |start_min: i64, minutes: i64, metres| {
-            let start = t + Duration::minutes(start_min);
-            (start, start + Duration::minutes(minutes), metres)
-        };
-        assert!(same_ride(ride(0, 60, 20_000), ride(1, 60, 20_400)));
-        assert!(same_ride(ride(0, 60, 20_000), ride(0, 58, 19_500)));
-        // Too far apart in time or distance.
-        assert!(!same_ride(ride(0, 60, 20_000), ride(10, 60, 20_000)));
-        assert!(!same_ride(ride(0, 60, 20_000), ride(0, 60, 25_000)));
-        // Short rides: 200 m slack.
-        assert!(same_ride(ride(0, 10, 1_000), ride(0, 10, 1_150)));
     }
 
     #[test]

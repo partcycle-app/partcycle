@@ -86,11 +86,11 @@ fn details(item: &DueItem, units: UnitSystem) -> String {
 
 #[cfg(test)]
 mod tests {
+    use domain::service::ServiceKind;
     use time::macros::datetime;
     use uuid::Uuid;
 
     use super::*;
-    use crate::services::ServiceKind;
 
     fn item() -> DueItem {
         DueItem {

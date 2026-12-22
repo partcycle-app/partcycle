@@ -184,7 +184,7 @@ async fn set_channel(
                 "DELETE FROM notification_channel_setting WHERE user_id = $1 AND channel = $2",
             )
             .bind(user_id)
-            .bind(channel.as_str())
+            .bind(channel)
             .execute(db)
             .await?;
         }
@@ -195,7 +195,7 @@ async fn set_channel(
                  ON CONFLICT (user_id, channel) DO UPDATE SET enabled = excluded.enabled",
             )
             .bind(user_id)
-            .bind(channel.as_str())
+            .bind(channel)
             .bind(enabled)
             .execute(db)
             .await?;
@@ -220,8 +220,8 @@ async fn set_kind(
                  WHERE user_id = $1 AND kind = $2 AND channel = $3",
             )
             .bind(user_id)
-            .bind(kind.as_str())
-            .bind(channel.as_str())
+            .bind(kind)
+            .bind(channel)
             .execute(db)
             .await?;
         }
@@ -232,8 +232,8 @@ async fn set_kind(
                  ON CONFLICT (user_id, kind, channel) DO UPDATE SET enabled = excluded.enabled",
             )
             .bind(user_id)
-            .bind(kind.as_str())
-            .bind(channel.as_str())
+            .bind(kind)
+            .bind(channel)
             .bind(enabled)
             .execute(db)
             .await?;

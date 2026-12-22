@@ -55,6 +55,7 @@ dependencies = [
  "anyhow",
  "axum",
  "chacha20poly1305",
+ "domain",
  "flate2",
  "hex",
  "http-body-util",
@@ -500,6 +501,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "domain"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "time",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]

@@ -6,6 +6,7 @@
 //! activities it overlaps) or drop it.
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::timestamp::Timestamp;
 use serde::Serialize;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -18,7 +19,6 @@ use crate::{
     activities::{self, Activity, ActivityType, NewActivity, Point, Source},
     auth::CurrentUser,
     error::{ApiError, IdPath, Problem, QueryParams},
-    fields::Timestamp,
     integrations::Provider,
     pagination::{Page, PageParams},
 };
@@ -332,28 +332,30 @@ async fn drop_conflict(
     auth: CurrentUser,
     IdPath(id): IdPath,
 ) -> Result<StatusCode, ApiError> {
-    let dropped: Option<(String, String)> = sqlx::query_as(
+    let mut tx = state.db.begin().await?;
+    let dropped: Option<(Source, String)> = sqlx::query_as(
         "DELETE FROM activity_conflict WHERE id = $1 AND user_id = $2
          RETURNING source, external_id",
     )
     .bind(id)
     .bind(auth.user_id)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
     let Some((source, external_id)) = dropped else {
         return Err(ApiError::not_found());
     };
     // A sync reads overlapping windows; it must not bring the ride back.
-    if let Some(provider) = Provider::from_source(&source) {
+    if let Some(provider) = Provider::of_source(source) {
         sqlx::query(
             "INSERT INTO integration_dismissed (user_id, provider, external_id)
              VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
         )
         .bind(auth.user_id)
-        .bind(provider.as_str())
+        .bind(provider)
         .bind(external_id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
     }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

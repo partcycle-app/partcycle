@@ -174,7 +174,7 @@ impl Worker<IntegrationSync> for SyncWorker {
                      WHERE user_id = $1 AND provider = $2",
                 )
                 .bind(user_id)
-                .bind(provider.as_str())
+                .bind(provider)
                 .execute(&self.db)
                 .await?;
                 Ok(WorkOutcome::Complete)
@@ -188,7 +188,7 @@ impl Worker<SyncDue> for SyncDueWorker {
     type Error = anyhow::Error;
 
     async fn work(&self, context: WorkContext, _job: Job<SyncDue>) -> anyhow::Result<WorkOutcome> {
-        let due: Vec<(String, Uuid)> = sqlx::query_as(
+        let due: Vec<(Provider, Uuid)> = sqlx::query_as(
             "SELECT provider, user_id FROM integration
              WHERE status = 'active' AND sync_error IS NULL
                AND (synced_at IS NULL OR synced_at < now() - $1::interval)",
@@ -200,9 +200,6 @@ impl Worker<SyncDue> for SyncDueWorker {
             .client()
             .ok_or_else(|| anyhow::anyhow!("job context without client"))?;
         for (provider, user_id) in due {
-            let Some(provider) = Provider::from_source(&provider) else {
-                continue;
-            };
             client
                 .insert(IntegrationSync {
                     provider,
@@ -274,7 +271,7 @@ async fn sync_from(
          FROM integration WHERE user_id = $1 AND provider = $2",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .fetch_one(&mut *conn)
     .await?;
     drop(conn);
@@ -299,7 +296,7 @@ async fn sync_from(
         "SELECT external_id FROM integration_dismissed WHERE user_id = $1 AND provider = $2",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .fetch_all(&mut *tx)
     .await?
     .into_iter()
@@ -328,7 +325,7 @@ async fn sync_from(
                      VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
                 )
                 .bind(user_id)
-                .bind(provider.as_str())
+                .bind(provider)
                 .bind(&id)
                 .bind(&origin)
                 .bind(started_on)
@@ -364,7 +361,7 @@ async fn sync_from(
          WHERE user_id = $1 AND provider = $2",
     )
     .bind(user_id)
-    .bind(provider.as_str())
+    .bind(provider)
     .bind(started)
     .execute(&mut *tx)
     .await?;
@@ -381,7 +378,7 @@ pub(super) async fn store_gear(
 ) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE integration SET gear = $3 WHERE user_id = $1 AND provider = $2")
         .bind(user_id)
-        .bind(provider.as_str())
+        .bind(provider)
         .bind(SqlJson(gear))
         .execute(db)
         .await?;
@@ -444,7 +441,7 @@ async fn store(
          WHERE user_id = $1 AND source = $2 AND external_id = $3",
     )
     .bind(user_id)
-    .bind(provider.source().as_str())
+    .bind(provider.source())
     .bind(&ride.external_id)
     .fetch_optional(&mut *db)
     .await?;

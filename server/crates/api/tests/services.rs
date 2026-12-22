@@ -326,3 +326,19 @@ async fn corrects_lists_and_hides_from_others(db: PgPool) {
         StatusCode::NO_CONTENT
     );
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn implausible_years_are_refused(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = client.create("/v1/bikes", json!({"name": "Gravel"})).await;
+    for at in ["1899-12-31T23:59:59Z", "2200-01-01T00:00:00Z"] {
+        let reply = client
+            .post(
+                "/v1/services",
+                json!({"component_id": id(&bike), "kind": "clean", "performed_at": at}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{at}");
+        assert_eq!(reply.code(), "invalid_body", "{at}");
+    }
+}

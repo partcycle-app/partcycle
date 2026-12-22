@@ -12,6 +12,12 @@
 //! most half of each interval per cycle.
 
 use axum::{Json, extract::State, http::StatusCode};
+use domain::{
+    deferral::{Extension, Requested},
+    rule::DeferralPolicy,
+    service::ServiceKind,
+    timestamp::Timestamp,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::AssertSqlSafe;
 use time::OffsetDateTime;
@@ -23,13 +29,9 @@ use crate::{
     AppState,
     auth::CurrentUser,
     error::{ApiError, IdPath, JsonBody, Problem},
-    fields::{self, MAX_NOTES_LEN, Timestamp},
+    fields::{self, MAX_NOTES_LEN},
     pagination::Page,
-    service_rules::{
-        self, DeferralPolicy, Filter, Interval, Intervals, MAX_DAYS, MAX_DISTANCE, MAX_MOVING_TIME,
-        RuleStatus, ServiceRule,
-    },
-    services::ServiceKind,
+    service_rules::{self, Filter, ServiceRule},
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -118,140 +120,6 @@ impl From<DeferralRow> for Deferral {
 const COLUMNS: &str = "d.id, d.component_id, d.kind, d.inspected_at, d.extend_distance,
      d.extend_moving_time, d.extend_days, d.interval_distance, d.interval_moving_time,
      d.interval_days, d.used_distance, d.used_moving_time, d.notes, d.created_at";
-
-/// How far to push a rule back, as the user asked for it: fixed amounts
-/// in the units of the rule's intervals. Intervals left out move by the
-/// largest share of the given ones.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Requested {
-    distance: Option<i64>,
-    moving_time: Option<i64>,
-    days: Option<i64>,
-}
-
-/// What a deferral adds to each interval of a rule.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Extension {
-    distance: Option<i64>,
-    moving_time: Option<i64>,
-    days: Option<i64>,
-}
-
-/// `value * num / den`, rounded up, for non-negative values.
-fn mul_div_ceil(value: i64, num: i64, den: i64) -> i64 {
-    let product = i128::from(value) * i128::from(num);
-    let den = i128::from(den);
-    i64::try_from((product + den - 1) / den).unwrap_or(i64::MAX)
-}
-
-/// Seconds per day.
-const DAY: i64 = 86_400;
-
-impl Extension {
-    /// The extension for `requested` on a rule with `intervals` in the
-    /// state `status` at `now`. Every interval of the rule moves, and an
-    /// overdue one first catches up to `now`, so the rule is no longer due
-    /// afterwards.
-    fn compute(
-        intervals: Intervals,
-        status: &RuleStatus,
-        requested: Requested,
-        now: OffsetDateTime,
-    ) -> Result<Self, ApiError> {
-        let base = [
-            intervals.distance,
-            intervals.moving_time.map(i64::from),
-            intervals.days.map(i64::from),
-        ];
-        let given = [requested.distance, requested.moving_time, requested.days];
-        if given.iter().all(Option::is_none) {
-            return Err(ApiError::invalid("no_extension"));
-        }
-        // The largest share of its interval among the given amounts, as a
-        // fraction amount / interval.
-        let mut share: Option<(i64, i64)> = None;
-        for (amount, interval) in given.into_iter().zip(base) {
-            let Some(amount) = amount else { continue };
-            let Some(interval) = interval else {
-                return Err(ApiError::invalid("interval_not_on_rule"));
-            };
-            if amount < 1 {
-                return Err(ApiError::invalid("invalid_extension"));
-            }
-            let larger = share.is_none_or(|(a, i)| {
-                i128::from(amount) * i128::from(i) > i128::from(a) * i128::from(interval)
-            });
-            if larger {
-                share = Some((amount, interval));
-            }
-        }
-        let (num, den) = share.unwrap_or((0, 1));
-        let mut added = [None; 3];
-        for ((slot, amount), interval) in added.iter_mut().zip(given).zip(base) {
-            *slot = interval.map(|b| amount.unwrap_or_else(|| mul_div_ceil(b, num, den)));
-        }
-        let overdue_days = status.due_by.map_or(0, |by| {
-            let late = (now - by.0).whole_seconds();
-            if late < 0 { 0 } else { (late + DAY - 1) / DAY }
-        });
-        let overdue = [
-            status.remaining_distance.map_or(0, |r| (-r).max(0)),
-            status.remaining_moving_time.map_or(0, |r| (-r).max(0)),
-            overdue_days,
-        ];
-        let [distance, moving_time, days] =
-            [0, 1, 2].map(|i| added[i].map(|a| a.max(1).saturating_add(overdue[i])));
-        Ok(Self {
-            distance,
-            moving_time,
-            days,
-        })
-    }
-
-    /// Checks the totals of the cycle with this extension added: within
-    /// the limits of an interval, and for [`DeferralPolicy::Limited`] at
-    /// most half of each interval.
-    fn check(
-        self,
-        intervals: Intervals,
-        status: &RuleStatus,
-        policy: DeferralPolicy,
-    ) -> Result<Self, ApiError> {
-        let rows = [
-            (
-                self.distance,
-                status.deferred.distance,
-                intervals.distance,
-                MAX_DISTANCE,
-            ),
-            (
-                self.moving_time,
-                status.deferred.moving_time,
-                intervals.moving_time.map(i64::from),
-                i64::from(MAX_MOVING_TIME),
-            ),
-            (
-                self.days,
-                status.deferred.days,
-                intervals.days.map(i64::from),
-                i64::from(MAX_DAYS),
-            ),
-        ];
-        for (added, before, interval, max) in rows {
-            let (Some(added), Some(interval)) = (added, interval) else {
-                continue;
-            };
-            let total = before.saturating_add(added);
-            if added > max || total > max {
-                return Err(ApiError::invalid("invalid_extension"));
-            }
-            if policy == DeferralPolicy::Limited && total.saturating_mul(2) > interval {
-                return Err(ApiError::conflict("deferral_limit"));
-            }
-        }
-        Ok(self)
-    }
-}
 
 #[derive(Debug, Deserialize, ToSchema)]
 struct CreateDeferral {
@@ -346,21 +214,7 @@ async fn create_deferral(
         .intervals()
         .push_back_unit(row.kind)
         .unwrap_or(row.kind.push_back_units()[0]);
-    let in_unit = |u: Interval| match u {
-        Interval::Distance => requested.distance,
-        Interval::MovingTime => requested.moving_time,
-        Interval::Days => requested.days,
-    };
-    let others = [Interval::Distance, Interval::MovingTime, Interval::Days]
-        .into_iter()
-        .filter(|&u| u != unit)
-        .any(|u| in_unit(u).is_some());
-    let any = [Interval::Distance, Interval::MovingTime, Interval::Days]
-        .into_iter()
-        .any(|u| in_unit(u).is_some());
-    if any && (others || in_unit(unit).is_none()) {
-        return Err(ApiError::invalid("wrong_unit"));
-    }
+    requested.check_unit(unit).map_err(ApiError::violation)?;
     let notes = fields::optional_text(req.notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
     let (policy, _) = row.policy();
     if policy == DeferralPolicy::MeasureInstead {
@@ -372,8 +226,9 @@ async fn create_deferral(
     }
     let intervals = row.intervals();
     let status = row.status(now);
-    let extension = Extension::compute(intervals, &status, requested, now)?
-        .check(intervals, &status, policy)?;
+    let extension = Extension::compute(intervals, &status, requested, now)
+        .and_then(|e| e.check(intervals, &status, policy))
+        .map_err(ApiError::violation)?;
     let to_i32 = |v: Option<i64>| {
         v.map(i32::try_from)
             .transpose()
@@ -496,186 +351,4 @@ async fn delete_deferral(
         return Err(ApiError::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::service_rules::{Cycle, Deferred};
-    use time::{Duration, macros::datetime};
-
-    const FROM: OffsetDateTime = datetime!(2027-03-01 10:00 UTC);
-
-    fn rule(distance: Option<i64>, days: Option<i32>) -> Intervals {
-        Intervals {
-            distance,
-            moving_time: None,
-            days,
-        }
-    }
-
-    fn status(
-        intervals: Intervals,
-        distance: i64,
-        deferred: Deferred,
-        now: OffsetDateTime,
-    ) -> RuleStatus {
-        intervals.status(
-            &Cycle {
-                counted_from: FROM,
-                last_service_id: None,
-                distance,
-                moving_time: 0,
-                deferred,
-            },
-            now,
-        )
-    }
-
-    fn km(km: i64) -> Requested {
-        Requested {
-            distance: Some(km * 1000),
-            moving_time: None,
-            days: None,
-        }
-    }
-
-    fn days(days: i64) -> Requested {
-        Requested {
-            distance: None,
-            moving_time: None,
-            days: Some(days),
-        }
-    }
-
-    fn code(err: &ApiError) -> String {
-        format!("{err:?}")
-    }
-
-    #[test]
-    fn one_amount_moves_every_interval() {
-        let r = rule(Some(3_000_000), Some(90));
-        let now = FROM + Duration::days(20);
-        let s = status(r, 2_500_000, Deferred::default(), now);
-        let e = Extension::compute(r, &s, km(750), now).unwrap();
-        assert_eq!(
-            e,
-            Extension {
-                distance: Some(750_000),
-                moving_time: None,
-                days: Some(23), // 22.5 rounded up
-            }
-        );
-    }
-
-    #[test]
-    fn overdue_intervals_catch_up_first() {
-        let r = rule(Some(3_000_000), Some(90));
-        // 400 km and 5.5 days over.
-        let now = FROM + Duration::days(95) + Duration::hours(12);
-        let s = status(r, 3_400_000, Deferred::default(), now);
-        let e = Extension::compute(r, &s, km(300), now).unwrap();
-        assert_eq!(e.distance, Some(400_000 + 300_000));
-        assert_eq!(e.days, Some(6 + 9));
-        let after = Deferred {
-            count: 1,
-            distance: e.distance.unwrap(),
-            moving_time: 0,
-            days: e.days.unwrap(),
-        };
-        let s = status(r, 3_400_000, after, now);
-        assert!(!s.due);
-        assert_eq!(s.remaining_distance, Some(300_000));
-    }
-
-    #[test]
-    fn amounts_carry_their_share_to_the_other_intervals() {
-        let r = rule(Some(3_000_000), Some(90));
-        let now = FROM + Duration::days(10);
-        let s = status(r, 1_000_000, Deferred::default(), now);
-        let e = Extension::compute(
-            r,
-            &s,
-            Requested {
-                distance: Some(600_000),
-                moving_time: None,
-                days: None,
-            },
-            now,
-        )
-        .unwrap();
-        // 600 of 3000 km is 20 %: 18 of 90 days.
-        assert_eq!(e.days, Some(18));
-        assert_eq!(e.distance, Some(600_000));
-
-        let err = Extension::compute(
-            r,
-            &s,
-            Requested {
-                distance: None,
-                moving_time: Some(3600),
-                days: None,
-            },
-            now,
-        )
-        .unwrap_err();
-        assert_eq!(code(&err), code(&ApiError::invalid("interval_not_on_rule")));
-    }
-
-    #[test]
-    fn safety_rules_move_at_most_half_an_interval() {
-        let r = rule(None, Some(365));
-        let now = FROM + Duration::days(300);
-        let s = status(r, 0, Deferred::default(), now);
-        let e = Extension::compute(r, &s, days(92), now).unwrap();
-        assert_eq!(e.days, Some(92));
-        assert!(e.check(r, &s, DeferralPolicy::Limited).is_ok());
-
-        let before = Deferred {
-            count: 1,
-            distance: 0,
-            moving_time: 0,
-            days: 92,
-        };
-        let s = status(r, 0, before, now);
-        let e = Extension::compute(r, &s, days(92), now).unwrap();
-        let err = e.check(r, &s, DeferralPolicy::Limited).unwrap_err();
-        assert_eq!(code(&err), code(&ApiError::conflict("deferral_limit")));
-        assert!(e.check(r, &s, DeferralPolicy::Allowed).is_ok());
-    }
-
-    #[test]
-    fn rejects_bad_requests() {
-        let r = rule(Some(3_000_000), None);
-        let s = status(r, 0, Deferred::default(), FROM);
-        for bad in [0, -5] {
-            assert!(Extension::compute(r, &s, km(bad), FROM).is_err());
-        }
-        let none = Requested {
-            distance: None,
-            moving_time: None,
-            days: None,
-        };
-        assert!(Extension::compute(r, &s, none, FROM).is_err());
-        let huge = Extension::compute(
-            r,
-            &s,
-            Requested {
-                distance: Some(MAX_DISTANCE + 1),
-                moving_time: None,
-                days: None,
-            },
-            FROM,
-        )
-        .unwrap();
-        assert!(huge.check(r, &s, DeferralPolicy::Allowed).is_err());
-    }
-
-    #[test]
-    fn rounds_up() {
-        assert_eq!(mul_div_ceil(90, 25, 100), 23);
-        assert_eq!(mul_div_ceil(100, 25, 100), 25);
-        assert_eq!(mul_div_ceil(0, 25, 100), 0);
-        assert_eq!(mul_div_ceil(i64::MAX, 100, 1), i64::MAX);
-    }
 }
