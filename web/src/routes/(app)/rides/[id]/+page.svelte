@@ -5,7 +5,7 @@
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatDuration } from '#lib/format.js';
-	import { hiddenRides, hide, unhide } from '#lib/hidden.svelte.js';
+	import { hiddenRides, hide, settle, unhide } from '#lib/hidden.svelte.js';
 	import { formatElevation, rideWhen, sourceLabel } from '#lib/rides.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
@@ -80,14 +80,13 @@
 					unhide(hiddenRides, id);
 				}
 			},
-			async () => {
-				try {
-					await api.DELETE('/v1/activities/{id}', { params: { path: { id } } });
-				} finally {
-					unhide(hiddenRides, id);
-					await refreshAll();
-				}
-			}
+			() =>
+				settle(
+					hiddenRides,
+					id,
+					() => api.DELETE('/v1/activities/{id}', { params: { path: { id } }, keepalive: true }),
+					'The ride could not be deleted. It is back in the list.'
+				)
 		);
 		await goto(resolve('/(app)/rides'), { replace: true });
 	}

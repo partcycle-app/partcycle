@@ -1,3 +1,6 @@
+import { refreshAll } from '$app/navigation';
+import { showToast } from './toast.svelte.js';
+
 /**
  * Things removed behind an Undo toast: the screens hide them until the
  * toast's step has run (see `commit` in toast.svelte.ts).
@@ -13,4 +16,30 @@ export function hide(list: { ids: string[] }, id: string): void {
 
 export function unhide(list: { ids: string[] }, id: string): void {
 	list.ids = list.ids.filter((x) => x !== id);
+}
+
+/**
+ * Takes the step a toast announced, then shows the lists as the server has
+ * them. If it failed, `failure` says so: the thing is still there. Send the
+ * request with `keepalive`, or leaving the page cancels it.
+ */
+export async function settle(
+	list: { ids: string[] },
+	id: string,
+	request: () => Promise<{ response: Response }>,
+	failure: string
+): Promise<void> {
+	let done = false;
+	try {
+		const { response } = await request();
+		// 404: gone already, e.g. deleted on another device.
+		done = response.ok || response.status === 404;
+	} catch {
+		// No connection.
+	}
+	unhide(list, id);
+	if (!done) {
+		showToast(failure);
+	}
+	await refreshAll();
 }

@@ -1,5 +1,6 @@
 //! Imports waiting in `strava_import`, from upload to being applied.
 
+use domain::timestamp::Timestamp;
 use import::strava::{Export, ExportBike, ExportRide};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json as SqlJson};
@@ -74,6 +75,30 @@ async fn select(
     .fetch_optional(db)
     .await?
     .ok_or_else(ApiError::not_found)
+}
+
+/// An import as the list shows it, without what the export holds.
+#[derive(Debug, sqlx::FromRow, Serialize, ToSchema)]
+pub struct StravaImportEntry {
+    pub id: Uuid,
+    pub status: ImportStatus,
+    #[sqlx(try_from = "OffsetDateTime")]
+    pub created_at: Timestamp,
+    /// Unapplied imports are dropped after this.
+    #[sqlx(try_from = "OffsetDateTime")]
+    pub expires_at: Timestamp,
+}
+
+/// The user's imports that wait to be read or applied, newest first.
+pub(super) async fn list(db: &PgPool, user_id: Uuid) -> sqlx::Result<Vec<StravaImportEntry>> {
+    sqlx::query_as(
+        "SELECT id, status, created_at, expires_at FROM strava_import
+         WHERE user_id = $1 AND expires_at > now()
+         ORDER BY created_at DESC, id DESC",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await
 }
 
 /// Whether an export of the user is still being read.

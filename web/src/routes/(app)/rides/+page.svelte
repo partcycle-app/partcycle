@@ -4,14 +4,13 @@
   toast).
 -->
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { UploadSimpleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatShortDate } from '#lib/format.js';
-	import { hiddenConflicts, hiddenRides, hide, unhide } from '#lib/hidden.svelte.js';
+	import { hiddenConflicts, hiddenRides, hide, settle, unhide } from '#lib/hidden.svelte.js';
 	import { byMonth, sourceLabel, timeRange } from '#lib/rides.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
@@ -109,17 +108,17 @@
 					unhide(hiddenConflicts, id);
 				}
 			},
-			async () => {
-				try {
-					if (incoming) {
-						await api.POST('/v1/activity-conflicts/{id}/accept', { params: { path: { id } } });
-					} else {
-						await api.DELETE('/v1/activity-conflicts/{id}', { params: { path: { id } } });
-					}
-				} finally {
-					unhide(hiddenConflicts, id);
-					await refreshAll();
-				}
+			() => {
+				const options = { params: { path: { id } }, keepalive: true };
+				return settle(
+					hiddenConflicts,
+					id,
+					() =>
+						incoming
+							? api.POST('/v1/activity-conflicts/{id}/accept', options)
+							: api.DELETE('/v1/activity-conflicts/{id}', options),
+					'Your choice could not be saved. The rides are still to resolve.'
+				);
 			}
 		);
 	}

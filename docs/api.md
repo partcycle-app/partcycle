@@ -666,6 +666,8 @@ from files or other services. A second export later only adds what is new.
    uploaded and read at a time: another upload meanwhile gets
    `409 import_running`. When too many exports are waiting, uploads get
    `503 import_storage_full`; try again later.
+   `GET /v1/strava-imports` lists the user's imports that wait to be read or
+   applied, newest first, so a client can pick one up again.
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,

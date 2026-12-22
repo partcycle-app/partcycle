@@ -1,4 +1,4 @@
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { api, problemOf } from '#lib/api/client.js';
 import type { LayoutLoad } from './$types';
@@ -13,5 +13,5 @@ export const load: LayoutLoad = async ({ fetch }) => {
 		redirect(307, resolve('/sign-in'));
 	}
 	const problem = problemOf(result);
-	throw new Error(problem.detail ?? problem.title);
+	error(result.response.status, problem.detail ?? problem.title);
 };

@@ -1,7 +1,7 @@
 <!--
   Import rides: single FIT/GPX/TCX files, or the Strava bulk export once for
-  the history. The export is read in the background; its id is kept in
-  localStorage so the rider can leave and come back to map the bikes.
+  the history. The export is read in the background, so the rider can leave
+  and come back to map the bikes, also on another device.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -18,13 +18,10 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatShortDate } from '#lib/format.js';
 	import {
-		clearPendingImport,
 		defaultChoices,
 		failedFiles,
 		mappings,
-		readPendingImport,
 		reportLine,
-		savePendingImport,
 		uploadForm,
 		type Choice
 	} from '#lib/import.js';
@@ -94,7 +91,12 @@
 	// ---- Strava bulk export ----
 
 	let stravaInput = $state<HTMLInputElement>();
+	/** The import on this page, `strava` once it is loaded. */
+	let importId = $state<string | null>(null);
 	let strava = $state<StravaImport | null>(null);
+	/** Asking for `strava` failed; the next try follows. */
+	let stalled = $state(false);
+	let checks = $state(0);
 	let stravaShare = $state<number | null>(null);
 	let stravaError = $state<string | null>(null);
 	let choices = $state<Record<string, Choice>>({});
@@ -121,12 +123,19 @@
 	async function refresh(id: string): Promise<void> {
 		try {
 			const result = await api.GET('/v1/strava-imports/{id}', { params: { path: { id } } });
-			if (result.data === undefined) {
-				// Applied, discarded or expired meanwhile.
-				clearPendingImport(localStorage);
-				strava = null;
+			if (importId !== id) {
 				return;
 			}
+			if (result.data === undefined) {
+				if (result.response.status === 404) {
+					// Applied, discarded or expired meanwhile.
+					forget();
+				} else {
+					stalled = true;
+				}
+				return;
+			}
+			stalled = false;
 			const was = strava?.status;
 			strava = result.data;
 			if (result.data.status === 'ready' && was !== 'ready' && result.data.summary) {
@@ -134,24 +143,32 @@
 				withoutGear = defaultBike?.id ?? '';
 			}
 		} catch {
-			stravaError = offline.detail ?? offline.title;
+			stalled = importId === id;
+		} finally {
+			checks += 1;
 		}
 	}
 
+	function forget(): void {
+		importId = null;
+		strava = null;
+		stalled = false;
+	}
+
 	onMount(() => {
-		const pending = readPendingImport(localStorage);
-		if (pending !== null) {
-			void refresh(pending);
+		importId = data.pendingImport;
+		if (importId !== null) {
+			void refresh(importId);
 		}
 	});
 
-	// Poll while the export is read.
+	// Poll until the export is read, slower while the server does not answer.
 	$effect(() => {
-		const current = strava;
-		if (current?.status !== 'processing') {
+		const id = importId;
+		if (checks === 0 || id === null || (strava !== null && strava.status !== 'processing')) {
 			return;
 		}
-		const timer = setTimeout(() => void refresh(current.id), 1500);
+		const timer = setTimeout(() => void refresh(id), stalled ? 5000 : 1500);
 		return () => {
 			clearTimeout(timer);
 		};
@@ -180,8 +197,9 @@
 			return;
 		}
 		const created = result.data as StravaImport;
-		savePendingImport(localStorage, created.id);
+		importId = created.id;
 		strava = created;
+		checks += 1;
 	}
 
 	async function apply(): Promise<void> {
@@ -204,8 +222,7 @@
 				stravaError = problem.detail ?? problem.title;
 				return;
 			}
-			clearPendingImport(localStorage);
-			strava = null;
+			forget();
 			applied = result.data;
 		} catch {
 			stravaError = offline.detail ?? offline.title;
@@ -219,13 +236,19 @@
 		if (current === null) {
 			return;
 		}
+		stravaError = null;
 		try {
-			await api.DELETE('/v1/strava-imports/{id}', { params: { path: { id: current.id } } });
+			const result = await api.DELETE('/v1/strava-imports/{id}', {
+				params: { path: { id: current.id } }
+			});
+			if (result.response.ok || result.response.status === 404) {
+				forget();
+				return;
+			}
+			stravaError = problemOf(result).title;
 		} catch {
-			// Gone either way: unapplied imports expire after a day.
+			stravaError = offline.detail ?? offline.title;
 		}
-		clearPendingImport(localStorage);
-		strava = null;
 	}
 
 	const conflicts = $derived(applied?.conflicts ?? lastUpload?.report.conflicts ?? 0);
@@ -366,6 +389,11 @@
 			</div>
 		</section>
 	{/if}
+	{#if stalled}
+		<p role="status" class="text-small text-muted-foreground">
+			No answer from the server about your Strava export. Trying again…
+		</p>
+	{/if}
 	{#if stravaError !== null}
 		<p role="alert" class="text-small text-destructive">{stravaError}</p>
 	{/if}
@@ -390,12 +418,12 @@
 			accept=".zip,application/zip"
 			class="sr-only"
 			onchange={uploadStrava}
-			disabled={strava !== null || stravaShare !== null}
+			disabled={importId !== null || stravaShare !== null}
 		/>
 		<Button
 			variant="outline"
 			onclick={() => stravaInput?.click()}
-			disabled={strava !== null || stravaShare !== null}
+			disabled={importId !== null || stravaShare !== null}
 			aria-label="Upload Strava export"
 		>
 			<UploadSimpleIcon aria-hidden="true" /> Upload
