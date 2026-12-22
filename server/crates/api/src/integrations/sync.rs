@@ -19,6 +19,7 @@ use std::{
     sync::Arc,
 };
 
+use domain::activity::Provider;
 use riverqueue::{
     BoxError, Job, JobArgs, WorkCancelled, WorkContext, WorkOutcome, Worker, WorkerTimeout,
 };
@@ -27,7 +28,7 @@ use sqlx::{PgConnection, PgPool, types::Json as SqlJson};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{ConnectionStatus, Integrations, Provider, Service, UpstreamError, linked};
+use super::{ConnectionStatus, Integrations, Service, UpstreamError, linked};
 use crate::{
     activities::{self, Clash, NewActivity},
     bike_mapping, conflicts,
@@ -505,24 +506,6 @@ async fn update(
     .bind(&new.origin)
     .bind(&new.device_name)
     .bind(new.elevation_loss)
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
-/// Remembers the provider rides among `ids` as thrown away, so a sync does
-/// not bring them back. Run before deleting them.
-pub async fn dismiss(db: &mut PgConnection, user_id: Uuid, ids: &[Uuid]) -> Result<(), ApiError> {
-    let providers: Vec<&str> = Provider::ALL.iter().map(|p| p.as_str()).collect();
-    sqlx::query(
-        "INSERT INTO integration_dismissed (user_id, provider, external_id)
-         SELECT user_id, source, external_id FROM activity
-         WHERE user_id = $1 AND id = ANY ($2) AND source = ANY ($3)
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(user_id)
-    .bind(ids)
-    .bind(&providers)
     .execute(db)
     .await?;
     Ok(())

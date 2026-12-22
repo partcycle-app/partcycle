@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::fields::saturating_i64;
 use crate::{
     AppState,
-    activities::{self, ActivityType, Clash, NewActivity, Point},
+    activities::{self, Clash, NewActivity, Point},
     auth::CurrentUser,
     conflicts,
     error::{ApiError, Problem},
@@ -250,7 +250,7 @@ async fn store(
             conflict_id: None,
             code,
         };
-        let Some(r#type) = summary.r#type.map(ActivityType::from) else {
+        let Some(r#type) = summary.r#type.map(activities::file_type) else {
             results.push(result(Outcome::Skipped, None, Some(FileCode::NotARide)));
             continue;
         };
@@ -269,7 +269,7 @@ async fn store(
             elevation_gain: summary.elevation_gain.map(|e| saturating_i64(e.round())),
             elevation_loss: summary.elevation_loss.map(|e| saturating_i64(e.round())),
             start: summary.start.map(Point::from),
-            source: parsed.format.into(),
+            source: activities::file_source(parsed.format),
             external_id: Some(external_id.clone()),
             source_gear_id: None,
             origin: None,

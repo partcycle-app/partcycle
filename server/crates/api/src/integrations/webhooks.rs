@@ -8,10 +8,11 @@
 //! into few syncs through the job's uniqueness.
 
 use axum::{extract::State, http::StatusCode};
+use domain::activity::Provider;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use super::{Provider, ProviderPath, Service, sync::IntegrationSync};
+use super::{ProviderPath, Service, sync::IntegrationSync};
 use crate::{
     AppState,
     error::{ApiError, JsonBody, Problem},

@@ -42,7 +42,6 @@ pub use self::{
     import_finished::ImportFinished,
     part_worn::PartWorn,
     service_due::ServiceDue,
-    snooze::{Resurface, ResurfaceWorker},
     transport::{Actions, AnyTransport, Recipient, Transport},
 };
 

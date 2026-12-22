@@ -17,7 +17,7 @@
 use axum::{Json, extract::State, http::StatusCode};
 use domain::{part::ComponentType, timestamp::Timestamp};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgExecutor, postgres::PgDatabaseError};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -26,7 +26,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::{Component, close_open_mounts, load_component, mount_error},
+    components::{Component, load_component},
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::nullable,
     pagination::{Page, PageParams, parse_time_id, time_id_key},
@@ -240,6 +240,39 @@ pub(crate) async fn mount(
         },
     )
     .await
+}
+
+/// Closes every open mount of the component, as child and as parent, at `at`.
+pub(crate) async fn close_all(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    at: OffsetDateTime,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE mount SET unmounted_at = $2
+         WHERE (child_id = $1 OR parent_id = $1) AND unmounted_at IS NULL",
+    )
+    .bind(id)
+    .bind(at)
+    .execute(db)
+    .await
+    .map_err(mount_error)?;
+    Ok(())
+}
+
+/// Maps violations of the mount constraints to client errors.
+fn mount_error(err: sqlx::Error) -> ApiError {
+    if let Some(db) = err.as_database_error()
+        && let Some(pg) = db.try_downcast_ref::<PgDatabaseError>()
+    {
+        match pg.constraint() {
+            Some("mount_interval_valid") => return ApiError::invalid("invalid_interval"),
+            Some("mount_child_no_overlap") => return ApiError::conflict("mount_overlap"),
+            Some("mount_slot_no_overlap") => return ApiError::conflict("slot_occupied"),
+            _ => {}
+        }
+    }
+    err.into()
 }
 
 /// Closes the open mount of a component at `at`. Returns `false` if it had none.
@@ -639,7 +672,7 @@ async fn replace_component(
             .bind(at)
             .execute(&mut *tx)
             .await?;
-        close_open_mounts(&mut *tx, id, at).await?;
+        close_all(&mut *tx, id, at).await?;
     }
 
     let replaced = load_component(&mut tx, auth.user_id, id).await?;

@@ -77,7 +77,7 @@ pub fn client(parts: JobParts) -> Result<Client, riverqueue::Error> {
             ],
         ),
     })?;
-    workers.add(notifications::ResurfaceWorker { db: db.clone() })?;
+    workers.add(crate::resurface::ResurfaceWorker { db: db.clone() })?;
     Client::builder(db)
         .workers(workers)
         // Jobs running when the app died stay `running` until rescued and

@@ -5,8 +5,9 @@
 //! component type catalog. Usage is never stored, see [`crate::usage`].
 
 use domain::{
+    activity::ActivityType,
     measurement::MeasurementKind,
-    part::{BikeType, ComponentType, InterfaceKind, serviceable},
+    part::{BikeType, ComponentType, InterfaceKind, PartKind, serviceable},
     rule::{MAX_DISTANCE, MAX_MOVING_TIME},
     service::ServiceKind,
     timestamp::Timestamp,
@@ -16,7 +17,7 @@ use std::collections::HashMap;
 use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
 // Dynamic SQL below only splices in constant fragments; values are bound.
-use sqlx::{AssertSqlSafe, PgConnection, PgExecutor, postgres::PgDatabaseError};
+use sqlx::{AssertSqlSafe, PgConnection, PgExecutor};
 use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -24,7 +25,6 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    activities::ActivityType,
     auth::CurrentUser,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, Day, MAX_NAME_LEN, MAX_NOTES_LEN, nullable},
@@ -563,39 +563,6 @@ impl Fields {
     }
 }
 
-/// Closes every open mount of the component, as child and as parent, at `at`.
-pub(crate) async fn close_open_mounts(
-    db: impl PgExecutor<'_>,
-    id: Uuid,
-    at: OffsetDateTime,
-) -> Result<(), ApiError> {
-    sqlx::query(
-        "UPDATE mount SET unmounted_at = $2
-         WHERE (child_id = $1 OR parent_id = $1) AND unmounted_at IS NULL",
-    )
-    .bind(id)
-    .bind(at)
-    .execute(db)
-    .await
-    .map_err(mount_error)?;
-    Ok(())
-}
-
-/// Maps violations of the mount constraints to client errors.
-pub(crate) fn mount_error(err: sqlx::Error) -> ApiError {
-    if let Some(db) = err.as_database_error()
-        && let Some(pg) = db.try_downcast_ref::<PgDatabaseError>()
-    {
-        match pg.constraint() {
-            Some("mount_interval_valid") => return ApiError::invalid("invalid_interval"),
-            Some("mount_child_no_overlap") => return ApiError::conflict("mount_overlap"),
-            Some("mount_slot_no_overlap") => return ApiError::conflict("slot_occupied"),
-            _ => {}
-        }
-    }
-    err.into()
-}
-
 /// Which bikes or components to list.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -637,6 +604,53 @@ pub(crate) async fn load_component(
         .await?
         .unwrap_or_default();
     Ok(row.into_component(usage))
+}
+
+/// Type and subtype of a bike or component of the user.
+pub(crate) async fn part_kind(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<Option<PartKind>, ApiError> {
+    Ok(
+        sqlx::query_as("SELECT type, subtype FROM component WHERE id = $1 AND user_id = $2")
+            .bind(id)
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?,
+    )
+}
+
+/// Each component's name and the name of the bike it currently hangs on
+/// (through any number of levels), if any.
+pub(crate) async fn places(
+    db: &mut PgConnection,
+    ids: &[Uuid],
+) -> sqlx::Result<HashMap<Uuid, (String, Option<String>)>> {
+    let rows: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
+        "WITH RECURSIVE up (component_id, node_id, depth) AS (
+             SELECT id, id, 0 FROM component WHERE id = ANY ($1)
+           UNION ALL
+             SELECT u.component_id, m.parent_id, u.depth + 1
+             FROM up u
+             JOIN mount m ON m.child_id = u.node_id AND m.unmounted_at IS NULL
+             WHERE u.depth < 16
+         )
+         SELECT DISTINCT ON (u.component_id)
+                u.component_id, c.name,
+                CASE WHEN top.type = 'bike' AND top.id <> c.id THEN top.name END
+         FROM up u
+         JOIN component c ON c.id = u.component_id
+         JOIN component top ON top.id = u.node_id
+         ORDER BY u.component_id, u.depth DESC",
+    )
+    .bind(ids)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name, bike)| (id, (name, bike)))
+        .collect())
 }
 
 /// Checks that `subtype` is one of the component type's subtypes.
@@ -953,7 +967,7 @@ async fn update_component(
             .await?;
     }
     if let (false, Some(at)) = (was_retired, fields.retired_at) {
-        close_open_mounts(&mut *tx, id, at).await?;
+        mounts::close_all(&mut *tx, id, at).await?;
     }
     let component = load_component(&mut tx, auth.user_id, id).await?;
     tx.commit().await?;

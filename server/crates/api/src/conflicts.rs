@@ -6,9 +6,12 @@
 //! activities it overlaps) or drop it.
 
 use axum::{Json, extract::State, http::StatusCode};
-use domain::timestamp::Timestamp;
+use domain::{
+    activity::{ActivityType, Source},
+    timestamp::Timestamp,
+};
 use serde::Serialize;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -16,10 +19,10 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    activities::{self, Activity, ActivityType, NewActivity, Point, Source},
+    activities::{self, Activity, NewActivity, Point},
     auth::CurrentUser,
     error::{ApiError, IdPath, Problem, QueryParams},
-    integrations::Provider,
+    notifications::activity_conflicts::{ActivityConflicts, ConflictItem},
     pagination::{Page, PageParams},
 };
 
@@ -345,17 +348,39 @@ async fn drop_conflict(
         return Err(ApiError::not_found());
     };
     // A sync reads overlapping windows; it must not bring the ride back.
-    if let Some(provider) = Provider::of_source(source) {
-        sqlx::query(
-            "INSERT INTO integration_dismissed (user_id, provider, external_id)
-             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
-        )
-        .bind(auth.user_id)
-        .bind(provider)
-        .bind(external_id)
-        .execute(&mut *tx)
-        .await?;
-    }
+    activities::dismiss_external(&mut tx, auth.user_id, source, &external_id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The items of `conflicts` that still wait for the user (limited to
+/// `only` if given), or `None` if none does.
+pub async fn still_open(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    conflicts: &ActivityConflicts,
+    only: Option<&[Uuid]>,
+) -> sqlx::Result<Option<ActivityConflicts>> {
+    let wanted: Vec<Uuid> = conflicts
+        .items
+        .iter()
+        .map(|i| i.conflict_id)
+        .filter(|id| only.is_none_or(|only| only.contains(id)))
+        .collect();
+    let open: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM activity_conflict WHERE user_id = $1 AND id = ANY($2)")
+            .bind(user_id)
+            .bind(&wanted)
+            .fetch_all(&mut **tx)
+            .await?;
+    let items: Vec<ConflictItem> = conflicts
+        .items
+        .iter()
+        .filter(|i| open.contains(&i.conflict_id))
+        .cloned()
+        .collect();
+    Ok((!items.is_empty()).then_some(ActivityConflicts {
+        source: conflicts.source,
+        items,
+    }))
 }

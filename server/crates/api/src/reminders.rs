@@ -11,15 +11,16 @@
 //! are still due then ([`still_due`]).
 
 use domain::rule::RuleStatus;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
+    components::places,
     notifications::{Notification, Notifier, ServiceDue, service_due::DueItem},
     service_rules::{self, Filter, RuleRow},
 };
@@ -222,36 +223,4 @@ pub async fn still_due(
     }
     let items = due_items(tx, &rules, now).await?;
     Ok(Some(ServiceDue { items }))
-}
-
-/// Each component's name and the name of the bike it currently hangs on
-/// (through any number of levels), if any.
-pub(crate) async fn places(
-    db: &mut PgConnection,
-    ids: &[Uuid],
-) -> sqlx::Result<HashMap<Uuid, (String, Option<String>)>> {
-    let rows: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
-        "WITH RECURSIVE up (component_id, node_id, depth) AS (
-             SELECT id, id, 0 FROM component WHERE id = ANY ($1)
-           UNION ALL
-             SELECT u.component_id, m.parent_id, u.depth + 1
-             FROM up u
-             JOIN mount m ON m.child_id = u.node_id AND m.unmounted_at IS NULL
-             WHERE u.depth < 16
-         )
-         SELECT DISTINCT ON (u.component_id)
-                u.component_id, c.name,
-                CASE WHEN top.type = 'bike' AND top.id <> c.id THEN top.name END
-         FROM up u
-         JOIN component c ON c.id = u.component_id
-         JOIN component top ON top.id = u.node_id
-         ORDER BY u.component_id, u.depth DESC",
-    )
-    .bind(ids)
-    .fetch_all(db)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, name, bike)| (id, (name, bike)))
-        .collect())
 }

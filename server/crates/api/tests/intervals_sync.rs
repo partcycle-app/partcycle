@@ -10,12 +10,10 @@ mod common;
 
 use std::time::Duration;
 
-use api::integrations::{
-    Provider,
-    sync::{self, Report},
-};
+use api::integrations::sync::{self, Report};
 use axum::http::StatusCode;
 use common::{Client, intervals::FakeIntervals};
+use domain::activity::Provider;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
