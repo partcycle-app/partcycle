@@ -84,7 +84,7 @@
 		if ('problem' in result) {
 			fileError =
 				result.problem.status === 413
-					? 'Too much at once: upload at most 100 MB per batch.'
+					? 'Too much at once: upload at most 100 MB and 2,000 files per batch.'
 					: (result.problem.detail ?? result.problem.title);
 			return;
 		}

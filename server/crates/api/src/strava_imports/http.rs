@@ -90,10 +90,7 @@ async fn create_import(
         while let Some(chunk) = field.chunk().await.map_err(ApiError::multipart)? {
             size += chunk.len() as u64;
             if size > state.imports.max_export_bytes {
-                return Err(ApiError::new(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    "payload_too_large",
-                ));
+                return Err(ApiError::payload_too_large());
             }
             file = tokio::task::spawn_blocking(move || file.write_all(&chunk).map(|()| file))
                 .await??;

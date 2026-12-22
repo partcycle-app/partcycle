@@ -295,6 +295,10 @@ async fn rejects_bad_requests(db: PgPool) {
     assert_eq!(reply.code(), "invalid_body");
     let reply = client.upload(IMPORT, &[("other", None, b"x")]).await;
     assert_eq!(reply.code(), "no_files");
+    let too_many = vec![("files", Some("a.gpx"), b"".as_slice()); 2001];
+    let reply = client.upload(IMPORT, &too_many).await;
+    assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(reply.code(), "payload_too_large");
     let reply = client.post(IMPORT, json!({})).await;
     assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert_eq!(reply.code(), "unsupported_media_type");

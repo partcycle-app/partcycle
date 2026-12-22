@@ -18,6 +18,8 @@ use crate::{
 
 /// Largest upload in one request, all files together.
 pub const MAX_UPLOAD_BYTES: usize = 100 * 1024 * 1024;
+/// Most files in one upload.
+const MAX_FILES: usize = 2000;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -49,7 +51,8 @@ struct ImportFiles {
 /// are reported as duplicates and left alone, so uploading the same files
 /// again is harmless. Rides that overlap other activities otherwise go to the
 /// "to resolve" list (`/v1/activity-conflicts`). Files are parsed and
-/// discarded; only the summaries are stored.
+/// discarded; only the summaries are stored. A user's uploads are worked one
+/// after the other.
 #[utoipa::path(
     post,
     path = "/activities/import",
@@ -58,7 +61,7 @@ struct ImportFiles {
     responses(
         (status = 200, description = "What happened to each ride and file", body = ImportReport),
         (status = 400, description = "`malformed_body`: not a readable multipart body", body = Problem, content_type = "application/problem+json"),
-        (status = 413, description = "`payload_too_large`: more than 100 MiB in one upload", body = Problem, content_type = "application/problem+json"),
+        (status = 413, description = "`payload_too_large`: more than 100 MiB, 2000 files or 2 GiB unpacked in one upload", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "`unsupported_media_type`: not `multipart/form-data`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`no_files`, `unknown_bike` or `invalid_body` (bad `bike_id`/`unassigned`)", body = Problem, content_type = "application/problem+json"),
     ),
@@ -71,12 +74,17 @@ async fn import_files(
     let mut multipart = multipart
         .map_err(|_| ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type"))?;
 
+    // Before reading the files: they stay in memory until they are parsed.
+    let slot = state.uploads.wait(auth.user_id).await?;
     let mut files = Vec::new();
     let mut bike_id = None;
     let mut unassigned = false;
     while let Some(field) = multipart.next_field().await.map_err(ApiError::multipart)? {
         match field.name() {
             Some("files") => {
+                if files.len() >= MAX_FILES {
+                    return Err(ApiError::payload_too_large());
+                }
                 let name = field.file_name().unwrap_or("").to_owned();
                 let bytes = field.bytes().await.map_err(ApiError::multipart)?;
                 files.push((name, bytes));
@@ -112,7 +120,13 @@ async fn import_files(
     };
 
     // CPU-bound: off the async runtime, spread over all cores.
-    let parsed = tokio::task::spawn_blocking(move || import::parse_many(files)).await?;
+    let parsed = tokio::task::spawn_blocking(move || {
+        // Kept until the files are gone, even if the client hangs up.
+        let _slot = slot;
+        import::parse_many(files)
+    })
+    .await?
+    .map_err(|_| ApiError::payload_too_large())?;
 
     let mut tx = state.db.begin().await?;
     let report = store::store_all(&mut tx, auth.user_id, bike, parsed).await?;

@@ -2625,7 +2625,7 @@
           "activities"
         ],
         "summary": "Import activities from files.",
-        "description": "Rides that are already there (same file, or a nearly identical activity)\nare reported as duplicates and left alone, so uploading the same files\nagain is harmless. Rides that overlap other activities otherwise go to the\n\"to resolve\" list (`/v1/activity-conflicts`). Files are parsed and\ndiscarded; only the summaries are stored.",
+        "description": "Rides that are already there (same file, or a nearly identical activity)\nare reported as duplicates and left alone, so uploading the same files\nagain is harmless. Rides that overlap other activities otherwise go to the\n\"to resolve\" list (`/v1/activity-conflicts`). Files are parsed and\ndiscarded; only the summaries are stored. A user's uploads are worked one\nafter the other.",
         "operationId": "import_files",
         "requestBody": {
           "content": {
@@ -2669,7 +2669,7 @@
             }
           },
           "413": {
-            "description": "`payload_too_large`: more than 100 MiB in one upload",
+            "description": "`payload_too_large`: more than 100 MiB, 2000 files or 2 GiB unpacked in one upload",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -58,6 +58,7 @@ pub enum FileCode {
     InvalidFile,
     /// The track has no times, so the ride cannot be placed.
     NoTimestamps,
+    /// More than 64 MiB unpacked, or more than 100 rides.
     FileTooLarge,
     /// Implausible values, e.g. a negative distance.
     InvalidValues,
