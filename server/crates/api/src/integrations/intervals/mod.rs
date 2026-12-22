@@ -11,10 +11,8 @@ use domain::activity::{ActivityType, Source};
 use serde::Deserialize;
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{
-    Account, Grant, Linked, Service, UpstreamError,
-    sync::{Remote, RemoteBike},
-    webhooks::same_secret,
+use super::provider::{
+    Account, Grant, Linked, Remote, RemoteBike, Service, UpstreamError, same_secret,
 };
 use crate::{
     activities::store::NewActivity,
