@@ -75,6 +75,14 @@ impl<T> Page<T> {
     }
 }
 
+/// Decodes the cursor of a list ordered by id: the id of the last item.
+pub fn parse_id(params: &PageParams) -> Result<Option<uuid::Uuid>, ApiError> {
+    params
+        .cursor()?
+        .map(|c| c.parse().map_err(|_| ApiError::invalid("invalid_cursor")))
+        .transpose()
+}
+
 /// Cursor for lists ordered by a timestamp and id, newest first:
 /// `"<RFC 3339>|<id>"` of the last item on the page.
 pub fn time_id_key(at: time::OffsetDateTime, id: uuid::Uuid) -> String {

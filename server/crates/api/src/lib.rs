@@ -24,7 +24,6 @@ pub mod file_import;
 pub mod integrations;
 pub mod jobs;
 pub mod mail;
-pub mod mounts;
 pub mod notification_settings;
 pub mod notification_snooze;
 pub mod notifications;
@@ -36,8 +35,6 @@ pub mod routes;
 pub mod service_rules;
 pub mod services;
 pub mod strava_imports;
-pub mod usage;
-pub mod wear;
 pub mod wear_alerts;
 
 /// Product name shown to users. This is a codename for now; keep every

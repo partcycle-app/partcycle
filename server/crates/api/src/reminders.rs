@@ -20,7 +20,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    components::places,
+    components::store::places,
     notifications::{Notification, Notifier, ServiceDue, service_due::DueItem},
     service_rules::{self, Filter, RuleRow},
 };

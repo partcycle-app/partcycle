@@ -1,7 +1,7 @@
 //! Telling users when a measurement shows a part is worn out.
 //!
 //! When a new measurement is the latest of its kind and reaches the limit
-//! (see [`crate::wear`]) for the first time on that part, a `part_worn`
+//! (see [`crate::components::wear`]) for the first time on that part, a `part_worn`
 //! notification is created in the same transaction. Measuring again while
 //! still worn sends nothing more; "remind me later" brings it back while the
 //! part is still in use and worn ([`still_worn`]).
@@ -11,9 +11,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{
-    components::places,
+    components::{store::places, wear::worn},
     notifications::{Notification, Notifier, PartWorn, part_worn::WornItem},
-    wear::worn,
 };
 
 /// Notifies `user_id` if measurements of `kinds` just taken on

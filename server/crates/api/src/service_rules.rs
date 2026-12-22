@@ -3,7 +3,7 @@
 //!
 //! A rule counts from the latest service of its kind on the component, or
 //! from its `starts_at` before the first one. Usage since then is computed
-//! on read like all usage (see [`crate::usage`]): the rides of whichever bike
+//! on read like all usage (see [`crate::components::usage`]): the rides of whichever bike
 //! the component hung on, through any number of mount levels.
 //!
 //! A user who inspected a part and found it still fine can push a rule's
@@ -161,7 +161,7 @@ impl RuleRow {
 
 /// Rules with their usage and deferrals since `counted_from`, in one query.
 /// The path walk
-/// is the one of [`crate::usage`], starting at `counted_from` instead of the
+/// is the one of [`crate::components::usage`], starting at `counted_from` instead of the
 /// beginning of time. `{filter}` is a condition on `r` (service_rule) and
 /// `c` (its component).
 const RULES_SQL: &str = r"
@@ -758,7 +758,7 @@ pub(crate) async fn template_keys_for(
     user_id: Uuid,
     component_id: Uuid,
 ) -> Result<Vec<String>, ApiError> {
-    let Some(part) = crate::components::part_kind(db, user_id, component_id).await? else {
+    let Some(part) = crate::components::store::part_kind(db, user_id, component_id).await? else {
         return Ok(Vec::new());
     };
     Ok(templates_for_component(db, component_id)
@@ -776,7 +776,7 @@ async fn owned_component_type(
     user_id: Uuid,
     component_id: Uuid,
 ) -> Result<PartKind, ApiError> {
-    crate::components::part_kind(db, user_id, component_id)
+    crate::components::store::part_kind(db, user_id, component_id)
         .await?
         .ok_or(ApiError::invalid("unknown_component"))
 }
