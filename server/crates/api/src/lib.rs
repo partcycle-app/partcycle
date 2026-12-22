@@ -15,25 +15,21 @@ pub mod components;
 pub mod config;
 pub mod conflicts;
 pub mod crypto;
-pub mod deferrals;
 pub mod error;
 pub mod fields;
 pub mod file_import;
 pub mod integrations;
 pub mod jobs;
 pub mod mail;
+pub mod maintenance;
 pub mod notification_settings;
 pub mod notification_snooze;
 pub mod notifications;
 pub mod openapi;
 pub mod pagination;
-pub mod reminders;
 pub mod resurface;
 pub mod routes;
-pub mod service_rules;
-pub mod services;
 pub mod strava_imports;
-pub mod wear_alerts;
 
 /// Product name shown to users. This is a codename for now; keep every
 /// user-facing mention behind this constant so a rename touches one place.

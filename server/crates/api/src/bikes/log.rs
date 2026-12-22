@@ -22,7 +22,10 @@ use uuid::Uuid;
 
 use crate::{
     error::ApiError,
-    services::{self, Measurement, Service},
+    maintenance::{
+        measurements::store::{self as measurements, Measurement},
+        services::store::{self as services, Service},
+    },
 };
 
 /// A bike or component as named in a log entry.
@@ -229,8 +232,8 @@ pub async fn load(
             .into_iter()
             .map(|s| (s.id, s))
             .collect();
-    let mut measurements: HashMap<Uuid, Measurement> =
-        services::load_measurements(&mut *db, &ids_of(EventKind::Measurement))
+    let mut measured: HashMap<Uuid, Measurement> =
+        measurements::load_many(&mut *db, &ids_of(EventKind::Measurement))
             .await?
             .into_iter()
             .map(|m| (m.id, m))
@@ -272,7 +275,7 @@ pub async fn load(
             },
             EventKind::Measurement => LogEvent::Measurement {
                 component: part(Some(row.component_id))?,
-                measurement: measurements.remove(&row.id).ok_or_else(missing)?,
+                measurement: measured.remove(&row.id).ok_or_else(missing)?,
             },
             EventKind::Mounted => LogEvent::Mounted {
                 component: part(Some(row.component_id))?,

@@ -1,4 +1,4 @@
-//! Service rules that became due (see [`crate::reminders`]). Only what
+//! Service rules that became due (see [`crate::maintenance::reminders`]). Only what
 //! happened, as data; each channel shapes its own text from it, in the
 //! user's language and units.
 

@@ -132,7 +132,7 @@ async fn reminders_use_the_unit_system(db: PgPool) {
 
     let now = datetime!(2027-03-20 08:00 UTC);
     assert_eq!(
-        api::reminders::queue_due(&db, client.jobs(), now)
+        api::maintenance::reminders::queue_due(&db, client.jobs(), now)
             .await
             .unwrap(),
         1

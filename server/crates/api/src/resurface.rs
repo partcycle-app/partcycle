@@ -12,8 +12,8 @@ use uuid::Uuid;
 
 use crate::{
     conflicts,
+    maintenance::{reminders, wear_alerts},
     notifications::{Notification, Notifier, snooze::Resurface},
-    reminders, wear_alerts,
 };
 
 /// The notification as it would be now: `None` if it no longer applies.
