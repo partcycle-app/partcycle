@@ -1,4 +1,4 @@
-//! Parts a measurement shows worn out (see [`crate::wear`]). Only what
+//! Parts a measurement shows worn out (see [`crate::components::wear`]). Only what
 //! happened; each channel shapes its own text from it.
 
 use domain::measurement::{MeasurementKind, MeasurementUnit};

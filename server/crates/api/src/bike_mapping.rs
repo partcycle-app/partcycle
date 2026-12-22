@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     activities,
-    components::{Fields, NewFields},
+    components::fields::{Fields, NewFields},
     error::ApiError,
     fields::MAX_NAME_LEN,
 };

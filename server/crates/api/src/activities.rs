@@ -3,7 +3,7 @@
 //! Only what usage and wear weighting need is stored: start time, distance,
 //! moving time, elevation gain and loss, type, bike, start point and where
 //! the ride came from. Tracks, streams and source files are never kept. Usage of bikes and
-//! components is computed from these rows on read (see [`crate::usage`]).
+//! components is computed from these rows on read (see [`crate::components::usage`]).
 //!
 //! A user's activities never overlap in time: one person rides one bike at a
 //! time. A new activity that overlaps another is either the same ride

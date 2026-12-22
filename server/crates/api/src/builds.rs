@@ -23,8 +23,8 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    components::mounts,
     error::{ApiError, QueryParams},
-    mounts,
     pagination::Page,
     service_rules,
 };

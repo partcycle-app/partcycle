@@ -23,7 +23,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::part_kind,
+    components::store::part_kind,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, MAX_NOTES_LEN, nullable},
     pagination::{Page, PageParams, parse_time_id, time_id_key},

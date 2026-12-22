@@ -7,7 +7,7 @@
     reason = "tests and their helpers fail by panicking"
 )]
 
-use api::usage::{self, Usage};
+use api::components::usage::{self, Usage};
 use sqlx::PgPool;
 use time::{OffsetDateTime, macros::datetime};
 use uuid::Uuid;

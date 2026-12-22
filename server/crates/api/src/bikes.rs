@@ -21,12 +21,14 @@ use crate::{
     AppState,
     auth::CurrentUser,
     builds::{self, FromBuild},
-    components::{ComponentNode, Fields, FieldsPatch, NewFields, Status, mounted_tree},
+    components::{
+        fields::{self, Fields, FieldsPatch, NewFields},
+        store::{self as components, ComponentNode, Status, mounted_tree},
+        usage::{self, Usage},
+    },
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Day, nullable},
-    mounts,
-    pagination::{Page, PageParams},
-    usage::{self, Usage},
+    pagination::{Page, PageParams, parse_id},
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -213,14 +215,7 @@ async fn list_bikes(
     QueryParams(page): QueryParams<PageParams>,
 ) -> Result<Json<Page<Bike>>, ApiError> {
     let limit = page.limit()?;
-    let after = page
-        .cursor()?
-        .map(|c| {
-            c.parse::<Uuid>()
-                .map_err(|_| ApiError::invalid("invalid_cursor"))
-        })
-        .transpose()?;
-
+    let after = parse_id(&page)?;
     let mut db = state.db.acquire().await?;
     let rows: Vec<BikeRow> = sqlx::query_as(AssertSqlSafe(format!(
         "{BIKE_SELECT} AND {} AND ($2::uuid IS NULL OR c.id > $2)
@@ -358,13 +353,7 @@ async fn update_bike(
     JsonBody(req): JsonBody<UpdateBike>,
 ) -> Result<Json<BikeDetail>, ApiError> {
     let mut tx = state.db.begin().await?;
-    let stored = Fields::load_for_update(&mut *tx, auth.user_id, id, true).await?;
-    let was_retired = stored.retired_at.is_some();
-    let fields = stored.patched(req.fields)?;
-    fields.update(&mut *tx, id).await?;
-    if let (false, Some(at)) = (was_retired, fields.retired_at) {
-        mounts::close_all(&mut *tx, id, at).await?;
-    }
+    fields::patch(&mut tx, auth.user_id, id, true, req.fields).await?;
     if let Some(is_default) = req.is_default {
         set_default(&mut tx, auth.user_id, id, is_default).await?;
     }
@@ -396,15 +385,6 @@ async fn delete_bike(
     auth: CurrentUser,
     IdPath(id): IdPath,
 ) -> Result<StatusCode, ApiError> {
-    let deleted =
-        sqlx::query("DELETE FROM component WHERE id = $1 AND user_id = $2 AND type = 'bike'")
-            .bind(id)
-            .bind(auth.user_id)
-            .execute(&state.db)
-            .await?
-            .rows_affected();
-    if deleted == 0 {
-        return Err(ApiError::not_found());
-    }
+    components::delete(&state.db, auth.user_id, id, true).await?;
     Ok(StatusCode::NO_CONTENT)
 }
