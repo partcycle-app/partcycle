@@ -2,7 +2,7 @@
 -- Passkeys and social logins follow in later migrations.
 
 -- One row per requested login code. Only a hash of the code is stored.
--- Rows are kept after use for rate limiting; old rows can be deleted any time.
+-- Rows are kept for a day for rate limiting, also after use.
 CREATE TABLE login_code (
     id           uuid        PRIMARY KEY DEFAULT uuidv7(),
     -- As entered; matched case-insensitively against app_user.email.
@@ -11,10 +11,12 @@ CREATE TABLE login_code (
     attempts     integer     NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     created_at   timestamptz NOT NULL DEFAULT now(),
     expires_at   timestamptz NOT NULL,
-    consumed_at  timestamptz
+    consumed_at  timestamptz,
+    -- Network address the code was requested from, NULL if unknown or local.
+    client       inet
 );
 
-CREATE INDEX login_code_email_created_idx ON login_code (lower(email), created_at);
+CREATE INDEX login_code_created_idx ON login_code (created_at);
 
 -- A logged-in device. The client holds a random token, the server only its SHA-256 hash.
 CREATE TABLE session (

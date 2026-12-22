@@ -103,7 +103,7 @@
 			}
 			error =
 				result.response.status === 429
-					? 'Too many codes for this address. Try again in an hour.'
+					? 'Too many codes requested. The last one still works for 10 minutes, otherwise try again in an hour.'
 					: problemOf(result).title;
 		} catch {
 			error = offline.detail ?? offline.title;

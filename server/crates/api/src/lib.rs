@@ -54,6 +54,9 @@ pub struct AppState {
     pub mailer: mail::Mailer,
     /// Mark the session cookie `Secure`. Off only for local development over plain HTTP.
     pub cookie_secure: bool,
+    /// Header in which the proxy in front passes the client's IP address.
+    /// `None`: there is no proxy, the address of the connection counts.
+    pub client_ip_header: Option<axum::http::HeaderName>,
     /// Inserts background jobs.
     pub jobs: riverqueue::Client,
     pub imports: std::sync::Arc<config::ImportConfig>,
@@ -67,6 +70,8 @@ pub struct AppParts {
     pub mailer: mail::Mailer,
     /// See [`AppState::cookie_secure`].
     pub cookie_secure: bool,
+    /// See [`AppState::client_ip_header`].
+    pub client_ip_header: Option<axum::http::HeaderName>,
     pub imports: config::ImportConfig,
     pub integrations: integrations::Integrations,
     /// Where the web app runs, for links in emails.
@@ -83,6 +88,7 @@ impl AppState {
             db,
             mailer,
             cookie_secure,
+            client_ip_header,
             imports,
             integrations,
             web_url,
@@ -102,6 +108,7 @@ impl AppState {
             db,
             mailer,
             cookie_secure,
+            client_ip_header,
             imports,
             integrations,
         })

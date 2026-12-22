@@ -115,6 +115,9 @@ A running server also serves it at `GET /v1/openapi.json`.
 ## Authentication
 
 - `POST /v1/login-codes {email}` mails a one-time code → `201 {id, expires_at}`.
+  Per hour there are 5 codes for an address and client, 15 for an address,
+  30 for a client (an IPv4 address or IPv6 /64) and 500 altogether; beyond
+  that `429` with `Retry-After`. Codes already sent keep working.
 - `POST /v1/sessions {login_code_id, code, unit_system?}` →
   `201 {id, user, token, expires_at}` and an HttpOnly session cookie.
 - Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).

@@ -22,6 +22,9 @@ pub struct Config {
     /// for links in emails. Unset: emails carry no links.
     pub web_url: Option<String>,
     pub cookie_secure: bool,
+    /// Header in which the proxy in front passes the client's IP address
+    /// (`CLIENT_IP_HEADER`), for rate limits. Unset: no proxy.
+    pub client_ip_header: Option<axum::http::HeaderName>,
     /// How long running jobs get to finish when the app stops, before they
     /// are cancelled and handed out again. Keep it below the platform's
     /// kill timeout.
@@ -103,6 +106,11 @@ impl Config {
             Ok(other) => anyhow::bail!("COOKIE_SECURE must be true or false, got {other:?}"),
         };
 
+        let client_ip_header = env("CLIENT_IP_HEADER")
+            .map(|name| name.trim().parse())
+            .transpose()
+            .context("CLIENT_IP_HEADER is not a valid header name")?;
+
         let job_stop_timeout = match env("JOB_STOP_TIMEOUT_SECS") {
             None => std::time::Duration::from_secs(15),
             Some(v) => std::time::Duration::from_secs(
@@ -129,6 +137,7 @@ impl Config {
             mail_from,
             web_url,
             cookie_secure,
+            client_ip_header,
             job_stop_timeout,
             reminder_check_every,
             imports: ImportConfig::from_env()?,

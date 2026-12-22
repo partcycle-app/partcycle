@@ -9,19 +9,24 @@ use std::sync::{Arc, Mutex};
 
 use api::{
     AppParts, AppState,
-    auth::{MAX_CODE_ATTEMPTS, MAX_CODES_PER_HOUR, SESSION_COOKIE},
+    auth::{
+        MAX_CODE_ATTEMPTS, MAX_CODES_PER_ADDRESS, MAX_CODES_PER_CLIENT, MAX_CODES_PER_HOUR,
+        MAX_CODES_TOTAL, SESSION_COOKIE,
+    },
     mail::{Email, Mailer},
     routes,
 };
 use axum::{
     Router,
     body::Body,
-    http::{Request, StatusCode, header},
+    http::{HeaderName, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
+
+const CLIENT_IP: HeaderName = HeaderName::from_static("x-client-ip");
 
 struct TestApp {
     app: Router,
@@ -45,6 +50,7 @@ impl TestApp {
                 db,
                 mailer,
                 cookie_secure: true,
+                client_ip_header: Some(CLIENT_IP),
                 imports: api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
                 integrations: api::integrations::Integrations::disabled(),
                 web_url: None,
@@ -96,6 +102,17 @@ impl TestApp {
     async fn start(&self, email: &str) -> Reply {
         self.post("/v1/login-codes", json!({ "email": email }))
             .await
+    }
+
+    /// Requests a code from the given IP address.
+    async fn start_from(&self, client: &str, email: &str) -> StatusCode {
+        let body = json!({ "email": email }).to_string();
+        let req = Request::post("/v1/login-codes")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(CLIENT_IP, client)
+            .body(Body::from(body))
+            .unwrap();
+        self.call(req).await.status
     }
 
     async fn verify(&self, login_id: &Value, code: &str) -> Reply {
@@ -278,6 +295,89 @@ async fn code_requests_are_rate_limited_per_address(db: PgPool) {
         t.start("other@example.com").await.status,
         StatusCode::CREATED
     );
+}
+
+/// Codes requested by one client leave the address some for others.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn code_requests_are_limited_per_client_and_address(db: PgPool) {
+    let t = TestApp::new(db);
+    let email = "rider@example.com";
+    let clients = MAX_CODES_PER_ADDRESS / MAX_CODES_PER_HOUR;
+    for client in 1..=clients {
+        let ip = format!("203.0.113.{client}");
+        for _ in 0..MAX_CODES_PER_HOUR {
+            assert_eq!(t.start_from(&ip, email).await, StatusCode::CREATED);
+        }
+        let more = t.start_from(&ip, email).await;
+        assert_eq!(more, StatusCode::TOO_MANY_REQUESTS);
+    }
+    let other = t.start_from("203.0.113.99", email).await;
+    assert_eq!(other, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn code_requests_are_limited_per_client(db: PgPool) {
+    let t = TestApp::new(db);
+    for n in 0..MAX_CODES_PER_CLIENT {
+        let email = format!("rider{n}@example.com");
+        // All of one IPv6 network.
+        let status = t.start_from(&format!("2001:db8::{n}"), &email).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    let email = "one-more@example.com";
+    let refused = t.start_from("2001:db8::ffff", email).await;
+    assert_eq!(refused, StatusCode::TOO_MANY_REQUESTS);
+    let other = t.start_from("2001:db8:0:1::1", email).await;
+    assert_eq!(other, StatusCode::CREATED);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn code_requests_are_limited_altogether(db: PgPool) {
+    let t = TestApp::new(db.clone());
+    let add = |n: i64, age: &'static str| {
+        sqlx::query(
+            "INSERT INTO login_code (email, code_hash, created_at, expires_at)
+             SELECT n || '@example.com', '', now() - $2::text::interval, now()
+             FROM generate_series(1, $1) n",
+        )
+        .bind(n)
+        .bind(age)
+        .execute(&db)
+    };
+    add(MAX_CODES_TOTAL - 1, "10 minutes").await.unwrap();
+    add(10, "2 days").await.unwrap();
+    let email = "rider@example.com";
+    assert_eq!(t.start(email).await.status, StatusCode::CREATED);
+    let refused = t.start(email).await;
+    assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refused.retry_after.as_deref(), Some("3000"));
+
+    // Codes of the days before are gone.
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM login_code")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(left, MAX_CODES_TOTAL);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn parallel_code_requests_are_counted(db: PgPool) {
+    let t = TestApp::new(db);
+    let mut requests = tokio::task::JoinSet::new();
+    for _ in 0..20 {
+        let body = json!({ "email": "rider@example.com" }).to_string();
+        let req = Request::post("/v1/login-codes")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        requests.spawn(t.app.clone().oneshot(req));
+    }
+    let replies = requests.join_all().await;
+    let created = replies
+        .iter()
+        .filter(|r| r.as_ref().unwrap().status() == StatusCode::CREATED)
+        .count();
+    assert_eq!(created, usize::try_from(MAX_CODES_PER_HOUR).unwrap());
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

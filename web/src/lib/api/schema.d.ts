@@ -3567,7 +3567,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Too many codes for this address; see `Retry-After` */
+			/** @description Too many codes for this address or from this client, or on the server altogether; see `Retry-After` */
 			429: {
 				headers: {
 					/** @description Seconds until a new code can be requested */

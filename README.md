@@ -54,6 +54,7 @@ them, which is what you want locally. Settings:
 | `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
 | `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. Unset: emails carry no links |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
+| `CLIENT_IP_HEADER` | unset | Behind a proxy: the header in which it passes the client's IP address, e.g. `X-Forwarded-For` (the last address counts). Limits how many login codes one client can request; use a header the proxy always sets itself, as clients could make it up otherwise |
 | `SPOOL_DIR` | `<temp dir>/flint-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
 | `STRAVA_IMPORT_MAX_BYTES` | `4294967296` | Largest Strava export accepted (4 GiB) |
 | `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |

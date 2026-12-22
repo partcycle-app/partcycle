@@ -86,6 +86,7 @@ impl Client {
             db: db.clone(),
             mailer,
             cookie_secure: true,
+            client_ip_header: None,
             imports,
             integrations,
             web_url: Some(WEB_URL.to_owned()),
