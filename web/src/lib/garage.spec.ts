@@ -125,6 +125,8 @@ describe('buildGarage', () => {
 				model: 'Canyon Grail',
 				distance: '12,480 km',
 				tasks: 2,
+				due: 2,
+				soon: 0,
 				status: 'due'
 			},
 			{
@@ -133,6 +135,8 @@ describe('buildGarage', () => {
 				model: 'Canyon Grail',
 				distance: '6,210 km',
 				tasks: 1,
+				due: 0,
+				soon: 1,
 				status: 'soon'
 			}
 		]);

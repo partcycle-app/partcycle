@@ -29,7 +29,10 @@ export interface BikeSummary {
 	name: string;
 	model: string | null;
 	distance: string;
+	/** Rules that need attention: `due` + `soon`. */
 	tasks: number;
+	due: number;
+	soon: number;
 	status: Status;
 }
 
@@ -136,15 +139,15 @@ export function buildGarage(
 	}
 
 	const tasks: Task[] = [];
-	const perBike = new Map<string, { tasks: number; status: Status }>();
+	const perBike = new Map<string, { due: number; soon: number; status: Status }>();
 	for (const rule of rules) {
 		const status = statusOf(rule);
 		const bike = bikeOf(rule.component_id);
 		if (bike !== null) {
-			const summary = perBike.get(bike.id) ?? { tasks: 0, status: 'ok' };
+			const summary = perBike.get(bike.id) ?? { due: 0, soon: 0, status: 'ok' };
 			summary.status = worst(summary.status, status);
 			if (status !== 'ok') {
-				summary.tasks += 1;
+				summary[status] += 1;
 			}
 			perBike.set(bike.id, summary);
 		}
@@ -169,14 +172,16 @@ export function buildGarage(
 	return {
 		tasks,
 		bikes: bikes.map((bike) => {
-			const summary = perBike.get(bike.id) ?? { tasks: 0, status: 'ok' as const };
+			const summary = perBike.get(bike.id) ?? { due: 0, soon: 0, status: 'ok' as const };
 			return {
 				id: bike.id,
 				name: bike.name,
 				model:
 					[bike.brand, bike.model].filter((v) => v !== null && v !== undefined).join(' ') || null,
 				distance: formatDistance(bike.usage.distance, units),
-				tasks: summary.tasks,
+				tasks: summary.due + summary.soon,
+				due: summary.due,
+				soon: summary.soon,
 				status: summary.status
 			};
 		})

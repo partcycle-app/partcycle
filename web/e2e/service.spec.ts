@@ -41,6 +41,8 @@ test('a due service shows up in the garage and is logged from the sheet', async 
 	expect(state.status.last_service_id).not.toBeNull();
 
 	await page.goto('/');
-	await expect(page.getByRole('link', { name: new RegExp(bike.name) })).toBeVisible();
+	await expect(
+		page.getByRole('main').getByRole('link', { name: new RegExp(bike.name) })
+	).toBeVisible();
 	await expect(page.getByRole('region', { name: /Needs attention/ })).toHaveCount(0);
 });

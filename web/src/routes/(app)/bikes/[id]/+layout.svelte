@@ -18,6 +18,9 @@
 	);
 	const [distance, distanceUnit] = $derived(formatDistance(bike.usage.distance, units).split(' '));
 
+	const [hours, hoursUnit] = $derived(formatHours(bike.usage.moving_time).split(' '));
+	const figure = 'font-mono font-semibold text-foreground tabular-nums';
+
 	// Wide screens show the whole log on the overview, so they need no Log tab.
 	const wide = new MediaQuery('min-width: 80rem');
 	const logHref = $derived(resolve('/(app)/bikes/[id]/log', { id: bike.id }));
@@ -33,13 +36,14 @@
 <!-- The overview spreads out on wide screens: tree, drawing and part side by side. -->
 <main
 	class={cn(
-		'mx-auto flex max-w-3xl flex-col gap-3.5 px-5 pt-11 pb-6 lg:max-w-6xl',
+		'mx-auto flex max-w-3xl flex-col gap-3.5 px-5 pt-11 pb-6 lg:max-w-6xl lg:pt-6',
 		page.route.id === '/(app)/bikes/[id]' && 'xl:max-w-[100rem] xl:px-8'
 	)}
 >
+	<!-- From lg the menu shows the bikes under Garage, so it needs no way back. -->
 	<a
 		href={resolve('/(app)')}
-		class="-ml-1 flex min-h-8 items-center gap-0.5 self-start text-link hover:underline"
+		class="-ml-1 flex min-h-8 items-center gap-0.5 self-start text-link hover:underline lg:hidden"
 	>
 		<CaretLeftIcon size={18} aria-hidden="true" />Garage
 	</a>
@@ -47,10 +51,16 @@
 		<div class="min-w-0">
 			<h1 class="truncate text-heading font-heading tracking-tight">{bike.name}</h1>
 			{#if model}
-				<p class="truncate text-muted-foreground">{model}</p>
+				<p class="truncate text-muted-foreground lg:hidden">{model}</p>
 			{/if}
+			<!-- Wide screens: the corner is far from the name and sits above the selected part. -->
+			<p class="hidden text-muted-foreground lg:block">
+				{model ? `${model} · ` : ''}<b class={figure}>{distance}</b>
+				{distanceUnit} · <b class={figure}>{hours}</b>
+				{hoursUnit} moving
+			</p>
 		</div>
-		<dl class="flex flex-none gap-4 text-right">
+		<dl class="flex flex-none gap-4 text-right lg:hidden">
 			<div class="flex flex-col-reverse">
 				<dt class="text-small text-muted-foreground">{distanceUnit}</dt>
 				<dd class="font-mono text-lead font-bold tabular-nums">{distance}</dd>
