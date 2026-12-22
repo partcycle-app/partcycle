@@ -1,0 +1,21 @@
+//! Importing a Strava bulk export in two steps.
+//!
+//! 1. `POST /v1/strava-imports` uploads the export ZIP. It is spooled to the
+//!    spool folder and read by a background job ([`ReadExportWorker`]),
+//!    which deletes it afterwards; the parsed ride summaries wait in
+//!    `strava_import` for at most a day. One import per user runs at a time.
+//! 2. `GET /v1/strava-imports/{id}` shows the bikes found in the export with
+//!    their rides and a suggested app bike, and
+//!    `POST /v1/strava-imports/{id}/apply` stores the rides with the user's
+//!    mapping: each Strava bike goes to an existing bike, a new bike or no
+//!    bike. Rides already in the app are skipped, so a second export later
+//!    only adds what is new.
+
+mod apply;
+mod http;
+mod preview;
+mod read;
+mod store;
+
+pub use http::router;
+pub use read::{ReadExport, ReadExportWorker, clean_spool};
