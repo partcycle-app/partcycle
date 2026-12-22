@@ -32,7 +32,7 @@ export const groupLabels: Record<GroupKey, string> = {
 };
 
 /** Which group a part mounted directly on the bike belongs to, by its slot. */
-const groupBySlot: Record<string, GroupKey> = {
+export const groupBySlot: Record<string, GroupKey> = {
 	chain: 'drivetrain',
 	bottom_bracket: 'drivetrain',
 	rear_wheel: 'rear_wheel',
