@@ -5,6 +5,9 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="text-scale" content="scale" />
 		<meta name="color-scheme" content="light dark" />
+		<!-- In the static HTML, not svelte:head: the SPA adds head tags only after it
+		     starts, so browsers asked for /favicon.ico first and got a 404. -->
+		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
 		<!-- Resolve the theme before the first paint; src/lib/theme.ts keeps it current. -->
 		<script>
 			(() => {

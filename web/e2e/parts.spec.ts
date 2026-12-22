@@ -1,0 +1,84 @@
+import { expect, ok, test } from './support/fixtures.ts';
+import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
+
+test('swaps the chain for a spare from stock', async ({ page, user }) => {
+	const { bike, chain } = await bikeWithChain(user.api);
+	const spare = ok(
+		await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } })
+	);
+
+	await page.goto(`/parts/${chain.id}`);
+	await page.getByRole('link', { name: 'Swap', exact: true }).click();
+	const sheet = page.getByRole('dialog');
+	await sheet.getByRole('radio', { name: /Chain B/ }).check();
+	await sheet.getByRole('button', { name: 'Swap', exact: true }).click();
+	await expect(page.getByText('Swapped to Chain B')).toBeVisible();
+
+	const mounted = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: spare.id } } })
+	);
+	expect(mounted.mount?.parent_id).toBe(bike.id);
+	const old = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } }));
+	expect(old.mount ?? null).toBeNull();
+	expect(old.retired_at ?? null).toBeNull();
+});
+
+test('unmounts a wheel together with its tire', async ({ page, user }) => {
+	const { bike, builtAt } = await bikeWithChain(user.api);
+	const wheel = ok(
+		await user.api.POST('/v1/components', {
+			body: {
+				name: 'Rear wheel',
+				type: 'rear_wheel',
+				mount: { parent_id: bike.id, slot: 'rear_wheel', mounted_at: builtAt }
+			}
+		})
+	);
+	const tire = ok(
+		await user.api.POST('/v1/components', {
+			body: {
+				name: 'Rear tire',
+				type: 'tire',
+				mount: { parent_id: wheel.id, slot: 'tire', mounted_at: builtAt }
+			}
+		})
+	);
+
+	await page.goto(`/parts/${wheel.id}`);
+	await page.getByRole('link', { name: 'Unmount', exact: true }).click();
+	const sheet = page.getByRole('dialog');
+	await expect(sheet).toContainText('Rear tire');
+	await sheet.getByRole('button', { name: 'Unmount', exact: true }).click();
+	await expect(page.getByRole('status')).toContainText(/Rear wheel/);
+
+	const off = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: wheel.id } } }));
+	expect(off.mount ?? null).toBeNull();
+	// The tire stays on the wheel.
+	const still = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(still.mount?.parent_id).toBe(wheel.id);
+});
+
+test('pushes a due rule back after checking the part', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	const rule = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, kind: 'lube', interval_distance: 20_000, starts_at: builtAt }
+		})
+	);
+	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
+
+	await page.goto(`/parts/${chain.id}/service`);
+	const sheet = page.getByRole('dialog');
+	await sheet.getByRole('radio', { name: 'Checked, still ok' }).check();
+	await sheet.getByRole('group', { name: 'Push back by' }).getByRole('radio').first().check();
+	await sheet.getByRole('button', { name: 'Push back' }).click();
+	await expect(page.getByText(/Pushed back/)).toBeVisible();
+
+	const state = ok(
+		await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } })
+	);
+	expect(state.status.deferred.count).toBe(1);
+	expect(state.status.due).toBe(false);
+});

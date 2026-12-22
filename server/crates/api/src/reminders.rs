@@ -25,8 +25,8 @@ use crate::{
 
 pub const QUEUE: &str = "reminders";
 
-/// How often due rules are checked.
-pub const CHECK_EVERY: std::time::Duration = std::time::Duration::from_hours(1);
+/// How often due rules are checked, unless configured otherwise.
+pub const DEFAULT_CHECK_EVERY: std::time::Duration = std::time::Duration::from_hours(1);
 
 /// Job: find due rules and notify their users. Periodic, so a failed run is
 /// not retried for long: the next one comes within the hour.

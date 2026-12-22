@@ -1,6 +1,7 @@
 # Local development and the base for self-hosting.
 #   docker compose up -d db      # only Postgres, run the server with cargo
 #   docker compose up --build    # everything
+#   docker compose --profile e2e up -d db mailpit   # for web/e2e
 services:
   db:
     image: postgres:19
@@ -35,6 +36,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # Catches the API's email for the end-to-end tests (web/e2e); its web UI
+  # on :8025 shows login codes and reminders during development too.
+  mailpit:
+    image: axllent/mailpit
+    profiles: [e2e]
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
 volumes:
   db-data:

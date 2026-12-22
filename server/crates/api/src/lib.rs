@@ -82,6 +82,7 @@ impl AppState {
         imports: config::ImportConfig,
         integrations: integrations::Integrations,
         web_url: Option<String>,
+        reminder_check_every: std::time::Duration,
     ) -> Result<Self, riverqueue::Error> {
         let imports = std::sync::Arc::new(imports);
         let integrations = std::sync::Arc::new(integrations);
@@ -92,6 +93,7 @@ impl AppState {
                 integrations.clone(),
                 mailer.clone(),
                 web_url,
+                reminder_check_every,
             )?,
             db,
             mailer,

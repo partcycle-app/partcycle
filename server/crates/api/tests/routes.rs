@@ -20,6 +20,7 @@ async fn health_and_readiness(db: PgPool) {
             api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
             api::integrations::Integrations::disabled(),
             None,
+            api::reminders::DEFAULT_CHECK_EVERY,
         )
         .unwrap(),
     );

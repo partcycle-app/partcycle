@@ -93,8 +93,8 @@ export default defineConfig(
 		rules: { 'svelte/no-navigation-without-resolve': 'off' }
 	},
 	{
-		// Build and tool configuration runs in Node.
-		files: ['*.config.js', '*.config.ts', 'scripts/**'],
+		// Build and tool configuration and the end-to-end tests run in Node.
+		files: ['*.config.js', '*.config.ts', 'scripts/**', 'e2e/**'],
 		languageOptions: { globals: globals.node }
 	}
 );
