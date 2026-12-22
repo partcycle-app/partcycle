@@ -4600,7 +4600,7 @@
             }
           },
           "409": {
-            "description": "`import_running`: another export of this user is still being read",
+            "description": "`import_running`: another export of this user is still being uploaded or read",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4610,7 +4610,7 @@
             }
           },
           "413": {
-            "description": "`payload_too_large`: more than the server's limit (4 GiB by default)",
+            "description": "`payload_too_large`: more than the server's limit (1 GiB by default)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4631,6 +4631,16 @@
           },
           "422": {
             "description": "`no_files`: no `file` part",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`import_storage_full`: too many exports are waiting to be read; try again later",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10821,7 +10831,7 @@
               "string",
               "null"
             ],
-            "description": "When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,\n`upload_lost` (the server restarted before reading it; upload again)\nor `internal` (reading it crashed the server twice or took over 30\nminutes)."
+            "description": "When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,\n`export_too_large` (more than 50,000 rides, 1,000 bikes or 20 GiB\nunpacked), `upload_lost` (the server restarted before reading it;\nupload again)\nor `internal` (reading it crashed the server twice or took over 30\nminutes)."
           },
           "progress": {
             "oneOf": [
@@ -10895,6 +10905,7 @@
           "without_gear",
           "not_rides",
           "unreadable",
+          "implausible",
           "bikes"
         ],
         "properties": {
@@ -10927,6 +10938,11 @@
             "type": "integer",
             "format": "int32",
             "description": "Rows that could not be read."
+          },
+          "implausible": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rides with impossible values (a distance of 200 000 km, a start in\nthe year 9999), not counted in `rides` and not imported."
           },
           "bikes": {
             "type": "array",

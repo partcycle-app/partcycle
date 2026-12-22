@@ -240,14 +240,19 @@ impl Client {
             body.extend(b"\r\n");
         }
         body.extend(format!("--{BOUNDARY}--\r\n").bytes());
+        self.upload_body(path, BOUNDARY, Body::from(body)).await
+    }
+
+    /// Sends a multipart body as is.
+    pub async fn upload_body(&self, path: &str, boundary: &str, body: Body) -> Reply {
         let mut req = Request::builder().method(Method::POST).uri(path).header(
             header::CONTENT_TYPE,
-            format!("multipart/form-data; boundary={BOUNDARY}"),
+            format!("multipart/form-data; boundary={boundary}"),
         );
         if let Some(token) = &self.token {
             req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
-        self.send(req.body(Body::from(body)).unwrap()).await
+        self.send(req.body(body).unwrap()).await
     }
 
     pub async fn get(&self, path: &str) -> Reply {

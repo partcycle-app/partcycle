@@ -68,7 +68,7 @@ Errors:
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
 | `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`provider_unavailable`) |
-| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server |
+| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server. Or no room for the moment (`import_storage_full`); try again later |
 
 ## Bodies
 
@@ -660,21 +660,25 @@ account data"), imported once; the Strava API is not used. Later rides come
 from files or other services. A second export later only adds what is new.
 
 1. `POST /v1/strava-imports` with `multipart/form-data`, part `file`: the
-   export ZIP as is (up to 4 GiB by default, else `413 payload_too_large`).
+   export ZIP as is (up to 1 GiB by default, else `413 payload_too_large`).
    It is spooled to the server's spool folder and read by a background job;
-   the answer is `202` with `status: processing`. One import per user is read
-   at a time: another upload meanwhile gets `409 import_running`.
+   the answer is `202` with `status: processing`. One import per user is
+   uploaded and read at a time: another upload meanwhile gets
+   `409 import_running`. When too many exports are waiting, uploads get
+   `503 import_storage_full`; try again later.
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,
-   `unknown_csv_layout`, `upload_lost` (upload again), `internal` (the
+   `unknown_csv_layout`, `export_too_large` (more than 50,000 rides, 1,000
+   bikes or 20 GiB unpacked), `upload_lost` (upload again), `internal` (the
    server could not finish reading it: it crashed while reading it twice,
    or it took over 30 minutes). The
    `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
    rides) with ride count, distance, first and last ride and a
    `suggested_bike_id` (same Strava gear id as before, or the same name), and
    counts rides, `already_imported`, `conflicts`, `without_gear`,
-   `not_rides`, `unreadable` (original files that could not be read).
+   `not_rides`, `unreadable` (original files that could not be read) and
+   `implausible` (rides with impossible values, left out).
    Reading the export ends with an `import_finished` notification (off by
    default), so the user may leave meanwhile.
 3. `POST /v1/strava-imports/{id}/apply` with one mapping per Strava bike that

@@ -30,6 +30,7 @@ pub(super) struct ImportRow {
     pub(super) rides: Option<SqlJson<Vec<ExportRide>>>,
     pub(super) not_rides: Option<i32>,
     pub(super) unreadable: Option<i32>,
+    pub(super) implausible: Option<i32>,
     pub(super) files_total: Option<i32>,
     pub(super) files_done: Option<i32>,
     pub(super) created_at: OffsetDateTime,
@@ -37,7 +38,7 @@ pub(super) struct ImportRow {
 }
 
 const IMPORT_COLUMNS: &str = "id, status, error, bikes, rides, not_rides, unreadable, \
-     files_total, files_done, created_at, expires_at";
+     implausible, files_total, files_done, created_at, expires_at";
 
 /// An import of the user that has not expired; `404` if there is none.
 pub(super) async fn load(
@@ -138,10 +139,12 @@ pub(super) async fn finish(
     db: &mut PgConnection,
     id: Uuid,
     export: &Export,
+    implausible: usize,
 ) -> Result<Option<Uuid>, sqlx::Error> {
     sqlx::query_scalar(
         "UPDATE strava_import
-         SET status = 'ready', bikes = $2, rides = $3, not_rides = $4, unreadable = $5
+         SET status = 'ready', bikes = $2, rides = $3, not_rides = $4, unreadable = $5,
+             implausible = $6
          WHERE id = $1 AND status = 'processing'
          RETURNING user_id",
     )
@@ -150,6 +153,7 @@ pub(super) async fn finish(
     .bind(SqlJson(&export.rides))
     .bind(count(export.not_rides))
     .bind(count(export.unreadable))
+    .bind(count(implausible))
     .fetch_optional(db)
     .await
 }

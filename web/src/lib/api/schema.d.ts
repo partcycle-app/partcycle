@@ -3271,7 +3271,9 @@ export interface components {
 			status: components['schemas']['ImportStatus'];
 			/**
 			 * @description When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,
-			 *     `upload_lost` (the server restarted before reading it; upload again)
+			 *     `export_too_large` (more than 50,000 rides, 1,000 bikes or 20 GiB
+			 *     unpacked), `upload_lost` (the server restarted before reading it;
+			 *     upload again)
 			 *     or `internal` (reading it crashed the server twice or took over 30
 			 *     minutes).
 			 */
@@ -3316,6 +3318,12 @@ export interface components {
 			 * @description Rows that could not be read.
 			 */
 			unreadable: number;
+			/**
+			 * Format: int32
+			 * @description Rides with impossible values (a distance of 200 000 km, a start in
+			 *     the year 9999), not counted in `rides` and not imported.
+			 */
+			implausible: number;
 			bikes: components['schemas']['StravaBike'][];
 		};
 		/** @description A subtype whose maintenance differs from its type's. */
@@ -7077,7 +7085,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `import_running`: another export of this user is still being read */
+			/** @description `import_running`: another export of this user is still being uploaded or read */
 			409: {
 				headers: {
 					[name: string]: unknown;
@@ -7086,7 +7094,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `payload_too_large`: more than the server's limit (4 GiB by default) */
+			/** @description `payload_too_large`: more than the server's limit (1 GiB by default) */
 			413: {
 				headers: {
 					[name: string]: unknown;
@@ -7106,6 +7114,15 @@ export interface operations {
 			};
 			/** @description `no_files`: no `file` part */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `import_storage_full`: too many exports are waiting to be read; try again later */
+			503: {
 				headers: {
 					[name: string]: unknown;
 				};

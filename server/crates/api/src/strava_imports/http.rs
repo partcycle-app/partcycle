@@ -13,8 +13,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use super::{
     apply::{self, ApplyStravaImport, StravaImportResult},
     preview::{self, StravaImport},
-    read::{self, ReadExport},
-    store,
+    read::ReadExport,
+    spool, store,
 };
 use crate::{
     AppState,
@@ -33,6 +33,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(apply_import))
         .merge(upload)
 }
+
+/// After how many uploaded bytes to look again whether the spool folder has
+/// room.
+const CHECK_ROOM_EVERY: u64 = 16 * 1024 * 1024;
 
 /// Multipart form of an export upload.
 #[derive(ToSchema)]
@@ -58,10 +62,11 @@ struct UploadExport {
     responses(
         (status = 202, description = "Accepted, being read", body = StravaImport),
         (status = 400, description = "`malformed_body`", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`import_running`: another export of this user is still being read", body = Problem, content_type = "application/problem+json"),
-        (status = 413, description = "`payload_too_large`: more than the server's limit (4 GiB by default)", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`import_running`: another export of this user is still being uploaded or read", body = Problem, content_type = "application/problem+json"),
+        (status = 413, description = "`payload_too_large`: more than the server's limit (1 GiB by default)", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "`unsupported_media_type`: not `multipart/form-data`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`no_files`: no `file` part", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`import_storage_full`: too many exports are waiting to be read; try again later", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_import(
@@ -72,8 +77,12 @@ async fn create_import(
     let mut multipart = multipart
         .map_err(|_| ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type"))?;
 
-    // Refuse early, before gigabytes go over the wire; the unique index
-    // below settles races.
+    // Refuse early, before a gigabyte goes over the wire. The slot covers the
+    // time until the import is stored; from then on the unique index does.
+    let _slot = state
+        .exports
+        .try_take(auth.user_id)
+        .ok_or_else(store::import_running)?;
     if store::is_running(&state.db, auth.user_id).await? {
         return Err(store::import_running());
     }
@@ -87,13 +96,29 @@ async fn create_import(
         }
         let mut file = tempfile::NamedTempFile::new_in(&state.imports.spool_dir)?;
         let mut size = 0u64;
+        let mut checked = None;
         while let Some(chunk) = field.chunk().await.map_err(ApiError::multipart)? {
             size += chunk.len() as u64;
             if size > state.imports.max_export_bytes {
                 return Err(ApiError::payload_too_large());
             }
-            file = tokio::task::spawn_blocking(move || file.write_all(&chunk).map(|()| file))
-                .await??;
+            // Now and then, as it reads the folder.
+            let check = checked.is_none_or(|at| size - at >= CHECK_ROOM_EVERY);
+            if check {
+                checked = Some(size);
+            }
+            let imports = state.imports.clone();
+            file = tokio::task::spawn_blocking(move || {
+                if check && !spool::has_room(&imports.spool_dir, imports.max_spool_bytes) {
+                    return Err(ApiError::new(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "import_storage_full",
+                    ));
+                }
+                file.write_all(&chunk)?;
+                Ok(file)
+            })
+            .await??;
         }
         spooled = Some(file);
     }
@@ -107,7 +132,7 @@ async fn create_import(
         .tx(&mut tx)
         .await
         .map_err(|err| ApiError::Internal(anyhow::anyhow!(err)))?;
-    let path = read::spool_path(&state.imports.spool_dir, id);
+    let path = spool::spool_path(&state.imports.spool_dir, id);
     file.persist(&path).map_err(|err| err.error)?;
     if let Err(err) = tx.commit().await {
         // The job never sees the file; a leftover is only disk space.

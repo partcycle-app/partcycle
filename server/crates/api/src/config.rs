@@ -41,19 +41,24 @@ pub struct ImportConfig {
     pub spool_dir: PathBuf,
     /// Largest Strava export accepted, in bytes.
     pub max_export_bytes: u64,
+    /// How much may wait in `spool_dir` altogether, in bytes.
+    pub max_spool_bytes: u64,
     /// Exports read at the same time on this machine. Each one uses all
     /// cores while it parses, so more than a few gains nothing.
     pub workers: usize,
 }
 
 impl ImportConfig {
-    pub const DEFAULT_MAX_EXPORT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+    pub const DEFAULT_MAX_EXPORT_BYTES: u64 = 1024 * 1024 * 1024;
+    pub const DEFAULT_MAX_SPOOL_BYTES: u64 = 10 * 1024 * 1024 * 1024;
 
-    /// Defaults: a folder in the system's temp dir, 4 GiB, 2 workers.
+    /// Defaults: a folder in the system's temp dir, 1 GiB per export and
+    /// 10 GiB altogether, 2 workers.
     pub fn with_spool_dir(spool_dir: PathBuf) -> Self {
         Self {
             spool_dir,
             max_export_bytes: Self::DEFAULT_MAX_EXPORT_BYTES,
+            max_spool_bytes: Self::DEFAULT_MAX_SPOOL_BYTES,
             workers: 2,
         }
     }
@@ -67,6 +72,11 @@ impl ImportConfig {
             config.max_export_bytes = v
                 .parse()
                 .context("STRAVA_IMPORT_MAX_BYTES must be a number of bytes")?;
+        }
+        if let Ok(v) = std::env::var("SPOOL_MAX_BYTES") {
+            config.max_spool_bytes = v
+                .parse()
+                .context("SPOOL_MAX_BYTES must be a number of bytes")?;
         }
         if let Ok(v) = std::env::var("IMPORT_WORKERS") {
             config.workers = v

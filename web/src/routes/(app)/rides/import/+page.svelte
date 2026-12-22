@@ -106,8 +106,16 @@
 		not_a_zip: 'That file is not a ZIP. Upload the export as Strava sent it.',
 		no_activities_csv: 'The ZIP has no activities.csv. Is it the export from Strava?',
 		unknown_csv_layout: 'We could not read this export’s activities.csv.',
+		export_too_large: 'The export holds more rides or files than we can read.',
 		upload_lost: 'The upload got lost on our side. Please upload it again.',
 		internal: 'Reading the export failed on our side.'
+	};
+
+	const uploadErrors: Record<string, string> = {
+		import_running: 'An export is still being uploaded or read. Wait for it to finish.',
+		payload_too_large:
+			'The export is over 1 GB. Photos and videos usually make up most of it: delete the media folder from the ZIP and try again.',
+		import_storage_full: 'Many exports are being read right now. Try again in a few minutes.'
 	};
 
 	async function refresh(id: string): Promise<void> {
@@ -168,9 +176,7 @@
 		}
 		if ('problem' in result) {
 			stravaError =
-				result.problem.code === 'import_running'
-					? 'An export is still being read. Wait for it to finish.'
-					: (result.problem.detail ?? result.problem.title);
+				uploadErrors[result.problem.code ?? ''] ?? result.problem.detail ?? result.problem.title;
 			return;
 		}
 		const created = result.data as StravaImport;
@@ -300,7 +306,10 @@
 				{[
 					summary.already_imported > 0 ? `${String(summary.already_imported)} already here` : '',
 					summary.conflicts > 0 ? `${String(summary.conflicts)} overlap other rides` : '',
-					summary.not_rides > 0 ? `${String(summary.not_rides)} other sports left out` : ''
+					summary.not_rides > 0 ? `${String(summary.not_rides)} other sports left out` : '',
+					summary.implausible > 0
+						? `${String(summary.implausible)} with impossible values left out`
+						: ''
 				]
 					.filter(Boolean)
 					.join(' · ') || 'Choose where each bike’s rides go.'}
