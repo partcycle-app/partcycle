@@ -181,7 +181,7 @@
 					aria-describedby={nameError === null ? undefined : 'bike-name-error'}
 				/>
 				{#if nameError !== null}
-					<p id="bike-name-error" class="text-small text-status-due">{nameError}</p>
+					<p id="bike-name-error" class="text-small text-destructive">{nameError}</p>
 				{/if}
 			</div>
 
@@ -254,7 +254,7 @@
 				</div>
 				<p
 					id="ridden-hint"
-					class={cn('text-small text-muted-foreground', riddenError !== null && 'text-status-due')}
+					class={cn('text-small text-muted-foreground', riddenError !== null && 'text-destructive')}
 				>
 					{riddenError ?? 'Before the rides you import. Leave empty for a new bike.'}
 				</p>
@@ -328,7 +328,7 @@
 				</ul>
 			{/if}
 			{#if error !== null}
-				<p role="alert" class="text-small text-status-due">{error}</p>
+				<p role="alert" class="text-small text-destructive">{error}</p>
 			{/if}
 		{/if}
 

@@ -159,7 +159,7 @@
 		<WhenField bind:value={when} />
 
 		{#if failure !== null}
-			<p role="alert" class="flex items-start gap-2 text-small text-status-due">
+			<p role="alert" class="flex items-start gap-2 text-small text-destructive">
 				<WarningIcon size={16} weight="bold" aria-hidden="true" class="mt-0.5 flex-none" />{failure}
 			</p>
 		{/if}
