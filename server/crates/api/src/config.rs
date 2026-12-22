@@ -113,7 +113,7 @@ impl Config {
         };
 
         let reminder_check_every = match env("REMINDER_CHECK_SECS") {
-            None => crate::reminders::DEFAULT_CHECK_EVERY,
+            None => crate::maintenance::reminders::DEFAULT_CHECK_EVERY,
             Some(v) => {
                 let secs = v.trim().parse().ok().filter(|secs| *secs > 0);
                 std::time::Duration::from_secs(

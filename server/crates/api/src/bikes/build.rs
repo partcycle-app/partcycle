@@ -15,7 +15,7 @@ use crate::{
     catalog::builds::{self, BuildPart},
     components::mounts,
     error::ApiError,
-    service_rules,
+    maintenance::rules::{store::create_from_template, templates},
 };
 
 /// Create the bike from a build (`POST /v1/bikes`).
@@ -136,22 +136,14 @@ pub(crate) async fn apply(
                 None => bike_id,
                 Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
             };
-            service_rules::create_from_template(
-                &mut *db,
-                user_id,
-                target,
-                rule.template,
-                starts_at,
-            )
-            .await?;
+            create_from_template(&mut *db, user_id, target, rule.template, starts_at).await?;
         }
     } else {
         let targets =
             std::iter::once(bike_id).chain(parts.iter().filter_map(|p| ids.get(&p.path).copied()));
         for target in targets {
-            for template in service_rules::template_keys_for(&mut *db, user_id, target).await? {
-                service_rules::create_from_template(&mut *db, user_id, target, template, starts_at)
-                    .await?;
+            for template in templates::keys_for(&mut *db, user_id, target).await? {
+                create_from_template(&mut *db, user_id, target, template, starts_at).await?;
             }
         }
     }

@@ -75,7 +75,7 @@ async fn pushes_the_due_point_back_for_the_cycle(db: PgPool) {
     assert_eq!(rule["measured_by"], Value::Null);
     ride(&db, &id(&bike), "2025-06-02T10:00:00Z", 520).await;
     let now = OffsetDateTime::now_utc();
-    api::reminders::queue_due(&db, client.jobs(), now)
+    api::maintenance::reminders::queue_due(&db, client.jobs(), now)
         .await
         .unwrap();
     assert_eq!(notifications(&db).await, 1);
@@ -111,12 +111,12 @@ async fn pushes_the_due_point_back_for_the_cycle(db: PgPool) {
 
     // Due again later in the same cycle: reminded again.
     ride(&db, &id(&bike), "2025-06-03T10:00:00Z", 30).await;
-    api::reminders::queue_due(&db, client.jobs(), now)
+    api::maintenance::reminders::queue_due(&db, client.jobs(), now)
         .await
         .unwrap();
     assert_eq!(notifications(&db).await, 1);
     ride(&db, &id(&bike), "2025-06-04T10:00:00Z", 30).await;
-    api::reminders::queue_due(&db, client.jobs(), now)
+    api::maintenance::reminders::queue_due(&db, client.jobs(), now)
         .await
         .unwrap();
     assert_eq!(notifications(&db).await, 2);

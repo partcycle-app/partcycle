@@ -74,7 +74,7 @@ async fn reminded(client: &Client, db: &PgPool) -> (Value, Uuid, String) {
         .await;
     ride(db, &id(&bike), "2025-06-02T10:00:00Z", 520).await;
     let now = OffsetDateTime::now_utc();
-    api::reminders::queue_due(db, client.jobs(), now)
+    api::maintenance::reminders::queue_due(db, client.jobs(), now)
         .await
         .unwrap();
     let notification: Uuid = sqlx::query_scalar("SELECT id FROM notification")

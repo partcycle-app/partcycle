@@ -3,7 +3,7 @@
 //!
 //! Each measurement kind has a limit: the component's own
 //! (`component_wear_limit`) or else the maker default
-//! ([`MeasurementKind::default_limit`]). [`crate::wear_alerts`] tells the
+//! ([`MeasurementKind::default_limit`]). [`crate::maintenance::wear_alerts`] tells the
 //! user when a part reaches it.
 
 use domain::{

@@ -16,7 +16,8 @@ use crate::{
     config::ImportConfig,
     integrations::{Integrations, sync},
     mail::Mailer,
-    notifications, reminders, strava_imports,
+    maintenance::reminders,
+    notifications, strava_imports,
 };
 
 /// Queue of the import jobs. Its worker count caps how many imports run at

@@ -21,8 +21,8 @@ use uuid::Uuid;
 
 use crate::{
     components::store::places,
+    maintenance::rules::store::{self as rules, Filter, RuleRow},
     notifications::{Notification, Notifier, ServiceDue, service_due::DueItem},
-    service_rules::{self, Filter, RuleRow},
 };
 
 pub const QUEUE: &str = "reminders";
@@ -81,7 +81,7 @@ pub async fn queue_due(
     now: OffsetDateTime,
 ) -> anyhow::Result<usize> {
     let mut conn = db.acquire().await?;
-    let rows = service_rules::load(&mut conn, Filter::Reminders).await?;
+    let rows = rules::load(&mut conn, Filter::Reminders).await?;
     drop(conn);
 
     let mut by_user: BTreeMap<Uuid, Vec<DueRule>> = BTreeMap::new();
@@ -208,7 +208,7 @@ pub async fn still_due(
     if wanted.is_empty() {
         return Ok(None);
     }
-    let rules: Vec<DueRule> = service_rules::load(tx, Filter::UserReminders(user_id))
+    let rules: Vec<DueRule> = rules::load(tx, Filter::UserReminders(user_id))
         .await?
         .into_iter()
         .filter(|row| wanted.contains(&row.id))
