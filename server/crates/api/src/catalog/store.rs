@@ -1,34 +1,14 @@
-//! The shared parts catalog: models and consumables with their subtype,
-//! manufacturer part number, interface standards and default service
-//! intervals, plus generic entries such as "Generic 6902 cartridge bearing".
-//!
-//! Read-only for now. Interfaces are recorded so a compatibility check can
-//! follow; nothing compares them yet.
+//! Reading the catalog from the database.
 
-use domain::part::{ComponentType, InterfaceKind};
 use std::collections::HashMap;
 
-use axum::{Json, extract::State};
-use serde::{Deserialize, Serialize};
+use domain::part::{ComponentType, InterfaceKind};
+use serde::Serialize;
 use sqlx::PgConnection;
-use utoipa::{IntoParams, ToSchema};
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{
-    AppState,
-    auth::CurrentUser,
-    error::{ApiError, IdPath, Problem, QueryParams},
-    pagination::{Page, PageParams},
-};
-
-pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(list_catalog_types))
-        .routes(routes!(list_interface_kinds))
-        .routes(routes!(list_catalog_items))
-        .routes(routes!(get_catalog_item))
-}
+use crate::error::ApiError;
 
 /// A kind of catalog entry with its subtypes.
 #[derive(Debug, Serialize, ToSchema)]
@@ -42,25 +22,14 @@ pub struct CatalogType {
     pub subtypes: Vec<String>,
 }
 
-/// List catalog types and their subtypes.
-///
-/// A small fixed list, always on one page.
-#[utoipa::path(
-    get,
-    path = "/catalog/types",
-    tag = "catalog",
-    responses((status = 200, description = "All catalog types", body = Page<CatalogType>)),
-)]
-async fn list_catalog_types(
-    State(state): State<AppState>,
-    _auth: CurrentUser,
-) -> Result<Json<Page<CatalogType>>, ApiError> {
+/// Every catalog type with its subtypes, by key.
+pub async fn types(db: &mut PgConnection) -> sqlx::Result<Vec<CatalogType>> {
     let rows: Vec<(String, Option<ComponentType>, Option<String>)> = sqlx::query_as(
         "SELECT t.key, t.component_type, s.key
          FROM catalog_type t LEFT JOIN catalog_subtype s ON s.catalog_type = t.key
          ORDER BY t.key, s.position",
     )
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await?;
     let mut types: Vec<CatalogType> = Vec::new();
     for (key, component_type, subtype) in rows {
@@ -75,7 +44,7 @@ async fn list_catalog_types(
             t.subtypes.push(s);
         }
     }
-    Ok(Json(Page::single(types)))
+    Ok(types)
 }
 
 /// An interface kind with its standards.
@@ -94,26 +63,14 @@ pub struct InterfaceStandard {
     pub label: String,
 }
 
-/// List interface kinds and their standards.
-///
-/// The vocabulary of catalog `interfaces`, e.g. bearing sizes, axles and
-/// freehub bodies. A small fixed list, always on one page.
-#[utoipa::path(
-    get,
-    path = "/catalog/interface-kinds",
-    tag = "catalog",
-    responses((status = 200, description = "All interface kinds", body = Page<InterfaceKindEntry>)),
-)]
-async fn list_interface_kinds(
-    State(state): State<AppState>,
-    _auth: CurrentUser,
-) -> Result<Json<Page<InterfaceKindEntry>>, ApiError> {
+/// Every interface kind with its standards, in display order.
+pub async fn interface_kinds(db: &mut PgConnection) -> sqlx::Result<Vec<InterfaceKindEntry>> {
     let rows: Vec<(InterfaceKind, String, String)> = sqlx::query_as(
         "SELECT k.key, s.key, s.label
          FROM interface_kind k JOIN interface_standard s ON s.kind = k.key
          ORDER BY k.position, s.position",
     )
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await?;
     let mut kinds: Vec<InterfaceKindEntry> = Vec::new();
     for (kind, key, label) in rows {
@@ -127,7 +84,7 @@ async fn list_interface_kinds(
             k.standards.push(InterfaceStandard { key, label });
         }
     }
-    Ok(Json(Page::single(kinds)))
+    Ok(kinds)
 }
 
 /// A model or consumable in the catalog.
@@ -278,22 +235,6 @@ async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<Catal
         .collect())
 }
 
-#[derive(Debug, Default, Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-struct ListItemsParams {
-    /// Only entries of this catalog type, e.g. `bearing`.
-    r#type: Option<String>,
-    /// Only entries of this subtype, e.g. `cartridge`.
-    subtype: Option<String>,
-    /// Search in brand and model, or an exact manufacturer part number.
-    q: Option<String>,
-    /// Only entries whose own interface has this standard, as
-    /// `kind:standard`, e.g. `bearing_size:6902`.
-    interface: Option<String>,
-    /// Only generic entries (`true`) or only real products (`false`).
-    generic: Option<bool>,
-}
-
 /// Escapes `LIKE` wildcards so the search text matches literally.
 fn like_pattern(q: &str) -> String {
     let mut out = String::with_capacity(q.len() + 2);
@@ -308,47 +249,27 @@ fn like_pattern(q: &str) -> String {
     out
 }
 
-/// List or search catalog entries.
-///
-/// Sorted by brand and model. Used for autocomplete when a part is added:
-/// `?type=bearing&q=6902`.
-#[utoipa::path(
-    get,
-    path = "/catalog/items",
-    tag = "catalog",
-    params(ListItemsParams, PageParams),
-    responses(
-        (status = 200, description = "Matching entries by brand and model", body = Page<CatalogItem>),
-        (status = 422, description = "`invalid_query` or `invalid_cursor`", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn list_catalog_items(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    QueryParams(filter): QueryParams<ListItemsParams>,
-    QueryParams(page): QueryParams<PageParams>,
-) -> Result<Json<Page<CatalogItem>>, ApiError> {
-    let limit = page.limit()?;
-    let after = page
-        .cursor()?
-        .map(|c| {
-            c.parse::<Uuid>()
-                .map_err(|_| ApiError::invalid("invalid_cursor"))
-        })
-        .transpose()?;
-    let (kind, standard) = match filter.interface.as_deref() {
-        None => (None, None),
-        Some(i) => {
-            let (k, s) = i
-                .split_once(':')
-                .ok_or(ApiError::invalid("invalid_query"))?;
-            let k = InterfaceKind::parse(k).ok_or(ApiError::invalid("invalid_query"))?;
-            (Some(k.as_str()), Some(s))
-        }
-    };
-    let q = filter.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+/// Which entries to list; `None` does not filter.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ItemFilter<'a> {
+    pub r#type: Option<&'a str>,
+    pub subtype: Option<&'a str>,
+    /// Part of brand and model, or an exact manufacturer part number.
+    pub q: Option<&'a str>,
+    /// An own interface: kind and standard.
+    pub interface: Option<(InterfaceKind, &'a str)>,
+    pub generic: Option<bool>,
+}
 
-    let mut db = state.db.acquire().await?;
+/// Matching entries by brand and model, those after the entry `after`, at
+/// most `limit`.
+pub async fn items(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    filter: ItemFilter<'_>,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<CatalogItem>, ApiError> {
     let rows: Vec<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM catalog_item ci
          WHERE {VISIBLE}
@@ -365,54 +286,35 @@ async fn list_catalog_items(
          ORDER BY lower(ci.brand), lower(ci.model), ci.id
          LIMIT $10"
     )))
-    .bind(auth.user_id)
-    .bind(&filter.r#type)
-    .bind(&filter.subtype)
-    .bind(q)
-    .bind(q.map(like_pattern))
-    .bind(kind)
-    .bind(standard)
+    .bind(user_id)
+    .bind(filter.r#type)
+    .bind(filter.subtype)
+    .bind(filter.q)
+    .bind(filter.q.map(like_pattern))
+    .bind(filter.interface.map(|(kind, _)| kind))
+    .bind(filter.interface.map(|(_, standard)| standard))
     .bind(filter.generic)
     .bind(after)
-    .bind(i64::from(limit) + 1)
+    .bind(limit)
     .fetch_all(&mut *db)
     .await?;
-    let items = complete(&mut db, rows).await?;
-    Ok(Json(Page::new(items, limit, |i: &CatalogItem| {
-        i.id.to_string()
-    })))
+    complete(db, rows).await
 }
 
-/// Get a catalog entry.
-#[utoipa::path(
-    get,
-    path = "/catalog/items/{id}",
-    tag = "catalog",
-    params(("id" = Uuid, Path, description = "Catalog entry id")),
-    responses(
-        (status = 200, description = "The entry", body = CatalogItem),
-        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn get_catalog_item(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    IdPath(id): IdPath,
-) -> Result<Json<CatalogItem>, ApiError> {
-    let mut db = state.db.acquire().await?;
+/// One entry, `404` if the user does not see it.
+pub async fn item(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<CatalogItem, ApiError> {
     let row: Option<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM catalog_item ci WHERE {VISIBLE} AND ci.id = $2"
     )))
-    .bind(auth.user_id)
+    .bind(user_id)
     .bind(id)
     .fetch_optional(&mut *db)
     .await?;
-    let row = row.ok_or(ApiError::not_found())?;
-    let item = complete(&mut db, vec![row])
+    let row = row.ok_or_else(ApiError::not_found)?;
+    complete(db, vec![row])
         .await?
         .pop()
-        .ok_or(ApiError::not_found())?;
-    Ok(Json(item))
+        .ok_or_else(ApiError::not_found)
 }
 
 #[cfg(test)]

@@ -11,27 +11,19 @@
 //! Computed from services, measurements and mounts on every read; nothing
 //! is stored twice.
 
-use domain::{part::ComponentType, timestamp::Timestamp};
 use std::collections::HashMap;
 
-use axum::{Json, extract::State};
+use domain::{part::ComponentType, timestamp::Timestamp};
 use serde::Serialize;
+use sqlx::PgConnection;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
-use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
-    AppState,
-    auth::CurrentUser,
-    error::{ApiError, IdPath, Problem, QueryParams},
-    pagination::{Page, PageParams, parse_time_id, time_id_key},
+    error::ApiError,
     services::{self, Measurement, Service},
 };
-
-pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(get_bike_log))
-}
 
 /// A bike or component as named in a log entry.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -197,38 +189,20 @@ LEFT JOIN LATERAL (
 ) b ON true
 ORDER BY p.at DESC, p.id DESC";
 
-/// Get the log of a bike.
-///
-/// Services, measurements and mount changes of the bike and of every part
-/// mounted on it now, newest first, wherever they happened. A part that
-/// comes off takes its entries along. `bike` on each entry names the bike
-/// the part was on at the time.
-#[utoipa::path(
-    get,
-    path = "/bikes/{id}/log",
-    tag = "bikes",
-    params(("id" = Uuid, Path, description = "Bike id"), PageParams),
-    responses(
-        (status = 200, description = "Log entries, newest first", body = Page<LogEntry>),
-        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`invalid_query` or `invalid_cursor`", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn get_bike_log(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    IdPath(id): IdPath,
-    QueryParams(page): QueryParams<PageParams>,
-) -> Result<Json<Page<LogEntry>>, ApiError> {
-    let limit = page.limit()?;
-    let after = parse_time_id(&page)?;
-    let mut db = state.db.acquire().await?;
-
+/// The log of the user's bike `id`: the entries after `after` (time and
+/// id), at most `limit`.
+pub async fn load(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+    after: Option<(OffsetDateTime, Uuid)>,
+    limit: i64,
+) -> Result<Vec<LogEntry>, ApiError> {
     let exists: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM component WHERE id = $1 AND user_id = $2 AND type = 'bike')",
     )
     .bind(id)
-    .bind(auth.user_id)
+    .bind(user_id)
     .fetch_one(&mut *db)
     .await?;
     if !exists {
@@ -239,7 +213,7 @@ async fn get_bike_log(
         .bind(id)
         .bind(after.map(|(at, _)| at))
         .bind(after.map(|(_, id)| id))
-        .bind(i64::from(limit) + 1)
+        .bind(limit)
         .fetch_all(&mut *db)
         .await?;
 
@@ -250,13 +224,13 @@ async fn get_bike_log(
             .collect()
     };
     let mut services: HashMap<Uuid, Service> =
-        services::load_many(&mut db, &ids_of(EventKind::Service))
+        services::load_many(&mut *db, &ids_of(EventKind::Service))
             .await?
             .into_iter()
             .map(|s| (s.id, s))
             .collect();
     let mut measurements: HashMap<Uuid, Measurement> =
-        services::load_measurements(&mut db, &ids_of(EventKind::Measurement))
+        services::load_measurements(&mut *db, &ids_of(EventKind::Measurement))
             .await?
             .into_iter()
             .map(|m| (m.id, m))
@@ -325,7 +299,5 @@ async fn get_bike_log(
             event,
         });
     }
-    Ok(Json(Page::new(entries, limit, |e| {
-        time_id_key(e.at.0, e.id)
-    })))
+    Ok(entries)
 }
