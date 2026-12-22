@@ -13,7 +13,11 @@ use uuid::Uuid;
 use crate::{
     activities::conflicts::store as conflicts,
     maintenance::{reminders, wear_alerts},
-    notifications::{Notification, Notifier, snooze::Resurface},
+    notifications::{
+        Notification, Notifier,
+        snooze::Resurface,
+        store::{self, Snoozed},
+    },
 };
 
 /// The notification as it would be now: `None` if it no longer applies.
@@ -69,40 +73,20 @@ pub async fn resurface(
     now: OffsetDateTime,
 ) -> anyhow::Result<Option<Uuid>> {
     let mut tx = db.begin().await?;
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        user_id: Uuid,
-        content: SqlJson<Notification>,
-        snoozed_until: Option<OffsetDateTime>,
-        snoozed_items: Option<Vec<Uuid>>,
-        resurfaced_at: Option<OffsetDateTime>,
-    }
-    let row: Option<Row> = sqlx::query_as(
-        "SELECT user_id, content, snoozed_until, snoozed_items, resurfaced_at FROM notification
-         WHERE id = $1
-         FOR UPDATE",
-    )
-    .bind(args.notification_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let Some(Row {
+    let Some(Snoozed {
         user_id,
         content: SqlJson(notification),
         snoozed_until,
         snoozed_items,
         resurfaced_at,
-    }) = row
+    }) = store::lock_snoozed(&mut tx, args.notification_id).await?
     else {
         return Ok(None);
     };
     if resurfaced_at.is_some() || snoozed_until != Some(args.until) {
         return Ok(None);
     }
-    sqlx::query("UPDATE notification SET resurfaced_at = $2 WHERE id = $1")
-        .bind(args.notification_id)
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
+    store::set_resurfaced(&mut tx, args.notification_id, now).await?;
     let created = match refresh(
         &mut tx,
         user_id,

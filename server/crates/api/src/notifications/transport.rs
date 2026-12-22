@@ -1,10 +1,10 @@
-//! The interface every channel implements, and the enum over all of them.
+//! The interface every channel implements.
 
 use std::future::Future;
 
 use uuid::Uuid;
 
-use super::{Channel, EmailTransport, Notification};
+use super::content::{Channel, Notification};
 use crate::auth::UnitSystem;
 
 /// The user a notification goes to.
@@ -44,37 +44,4 @@ pub trait Transport {
         notification: &Notification,
         actions: &Actions,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
-}
-
-/// Every transport, as one type (enum dispatch instead of trait objects).
-/// A new channel adds a variant here and nothing else in the core.
-#[derive(Clone)]
-pub enum AnyTransport {
-    Email(EmailTransport),
-}
-
-impl From<EmailTransport> for AnyTransport {
-    fn from(t: EmailTransport) -> Self {
-        Self::Email(t)
-    }
-}
-
-impl Transport for AnyTransport {
-    fn channel(&self) -> Channel {
-        match self {
-            Self::Email(t) => t.channel(),
-        }
-    }
-
-    async fn send(
-        &self,
-        id: Uuid,
-        to: &Recipient,
-        notification: &Notification,
-        actions: &Actions,
-    ) -> anyhow::Result<()> {
-        match self {
-            Self::Email(t) => t.send(id, to, notification, actions).await,
-        }
-    }
 }

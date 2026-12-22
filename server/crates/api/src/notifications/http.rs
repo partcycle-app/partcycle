@@ -1,5 +1,5 @@
 //! Notifications through the HTTP API: reading one and "remind me later"
-//! (see [`crate::notifications::snooze`]).
+//! (see [`super::snooze`]).
 
 use axum::{Json, extract::State, http::StatusCode};
 use domain::timestamp::Timestamp;
@@ -9,14 +9,15 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
+use super::{
+    content::{Kind, Notification},
+    snooze::{self, SnoozeError},
+    store,
+};
 use crate::{
     AppState,
     auth::CurrentUser,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
-    notifications::{
-        Kind, Notification,
-        snooze::{self, SnoozeError},
-    },
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -36,7 +37,7 @@ async fn user(
     token: Option<&str>,
 ) -> Result<Uuid, ApiError> {
     match token.filter(|token| !token.is_empty()) {
-        Some(token) => snooze::link_token_user(&state.db, id, token)
+        Some(token) => store::link_token_user(&state.db, id, token)
             .await?
             .ok_or(ApiError::Unauthenticated),
         None => auth.map(|auth| auth.user_id),
@@ -94,7 +95,7 @@ async fn get_notification(
     QueryParams(query): QueryParams<TokenQuery>,
 ) -> Result<Json<NotificationView>, ApiError> {
     let user_id = user(&state, auth, id, query.token.as_deref()).await?;
-    let view = snooze::view(&state.db, user_id, id)
+    let view = store::view(&state.db, user_id, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
     Ok(Json(NotificationView {
