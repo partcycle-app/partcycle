@@ -15,7 +15,8 @@ pub struct Config {
     pub database_url: String,
     pub listen_addr: SocketAddr,
     /// SMTP server, e.g. `smtps://user:pass@smtp.example.com:465`.
-    /// Unset: emails (including login codes) are only written to the log.
+    /// `None` only with `LOG_EMAILS=true`: emails, login codes included, are
+    /// then written to the log instead.
     pub smtp_url: Option<String>,
     pub mail_from: String,
     /// Where the web app runs (`WEB_URL`, e.g. `https://app.example.com`),
@@ -87,7 +88,19 @@ impl Config {
             .parse()
             .context("LISTEN_ADDR is not a valid socket address")?;
 
-        let smtp_url = std::env::var("SMTP_URL").ok().filter(|v| !v.is_empty());
+        let smtp_url = env("SMTP_URL");
+        let log_emails = match env("LOG_EMAILS").as_deref() {
+            None | Some("false" | "0") => false,
+            Some("true" | "1") => true,
+            Some(other) => anyhow::bail!("LOG_EMAILS must be true or false, got {other:?}"),
+        };
+        match (&smtp_url, log_emails) {
+            (None, false) => anyhow::bail!(
+                "SMTP_URL is not set. For development, LOG_EMAILS=true writes emails (login codes included) to the log"
+            ),
+            (Some(_), true) => anyhow::bail!("set either SMTP_URL or LOG_EMAILS=true, not both"),
+            _ => {}
+        }
         let mail_from =
             std::env::var("MAIL_FROM").unwrap_or_else(|_| "Flint <noreply@localhost>".to_owned());
         let web_url = match env("WEB_URL") {

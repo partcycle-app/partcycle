@@ -45,12 +45,14 @@ errors. Login is passwordless: `POST /v1/login-codes` mails a 6-digit code,
 `POST /v1/sessions` exchanges it for a session token (also set as an HttpOnly
 cookie). The first login creates the account.
 
-Without `SMTP_URL` the server writes login codes to the log instead of mailing
-them, which is what you want locally. Settings:
+With `LOG_EMAILS=true` (set in `server/.env.example`) the server writes login
+codes to the log instead of mailing them, which is what you want locally.
+Settings:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SMTP_URL` | unset | e.g. `smtps://user:pass@smtp.example.com:465` |
+| `SMTP_URL` | required | e.g. `smtps://user:pass@smtp.example.com:465` |
+| `LOG_EMAILS` | `false` | Development only, instead of `SMTP_URL`: `true` writes emails, login codes included, to the log |
 | `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
 | `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. Unset: emails carry no links |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
