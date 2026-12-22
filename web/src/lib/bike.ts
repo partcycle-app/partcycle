@@ -9,6 +9,9 @@ type ComponentType = components['schemas']['ComponentType'];
 type ServiceKind = components['schemas']['ServiceKind'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
+/** Log entries per page under the drawing on wide screens. */
+export const logPageSize = 10;
+
 /** Groups of the part tree, in their default order (docs/design-system.md). */
 export const groupOrder = [
 	'drivetrain',

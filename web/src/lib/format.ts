@@ -52,3 +52,10 @@ export function formatShortDate(date: Date, now: Date = new Date()): string {
 export function formatMonthYear(date: Date): string {
 	return monthYear.format(date);
 }
+
+const longMonthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+
+/** "December 2026", e.g. for a heading over a month of log entries. */
+export function formatLongMonthYear(date: Date): string {
+	return longMonthYear.format(date);
+}

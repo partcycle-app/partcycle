@@ -1,6 +1,12 @@
 import type { components } from './api/schema';
 import { ruleAction } from './bike';
-import { formatDistance, formatHours, formatShortDate, type UnitSystem } from './format';
+import {
+	formatDistance,
+	formatHours,
+	formatLongMonthYear,
+	formatShortDate,
+	type UnitSystem
+} from './format';
 
 type Measurement = components['schemas']['Measurement'];
 type MeasurementKind = components['schemas']['MeasurementKind'];
@@ -284,4 +290,25 @@ export function wearGauge(wear: Wear, now: Date): WearGauge | null {
 		warnAt: warnShare,
 		status: wear.worn || used >= 1 ? 'due' : used >= warnShare ? 'soon' : 'ok'
 	};
+}
+
+export interface LogMonth {
+	/** "December 2026" */
+	label: string;
+	entries: BikeLogEntry[];
+}
+
+/** Log entries (newest first) under a heading per month, in the device's time zone. */
+export function byMonth(entries: BikeLogEntry[]): LogMonth[] {
+	const months: LogMonth[] = [];
+	for (const entry of entries) {
+		const label = formatLongMonthYear(entry.at);
+		const last = months.at(-1);
+		if (last?.label === label) {
+			last.entries.push(entry);
+		} else {
+			months.push({ label, entries: [entry] });
+		}
+	}
+	return months;
 }

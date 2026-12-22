@@ -9,11 +9,13 @@
 		findPart,
 		markersOf,
 		targetOf,
+		logPageSize,
 		type GroupKey,
 		type Marker,
 		type TreeTarget
 	} from '#lib/bike.js';
 	import LogList from '#lib/components/bike/log-list.svelte';
+	import LogPages from '#lib/components/bike/log-pages.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
 	import PartTree from '#lib/components/bike/part-tree.svelte';
@@ -127,9 +129,9 @@
 </svelte:head>
 
 <div
-	class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6 xl:grid-cols-[minmax(16rem,1fr)_minmax(22rem,1.6fr)_minmax(20rem,1.2fr)]"
+	class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(17rem,1fr)_minmax(20rem,1.05fr)]"
 >
-	<div class="flex flex-col gap-6 lg:sticky lg:top-6 xl:order-2">
+	<div class="flex flex-col gap-6 lg:sticky lg:top-6 xl:static">
 		<div class="rounded-lg border bg-card px-2 pt-3.5 pb-1.5 lg:px-4 lg:py-6">
 			<!-- Bikes without a type yet get the gravel outline. -->
 			<BikeDrawing
@@ -147,7 +149,24 @@
 			/>
 		</div>
 
-		{#if data.latest.length > 0}
+		{#if wide.current && data.latest.length > 0}
+			<!-- Wide screens: the whole log, a page at a time. It replaces the Log tab. -->
+			<section aria-labelledby="log" class="flex flex-col gap-1.5">
+				<h2
+					id="log"
+					class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+				>
+					Log
+				</h2>
+				<LogPages
+					bikeId={data.bike.id}
+					first={data.latest}
+					next={data.logNext}
+					size={logPageSize}
+					onselect={(id: string) => void select(id)}
+				/>
+			</section>
+		{:else if data.latest.length > 0}
 			<!-- Desktop only: on phones the Log tab holds it. -->
 			<section aria-labelledby="latest" class="hidden flex-col gap-1.5 lg:flex">
 				<div class="flex items-center justify-between">
@@ -164,15 +183,12 @@
 						Full log
 					</a>
 				</div>
-				<LogList
-					entries={data.latest}
-					onselect={wide.current ? (id: string) => void select(id) : undefined}
-				/>
+				<LogList entries={data.latest.slice(0, 5)} />
 			</section>
 		{/if}
 	</div>
 
-	<section aria-labelledby="parts" class="flex flex-col xl:order-1">
+	<section aria-labelledby="parts" class="flex flex-col">
 		<h2
 			id="parts"
 			class="mt-1.5 mb-1 font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"

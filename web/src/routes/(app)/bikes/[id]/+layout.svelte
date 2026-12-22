@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { CaretLeftIcon } from 'phosphor-svelte';
@@ -17,11 +18,16 @@
 	);
 	const [distance, distanceUnit] = $derived(formatDistance(bike.usage.distance, units).split(' '));
 
-	const tabs = $derived([
-		{ label: 'Overview', href: resolve('/(app)/bikes/[id]', { id: bike.id }) },
-		{ label: 'Log', href: resolve('/(app)/bikes/[id]/log', { id: bike.id }) },
-		{ label: 'Rides', href: resolve('/(app)/bikes/[id]/rides', { id: bike.id }) }
-	]);
+	// Wide screens show the whole log on the overview, so they need no Log tab.
+	const wide = new MediaQuery('min-width: 80rem');
+	const logHref = $derived(resolve('/(app)/bikes/[id]/log', { id: bike.id }));
+	const tabs = $derived(
+		[
+			{ label: 'Overview', href: resolve('/(app)/bikes/[id]', { id: bike.id }) },
+			{ label: 'Log', href: logHref },
+			{ label: 'Rides', href: resolve('/(app)/bikes/[id]/rides', { id: bike.id }) }
+		].filter((tab) => !wide.current || tab.href !== logHref || page.url.pathname === logHref)
+	);
 </script>
 
 <!-- The overview spreads out on wide screens: tree, drawing and part side by side. -->

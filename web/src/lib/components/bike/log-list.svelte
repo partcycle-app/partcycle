@@ -1,13 +1,18 @@
-<!-- Entries of a bike's log, newest first: date, part, what happened. -->
+<!--
+  Entries of a bike's log, newest first: date, part, what happened. Either a
+  plain list (`entries`) or under a heading per month (`months`).
+-->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { BikeLogEntry } from '#lib/part.js';
+	import type { BikeLogEntry, LogMonth } from '#lib/part.js';
 
 	let {
-		entries,
+		entries = [],
+		months,
 		onselect
 	}: {
-		entries: BikeLogEntry[];
+		entries?: BikeLogEntry[];
+		months?: LogMonth[];
 		/** Clicking a part selects it instead of opening its page (wide bike page). */
 		onselect?: (id: string) => void;
 	} = $props();
@@ -21,8 +26,8 @@
 	}
 </script>
 
-<ol class="rounded-lg border bg-card">
-	{#each entries as entry (entry.id)}
+{#snippet list(items: BikeLogEntry[])}
+	{#each items as entry (entry.id)}
 		<li class="flex gap-3 border-b p-3 last:border-b-0">
 			<time
 				datetime={entry.at.toISOString()}
@@ -55,4 +60,23 @@
 			</div>
 		</li>
 	{/each}
-</ol>
+{/snippet}
+
+{#if months === undefined}
+	<ol class="rounded-lg border bg-card">
+		{@render list(entries)}
+	</ol>
+{:else}
+	<div class="overflow-hidden rounded-lg border bg-card">
+		{#each months as month (month.label)}
+			<h3
+				class="border-b bg-background px-3 pt-3 pb-1.5 font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+			>
+				{month.label}
+			</h3>
+			<ol class="border-b last:border-b-0">
+				{@render list(month.entries)}
+			</ol>
+		{/each}
+	</div>
+{/if}

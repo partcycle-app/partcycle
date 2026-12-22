@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
 import {
 	buildHistory,
+	byMonth,
 	formatDays,
 	formatMeasurement,
 	logEntry,
@@ -227,5 +228,30 @@ describe('wearGauge', () => {
 			used: 0,
 			note: 'Not measured yet'
 		});
+	});
+});
+
+describe('byMonth', () => {
+	const entry = (id: string, at: string) => ({
+		id,
+		at: new Date(at),
+		date: '',
+		text: 'Waxed',
+		part: { id: 'chain', name: 'Chain B', isBike: false },
+		elsewhere: null
+	});
+
+	it('puts entries under one heading per month, newest first', () => {
+		const months = byMonth([
+			entry('a', '2026-12-14T12:00:00Z'),
+			entry('b', '2026-12-02T12:00:00Z'),
+			entry('c', '2026-11-28T12:00:00Z'),
+			entry('d', '2025-12-20T12:00:00Z')
+		]);
+		expect(months.map((m) => [m.label, m.entries.map((e) => e.id)])).toEqual([
+			['December 2026', ['a', 'b']],
+			['November 2026', ['c']],
+			['December 2025', ['d']]
+		]);
 	});
 });
