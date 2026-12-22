@@ -9,10 +9,8 @@ mod common;
 
 use api::{
     mail::Mailer,
-    notifications::{
-        Channel, EmailTransport, Notifier,
-        snooze::{Resurface, resurface},
-    },
+    notifications::{Channel, EmailTransport, Notifier, snooze::Resurface},
+    resurface::resurface,
 };
 use axum::http::StatusCode;
 use common::{Client, WEB_URL};

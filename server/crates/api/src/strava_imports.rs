@@ -11,7 +11,7 @@
 //!    bike. Rides already in the app are skipped, so a second export later
 //!    only adds what is new.
 
-use domain::{ride::RideSpan, timestamp::Timestamp};
+use domain::{activity::Source, ride::RideSpan, timestamp::Timestamp};
 use std::{
     collections::{HashMap, HashSet},
     io::Write,
@@ -37,7 +37,7 @@ use uuid::Uuid;
 use crate::fields::saturating_i64;
 use crate::{
     AppState,
-    activities::{self, Clash, NewActivity, Source},
+    activities::{self, Clash, NewActivity},
     auth::CurrentUser,
     bike_mapping::{self, BikeMapping, ImportedBike, MappingAction},
     bikes,
@@ -850,7 +850,7 @@ async fn apply_import(
         };
         let new = NewActivity {
             bike_id,
-            r#type: ride.r#type.into(),
+            r#type: activities::file_type(ride.r#type),
             name: ride
                 .name
                 .as_deref()

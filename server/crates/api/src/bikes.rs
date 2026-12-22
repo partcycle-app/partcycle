@@ -21,11 +21,10 @@ use crate::{
     AppState,
     auth::CurrentUser,
     builds::{self, FromBuild},
-    components::{
-        ComponentNode, Fields, FieldsPatch, NewFields, Status, close_open_mounts, mounted_tree,
-    },
+    components::{ComponentNode, Fields, FieldsPatch, NewFields, Status, mounted_tree},
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{Day, nullable},
+    mounts,
     pagination::{Page, PageParams},
     usage::{self, Usage},
 };
@@ -364,7 +363,7 @@ async fn update_bike(
     let fields = stored.patched(req.fields)?;
     fields.update(&mut *tx, id).await?;
     if let (false, Some(at)) = (was_retired, fields.retired_at) {
-        close_open_mounts(&mut *tx, id, at).await?;
+        mounts::close_all(&mut *tx, id, at).await?;
     }
     if let Some(is_default) = req.is_default {
         set_default(&mut tx, auth.user_id, id, is_default).await?;

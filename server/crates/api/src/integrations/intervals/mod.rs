@@ -7,6 +7,7 @@
 pub mod client;
 
 use axum::http::StatusCode;
+use domain::activity::{ActivityType, Source};
 use serde::Deserialize;
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -15,11 +16,10 @@ use super::{
     sync::{Remote, RemoteBike},
     webhooks::same_secret,
 };
-use crate::fields::saturating_i64;
 use crate::{
-    activities::{ActivityType, NewActivity, Source},
+    activities::NewActivity,
     error::ApiError,
-    fields::MAX_NAME_LEN,
+    fields::{MAX_NAME_LEN, saturating_i64},
 };
 use client::{Client, Credentials, OAuthApp};
 

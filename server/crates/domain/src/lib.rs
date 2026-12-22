@@ -16,6 +16,7 @@
     )
 )]
 
+pub mod activity;
 pub mod deferral;
 pub mod error;
 pub mod measurement;

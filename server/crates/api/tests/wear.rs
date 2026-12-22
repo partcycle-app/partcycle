@@ -7,7 +7,7 @@
 
 mod common;
 
-use api::notifications::snooze::{Resurface, resurface};
+use api::{notifications::snooze::Resurface, resurface::resurface};
 use common::Client;
 use serde_json::{Value, json};
 use sqlx::PgPool;

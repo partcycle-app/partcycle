@@ -1,11 +1,11 @@
 //! The email for [`ActivityConflicts`].
 
+use domain::activity::Source;
 use time::macros::format_description;
 
 use super::{Mail, km, miles, one_line};
 use crate::{
     PRODUCT_NAME,
-    activities::Source,
     auth::UnitSystem,
     notifications::{ActivityConflicts, activity_conflicts::ConflictItem},
 };

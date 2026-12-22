@@ -11,7 +11,11 @@
 //! user has to resolve ([`Clash::Overlap`]).
 
 use axum::{Json, extract::State, http::StatusCode};
-use domain::{ride::RideSpan, timestamp::Timestamp};
+use domain::{
+    activity::{ActivityType, Provider, Source},
+    ride::RideSpan,
+    timestamp::Timestamp,
+};
 use serde::{Deserialize, Serialize};
 // Dynamic SQL below only splices in constant fragments; values are bound.
 use sqlx::{AssertSqlSafe, PgConnection};
@@ -39,83 +43,25 @@ const MAX_MOVING_TIME: i64 = 3_600_000;
 const MAX_DISTANCE: i64 = 100_000_000;
 const MAX_ELEVATION: i64 = 1_000_000;
 
-/// Kind of ride. Decides which components count it, e.g. tyres ignore
-/// `virtual_ride` (see `counted_activity_types` of the component types).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-pub enum ActivityType {
-    Ride,
-    GravelRide,
-    MtbRide,
-    EBikeRide,
-    EMtbRide,
-    /// Indoor on a trainer, real or virtual course.
-    VirtualRide,
-}
-
-impl ActivityType {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Ride => "ride",
-            Self::GravelRide => "gravel_ride",
-            Self::MtbRide => "mtb_ride",
-            Self::EBikeRide => "e_bike_ride",
-            Self::EMtbRide => "e_mtb_ride",
-            Self::VirtualRide => "virtual_ride",
-        }
+/// The type of a ride read from a file.
+pub fn file_type(t: import::RideType) -> ActivityType {
+    use import::RideType as R;
+    match t {
+        R::Ride => ActivityType::Ride,
+        R::GravelRide => ActivityType::GravelRide,
+        R::MtbRide => ActivityType::MtbRide,
+        R::EBikeRide => ActivityType::EBikeRide,
+        R::EMtbRide => ActivityType::EMtbRide,
+        R::VirtualRide => ActivityType::VirtualRide,
     }
 }
 
-impl From<import::RideType> for ActivityType {
-    fn from(t: import::RideType) -> Self {
-        use import::RideType as R;
-        match t {
-            R::Ride => Self::Ride,
-            R::GravelRide => Self::GravelRide,
-            R::MtbRide => Self::MtbRide,
-            R::EBikeRide => Self::EBikeRide,
-            R::EMtbRide => Self::EMtbRide,
-            R::VirtualRide => Self::VirtualRide,
-        }
-    }
-}
-
-/// Where an activity came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "text", rename_all = "snake_case")]
-pub enum Source {
-    /// Entered by hand.
-    Manual,
-    Fit,
-    Gpx,
-    Tcx,
-    /// Strava bulk export (`activities.csv`).
-    Strava,
-    Intervals,
-}
-
-impl Source {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Manual => "manual",
-            Self::Fit => "fit",
-            Self::Gpx => "gpx",
-            Self::Tcx => "tcx",
-            Self::Strava => "strava",
-            Self::Intervals => "intervals",
-        }
-    }
-}
-
-impl From<import::Format> for Source {
-    fn from(f: import::Format) -> Self {
-        match f {
-            import::Format::Fit => Self::Fit,
-            import::Format::Gpx => Self::Gpx,
-            import::Format::Tcx => Self::Tcx,
-        }
+/// The source of a ride read from a file of this format.
+pub fn file_source(f: import::Format) -> Source {
+    match f {
+        import::Format::Fit => Source::Fit,
+        import::Format::Gpx => Source::Gpx,
+        import::Format::Tcx => Source::Tcx,
     }
 }
 
@@ -439,13 +385,54 @@ pub async fn find_clash(
     })
 }
 
+/// Remembers the provider rides among `ids` as thrown away, so a sync does
+/// not bring them back. Run before deleting them.
+async fn dismiss(db: &mut PgConnection, user_id: Uuid, ids: &[Uuid]) -> Result<(), ApiError> {
+    let providers: Vec<&str> = Provider::ALL.iter().map(|p| p.as_str()).collect();
+    sqlx::query(
+        "INSERT INTO integration_dismissed (user_id, provider, external_id)
+         SELECT user_id, source, external_id FROM activity
+         WHERE user_id = $1 AND id = ANY ($2) AND source = ANY ($3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(ids)
+    .bind(&providers)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Remembers one ride of `source` as thrown away, like `dismiss`. Rides
+/// that no provider sends need no such mark.
+pub async fn dismiss_external(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    source: Source,
+    external_id: &str,
+) -> Result<(), ApiError> {
+    let Some(provider) = Provider::of_source(source) else {
+        return Ok(());
+    };
+    sqlx::query(
+        "INSERT INTO integration_dismissed (user_id, provider, external_id)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(provider)
+    .bind(external_id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Deletes activities of the user, e.g. those a new one replaces.
 pub async fn delete_activities(
     db: &mut PgConnection,
     user_id: Uuid,
     ids: &[Uuid],
 ) -> Result<(), ApiError> {
-    crate::integrations::sync::dismiss(&mut *db, user_id, ids).await?;
+    dismiss(&mut *db, user_id, ids).await?;
     sqlx::query("DELETE FROM activity WHERE user_id = $1 AND id = ANY ($2)")
         .bind(user_id)
         .bind(ids)
@@ -827,7 +814,7 @@ async fn delete_activity(
     IdPath(id): IdPath,
 ) -> Result<StatusCode, ApiError> {
     let mut tx = state.db.begin().await?;
-    crate::integrations::sync::dismiss(&mut tx, auth.user_id, &[id]).await?;
+    dismiss(&mut tx, auth.user_id, &[id]).await?;
     let deleted = sqlx::query("DELETE FROM activity WHERE id = $1 AND user_id = $2")
         .bind(id)
         .bind(auth.user_id)
@@ -853,19 +840,5 @@ mod tests {
         assert_eq!(parse_cursor(&raw).unwrap(), (at, id));
         assert!(parse_cursor("nope").is_err());
         assert!(parse_cursor("12|nope").is_err());
-    }
-
-    #[test]
-    fn types_round_trip() {
-        for t in [
-            ActivityType::Ride,
-            ActivityType::GravelRide,
-            ActivityType::MtbRide,
-            ActivityType::EBikeRide,
-            ActivityType::EMtbRide,
-            ActivityType::VirtualRide,
-        ] {
-            assert_eq!(serde_json::to_value(t).unwrap(), t.as_str());
-        }
     }
 }

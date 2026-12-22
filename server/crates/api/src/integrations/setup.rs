@@ -43,7 +43,7 @@ pub(super) struct Setup {
     post,
     path = "/integrations/{provider}/setup",
     tag = "integrations",
-    params(("provider" = super::Provider, Path, description = "The provider")),
+    params(("provider" = domain::activity::Provider, Path, description = "The provider")),
     request_body = Setup,
     responses(
         (status = 202, description = "Saved; the sync runs in the background", body = Connection),
@@ -150,7 +150,7 @@ pub(super) async fn setup_integration(
     post,
     path = "/integrations/{provider}/sync",
     tag = "integrations",
-    params(("provider" = super::Provider, Path, description = "The provider")),
+    params(("provider" = domain::activity::Provider, Path, description = "The provider")),
     responses(
         (status = 202, description = "Queued (or already waiting)"),
         (status = 404, description = "`not_found`: unknown provider or no account linked", body = Problem, content_type = "application/problem+json"),

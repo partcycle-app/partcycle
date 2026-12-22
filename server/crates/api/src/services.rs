@@ -9,7 +9,7 @@
 use axum::{Json, extract::State, http::StatusCode};
 use domain::{
     measurement::{MeasurementKind, MeasurementUnit},
-    part::{ComponentType, PartKind},
+    part::ComponentType,
     service::ServiceKind,
     timestamp::Timestamp,
 };
@@ -23,9 +23,11 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    components::part_kind,
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, MAX_NOTES_LEN, nullable},
     pagination::{Page, PageParams, parse_time_id, time_id_key},
+    wear_alerts,
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -249,21 +251,6 @@ async fn component_type(
     Ok(part_kind(db, user_id, id).await?.map(|p| p.r#type))
 }
 
-/// Type and subtype of a bike or component of the user.
-pub(crate) async fn part_kind(
-    db: &mut PgConnection,
-    user_id: Uuid,
-    id: Uuid,
-) -> Result<Option<PartKind>, ApiError> {
-    Ok(
-        sqlx::query_as("SELECT type, subtype FROM component WHERE id = $1 AND user_id = $2")
-            .bind(id)
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?,
-    )
-}
-
 /// Checks that a product is a consumable from the catalog (wax, sealant ...).
 async fn check_product(db: &mut PgConnection, product: Option<Uuid>) -> Result<(), ApiError> {
     let Some(product) = product else {
@@ -420,7 +407,7 @@ async fn create_service(
             .await?;
     }
     let kinds: Vec<MeasurementKind> = measurements.iter().map(|m| m.kind).collect();
-    crate::wear::check(&mut tx, &state.jobs, auth.user_id, req.component_id, &kinds).await?;
+    wear_alerts::check(&mut tx, &state.jobs, auth.user_id, req.component_id, &kinds).await?;
     let service = load_service(&mut tx, auth.user_id, id, false).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(service)))
@@ -673,7 +660,7 @@ async fn create_measurement(
     let id = values
         .insert(&mut tx, req.component_id, None, req.measured_at.0)
         .await?;
-    crate::wear::check(
+    wear_alerts::check(
         &mut tx,
         &state.jobs,
         auth.user_id,

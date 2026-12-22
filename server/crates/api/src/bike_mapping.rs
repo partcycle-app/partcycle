@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use domain::part::ComponentType;
+use domain::{activity::Source, part::ComponentType};
 use serde::Deserialize;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    activities::{self, Source},
+    activities,
     components::{Fields, NewFields},
     error::ApiError,
     fields::MAX_NAME_LEN,
