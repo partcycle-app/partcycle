@@ -598,7 +598,41 @@ async fn create_rule(
     JsonBody(req): JsonBody<CreateRule>,
 ) -> Result<(StatusCode, Json<ServiceRule>), ApiError> {
     let mut tx = state.db.begin().await?;
-    let part = owned_component_type(&mut tx, auth.user_id, req.component_id).await?;
+    let id = insert_rule(&mut tx, auth.user_id, &req).await?;
+    let rule = load_one(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(rule)))
+}
+
+/// Starts a rule for a bike or part from a template, with the template's
+/// intervals (refined by catalog entries, see `based_on`).
+pub(crate) async fn create_from_template(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    component_id: Uuid,
+    template: String,
+    starts_at: Option<OffsetDateTime>,
+) -> Result<Uuid, ApiError> {
+    let req = CreateRule {
+        component_id,
+        template: Some(template),
+        kind: None,
+        interval_distance: None,
+        interval_moving_time: None,
+        interval_days: None,
+        notify: None,
+        starts_at: starts_at.map(Timestamp),
+    };
+    insert_rule(db, user_id, &req).await
+}
+
+/// Checks and stores a new rule; see [`create_rule`].
+async fn insert_rule(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    req: &CreateRule,
+) -> Result<Uuid, ApiError> {
+    let part = owned_component_type(&mut *db, user_id, req.component_id).await?;
     if !part.serviceable() {
         return Err(ApiError::invalid("not_serviceable"));
     }
@@ -615,12 +649,12 @@ async fn create_rule(
             "SELECT EXISTS (SELECT 1 FROM service_rule_template WHERE key = $1)",
         )
         .bind(template)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *db)
         .await?;
         if !known {
             return Err(ApiError::invalid("unknown_template"));
         }
-        let t = templates_for_component(&mut tx, req.component_id)
+        let t = templates_for_component(&mut *db, req.component_id)
             .await?
             .into_iter()
             .find(|t| &t.key == template)
@@ -653,12 +687,10 @@ async fn create_rule(
     .bind(intervals.days)
     .bind(req.notify.unwrap_or(true))
     .bind(req.starts_at.map(|t| t.0))
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut *db)
     .await
     .map_err(rule_error)?;
-    let rule = load_one(&mut tx, auth.user_id, id).await?;
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(rule)))
+    Ok(id)
 }
 
 /// Get a service rule with its state.
@@ -948,6 +980,24 @@ async fn list_templates(
 
 /// Type and subtype of a bike or component of the user, else
 /// `unknown_component`.
+/// Keys of the templates that fit a bike or part: its type, and a kind its
+/// subtype takes (none for a rigid fork).
+pub(crate) async fn template_keys_for(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    component_id: Uuid,
+) -> Result<Vec<String>, ApiError> {
+    let Some(part) = crate::services::part_kind(db, user_id, component_id).await? else {
+        return Ok(Vec::new());
+    };
+    Ok(templates_for_component(db, component_id)
+        .await?
+        .into_iter()
+        .filter(|t| t.kind.check_allowed(&part).is_ok())
+        .map(|t| t.key)
+        .collect())
+}
+
 async fn owned_component_type(
     db: &mut PgConnection,
     user_id: Uuid,

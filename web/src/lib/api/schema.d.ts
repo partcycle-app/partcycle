@@ -155,7 +155,12 @@ export interface paths {
 		/** List bikes. */
 		get: operations['list_bikes'];
 		put?: never;
-		/** Create a bike. */
+		/**
+		 * Create a bike.
+		 * @description With `build`, the bike comes with the build's parts in their slots and
+		 *     the service rules from the templates that fit them (or those listed in
+		 *     `build.rules`). Everything is created or nothing.
+		 */
 		post: operations['create_bike'];
 		delete?: never;
 		options?: never;
@@ -281,6 +286,26 @@ export interface paths {
 		};
 		/** Get a catalog entry. */
 		get: operations['get_catalog_item'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/catalog/builds': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List bike builds.
+		 * @description Generic builds first, one per bike type. A short list, always on one page.
+		 */
+		get: operations['list_builds'];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -1208,6 +1233,58 @@ export interface components {
 		 * @enum {string}
 		 */
 		BikeType: 'road' | 'gravel' | 'hardtail' | 'full_suspension';
+		/** @description One part of a build. */
+		BuildPart: {
+			/**
+			 * @description Slot keys from the bike down to this part, e.g.
+			 *     `fork/front_wheel/tire`. The last key is its slot, the rest the path
+			 *     of the part it is mounted on.
+			 * @example rear_wheel/tire
+			 */
+			path: string;
+			type: components['schemas']['ComponentType'];
+			/** @description e.g. `rigid` for the fork of a gravel bike. */
+			subtype?: string | null;
+			/**
+			 * Format: uuid
+			 * @description The catalog entry the part is, if the build says.
+			 */
+			catalog_item_id?: string | null;
+			/** @description Name of the new part, e.g. "Rear tire". */
+			name: string;
+			/**
+			 * @description Offered, but only added when the client asks for it (wheel
+			 *     bearings); see `include` when creating a bike.
+			 */
+			optional: boolean;
+		};
+		/** @description A rule to start on a part of the build, or on the bike. */
+		BuildRule: {
+			/**
+			 * @description Path of the part, `null` for the bike itself.
+			 * @example chain
+			 */
+			part?: string | null;
+			/**
+			 * @description A template from `/v1/service-rule-templates` that fits the part.
+			 * @example chain_wax
+			 */
+			template: string;
+		};
+		/** @description A bike as it comes: its type and parts. */
+		CatalogBuild: {
+			/** Format: uuid */
+			id: string;
+			/** @example Gravel 1×12 */
+			name: string;
+			/** @description "Generic" for generic builds. */
+			brand: string;
+			bike_type: components['schemas']['BikeType'];
+			/** @description Stands for a kind of bike rather than a model you can buy. */
+			generic: boolean;
+			/** @description Parents before the parts mounted on them. */
+			parts: components['schemas']['BuildPart'][];
+		};
 		/** @description A model or consumable in the catalog. */
 		CatalogItem: {
 			/** Format: uuid */
@@ -1480,6 +1557,7 @@ export interface components {
 			/** @description Make this the default bike; any other default bike loses the flag. */
 			is_default?: boolean;
 			bike_type?: components['schemas']['BikeType'] | null;
+			build?: components['schemas']['FromBuild'] | null;
 		};
 		CreateComponent: components['schemas']['NewFields'] & {
 			/**
@@ -1805,6 +1883,24 @@ export interface components {
 			 */
 			conflict_id?: string | null;
 			code?: components['schemas']['FileCode'] | null;
+		};
+		/** @description Create the bike from a build (`POST /v1/bikes`). */
+		FromBuild: {
+			/**
+			 * Format: uuid
+			 * @description A build from `/v1/catalog/builds`.
+			 */
+			id: string;
+			/** @description Paths of parts to leave out; parts mounted on them go too. */
+			omit?: string[];
+			/** @description Paths of optional parts to add (they are left out otherwise). */
+			include?: string[];
+			/**
+			 * @description Service rules to start, from templates. Absent: every template that
+			 *     fits an added part or the bike.
+			 */
+			rules?: components['schemas']['BuildRule'][] | null;
+			mounted_at?: components['schemas']['Timestamp'] | null;
 		};
 		/** @description Multipart form of an upload. */
 		ImportFiles: {
@@ -2371,6 +2467,23 @@ export interface components {
 				is_default: boolean;
 				/** @description Total usage including the initial values. */
 				usage: components['schemas']['Usage'];
+			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
+		Page_CatalogBuild: {
+			items: {
+				/** Format: uuid */
+				id: string;
+				/** @example Gravel 1×12 */
+				name: string;
+				/** @description "Generic" for generic builds. */
+				brand: string;
+				bike_type: components['schemas']['BikeType'];
+				/** @description Stands for a kind of bike rather than a model you can buy. */
+				generic: boolean;
+				/** @description Parents before the parts mounted on them. */
+				parts: components['schemas']['BuildPart'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -4054,7 +4167,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `invalid_name` or `invalid_price` */
+			/** @description Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), `template_mismatch` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -4481,6 +4594,56 @@ export interface operations {
 			};
 			/** @description `not_found` */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_builds: {
+		parameters: {
+			query?: {
+				/** @description Only builds of this bike type. */
+				bike_type?: components['schemas']['BikeType'];
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Builds with their parts */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_CatalogBuild'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `invalid_query` */
+			422: {
 				headers: {
 					[name: string]: unknown;
 				};

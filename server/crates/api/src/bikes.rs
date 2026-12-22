@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::{
     AppState,
     auth::CurrentUser,
+    builds::{self, FromBuild},
     components::{
         ComponentNode, ComponentType, Fields, FieldsPatch, NewFields, Status, close_open_mounts,
         mounted_tree,
@@ -289,11 +290,20 @@ struct CreateBike {
     /// Make this the default bike; any other default bike loses the flag.
     #[serde(default)]
     is_default: bool,
+    /// Defaults to the build's type with `build`, which must match.
     #[serde(default)]
     bike_type: Option<BikeType>,
+    /// Add the parts of a catalog build, mounted, and start its suggested
+    /// service rules, all in the same step.
+    #[serde(default)]
+    build: Option<FromBuild>,
 }
 
 /// Create a bike.
+///
+/// With `build`, the bike comes with the build's parts in their slots and
+/// the service rules from the templates that fit them (or those listed in
+/// `build.rules`). Everything is created or nothing.
 #[utoipa::path(
     post,
     path = "/bikes",
@@ -301,7 +311,7 @@ struct CreateBike {
     request_body = CreateBike,
     responses(
         (status = 201, description = "Created", body = BikeDetail),
-        (status = 422, description = "Validation failed, e.g. `invalid_name` or `invalid_price`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), `template_mismatch`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_bike(
@@ -311,11 +321,24 @@ async fn create_bike(
 ) -> Result<(StatusCode, Json<BikeDetail>), ApiError> {
     let fields = Fields::from_new(req.fields)?;
     let mut tx = state.db.begin().await?;
+    let bike_type = match &req.build {
+        None => req.bike_type,
+        Some(build) => {
+            let of_build = builds::bike_type_of(&mut tx, build.id).await?;
+            if req.bike_type.is_some_and(|t| t != of_build) {
+                return Err(ApiError::invalid("build_mismatch"));
+            }
+            Some(of_build)
+        }
+    };
     let id = fields
         .insert(&mut *tx, auth.user_id, ComponentType::Bike, None)
         .await?;
     set_default(&mut tx, auth.user_id, id, req.is_default).await?;
-    set_bike_type(&mut tx, id, req.bike_type).await?;
+    set_bike_type(&mut tx, id, bike_type).await?;
+    if let Some(build) = req.build {
+        builds::apply(&mut tx, auth.user_id, id, build).await?;
+    }
     let bike = load_bike(&mut tx, auth.user_id, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(bike)))
