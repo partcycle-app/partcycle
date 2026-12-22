@@ -14,15 +14,31 @@ What sets it apart:
 - **Usage computed on read.** Distance and hours are never stored on a component.
   They are derived from activities and mount intervals, so late imports and
   corrected mounts are right immediately.
-- **Wear forecasts** calibrated with real measurements (e.g. chain elongation),
-  later weighted by weather and surface.
-- **Several data sources** (FIT/GPX, Intervals.icu, Strava optional) and full data export.
+- **Service reminders** by distance, riding time or calendar time, per part.
+  They arrive by email and can be snoozed, or pushed back after an inspection.
+- **Measured wear.** Chain elongation, tread, pad and rotor thickness are
+  recorded over time and compared with the wear limit.
+- **Several data sources.** FIT, GPX and TCX files, Intervals.icu, and the
+  history from a Strava bulk export. Only a slim summary of each ride is kept,
+  no tracks.
 
-Status: early skeleton, nothing usable yet.
+Planned: wear forecasts calibrated with those measurements and later weighted
+by weather and surface, and a full data export.
+
+## Status
+
+In development, no release yet. Until the first one, database migrations may
+still change, so an update can require a fresh database.
+
+The web app covers sign-in, setting up a bike, the garage with due services,
+bike and part pages, logging services, swapping parts, and rides with file and
+Strava import. Linking Intervals.icu works through the API only so far.
 
 ## Development
 
-Requirements: Rust (stable), Docker.
+Requirements: Docker and [rustup](https://rustup.rs), which installs the
+toolchain pinned in `server/rust-toolchain.toml`. The web app also needs Node
+and pnpm, see [web/README.md](web/README.md).
 
 We track the latest stable releases. The minimum supported version is
 **PostgreSQL 19**; the server refuses to start on anything older. CI and
@@ -32,9 +48,16 @@ We track the latest stable releases. The minimum supported version is
 docker compose up -d db
 cd server
 cp .env.example .env
-export $(cat .env | xargs)
+set -a; . ./.env; set +a     # export the settings to the server
 cargo run -p api             # runs migrations, listens on :8080
-curl localhost:8080/readyz
+```
+
+Then start the web app in a second terminal and open <http://localhost:5173>:
+
+```sh
+cd web
+pnpm install
+pnpm dev                     # proxies /v1 to the API on :8080
 ```
 
 ### API
@@ -50,6 +73,8 @@ them, which is what you want locally. Settings:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `DATABASE_URL` | required | Postgres connection, e.g. `postgres://user:pass@localhost:5432/flint` |
+| `LISTEN_ADDR` | `0.0.0.0:8080` | Address and port the server listens on |
 | `SMTP_URL` | unset | e.g. `smtps://user:pass@smtp.example.com:465` |
 | `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
 | `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. Unset: emails carry no links |
@@ -93,7 +118,8 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 | `server/crates/import` | Reading activity files (FIT, GPX, TCX) and Strava exports, without HTTP or database |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web app (SvelteKit single-page app), see [web/README.md](web/README.md) |
-| `docs/` | API conventions and other developer docs |
+| `docs/` | API conventions, OpenAPI description, design system |
+| `design/tokens` | Design tokens, the source of the web app's CSS variables |
 | `compose.yaml` | Postgres for development, base for self-hosting |
 
 ## License

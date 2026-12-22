@@ -26,15 +26,18 @@ session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 | `pnpm test:e2e`  | End-to-end tests with Playwright against the real API (below)     |
 | `pnpm build`     | Static build in `build/`; unknown paths fall back to `index.html` |
 | `pnpm api:types` | Regenerate `src/lib/api/schema.d.ts` from `docs/openapi.json`     |
+| `pnpm tokens`    | Regenerate `src/lib/styles/tokens.css` from `design/tokens/`      |
 
-CI runs all of these and fails when the API types are out of date, so run
-`pnpm api:types` after the server's OpenAPI spec changed.
+CI runs the checks, tests and build, and fails when a generated file is out of
+date: run `pnpm api:types` after the server's OpenAPI spec changed and
+`pnpm tokens` after editing the design tokens.
 
 ## End-to-end tests
 
 `e2e/` drives the built app in Chromium (phone and desktop size) against the
-real API: sign-in with an emailed code, imported rides, logging a service,
-swap, unmount, push back, and the reminder email. Postgres and
+real API: sign-in with an emailed code, adding a bike, file and Strava
+import, rides and their conflicts, logging a service, swap, unmount, push
+back, and the reminder email with its snooze page. Postgres and
 [Mailpit](https://mailpit.axllent.org) (catches the API's email) must run:
 
 ```sh
@@ -47,9 +50,9 @@ Playwright starts the API with `cargo run` (checking service rules every 2
 seconds instead of hourly) and serves the build with `vite preview`. An API
 or preview already running on :8080 / :4173 is reused outside CI. Each test
 signs up with its own address, so tests run in parallel on one database
-and never need a reset. Steps without a screen yet (adding bikes and parts,
-importing rides) go through the API in `e2e/support/seed.ts`. A test fails
-on any script error, 404 or server error, even if the screen looked right.
+and never need a reset. Tests that are not about adding bikes or importing
+rides set those up through the API in `e2e/support/seed.ts`. A test fails on
+any script error, 404 or server error, even if the screen looked right.
 `CHROMIUM_PATH` points to an installed Chromium instead of Playwright's.
 
 ## Conventions

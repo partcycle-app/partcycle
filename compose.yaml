@@ -1,6 +1,6 @@
 # Local development and the base for self-hosting.
 #   docker compose up -d db      # only Postgres, run the server with cargo
-#   docker compose up --build    # everything
+#   docker compose up --build    # Postgres and the API, without the web app
 #   docker compose --profile e2e up -d db mailpit   # for web/e2e
 services:
   db:
