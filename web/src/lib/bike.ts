@@ -19,9 +19,6 @@ type ComponentNode = components['schemas']['ComponentNode'];
 type ComponentType = components['schemas']['ComponentType'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
-/** Log entries per page under the drawing on wide screens. */
-export const logPageSize = 10;
-
 /** Groups of the part tree, in their default order (docs/design-system.md). */
 export const groupOrder = [
 	'drivetrain',
@@ -105,6 +102,14 @@ export interface PartRow {
 	value: string;
 	/** Share left of the most urgent interval, `null` for parts without rules. */
 	left: number | null;
+	/** What comes up next, short: "Wax"; `null` for parts without rules. */
+	next: string | null;
+	/** Metres until the first distance interval is due, `null` without one. */
+	remaining: number | null;
+	/** Metres ridden on the part. */
+	distance: number;
+	/** The latest service that one of its rules counts from. */
+	lastService: Date | null;
 	/** The most urgent rule as a task: "Wax Chain B". */
 	task: { title: string; action: TaskAction } | null;
 	/** The bike itself (rules on the frame) has no part page of its own. */
@@ -129,12 +134,6 @@ export interface PartGroup {
 	soon: number;
 	/** Starts open: something in it needs attention. */
 	open: boolean;
-}
-
-/** A group header (no `part`) or a part row in the part tree. */
-export interface TreeTarget {
-	group: GroupKey;
-	part?: string;
 }
 
 export interface BikeOverview {
@@ -190,7 +189,12 @@ function rowBuilder(
 		serviceable = true
 	): PartRow {
 		const label = partLabel(type, slot);
-		const top = (rulesByPart.get(id) ?? []).toSorted(byUrgency)[0];
+		const own = (rulesByPart.get(id) ?? []).toSorted(byUrgency);
+		const top = own[0];
+		const remaining = own.flatMap((r) => r.status.remaining_distance ?? []);
+		const services = own.flatMap((r) =>
+			(r.status.last_service_id ?? null) === null ? [] : Date.parse(r.status.counted_from)
+		);
 		const status = top === undefined ? 'ok' : statusOf(top);
 		return {
 			id,
@@ -207,6 +211,10 @@ function rowBuilder(
 					? `${formatDistance(distance, units)} ridden`
 					: ruleDetail(top, units, now),
 			left: top === undefined ? null : shareLeft(top),
+			next: top === undefined ? null : ruleAction(top.kind),
+			remaining: remaining.length === 0 ? null : Math.min(...remaining),
+			distance,
+			lastService: services.length === 0 ? null : new Date(Math.max(...services)),
 			task:
 				top === undefined
 					? null
@@ -370,26 +378,4 @@ export function buildOverview(
 	const next = byLeft(groups.flatMap((g) => g.rows).filter((r) => r.status === 'due'))[0] ?? null;
 
 	return { groups, drawn, next, parts };
-}
-
-/** Where a part sits in the tree, `null` for a part that isn't on the bike. */
-export function findPart(groups: PartGroup[], id: string): TreeTarget | null {
-	for (const group of groups) {
-		if (group.rows.some((r) => r.id === id)) {
-			return { group: group.key, part: id };
-		}
-	}
-	return null;
-}
-
-/** The parts a tree target stands for: one part, or all of a group from its header. */
-export function partsOf(groups: PartGroup[], target: TreeTarget | null): Set<string> {
-	if (target === null) {
-		return new Set();
-	}
-	if (target.part !== undefined) {
-		return new Set([target.part]);
-	}
-	const group = groups.find((g) => g.key === target.group);
-	return new Set(group?.rows.map((r) => r.id));
 }

@@ -13,6 +13,8 @@ type Wear = components['schemas']['Wear'];
 export interface Done {
 	message: string;
 	undo?: () => Promise<unknown>;
+	/** The part that took the place of the old one. */
+	part?: string;
 }
 
 /** A chip on the service sheet: a service kind, or a measurement on its own. */

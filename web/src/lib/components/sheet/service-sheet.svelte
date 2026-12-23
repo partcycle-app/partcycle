@@ -234,7 +234,7 @@
 				swap = false;
 				return null;
 			}
-			return { message: `${logged}, now on ${spare.name}` };
+			return { message: `${logged}, now on ${spare.name}`, part: spare.id };
 		}
 		return {
 			message: logged,

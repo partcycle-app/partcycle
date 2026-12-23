@@ -26,6 +26,19 @@ export function cn(...inputs: ClassValue[]): string {
 	return twMerge(clsx(inputs));
 }
 
+/**
+ * A click handler for links that do something in place. Ctrl, Cmd, Shift and
+ * middle clicks still open the link in a new tab.
+ */
+export function onPlainClick(run: () => void): (event: MouseEvent) => void {
+	return (event) => {
+		if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
+			event.preventDefault();
+			run();
+		}
+	};
+}
+
 // Prop helpers used by the shadcn-svelte components in components/ui.
 /* eslint-disable @typescript-eslint/no-explicit-any -- generic helpers as shipped by shadcn-svelte */
 export type WithoutChild<T> = T extends { child?: any } ? Omit<T, 'child'> : T;

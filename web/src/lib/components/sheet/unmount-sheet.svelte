@@ -12,6 +12,7 @@
 	import { partLabel, type SubtreeRow } from '#lib/bike.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import type { Done } from '#lib/service.js';
+	import { onPlainClick } from '#lib/utils.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
@@ -23,7 +24,8 @@
 		subject,
 		bikeName,
 		children,
-		ondone
+		ondone,
+		onswap
 	}: {
 		subject: {
 			id: string;
@@ -34,6 +36,7 @@
 		bikeName: string | null;
 		children: SubtreeRow[];
 		ondone: (done: Done) => void;
+		onswap?: () => void;
 	} = $props();
 
 	const name = $derived(partLabel(subject.type, null).toLowerCase());
@@ -139,6 +142,7 @@
 				class="text-body font-semibold"
 				href={resolve('/(app)/parts/[id]/[action=action]', { id: subject.id, action: 'swap' })}
 				data-sveltekit-replacestate
+				onclick={onswap && onPlainClick(onswap)}
 			>
 				Swap instead
 			</Button>

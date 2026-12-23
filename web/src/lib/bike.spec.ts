@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { buildOverview, buildSubtree, findPart, partLabel, partsOf } from './bike';
+import { buildOverview, buildSubtree, partLabel } from './bike';
 import { shapesOf, type BikeDrawing } from './components/bike/shapes';
 
 type BikeDetail = components['schemas']['BikeDetail'];
@@ -235,20 +235,5 @@ describe('buildSubtree', () => {
 			['Hub bearing', 0, 'ok']
 		]);
 		expect(buildSubtree('chain', parts, rules, 'metric', now)).toEqual([]);
-	});
-});
-
-describe('hover coupling between tree and drawing', () => {
-	const { groups } = buildOverview(bike, rules, 'metric', now);
-
-	it('finds where a part sits in the tree', () => {
-		expect(findPart(groups, 'tire')).toEqual({ group: 'rear_wheel', part: 'tire' });
-		expect(findPart(groups, 'nowhere')).toBeNull();
-	});
-
-	it('lights one part from its row and all of a group from its header', () => {
-		expect([...partsOf(groups, { group: 'rear_wheel', part: 'tire' })]).toEqual(['tire']);
-		expect([...partsOf(groups, { group: 'drivetrain' })].sort()).toEqual(['bb', 'chain']);
-		expect([...partsOf(groups, null)]).toEqual([]);
 	});
 });

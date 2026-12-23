@@ -9,22 +9,11 @@
 
 	let {
 		entries = [],
-		months,
-		onselect
+		months
 	}: {
 		entries?: BikeLogEntry[];
 		months?: LogMonth[];
-		/** Clicking an entry selects its part instead of opening its page (wide bike page). */
-		onselect?: (id: string) => void;
 	} = $props();
-
-	function choose(event: MouseEvent, id: string): void {
-		if (onselect === undefined || event.metaKey || event.ctrlKey || event.shiftKey) {
-			return;
-		}
-		event.preventDefault();
-		onselect(id);
-	}
 </script>
 
 {#snippet line(entry: BikeLogEntry)}
@@ -49,9 +38,6 @@
 				{:else}
 					<a
 						href={resolve('/(app)/parts/[id]', { id: entry.part.id })}
-						onclick={(e) => {
-							choose(e, entry.part.id);
-						}}
 						class="flex min-w-0 flex-1 items-center gap-3.5 px-4 py-2.5 -outline-offset-2 hover:bg-raised"
 					>
 						{@render line(entry)}

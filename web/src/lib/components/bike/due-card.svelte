@@ -5,13 +5,15 @@
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { TaskAction } from '#lib/garage.js';
+	import { onPlainClick } from '#lib/utils.js';
 
 	let {
 		id,
 		type,
 		title,
 		why,
-		action
+		action,
+		onopen
 	}: {
 		/** The part, or the bike for rules on the bike itself. */
 		id: string;
@@ -21,6 +23,8 @@
 		/** "Grinder, 10 km over" */
 		why: string;
 		action: TaskAction;
+		/** Opens the form in place instead of its sheet. */
+		onopen?: () => void;
 	} = $props();
 
 	const href = $derived(
@@ -41,5 +45,12 @@
 		</p>
 		<p class="text-small text-status-due-muted">{why}</p>
 	</div>
-	<Button {href} variant="due" aria-label={`${action.label}: ${title}`}>{action.label}</Button>
+	<Button
+		{href}
+		onclick={onopen && onPlainClick(onopen)}
+		variant="due"
+		aria-label={`${action.label}: ${title}`}
+	>
+		{action.label}
+	</Button>
 </div>

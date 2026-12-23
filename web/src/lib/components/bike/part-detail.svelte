@@ -20,16 +20,18 @@
 		taskAction,
 		taskTitle
 	} from '#lib/garage.js';
+	import type { PartAction } from '#lib/part-action.js';
 	import type { PartView } from '#lib/part-page.js';
 	import { partNote, ruleInterval, wearRow } from '#lib/part.js';
-	import { cn } from '#lib/utils.js';
+	import { cn, onPlainClick } from '#lib/utils.js';
 
 	let {
 		view,
 		units,
 		now,
 		panel = false,
-		onselect
+		onselect,
+		onaction
 	}: {
 		view: PartView;
 		units: UnitSystem;
@@ -38,6 +40,8 @@
 		panel?: boolean;
 		/** Clicking a mounted part selects it instead of opening its page. */
 		onselect?: (id: string) => void;
+		/** Opens the form in place instead of its sheet. */
+		onaction?: (action: PartAction, kind: string | null) => void;
 	} = $props();
 
 	const part = $derived(view.part);
@@ -60,9 +64,18 @@
 		})
 	);
 
-	function sheet(name: 'service' | 'swap' | 'unmount', kind: string | null = null): string {
+	function sheet(name: PartAction, kind: string | null = null): string {
 		const path = resolve('/(app)/parts/[id]/[action=action]', { id: part.id, action: name });
 		return kind === null ? path : `${path}?kind=${encodeURIComponent(kind)}`;
+	}
+
+	function open(action: PartAction, kind: string | null = null) {
+		return (
+			onaction &&
+			onPlainClick(() => {
+				onaction(action, kind);
+			})
+		);
 	}
 
 	function every(rule: PartView['rules'][number]): string {
@@ -79,7 +92,7 @@
 </script>
 
 {#if panel}
-	<header>
+	<header class="pr-12">
 		<h2 id="detail-title" class="text-title font-semibold wrap-anywhere">{part.name}</h2>
 		<p class="text-small text-muted-foreground">{partNote(part, view.bike, now)}</p>
 	</header>
@@ -95,11 +108,19 @@
 				title={taskTitle(due.rule.kind, part.name)}
 				why={[ruleDetail(due.rule, units, now), every(due.rule)].filter(Boolean).join(', ')}
 				action={due.action}
+				onopen={onaction &&
+					(() => {
+						onaction(due.action.sheet, due.action.kind);
+					})}
 			/>
 		{/if}
 		{#each rules as { rule, status, action } (rule.id)}
 			{#if rule !== due?.rule}
-				<a href={sheet(action.sheet, action.kind)} class={row}>
+				<a
+					href={sheet(action.sheet, action.kind)}
+					onclick={open(action.sheet, action.kind)}
+					class={row}
+				>
 					<span class="min-w-0 flex-1">
 						<span class="block font-medium">{ruleAction(rule.kind)}</span>
 						<span class="flex items-center gap-1.5 text-small text-muted-foreground">
@@ -114,7 +135,7 @@
 			{/if}
 		{/each}
 		{#each wear as entry (entry.kind)}
-			<a href={sheet('service', 'measure')} class={row}>
+			<a href={sheet('service', 'measure')} onclick={open('service', 'measure')} class={row}>
 				<span class="min-w-0 flex-1">
 					<span class="block font-medium">{entry.label}</span>
 					<span class="block text-small text-muted-foreground">{entry.note}</span>
@@ -130,15 +151,15 @@
 	<!-- The panel is too narrow for icons next to the labels. -->
 	<div class={cn('flex gap-segment', panel && '[&_svg]:hidden')}>
 		{#if part.serviceable}
-			<Button href={sheet('service')} variant="tonal" class={grouped}>
+			<Button href={sheet('service')} onclick={open('service')} variant="tonal" class={grouped}>
 				<WrenchIcon aria-hidden="true" />Service
 			</Button>
 		{/if}
 		{#if mount !== null}
-			<Button href={sheet('swap')} variant="tonal" class={grouped}>
+			<Button href={sheet('swap')} onclick={open('swap')} variant="tonal" class={grouped}>
 				<ArrowsLeftRightIcon aria-hidden="true" />Swap
 			</Button>
-			<Button href={sheet('unmount')} variant="tonal" class={grouped}>
+			<Button href={sheet('unmount')} onclick={open('unmount')} variant="tonal" class={grouped}>
 				<MinusCircleIcon aria-hidden="true" />Unmount
 			</Button>
 		{/if}
