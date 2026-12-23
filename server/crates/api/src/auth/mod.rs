@@ -12,6 +12,7 @@
 //! Requests carry the token as `Authorization: Bearer <token>` or in the cookie.
 //! The database only stores SHA-256 hashes of codes and tokens.
 
+mod client;
 mod hash;
 mod http;
 mod session;
@@ -27,7 +28,15 @@ pub use user::{UnitSystem, User};
 pub const CODE_TTL_MINUTES: i32 = 10;
 /// Wrong guesses allowed per code before it is burnt.
 pub const MAX_CODE_ATTEMPTS: i32 = 5;
-/// Codes that can be requested per email address and hour.
+/// Codes that can be requested per hour for one email address by one client.
 pub const MAX_CODES_PER_HOUR: i64 = 5;
+/// The same by all clients together, so that one client cannot use up the
+/// codes of somebody else's address.
+pub const MAX_CODES_PER_ADDRESS: i64 = 15;
+/// Codes one client can request per hour, for any address. Some clients are
+/// many people: a company, a campsite, a mobile network.
+pub const MAX_CODES_PER_CLIENT: i64 = 30;
+/// Codes the server mails per hour altogether.
+pub const MAX_CODES_TOTAL: i64 = 500;
 /// Session lifetime; extended on use, so active devices stay logged in.
 pub const SESSION_TTL_DAYS: i32 = 30;

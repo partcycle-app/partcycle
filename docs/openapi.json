@@ -50,7 +50,7 @@
             }
           },
           "429": {
-            "description": "Too many codes for this address; see `Retry-After`",
+            "description": "Too many codes for this address or from this client, or on the server altogether; see `Retry-After`",
             "headers": {
               "Retry-After": {
                 "schema": {

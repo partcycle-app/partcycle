@@ -1,44 +1,82 @@
 //! Login codes, sessions and accounts in the database.
 
+use std::net::IpAddr;
+
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    CODE_TTL_MINUTES, MAX_CODE_ATTEMPTS, SESSION_TTL_DAYS,
+    CODE_TTL_MINUTES, MAX_CODE_ATTEMPTS, MAX_CODES_PER_ADDRESS, MAX_CODES_PER_CLIENT,
+    MAX_CODES_PER_HOUR, MAX_CODES_TOTAL, SESSION_TTL_DAYS,
     user::{UnitSystem, User},
 };
 
-/// How many codes the address requested within the last hour, and the
-/// seconds until the oldest of them drops out of that window.
-pub(super) async fn recent_codes(db: &PgPool, email: &str) -> sqlx::Result<(i64, Option<i64>)> {
-    sqlx::query_as(
-        "SELECT count(*),
-                ceil(extract(epoch FROM min(created_at) + interval '1 hour' - now()))::bigint
-         FROM login_code
-         WHERE lower(email) = lower($1) AND created_at > now() - interval '1 hour'",
+/// Checks the limits for a new login code, `Err` with the seconds until one is
+/// free again. Holds off other requests until the transaction ends, so that
+/// parallel ones are counted too. Also deletes codes of the day before.
+pub(super) async fn check_limits(
+    db: &mut PgConnection,
+    email: &str,
+    client: Option<IpAddr>,
+) -> sqlx::Result<Result<(), u64>> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('login_code', 0))")
+        .execute(&mut *db)
+        .await?;
+    sqlx::query("DELETE FROM login_code WHERE created_at < now() - interval '1 day'")
+        .execute(&mut *db)
+        .await?;
+    // A limit is free again when its oldest code is an hour old.
+    let wait: Option<i64> = sqlx::query_scalar(
+        "WITH recent AS (
+             SELECT created_at,
+                    lower(email) = lower($1)                   AS same_email,
+                    client IS NOT DISTINCT FROM $2::text::inet AS same_client
+             FROM login_code
+             WHERE created_at > now() - interval '1 hour'
+         ), used AS (
+             SELECT count(*) AS n, min(created_at) AS oldest, $3 AS max
+             FROM recent WHERE same_email AND same_client
+           UNION ALL
+             SELECT count(*), min(created_at), $4 FROM recent WHERE same_email
+           UNION ALL
+             SELECT count(*), min(created_at), $5 FROM recent
+             WHERE same_client AND $2 IS NOT NULL
+           UNION ALL
+             SELECT count(*), min(created_at), $6 FROM recent
+         )
+         SELECT max(ceil(extract(epoch FROM oldest + interval '1 hour' - now())))::bigint
+         FROM used WHERE n >= max",
     )
     .bind(email)
+    .bind(client.map(|ip| ip.to_string()))
+    .bind(MAX_CODES_PER_HOUR)
+    .bind(MAX_CODES_PER_ADDRESS)
+    .bind(MAX_CODES_PER_CLIENT)
+    .bind(MAX_CODES_TOTAL)
     .fetch_one(db)
-    .await
+    .await?;
+    Ok(wait.map_or(Ok(()), |secs| Err(secs.max(1).unsigned_abs())))
 }
 
 /// Stores the hash of a new login code; returns when it expires.
 pub(super) async fn create_code(
-    db: &PgPool,
+    db: &mut PgConnection,
     id: Uuid,
     email: &str,
     hash: &[u8],
+    client: Option<IpAddr>,
 ) -> sqlx::Result<OffsetDateTime> {
     sqlx::query_scalar(
-        "INSERT INTO login_code (id, email, code_hash, expires_at)
-         VALUES ($1, $2, $3, now() + make_interval(mins => $4))
+        "INSERT INTO login_code (id, email, code_hash, expires_at, client)
+         VALUES ($1, $2, $3, now() + make_interval(mins => $4), $5::text::inet)
          RETURNING expires_at",
     )
     .bind(id)
     .bind(email)
     .bind(hash)
     .bind(CODE_TTL_MINUTES)
+    .bind(client.map(|ip| ip.to_string()))
     .fetch_one(db)
     .await
 }

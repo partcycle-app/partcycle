@@ -4,7 +4,7 @@ use api::{
     routes, strava_imports,
 };
 use sqlx::postgres::PgPoolOptions;
-use std::time::Duration;
+use std::{net::SocketAddr, time::Duration};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -50,6 +50,7 @@ async fn main() -> anyhow::Result<()> {
         db,
         mailer,
         cookie_secure: config.cookie_secure,
+        client_ip_header: config.client_ip_header,
         imports: config.imports,
         integrations: config.integrations,
         web_url: config.web_url,
@@ -64,6 +65,7 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("failed to bind {}", config.listen_addr))?;
     tracing::info!(addr = %config.listen_addr, "listening");
 
+    let app = app.into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
