@@ -1,8 +1,9 @@
 import { expect, test } from './support/fixtures.ts';
 
-test('signs out from settings', async ({ page, user }) => {
+test('signs out from settings', async ({ page, user, isMobile }) => {
 	await page.goto('/');
-	await page.getByRole('link', { name: 'Account and settings' }).click();
+	const menu = page.getByRole('navigation', { name: 'Main' });
+	await menu.getByRole('link', { name: isMobile ? 'More' : 'Settings' }).click();
 	await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 	await expect(page.getByText(user.email)).toBeVisible();
 

@@ -252,7 +252,7 @@
 	{/if}
 
 	{#if checking && rule !== undefined}
-		{@const status = statusOf(rule)}
+		{const status = $derived(statusOf(rule))}
 		<p class="flex flex-wrap items-center gap-2 text-small">
 			{#if status !== 'ok'}<StatusChip {status} />{/if}
 			<span class="text-muted-foreground">
@@ -302,7 +302,7 @@
 		</fieldset>
 
 		{#if amount !== null && !overBudget}
-			{@const next = nextDue(rule, amount, units, now)}
+			{const next = $derived(nextDue(rule, amount, units, now))}
 			<div class="flex items-center justify-between gap-3 rounded-xl bg-surface p-4">
 				<span class="flex items-center gap-2.5 font-semibold">
 					<ClockClockwiseIcon size={20} aria-hidden="true" />Next due
@@ -330,7 +330,7 @@
 	{/if}
 
 	{#if showMeasurement && measurement !== null}
-		{@const stepper = stepperOf(measurement)}
+		{const stepper = $derived(stepperOf(measurement))}
 		<div class="flex flex-col gap-1.5">
 			<label for="measured" class="font-semibold">
 				{measurementLabels[measurement]}{kind === 'measure' ? '' : ' (optional)'}

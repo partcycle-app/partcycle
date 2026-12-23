@@ -17,7 +17,7 @@ test('resolves an overlap by tapping the ride to keep', async ({ page, user }) =
 
 	// The garage banner leads here.
 	await page.goto('/');
-	await page.getByRole('link', { name: /1 ride to resolve/ }).click();
+	await page.getByRole('link', { name: 'Same ride twice, pick one' }).click();
 	const toResolve = page.getByRole('region', { name: /To resolve/ });
 	await expect(toResolve).toContainText('These rides overlap in time.');
 

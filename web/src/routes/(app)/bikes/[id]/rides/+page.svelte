@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatDuration, formatShortDate } from '#lib/format.js';
 	import type { PageProps } from './$types';
@@ -45,23 +47,30 @@
 </svelte:head>
 
 {#if rides.length === 0}
-	<div class="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
-		No rides on this bike yet.
-	</div>
+	<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No rides on this bike yet.</p>
 {:else}
-	<ul class="rounded-xl bg-card">
+	<ul class="segments">
 		{#each rides as ride (ride.id)}
-			<li class="flex items-center gap-3 border-b p-3 last:border-b-0">
-				<div class="min-w-0 flex-1">
-					<p class="truncate font-semibold">{ride.name ?? 'Ride'}</p>
-					<p class="font-mono text-small text-muted-foreground tabular-nums">
-						{formatShortDate(new Date(ride.started_at))}
-					</p>
-				</div>
-				<div class="flex-none text-right font-mono tabular-nums">
-					<p class="font-semibold">{formatDistance(ride.distance, units)}</p>
-					<p class="text-small text-muted-foreground">{formatDuration(ride.moving_time)}</p>
-				</div>
+			<li class="flex overflow-hidden desktop:min-h-row-dense">
+				<a
+					href={resolve('/(app)/rides/[id]', { id: ride.id })}
+					class="flex min-w-0 flex-1 items-center gap-3.5 px-4 py-2.5 -outline-offset-2 hover:bg-raised"
+				>
+					<span class="min-w-0 flex-1">
+						<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">
+							{ride.name ?? 'Ride'}
+						</span>
+						<span class="block text-small text-muted-foreground">
+							{formatDuration(ride.moving_time)}
+						</span>
+					</span>
+					<span class="flex-none text-right">
+						<span class="block font-semibold">{formatDistance(ride.distance, units)}</span>
+						<span class="block text-small text-muted-foreground">
+							{formatShortDate(new Date(ride.started_at))}
+						</span>
+					</span>
+				</a>
 			</li>
 		{/each}
 	</ul>
@@ -69,6 +78,6 @@
 		<Button variant="tonal" onclick={() => void loadMore()} {loading}>Load more</Button>
 	{/if}
 	{#if failure !== null}
-		<p role="alert" class="text-small text-status-soon">{failure}</p>
+		<FormError message={failure} />
 	{/if}
 {/if}

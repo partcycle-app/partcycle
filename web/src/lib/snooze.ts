@@ -3,7 +3,7 @@
  * lists and when it can remind again.
  */
 import type { components } from './api/schema';
-import { ruleAction } from './bike.js';
+import { ruleAction } from './garage.js';
 import { formatDistance, formatHours, formatShortDate, type UnitSystem } from './format.js';
 import { formatMeasurement, measurementLabels } from './part.js';
 

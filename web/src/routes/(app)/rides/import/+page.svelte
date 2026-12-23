@@ -274,10 +274,11 @@
 	<h1 class="text-heading font-heading tracking-tight">Import</h1>
 
 	{#if stravaShare !== null || strava?.status === 'processing'}
-		{@const share =
+		{const share = $derived(
 			stravaShare !== null
 				? Math.floor(stravaShare * 100)
-				: percent(strava?.progress?.files_done ?? 0, strava?.progress?.files_total ?? 0)}
+				: percent(strava?.progress?.files_done ?? 0, strava?.progress?.files_total ?? 0)
+		)}
 		<section class="flex flex-col gap-2 rounded-xl bg-card p-4" aria-label="Strava export">
 			<div class="flex items-center gap-2">
 				<ArrowsClockwiseIcon size={20} aria-hidden="true" />
@@ -322,7 +323,7 @@
 			<Button variant="tonal" onclick={discard} class="w-fit">Dismiss</Button>
 		</section>
 	{:else if strava?.status === 'ready' && strava.summary}
-		{@const summary = strava.summary}
+		{const summary = $derived(strava.summary)}
 		<section class="flex flex-col gap-3 rounded-xl bg-card p-4" aria-labelledby="strava-ready">
 			<h2 id="strava-ready" class="text-lead font-bold">Strava export: {summary.rides} rides</h2>
 			<p class="-mt-2 text-small text-muted-foreground">

@@ -4,12 +4,10 @@
 -->
 <script lang="ts">
 	import { BicycleIcon } from 'phosphor-svelte';
-	import type { components } from '#lib/api/schema.js';
 	import { cn } from '#lib/utils.js';
-	import { iconOf } from './icons.js';
+	import { iconOf, type IconFor } from './icons.js';
 
-	let { type, class: className }: { type: components['schemas']['ComponentType']; class?: string } =
-		$props();
+	let { type, class: className }: { type: IconFor; class?: string } = $props();
 
 	const icon = $derived(iconOf[type]);
 	const size = $derived(cn('size-6 flex-none', className));
@@ -51,6 +49,9 @@
 			<rect x="2.5" y="8.5" width="10" height="7" rx="3.5" />
 			<rect x="11.5" y="8.5" width="10" height="7" rx="3.5" />
 			<path d="M6 12h.01M18 12h.01M12 12h.01" stroke-width="2.4" />
+		{:else if icon === 'cockpit'}
+			<path d="M4 6.5h10c4 0 6 2.2 6 5.2 0 3.2-2.3 5.3-5.5 5.3H10" />
+			<path d="M4 4v5M15.5 6.5 18 3.5" />
 		{:else if icon === 'fork'}
 			<path d="M12 2.5V7M7.5 21V7h9v14M5.5 12.5h4M14.5 12.5h4" />
 		{:else if icon === 'headset'}

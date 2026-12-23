@@ -24,7 +24,7 @@
 
 <div role="radiogroup" aria-label={label} class="flex flex-wrap gap-2">
 	{#each options as option (option.value)}
-		{@const selected = option.value === value}
+		{const selected = $derived(option.value === value)}
 		<button
 			type="button"
 			role="radio"
