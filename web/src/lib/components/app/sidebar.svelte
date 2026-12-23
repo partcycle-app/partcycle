@@ -8,12 +8,11 @@
 	import { page } from '$app/state';
 	import { Tooltip } from 'bits-ui';
 	import {
-		BicycleIcon,
 		GearIcon,
 		HouseIcon,
 		PackageIcon,
 		PathIcon,
-		SidebarSimpleIcon,
+		ListIcon,
 		UploadSimpleIcon
 	} from 'phosphor-svelte';
 	import { attention, loadMenu, readMenuOpen, storeMenuOpen, type MenuData } from '#lib/menu.js';
@@ -67,36 +66,23 @@
 	<nav
 		aria-label="Main"
 		class={cn(
-			'sticky top-0 flex h-dvh flex-none flex-col gap-1 overflow-y-auto border-r px-3 pt-5 pb-4',
-			open ? 'w-60' : 'w-[69px]'
+			'sticky top-0 flex h-dvh flex-none flex-col gap-segment overflow-y-auto bg-panel px-3 py-4',
+			open ? 'w-menu' : 'w-menu-closed'
 		)}
 	>
-		<div class="mb-3.5 flex h-10 flex-none items-center justify-end pl-2">
-			{#if open}
-				<BicycleIcon size={28} class="mr-auto text-brand" aria-hidden="true" />
-			{/if}
+		<div class="mb-1.5 flex-none pl-1">
 			<button
 				type="button"
 				onclick={toggle}
 				aria-label={open ? 'Close menu' : 'Open menu'}
 				title={open ? 'Close menu' : 'Open menu'}
-				class={cn(
-					'flex size-10 flex-none items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground',
-					!open && 'mr-0.5'
-				)}
+				class="flex size-10 items-center justify-center rounded-full hover:bg-raised"
 			>
-				<SidebarSimpleIcon size={20} aria-hidden="true" />
+				<ListIcon size={20} aria-hidden="true" />
 			</button>
 		</div>
 
-		<div
-			role="group"
-			aria-label="Garage"
-			class={cn(
-				'flex flex-none flex-col gap-1',
-				!open && menu.bikes.length > 0 && 'rounded-lg ring-1 ring-border'
-			)}
-		>
+		<div role="group" aria-label="Garage" class="flex flex-none flex-col gap-segment">
 			<MenuItem
 				href={resolve('/(app)')}
 				label="Garage"
@@ -105,12 +91,7 @@
 				{open}
 			/>
 			{#if menu.bikes.length > 0}
-				<ul
-					class={cn(
-						'flex flex-col gap-1',
-						open && 'ml-[21px] border-l border-border-strong pl-2.5'
-					)}
-				>
+				<ul class={cn('flex flex-col gap-segment', open && 'pl-8')}>
 					{#each menu.bikes as bike (bike.id)}
 						<li>
 							<MenuItem
@@ -127,7 +108,7 @@
 			{/if}
 		</div>
 
-		<div class="m-2 h-px flex-none bg-border"></div>
+		<div class="h-3 flex-none"></div>
 
 		<MenuItem
 			href={resolve('/(app)/rides')}

@@ -3,14 +3,9 @@
   and close, part rows that open the part page, and a row menu as shortcut.
 -->
 <script lang="ts">
-	import {
-		CaretDownIcon,
-		CaretRightIcon,
-		CheckIcon,
-		ClockIcon,
-		WarningIcon
-	} from 'phosphor-svelte';
+	import { CaretDownIcon, CaretRightIcon } from 'phosphor-svelte';
 	import type { GroupKey, PartGroup, TreeTarget } from '#lib/bike.js';
+	import { StatusChip } from '#lib/components/status/index.js';
 	import PartRow from './part-row.svelte';
 	import { cn } from '#lib/utils.js';
 	import type { SvelteSet } from 'svelte/reactivity';
@@ -81,29 +76,11 @@
 					<b class="font-semibold">{group.label}</b>
 					<span class="text-muted-foreground">· {group.summary}</span>
 				</span>
-				{#if group.status === 'due'}
-					<span
-						class="inline-flex items-center gap-1 rounded-full border-[1.5px] border-status-due-border bg-status-due-bg py-0.5 pr-2.5 pl-2 text-label font-semibold whitespace-nowrap text-status-due"
-					>
-						<WarningIcon size={14} weight="bold" aria-hidden="true" />
-						{group.due} due
-					</span>
-				{:else if group.status === 'soon'}
-					<span
-						class="inline-flex items-center gap-1 rounded-full border-[1.5px] border-dashed border-status-soon-border bg-status-soon-bg py-0.5 pr-2.5 pl-2 text-label font-semibold whitespace-nowrap text-status-soon"
-					>
-						<ClockIcon size={14} weight="bold" aria-hidden="true" />
-						{group.soon} soon
-					</span>
-				{:else}
-					<span
-						role="img"
-						aria-label="All OK"
-						class="mr-2 inline-flex size-6 items-center justify-center rounded-full border-[1.5px] border-status-ok-border bg-status-ok-bg text-status-ok"
-					>
-						<CheckIcon size={14} weight="bold" aria-hidden="true" />
-					</span>
-				{/if}
+				<StatusChip
+					status={group.status}
+					label={group.status === 'due' ? `${String(group.due)} due` : `${String(group.soon)} soon`}
+					class="mr-3"
+				/>
 			</button>
 		</div>
 		{#if expanded}

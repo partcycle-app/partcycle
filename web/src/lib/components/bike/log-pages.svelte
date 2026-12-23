@@ -80,7 +80,7 @@
 	{#if index > 0 || older !== null}
 		<nav aria-label="Log pages" class="flex items-center justify-between gap-3">
 			<Button
-				variant="outline"
+				variant="tonal"
 				class="px-3"
 				disabled={index === 0 || busy}
 				onclick={() => void go(index - 1)}
@@ -91,7 +91,7 @@
 				{start}–{start + entries.length - 1}
 			</p>
 			<Button
-				variant="outline"
+				variant="tonal"
 				class="px-3"
 				disabled={older === null || busy}
 				onclick={() => void go(index + 1)}

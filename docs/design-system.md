@@ -129,7 +129,7 @@ Sentence case everywhere, no uppercase labels.
 | Size (`size.*`) | Phone                     | Desktop                    |
 | --------------- | ------------------------- | -------------------------- |
 | Buttons         | 48 (`touch-target`)       | 36 (`control-dense`)       |
-| Main action     | 56 (`action`), full width | 36, as wide as its label   |
+| Main action     | 56 (`action`), full width | 36; 56 below text fields   |
 | List row        | 64 (`row`)                | 52 (`row-dense`) in a pane |
 | Table row       |                           | 38 (`table-row`)           |
 | Side margin     | 16                        | 28                         |
@@ -194,7 +194,8 @@ Its variables are filled from the tokens in `web/src/routes/layout.css`:
 | `--destructive`                      | `danger`                    |
 | `--radius`                           | `radius.lg`                 |
 
-Tailwind has a class for each token of ours: `bg-panel`, `bg-raised`,
+`desktop:` applies from 1024 px with a mouse, for the dense sizes; `segments` makes
+the children of an element a segmented list. Tailwind has a class for each token of ours: `bg-panel`, `bg-raised`,
 `text-status-soon`, `rounded-xl`, `min-h-row`, `gap-segment`, `text-card-title`.
 
 ## Icons
@@ -208,6 +209,23 @@ They use `currentColor` and are decoration next to the part's name.
 
 Sizes: 16 in status and small hints, 20 in buttons and tables, 24 in lists and the
 navigation bar.
+
+## Loading
+
+A quick answer needs no indicator, so nothing shows for the first 0.3 seconds.
+
+| What                   | Indicator                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| Another page           | 4 px bar at the very top, a `foreground` piece moving on `track`. The old page stays and can be used  |
+| Another part (desktop) | The same bar at the top of the detail pane. Table and menu stay as they are                           |
+| Saving                 | A turning ring replaces the icon in the button. The label stays, and the button takes no second click |
+| First start            | The chain runs around the grey bike                                                                   |
+| Longer than 10 s       | "Still loading. Your connection seems slow." At the first start with "Try again"                      |
+
+Loading is never amber. With reduced motion, everything that moves only fades
+slowly. In the web app: `PageProgress`, `LoadingBar` and `Ring` in
+`web/src/lib/components/loading/`, the `loading` prop of `Button`, and the start
+screen in `web/src/app.html`.
 
 ## Words
 

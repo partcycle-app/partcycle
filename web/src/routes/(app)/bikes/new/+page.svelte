@@ -8,6 +8,7 @@
 	import { resolve } from '$app/paths';
 	import { ArrowRightIcon, CaretLeftIcon, CheckIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import FullSuspension from '#lib/components/bike/drawings/full-suspension.svelte';
 	import Gravel from '#lib/components/bike/drawings/gravel.svelte';
 	import Hardtail from '#lib/components/bike/drawings/hardtail.svelte';
@@ -132,8 +133,7 @@
 		parts: 'Check the parts',
 		reminders: 'Reminders'
 	} as const;
-	const sectionTitle =
-		'font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase';
+	const sectionTitle = 'text-small font-medium text-muted-foreground';
 </script>
 
 <svelte:head>
@@ -194,7 +194,7 @@
 					{#each data.builds as option (option.id)}
 						<label
 							class={cn(
-								'flex cursor-pointer flex-col gap-2 rounded-lg border bg-card p-3 hover:bg-accent has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
+								'flex cursor-pointer flex-col gap-2 rounded-xl bg-card p-3 hover:bg-accent has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
 								buildId === option.id && 'border-2 border-brand p-[11px]'
 							)}
 						>
@@ -267,7 +267,7 @@
 			{#each groups as group (group.key)}
 				<section class="flex flex-col gap-2" aria-labelledby={`group-${group.key}`}>
 					<h2 id={`group-${group.key}`} class={sectionTitle}>{group.label}</h2>
-					<ul class="rounded-lg border bg-card">
+					<ul class="rounded-xl bg-card">
 						{#each group.parts as part (part.path)}
 							{@const added = isAdded(part, parts)}
 							{@const blocked = part.selected && !added}
@@ -282,7 +282,7 @@
 										type="checkbox"
 										bind:checked={part.selected}
 										disabled={blocked}
-										class="size-5 flex-none accent-primary"
+										class="size-5 flex-none accent-foreground"
 									/>
 									<span class="flex-1 font-semibold">{part.name}</span>
 									{#if part.subtype !== null}
@@ -305,7 +305,7 @@
 					No reminders for these parts.
 				</p>
 			{:else}
-				<ul class="rounded-lg border bg-card">
+				<ul class="rounded-xl bg-card">
 					{#each rules as rule (rule.key)}
 						<li class="border-b last:border-b-0">
 							<label
@@ -314,7 +314,7 @@
 								<input
 									type="checkbox"
 									bind:checked={rule.selected}
-									class="size-5 flex-none accent-primary"
+									class="size-5 flex-none accent-foreground"
 								/>
 								<span class="flex min-w-0 flex-1 flex-col">
 									<span class="font-semibold">{rule.title}</span>
@@ -328,14 +328,14 @@
 				</ul>
 			{/if}
 			{#if error !== null}
-				<p role="alert" class="text-small text-destructive">{error}</p>
+				<FormError message={error} />
 			{/if}
 		{/if}
 
-		<Button type="submit" size="lg" class="mt-2 w-full" disabled={saving}>
+		<Button type="submit" size="lg" class="mt-2 w-full" loading={saving}>
 			{#if step === 'reminders'}
 				<CheckIcon aria-hidden="true" />
-				{saving ? 'Adding…' : `Add bike with ${String(addedCount)} parts`}
+				{`Add bike with ${String(addedCount)} parts`}
 			{:else}
 				Continue <ArrowRightIcon aria-hidden="true" />
 			{/if}

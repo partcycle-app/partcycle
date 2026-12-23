@@ -4,6 +4,7 @@
 	import { Tooltip } from 'bits-ui';
 	import { ClockIcon, WarningIcon, type HouseIcon } from 'phosphor-svelte';
 	import type { BikeSummary } from '#lib/garage.js';
+	import { StatusChip } from '#lib/components/status/index.js';
 	import { initials } from '#lib/menu.js';
 	import { cn } from '#lib/utils.js';
 
@@ -28,12 +29,6 @@
 		current: boolean;
 		open: boolean;
 	} = $props();
-
-	const due = 'border-status-due-border bg-status-due-bg text-status-due';
-	const soon = 'border-dashed border-status-soon-border bg-status-soon-bg text-status-soon';
-	const chip =
-		'inline-flex items-center gap-0.5 rounded-full border-[1.5px] py-px pr-1.5 pl-1 text-label font-semibold tabular-nums';
-	const corner = 'flex size-[18px] items-center justify-center rounded-full border-[1.5px]';
 </script>
 
 <Tooltip.Root disabled={open}>
@@ -45,21 +40,17 @@
 				aria-label={note === '' ? label : `${label}, ${note}`}
 				aria-current={current ? 'page' : undefined}
 				class={cn(
-					'relative flex h-10 flex-none items-center gap-3 rounded-lg pr-2.5 pl-2 font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
-					open && bike !== undefined && 'pl-4',
-					current && 'bg-selected font-semibold text-foreground'
+					'relative flex h-10 flex-none items-center gap-3 rounded-full pr-3 pl-3.5 text-small hover:bg-raised',
+					!open && 'justify-center px-0',
+					current && 'bg-selected font-semibold hover:bg-selected'
 				)}
 			>
-				{#if current}
-					<span aria-hidden="true" class="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand"
-					></span>
-				{/if}
 				{#if Icon !== undefined}
-					<span class="relative flex w-7 flex-none justify-center">
+					<span class="relative flex flex-none">
 						<Icon size={20} weight={current ? 'fill' : 'regular'} aria-hidden="true" />
 						{#if !open && count !== null}
 							<span
-								class="absolute -top-2 -right-2.5 min-w-4 rounded-full bg-track px-1 text-center text-[11px] leading-4 font-semibold text-foreground tabular-nums ring-2 ring-background"
+								class="absolute -top-2 left-2.5 min-w-4.5 rounded-full bg-foreground px-1 text-center text-label leading-4.5 font-semibold text-background"
 							>
 								{count}
 							</span>
@@ -69,47 +60,45 @@
 					<span class="relative flex-none">
 						<span
 							class={cn(
-								'flex size-7 items-center justify-center rounded-md border text-label font-semibold',
-								current && 'border-border-strong'
+								'flex size-7 items-center justify-center rounded-sm bg-raised text-label font-semibold',
+								current && 'bg-transparent'
 							)}
 						>
 							{initials(bike.name)}
 						</span>
 						{#if bike.status !== 'ok'}
-							<!-- The ground keeps the shape apart from the tile. -->
 							<span
-								class="absolute -top-[9px] -right-[11px] rounded-full bg-background ring-2 ring-background"
+								class={cn(
+									'absolute -top-1.5 -right-2 flex size-4 items-center justify-center rounded-full',
+									bike.status === 'due'
+										? 'bg-status-due-bg text-status-due'
+										: 'bg-panel text-status-soon'
+								)}
 							>
-								<span class={cn(corner, bike.status === 'due' ? due : soon)}>
-									{#if bike.status === 'due'}
-										<WarningIcon size={10} weight="bold" aria-hidden="true" />
-									{:else}
-										<ClockIcon size={10} weight="bold" aria-hidden="true" />
-									{/if}
-								</span>
+								{#if bike.status === 'due'}
+									<WarningIcon size={10} weight="bold" aria-hidden="true" />
+								{:else}
+									<ClockIcon size={14} weight="bold" aria-hidden="true" />
+								{/if}
 							</span>
 						{/if}
 					</span>
 				{/if}
 				{#if open}
 					<span class="min-w-0 flex-1 truncate">{label}</span>
-					{#if bike !== undefined && bike.tasks > 0}
-						<span class="flex flex-none gap-1">
-							{#if bike.due > 0}
-								<span class={cn(chip, due)}>
-									<WarningIcon size={12} weight="bold" aria-hidden="true" />{bike.due}
-								</span>
-							{/if}
-							{#if bike.soon > 0}
-								<span class={cn(chip, soon)}>
-									<ClockIcon size={12} weight="bold" aria-hidden="true" />{bike.soon}
-								</span>
-							{/if}
-						</span>
+					{#if bike !== undefined}
+						<!-- The most urgent count; the label names both. -->
+						<StatusChip
+							status={bike.status}
+							label={bike.status === 'due'
+								? `${String(bike.due)} due`
+								: `${String(bike.soon)} soon`}
+							class="text-label"
+						/>
 					{/if}
 					{#if count !== null}
 						<span
-							class="min-w-5 rounded-full bg-track px-1.5 text-center text-label leading-5 font-semibold text-foreground tabular-nums"
+							class="min-w-4.5 rounded-full bg-foreground px-1.25 text-center text-label leading-4.5 font-semibold text-background"
 						>
 							{count}
 						</span>
@@ -122,9 +111,9 @@
 		<Tooltip.Content
 			side="right"
 			sideOffset={8}
-			class="z-50 rounded-md bg-foreground px-2.5 py-1 text-small font-semibold text-background"
+			class="z-50 rounded-sm bg-foreground px-2.5 py-1 text-small font-medium text-background"
 		>
-			{note === '' ? label : `${label} · ${note}`}
+			{note === '' ? label : `${label}, ${note}`}
 		</Tooltip.Content>
 	</Tooltip.Portal>
 </Tooltip.Root>

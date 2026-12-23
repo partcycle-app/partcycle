@@ -52,9 +52,7 @@
 {:else}
 	<LogList {entries} />
 	{#if next !== null}
-		<Button variant="outline" onclick={() => void loadMore()} disabled={loading}>
-			{loading ? 'Loading…' : 'Load more'}
-		</Button>
+		<Button variant="tonal" onclick={() => void loadMore()} {loading}>Load more</Button>
 	{/if}
 	{#if failure !== null}
 		<p role="alert" class="text-small text-status-soon">{failure}</p>

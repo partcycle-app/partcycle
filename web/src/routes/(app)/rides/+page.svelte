@@ -8,6 +8,7 @@
 	import { UploadSimpleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatShortDate } from '#lib/format.js';
 	import { hiddenConflicts, hiddenRides, hide, settle, unhide } from '#lib/hidden.svelte.js';
@@ -131,8 +132,7 @@
 		return `${bike} · ${sourceLabel(ride.source)}`;
 	}
 
-	const sectionTitle =
-		'font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase';
+	const sectionTitle = 'text-small font-medium text-muted-foreground';
 	const select =
 		'h-11 rounded-lg border border-input bg-surface px-3 text-body font-semibold outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 </script>
@@ -144,7 +144,7 @@
 <main class="mx-auto flex max-w-3xl flex-col gap-4 px-5 pt-11 pb-6">
 	<header class="flex items-center justify-between">
 		<h1 class="text-heading font-heading tracking-tight">Rides</h1>
-		<Button variant="outline" href={resolve('/(app)/rides/import')}>
+		<Button variant="tonal" href={resolve('/(app)/rides/import')}>
 			<UploadSimpleIcon aria-hidden="true" /> Import
 		</Button>
 	</header>
@@ -261,12 +261,10 @@
 			</section>
 		{/each}
 		{#if next !== null}
-			<Button variant="outline" onclick={() => void loadMore()} disabled={loading}>
-				{loading ? 'Loading…' : 'Load more'}
-			</Button>
+			<Button variant="tonal" onclick={() => void loadMore()} {loading}>Load more</Button>
 		{/if}
 	{/if}
 	{#if failure !== null}
-		<p role="alert" class="text-small text-destructive">{failure}</p>
+		<FormError message={failure} />
 	{/if}
 </main>

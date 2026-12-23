@@ -13,6 +13,8 @@
 	import Chips from '#lib/components/sheet/chips.svelte';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
 	import { StatusIcon } from '#lib/components/status/index.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { toLocalInput } from '#lib/service.js';
 	import {
@@ -150,24 +152,22 @@
 	<Sheet title="Remind me later" label="Remind me later" onclose={close}>
 		{#if blocked !== null || notification === null}
 			<p>{blocked}</p>
-			<Button href={resolve('/(app)')} variant="outline" class="w-fit">Open garage</Button>
+			<Button href={resolve('/(app)')} variant="tonal" class="w-fit">Open garage</Button>
 		{:else}
 			{#if items.length > 1}
 				<fieldset class="flex flex-col gap-2">
 					<legend class="mb-2 font-semibold">{itemsQuestion(notification.content)}</legend>
-					<ul class="rounded-lg border bg-card">
+					<ul class="segments">
 						{#each items as item (item.id)}
-							<li class="border-b last:border-b-0">
-								<label
-									class="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent"
-								>
+							<li>
+								<label class="flex min-h-row cursor-pointer items-center gap-3 px-4 py-2">
 									<input
 										type="checkbox"
 										checked={selected.includes(item.id)}
 										onchange={(event) => {
 											toggle(item.id, event.currentTarget.checked);
 										}}
-										class="size-5 flex-none accent-primary"
+										class="size-5.5 flex-none accent-foreground"
 									/>
 									<StatusIcon status="due" class="size-7" />
 									<span class="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
@@ -181,7 +181,7 @@
 				</fieldset>
 			{:else}
 				{#each items as item (item.id)}
-					<div class="flex items-center gap-3 rounded-lg border bg-card px-3 py-2">
+					<div class="flex min-h-row items-center gap-3 rounded-xl bg-surface px-4 py-2">
 						<StatusIcon status="due" class="size-7" />
 						<span class="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
 						<span class="font-mono text-small text-muted-foreground tabular-nums">
@@ -203,13 +203,12 @@
 				/>
 				{#if preset === 'custom'}
 					<label for="until" class="sr-only">Remind me at</label>
-					<input
+					<Input
 						id="until"
 						type="datetime-local"
 						min={toLocalInput(new Date(now.getTime() + minAhead))}
 						max={toLocalInput(new Date(now.getTime() + maxAhead))}
 						bind:value={custom}
-						class="min-h-11 rounded-lg border border-border-strong bg-background px-3 font-mono tabular-nums"
 					/>
 				{/if}
 			</div>
@@ -231,10 +230,15 @@
 			{/if}
 
 			{#if problem !== null}
-				<p role="alert" class="text-destructive">{problem}</p>
+				<FormError message={problem} />
 			{/if}
 
-			<Button size="lg" disabled={busy || !untilValid || selected.length === 0} onclick={remind}>
+			<Button
+				size="lg"
+				loading={busy}
+				disabled={!untilValid || selected.length === 0}
+				onclick={remind}
+			>
 				<BellZIcon size={20} aria-hidden="true" />Remind me
 			</Button>
 		{/if}

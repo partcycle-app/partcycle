@@ -18,9 +18,9 @@
 	import LogPages from '#lib/components/bike/log-pages.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
+	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
 	import PartTree from '#lib/components/bike/part-tree.svelte';
 	import { loadPartLists, loadPartView, type PartLists, type PartView } from '#lib/part-page.js';
-	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -121,7 +121,9 @@
 			current = false;
 		};
 	});
-	const loading = $derived(view !== null && view.part.id !== selected);
+	const loading = $derived(selected !== null && !failed && view?.part.id !== selected);
+	// Only the panel loads; the drawing and the parts stay as they are.
+	const paneLoading = delayed(() => loading);
 </script>
 
 <svelte:head>
@@ -132,7 +134,7 @@
 	class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(17rem,1fr)_minmax(20rem,1.05fr)]"
 >
 	<div class="flex flex-col gap-6 lg:sticky lg:top-6 xl:static">
-		<div class="rounded-lg border bg-card px-2 pt-3.5 pb-1.5 lg:px-4 lg:py-6">
+		<div class="rounded-xl bg-card px-2 pt-3.5 pb-1.5 lg:px-4 lg:py-6">
 			<!-- Bikes without a type yet get the gravel outline. -->
 			<BikeDrawing
 				drawing={data.bike.bike_type ?? 'gravel'}
@@ -152,12 +154,7 @@
 		{#if wide.current && data.latest.length > 0}
 			<!-- Wide screens: the whole log, a page at a time. It replaces the Log tab. -->
 			<section aria-labelledby="log" class="flex flex-col gap-1.5">
-				<h2
-					id="log"
-					class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-				>
-					Log
-				</h2>
+				<h2 id="log" class="text-small font-medium text-muted-foreground">Log</h2>
 				<LogPages
 					bikeId={data.bike.id}
 					first={data.latest}
@@ -170,12 +167,7 @@
 			<!-- Desktop only: on phones the Log tab holds it. -->
 			<section aria-labelledby="latest" class="hidden flex-col gap-1.5 lg:flex">
 				<div class="flex items-center justify-between">
-					<h2
-						id="latest"
-						class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-					>
-						Latest
-					</h2>
+					<h2 id="latest" class="text-small font-medium text-muted-foreground">Latest</h2>
 					<a
 						href={resolve('/(app)/bikes/[id]/log', { id: data.bike.id })}
 						class="text-small text-link hover:underline"
@@ -189,10 +181,7 @@
 	</div>
 
 	<section aria-labelledby="parts" class="flex flex-col">
-		<h2
-			id="parts"
-			class="mt-1.5 mb-1 font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-		>
+		<h2 id="parts" class="mt-1.5 mb-1 text-small font-medium text-muted-foreground">
 			Parts · {overview.parts}
 		</h2>
 		{#if overview.groups.length === 0}
@@ -219,15 +208,16 @@
 	{#if wide.current && selected !== null}
 		<aside
 			aria-labelledby="detail-title"
-			aria-busy={loading || view === null}
-			class="order-3 flex max-h-[calc(100dvh-3rem)] flex-col gap-4 overflow-y-auto border-l pl-6 xl:sticky xl:top-6"
+			aria-busy={loading}
+			class="relative order-3 flex max-h-[calc(100dvh-3rem)] min-h-row flex-col gap-4 overflow-y-auto rounded-xl bg-panel p-6 xl:sticky xl:top-6"
 		>
+			{#if paneLoading.current}
+				<LoadingBar class="absolute inset-x-0 top-0" />
+			{/if}
 			{#if failed}
 				<p class="text-destructive">Couldn't load this part. Reload to try again.</p>
-			{:else if view === null}
-				<p class="text-muted-foreground">Loading…</p>
-			{:else}
-				<div class={cn('flex flex-col gap-4 transition-opacity', loading && 'opacity-60')}>
+			{:else if view !== null}
+				<div class="flex flex-col gap-4">
 					<PartDetail
 						{view}
 						{units}
