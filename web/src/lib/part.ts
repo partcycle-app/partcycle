@@ -1,13 +1,17 @@
 import type { components } from './api/schema';
-import { ruleAction } from './bike';
+import { partLabel } from './bike';
 import {
 	formatDistance,
 	formatHours,
 	formatLongMonthYear,
+	formatMonthYear,
 	formatShortDate,
 	type UnitSystem
 } from './format';
+import { ruleAction, type Status } from './garage';
 
+type Component = components['schemas']['Component'];
+type ComponentType = components['schemas']['ComponentType'];
 type Measurement = components['schemas']['Measurement'];
 type MeasurementKind = components['schemas']['MeasurementKind'];
 type Mount = components['schemas']['Mount'];
@@ -33,8 +37,22 @@ export function formatDays(days: number): string {
 	return plural(days, 'day', 'days');
 }
 
-/** "Wax every 500 km", "Top up sealant every 400 km or 3 months". */
-export function ruleTitle(rule: ServiceRule, units: UnitSystem): string {
+/** What a part is and where: "Chain, KMC X12, on Grinder since Nov 2". */
+export function partNote(part: Component, bike: { name: string } | null, now: Date): string {
+	const mount = part.mount ?? null;
+	const since = mount === null ? '' : ` since ${formatShortDate(new Date(mount.mounted_at), now)}`;
+	return [
+		partLabel(part.type, mount?.slot ?? null),
+		[part.brand, part.model].filter(Boolean).join(' '),
+		part.purchased_at ? `bought ${formatMonthYear(new Date(part.purchased_at))}` : '',
+		mount === null ? 'in stock' : bike === null ? `mounted${since}` : `on ${bike.name}${since}`
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
+/** "500 km", "400 km or 3 months"; empty for a rule without intervals. */
+export function ruleInterval(rule: ServiceRule, units: UnitSystem): string {
 	const every: string[] = [];
 	if (rule.interval_distance !== null && rule.interval_distance !== undefined) {
 		every.push(formatDistance(rule.interval_distance, units));
@@ -45,28 +63,14 @@ export function ruleTitle(rule: ServiceRule, units: UnitSystem): string {
 	if (rule.interval_days !== null && rule.interval_days !== undefined) {
 		every.push(formatDays(rule.interval_days));
 	}
-	const action = ruleAction(rule.kind);
-	return every.length === 0 ? action : `${action} every ${every.join(' or ')}`;
+	return every.join(' or ');
 }
 
-const shortActions: Partial<Record<ServiceKind, string>> = {
-	sealant_refresh: 'Top up',
-	brake_bleed: 'Bleed'
-};
-
-/**
- * The labelled action on a rule card: "Wax", "Top up", or "Measure" where a
- * measurement decides (chain, rotor).
- */
-export function ruleButton(rule: ServiceRule): { label: string; measure: boolean } {
-	if (
-		rule.deferral === 'measure_instead' &&
-		rule.measured_by !== null &&
-		rule.measured_by !== undefined
-	) {
-		return { label: 'Measure', measure: true };
-	}
-	return { label: shortActions[rule.kind] ?? ruleAction(rule.kind), measure: false };
+/** "Wax every 500 km", "Top up sealant every 400 km or 3 months". */
+export function ruleTitle(rule: ServiceRule, units: UnitSystem): string {
+	const action = ruleAction(rule.kind);
+	const interval = ruleInterval(rule, units);
+	return interval === '' ? action : `${action} every ${interval}`;
 }
 
 export const measurementLabels: Record<MeasurementKind, string> = {
@@ -192,7 +196,7 @@ export interface BikeLogEntry {
 	/** "Waxed, measured 0.25 %", "Mounted on DT 1800" */
 	text: string;
 	/** The part it happened to; links to its page unless it is the bike. */
-	part: { id: string; name: string; isBike: boolean };
+	part: { id: string; name: string; type: ComponentType; isBike: boolean };
 	/**
 	 * Where the part was when it happened another bike than the one shown,
 	 * "on Commuter" or "in stock"; `null` on this bike.
@@ -216,6 +220,7 @@ export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEnt
 	const part = {
 		id: entry.component.id,
 		name: entry.component.name,
+		type: entry.component.type,
 		isBike: entry.component.type === 'bike'
 	};
 	switch (entry.kind) {
@@ -240,55 +245,52 @@ export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEnt
 
 type Wear = components['schemas']['Wear'];
 
-export interface WearGauge {
+export interface WearRow {
 	label: string;
-	/** "0.25 % / 0.50 %", or the limit alone before the first measurement. */
+	/** "0.25 %", "Not measured" */
 	value: string;
-	/** "Measured Dec 10 · warn at 0.40 %" */
+	/** "Limit 0.50 %, Dec 10" */
 	note: string;
-	/** Share of the way from new (or first measured) to the limit, 0 to 1. */
-	used: number;
-	/** Where "Soon" starts on the bar, as a share. */
-	warnAt: number;
-	status: 'ok' | 'soon' | 'due';
+	/** Share left on the way from new (or first measured) to the limit, `null` if unknown. */
+	left: number | null;
+	status: Status;
 }
 
-/** Share of the wear range from which the bar shows "Soon", like service rules. */
+/** Share of the wear range from which it shows as "Soon", like service rules. */
 const warnShare = 0.8;
 
 /**
- * The wear bar for one measurement kind: from a new part (or the first
- * measurement where new parts differ, e.g. pad thickness) to the limit.
- * `null` without a limit or a starting point; the latest value is then
- * shown on its own.
+ * One measurement kind of a part. What is left counts from a new part (or the
+ * first measurement where new parts differ, e.g. pad thickness) to the limit.
+ * `null` when there is nothing to show yet.
  */
-export function wearGauge(wear: Wear, now: Date): WearGauge | null {
-	const start = wear.new_value ?? wear.first?.value;
-	const { limit } = wear;
-	if (start === undefined || limit === null || limit === undefined || limit === start) {
+export function wearRow(wear: Wear, now: Date): WearRow | null {
+	const limit = wear.limit ?? null;
+	const latest = wear.latest ?? null;
+	if (limit === null && latest === null) {
 		return null;
 	}
-	const label = measurementLabels[wear.kind];
-	const warn = start + (limit - start) * warnShare;
-	const latest = wear.latest;
-	if (latest === null || latest === undefined) {
-		return {
-			label,
-			value: `limit ${formatMeasurement(wear.kind, limit)}`,
-			note: 'Not measured yet',
-			used: 0,
-			warnAt: warnShare,
-			status: 'ok'
-		};
-	}
-	const used = (latest.value - start) / (limit - start);
+	const start = wear.new_value ?? wear.first?.value ?? null;
+	const used =
+		latest === null || limit === null || start === null || limit === start
+			? null
+			: (latest.value - start) / (limit - start);
 	return {
-		label,
-		value: `${formatMeasurement(wear.kind, latest.value)} / ${formatMeasurement(wear.kind, limit)}`,
-		note: `Measured ${formatShortDate(new Date(latest.measured_at), now)} · warn at ${formatMeasurement(wear.kind, warn)}`,
-		used: Math.min(Math.max(used, 0), 1),
-		warnAt: warnShare,
-		status: wear.worn || used >= 1 ? 'due' : used >= warnShare ? 'soon' : 'ok'
+		label: measurementLabels[wear.kind],
+		value: latest === null ? 'Not measured' : formatMeasurement(wear.kind, latest.value),
+		note: [
+			limit === null ? null : `Limit ${formatMeasurement(wear.kind, limit)}`,
+			latest === null ? null : formatShortDate(new Date(latest.measured_at), now)
+		]
+			.filter((text) => text !== null)
+			.join(', '),
+		left: used === null ? null : Math.min(Math.max(1 - used, 0), 1),
+		status:
+			wear.worn || (used !== null && used >= 1)
+				? 'due'
+				: used !== null && used >= warnShare
+					? 'soon'
+					: 'ok'
 	};
 }
 

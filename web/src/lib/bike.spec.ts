@@ -114,7 +114,7 @@ describe('buildOverview', () => {
 
 	it('sorts urgent rows first and describes them by their task', () => {
 		const rear = overview.groups.find((g) => g.key === 'rear_wheel');
-		expect(rear?.summary).toBe('DT 1800');
+		expect(rear?.count).toBe('4 parts');
 		expect(rear?.soon).toBe(2);
 		expect(rear?.rows.map((r) => r.name)).toEqual([
 			'Race King 45',
@@ -122,8 +122,27 @@ describe('buildOverview', () => {
 			'DT 1800',
 			'Hub bearing'
 		]);
-		expect(rear?.rows[0]?.detail).toBe('Replace · ~75 km left');
-		expect(rear?.rows[3]?.detail).toBe('Bearing, left · 7,310 km');
+		expect(rear?.rows[0]).toMatchObject({ note: 'Tire: replace', value: '75 km left' });
+		expect(rear?.rows[3]).toMatchObject({
+			note: 'Bearing, left',
+			value: '7,310 km ridden',
+			left: null
+		});
+	});
+
+	it('sums up a group by the part that comes up first', () => {
+		const [drivetrain, rear, front, brakes] = overview.groups;
+		expect(drivetrain).toMatchObject({ summary: 'Chain B, 2 parts', value: 'Due', left: 0 });
+		expect(rear).toMatchObject({ summary: 'Race King 45, 4 parts', value: '75 km left' });
+		expect(front).toMatchObject({ summary: 'DT 1800, 1 part', value: '400 km left' });
+		expect(brakes).toMatchObject({ summary: '1 part', value: null });
+	});
+
+	it('puts the most urgent due part on the due card', () => {
+		expect(overview.next?.task).toEqual({
+			title: 'Wax Chain B',
+			action: { label: 'Log wax', sheet: 'service', kind: 'wax' }
+		});
 	});
 
 	it('knows where the drawing shows each part', () => {
@@ -144,7 +163,7 @@ describe('buildOverview', () => {
 		const frame = overview.groups.find((g) => g.key === 'frame');
 		expect(frame?.rows).toMatchObject([{ name: 'Grail fork', serviceable: false }]);
 		const front = overview.groups.find((g) => g.key === 'front_wheel');
-		expect(front?.summary).toBe('DT 1800');
+		expect(front?.count).toBe('1 part');
 	});
 
 	it('shows rules on the bike itself in the frame group', () => {

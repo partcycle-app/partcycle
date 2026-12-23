@@ -8,6 +8,7 @@
 	import LogList from '#lib/components/bike/log-list.svelte';
 	import LogPages from '#lib/components/bike/log-pages.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
+	import DueCard from '#lib/components/bike/due-card.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
 	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
 	import PartTree from '#lib/components/bike/part-tree.svelte';
@@ -22,6 +23,8 @@
 	// Groups with a due or soon part start open; the user's toggles win after that.
 	const open = $derived(new SvelteSet(overview.groups.filter((g) => g.open).map((g) => g.key)));
 
+	// With the side menu there is room for the drawing next to the parts.
+	const menu = new MediaQuery('min-width: 64rem');
 	// Wide screens: parts tree, drawing and the selected part side by side.
 	// A click selects; nothing navigates away from the bike.
 	const wide = new MediaQuery('min-width: 80rem');
@@ -102,58 +105,61 @@
 	<title>{data.bike.name}</title>
 </svelte:head>
 
+<!-- On wide screens the due card is in the panel; one per page is enough. -->
+{#snippet first()}
+	{#if overview.next?.task}
+		{@const { id, type, value, task } = overview.next}
+		<DueCard {id} {type} title={task.title} why={value} action={task.action} />
+	{/if}
+{/snippet}
+
 <div
-	class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(17rem,1fr)_minmax(20rem,1.05fr)]"
+	class="lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(17rem,1fr)_minmax(20rem,1.05fr)]"
 >
-	<div class="flex flex-col gap-6 lg:sticky lg:top-6 xl:static">
-		<!-- Bikes without a type yet get the gravel outline. -->
-		<BikeDrawing
-			drawing={data.bike.bike_type ?? 'gravel'}
-			parts={overview.drawn}
-			lit={wide.current ? lit : undefined}
-			onhover={(id: string | null) => {
-				hoveredPart = id;
-			}}
-			onselect={wide.current ? (id: string) => void select(id) : undefined}
-		/>
+	{#if menu.current}
+		<div class="flex flex-col gap-6 lg:sticky lg:top-6 xl:static">
+			<BikeDrawing
+				drawing={data.bike.bike_type ?? 'gravel'}
+				parts={overview.drawn}
+				lit={wide.current ? lit : undefined}
+				onhover={(id: string | null) => {
+					hoveredPart = id;
+				}}
+				onselect={wide.current ? (id: string) => void select(id) : undefined}
+			/>
 
-		{#if wide.current && data.latest.length > 0}
-			<!-- Wide screens: the whole log, a page at a time. It replaces the Log tab. -->
-			<section aria-labelledby="log" class="flex flex-col gap-1.5">
-				<h2 id="log" class="text-small font-medium text-muted-foreground">Log</h2>
-				<LogPages
-					bikeId={data.bike.id}
-					first={data.latest}
-					next={data.logNext}
-					size={logPageSize}
-					onselect={(id: string) => void select(id)}
-				/>
-			</section>
-		{:else if data.latest.length > 0}
-			<!-- Desktop only: on phones the Log tab holds it. -->
-			<section aria-labelledby="latest" class="hidden flex-col gap-1.5 lg:flex">
-				<div class="flex items-center justify-between">
-					<h2 id="latest" class="text-small font-medium text-muted-foreground">Latest</h2>
-					<a
-						href={resolve('/(app)/bikes/[id]/log', { id: data.bike.id })}
-						class="text-small text-link hover:underline"
-					>
-						Full log
-					</a>
-				</div>
-				<LogList entries={data.latest.slice(0, 5)} />
-			</section>
-		{/if}
-	</div>
+			{#if wide.current && data.latest.length > 0}
+				<!-- Wide screens: the whole log, a page at a time. It replaces the Log tab. -->
+				<section aria-labelledby="log" class="flex flex-col gap-1.5">
+					<h2 id="log" class="px-4 text-small font-medium text-muted-foreground">Log</h2>
+					<LogPages
+						bikeId={data.bike.id}
+						first={data.latest}
+						next={data.logNext}
+						size={logPageSize}
+						onselect={(id: string) => void select(id)}
+					/>
+				</section>
+			{:else if data.latest.length > 0}
+				<section aria-labelledby="latest" class="flex flex-col gap-2">
+					<div class="flex items-center justify-between px-4 text-small">
+						<h2 id="latest" class="font-medium text-muted-foreground">Latest</h2>
+						<a
+							href={resolve('/(app)/bikes/[id]/log', { id: data.bike.id })}
+							class="font-medium hover:underline"
+						>
+							Full log
+						</a>
+					</div>
+					<LogList entries={data.latest.slice(0, 5)} />
+				</section>
+			{/if}
+		</div>
+	{/if}
 
-	<section aria-labelledby="parts" class="flex flex-col">
-		<h2 id="parts" class="mt-1.5 mb-1 text-small font-medium text-muted-foreground">
-			Parts · {overview.parts}
-		</h2>
+	<section aria-label="Parts">
 		{#if overview.groups.length === 0}
-			<div class="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
-				No parts on this bike yet.
-			</div>
+			<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No parts on this bike yet.</p>
 		{:else if wide.current}
 			<PartTree
 				groups={overview.groups}
@@ -166,7 +172,7 @@
 				}}
 			/>
 		{:else}
-			<PartTree groups={overview.groups} {open} />
+			<PartTree groups={overview.groups} {first} {open} />
 		{/if}
 	</section>
 
@@ -192,7 +198,7 @@
 					/>
 					<a
 						href={resolve('/(app)/parts/[id]', { id: view.part.id })}
-						class="flex min-h-11 items-center gap-1.5 self-start text-link hover:underline"
+						class="flex min-h-11 items-center gap-1.5 self-start text-small font-medium hover:underline"
 					>
 						<ArrowSquareOutIcon size={18} aria-hidden="true" />Open part page
 					</a>

@@ -5,12 +5,36 @@
 	import { isActive, navItems } from '#lib/components/app/nav.js';
 	import Sidebar from '#lib/components/app/sidebar.svelte';
 	import Toaster from '#lib/components/app/toaster.svelte';
+	import { loadToResolve } from '#lib/menu.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	const wide = new MediaQuery('min-width: 64rem');
+
+	// Rides that need a decision, on the tab bar. Like the side menu it loads on
+	// its own, and again with every change of page data.
+	let toResolve = $state<string | null>(null);
+	$effect(() => {
+		if (wide.current || !('user' in page.data)) {
+			return;
+		}
+		let current = true;
+		loadToResolve().then(
+			(count) => {
+				if (current) {
+					toResolve = count;
+				}
+			},
+			() => {
+				// Keep what is there; the page itself reports a server that is down.
+			}
+		);
+		return () => {
+			current = false;
+		};
+	});
 </script>
 
 <div class="min-h-dvh lg:flex">
@@ -40,7 +64,7 @@
 			>
 				<span
 					class={cn(
-						'flex h-8 w-14 items-center justify-center rounded-full',
+						'relative flex h-8 w-14 items-center justify-center rounded-full',
 						active && 'bg-selected'
 					)}
 				>
@@ -49,6 +73,13 @@
 						weight={active ? item.activeWeight : item.path === '/more' ? 'bold' : 'regular'}
 						aria-hidden="true"
 					/>
+					{#if item.path === '/rides' && toResolve !== null}
+						<span
+							class="absolute -top-0.5 left-8 min-w-4.5 rounded-full bg-foreground px-1.25 text-center text-label leading-4.5 font-semibold text-background"
+						>
+							{toResolve}<span class="sr-only"> to resolve,</span>
+						</span>
+					{/if}
 				</span>
 				{item.label}
 			</a>
