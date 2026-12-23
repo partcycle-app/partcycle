@@ -465,8 +465,15 @@ async fn reads_one_export_per_user_at_a_time(db: PgPool) {
     assert_eq!(second.code(), "import_running");
     assert_eq!(client.spooled_files(), 1);
 
+    let list = client.get("/v1/strava-imports").await.body;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    assert_eq!(list["items"][0]["id"], reply.body["id"]);
+    assert_eq!(list["items"][0]["status"], "processing");
+
     // Another user is not held up.
     let other = client.other_user("other@example.com").await;
+    let list = other.get("/v1/strava-imports").await.body;
+    assert_eq!(list["items"], json!([]));
     let reply = other
         .upload(
             "/v1/strava-imports",

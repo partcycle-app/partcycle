@@ -95,21 +95,6 @@ export function mappings(summary: StravaSummary, choices: Record<string, Choice>
 		});
 }
 
-/** The Strava import being read or waiting to be applied, kept across visits. */
-const pendingKey = 'strava-import';
-
-export function readPendingImport(storage: Pick<Storage, 'getItem'>): string | null {
-	return storage.getItem(pendingKey);
-}
-
-export function savePendingImport(storage: Pick<Storage, 'setItem'>, id: string): void {
-	storage.setItem(pendingKey, id);
-}
-
-export function clearPendingImport(storage: Pick<Storage, 'removeItem'>): void {
-	storage.removeItem(pendingKey);
-}
-
 /**
  * POSTs a form with upload progress (0..1), which fetch cannot report. An
  * export can be gigabytes, so the bar matters. Resolves with the parsed

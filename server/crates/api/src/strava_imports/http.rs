@@ -14,12 +14,14 @@ use super::{
     apply::{self, ApplyStravaImport, StravaImportResult},
     preview::{self, StravaImport},
     read::ReadExport,
-    spool, store,
+    spool,
+    store::{self, StravaImportEntry},
 };
 use crate::{
     AppState,
     auth::CurrentUser,
     error::{ApiError, IdPath, JsonBody, Problem},
+    pagination::Page,
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -29,6 +31,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(create_import))
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
+        .routes(routes!(list_imports))
         .routes(routes!(get_import, delete_import))
         .routes(routes!(apply_import))
         .merge(upload)
@@ -146,6 +149,24 @@ async fn create_import(
     let row = store::load(&mut db, auth.user_id, id).await?;
     let import = preview::describe(&mut db, auth.user_id, row).await?;
     Ok((StatusCode::ACCEPTED, Json(import)))
+}
+
+/// List the imports that wait to be read or applied, newest first.
+///
+/// Applied, discarded and expired imports are gone. Always one page.
+#[utoipa::path(
+    get,
+    path = "/strava-imports",
+    tag = "strava-imports",
+    responses((status = 200, description = "The imports", body = Page<StravaImportEntry>)),
+)]
+async fn list_imports(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+) -> Result<Json<Page<StravaImportEntry>>, ApiError> {
+    Ok(Json(Page::single(
+        store::list(&state.db, auth.user_id).await?,
+    )))
 }
 
 /// Get an import with the bikes found in the export.
