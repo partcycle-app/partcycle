@@ -42,7 +42,7 @@ async fn main() -> anyhow::Result<()> {
     let mailer = if let Some(url) = &config.smtp_url {
         Mailer::smtp(url, &config.mail_from)?
     } else {
-        tracing::warn!("SMTP_URL is not set, emails are only logged");
+        tracing::warn!("emails are written to the log, not sent (LOG_EMAILS)");
         Mailer::Log
     };
 

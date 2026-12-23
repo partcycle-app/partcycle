@@ -183,3 +183,17 @@ jobs:
           name: playwright-report
           path: web/playwright-report
           retention-days: 7
+
+  # Sums up all jobs, so that the branch rules need to require only this one,
+  # also when jobs are added or renamed. Always runs, so it always reports.
+  ci:
+    if: always()
+    needs: [changes, server, server-docker, web, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: No job failed or was cancelled
+        run: |
+          echo "$RESULTS"
+          jq --exit-status 'all(.result == "success" or .result == "skipped")' <<< "$RESULTS"
+        env:
+          RESULTS: ${{ toJSON(needs) }}
