@@ -54,10 +54,10 @@ test('a ride that could not be deleted comes back with a message', async ({ page
 test('leads to the sign-in when the session has ended', async ({ page, user }) => {
 	await bikeWithChain(user.api);
 	await page.goto('/');
-	await expect(page.getByRole('link', { name: /Grinder/ })).toBeVisible();
+	await expect(page.getByRole('main').getByRole('link', { name: /Grinder/ })).toBeVisible();
 	await user.api.DELETE('/v1/sessions/current');
 
-	await page.getByRole('link', { name: 'Rides' }).click();
+	await page.getByRole('link', { name: 'Rides', exact: true }).click();
 	await expect(page).toHaveURL(/\/sign-in$/);
 	await expect(page.getByText('Sign in with a code.')).toBeVisible();
 });
@@ -67,7 +67,7 @@ test('a page that could not be loaded can be tried again', async ({ page, user }
 	await importRides(user.api, [morning]);
 	await page.goto('/');
 	await refuse(page, '**/v1/activities?*', 'GET', 1);
-	await page.getByRole('link', { name: 'Rides' }).click();
+	await page.getByRole('link', { name: 'Rides', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'This page could not be loaded' })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Try again' }).click();

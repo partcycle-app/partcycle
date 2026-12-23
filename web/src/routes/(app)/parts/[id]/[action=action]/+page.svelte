@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
 	import ServiceSheet from '#lib/components/sheet/service-sheet.svelte';
 	import SwapSheet from '#lib/components/sheet/swap-sheet.svelte';
@@ -17,7 +18,7 @@
 
 	const titles = { service: 'Log service', swap: 'Swap', unmount: 'Unmount' } as const;
 	const labels = { service: 'Log service for', swap: 'Swap', unmount: 'Unmount' } as const;
-	const title = $derived(`${titles[data.action]} · ${subject.name}`);
+	const title = $derived(titles[data.action]);
 
 	// Came here from another screen of the app: closing goes back there, so the
 	// bike page or the garage stays where it was. Opened directly: the part.
@@ -57,7 +58,7 @@
 </script>
 
 <svelte:head>
-	<title>{title}</title>
+	<title>{title}: {subject.name}</title>
 </svelte:head>
 
 <!-- What the sheet opens over, for orientation. -->
@@ -68,7 +69,13 @@
 	{subject.name}
 </div>
 
-<Sheet {title} label={`${labels[data.action]} ${subject.name}`} onclose={close}>
+<Sheet
+	{title}
+	subtitle={subject.name}
+	label={`${labels[data.action]} ${subject.name}`}
+	onclose={close}
+>
+	{#snippet icon()}<PartIcon type={subject.type} class="size-7" />{/snippet}
 	{#if data.action === 'service'}
 		<ServiceSheet
 			subject={{ ...subject, mounted }}

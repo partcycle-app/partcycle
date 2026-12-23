@@ -18,11 +18,7 @@
 	} = $props();
 </script>
 
-<div
-	role="radiogroup"
-	aria-label={label}
-	class="grid auto-cols-fr grid-flow-col gap-1 rounded-lg border p-1"
->
+<div role="radiogroup" aria-label={label} class="grid auto-cols-fr grid-flow-col gap-segment">
 	{#each options as option (option.value)}
 		{@const selected = option.value === value}
 		<button
@@ -31,12 +27,12 @@
 			aria-checked={selected}
 			onclick={() => (value = option.value)}
 			class={cn(
-				'inline-flex min-h-10 items-center justify-center gap-2 rounded-md font-semibold text-muted-foreground hover:text-foreground',
-				selected && 'bg-primary text-primary-foreground hover:text-primary-foreground'
+				'inline-flex min-h-touch items-center justify-center gap-2 rounded-sm bg-raised px-3 font-medium first:rounded-l-full last:rounded-r-full desktop:min-h-dense desktop:text-small',
+				selected ? 'rounded-full bg-foreground font-semibold text-background' : 'hover:bg-selected'
 			)}
 		>
 			{#if option.icon}
-				<option.icon size={18} aria-hidden="true" />
+				<option.icon size={20} aria-hidden="true" />
 			{/if}
 			{option.label}
 		</button>

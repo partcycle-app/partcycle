@@ -88,7 +88,7 @@
 </script>
 
 <header>
-	<p class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase">
+	<p class="text-small font-medium text-muted-foreground">
 		{where}
 	</p>
 	<svelte:element
@@ -125,7 +125,7 @@
 
 {#each wear as { entry, gauge } (entry.kind)}
 	{#if gauge !== null}
-		<div class="flex flex-col gap-2 rounded-lg border bg-card p-4">
+		<div class="flex flex-col gap-2 rounded-xl bg-card p-4">
 			<div class="flex items-center justify-between gap-3">
 				<p class="font-semibold">{gauge.label}</p>
 				<p class="font-mono font-bold tabular-nums">{gauge.value}</p>
@@ -166,7 +166,7 @@
 			<p class="text-small text-muted-foreground">{gauge.note}</p>
 		</div>
 	{:else if entry.latest !== null && entry.latest !== undefined}
-		<div class="flex items-center justify-between gap-3 rounded-lg border bg-card p-4">
+		<div class="flex items-center justify-between gap-3 rounded-xl bg-card p-4">
 			<div>
 				<p class="font-semibold">{measurementLabels[entry.kind]}</p>
 				<p class="text-small text-muted-foreground">
@@ -182,7 +182,7 @@
 
 {#each rules as { rule, status } (rule.id)}
 	{@const button = ruleButton(rule)}
-	<div class="flex items-center gap-3 rounded-lg border bg-card p-4">
+	<div class="flex items-center gap-3 rounded-xl bg-card p-4">
 		<div class="min-w-0 flex-1">
 			<div class="flex flex-wrap items-center gap-2">
 				<p class="font-semibold">{ruleTitle(rule, units)}</p>
@@ -200,7 +200,7 @@
 		{#if status !== 'ok'}
 			<Button
 				href={button.measure ? action('service', 'measure') : action('service', rule.kind)}
-				variant="outline"
+				variant="tonal"
 				aria-label={`${button.label}: ${part.name}`}
 				class="px-3"
 			>
@@ -215,17 +215,18 @@
 	</div>
 {/each}
 
-<div class="grid grid-cols-3 gap-2">
+<!-- The panel is too narrow for icons next to the labels. -->
+<div class={cn('grid grid-cols-3 gap-2', panel && '[&_svg]:hidden')}>
 	{#if part.serviceable}
-		<Button href={action('service')} class="px-2">
+		<Button href={action('service')} class="gap-1.5 px-2 desktop:px-2">
 			<WrenchIcon aria-hidden="true" />Service
 		</Button>
 	{/if}
 	{#if part.mount !== null && part.mount !== undefined}
-		<Button href={action('swap')} variant="outline" class="px-2">
+		<Button href={action('swap')} variant="tonal" class="gap-1.5 px-2 desktop:px-2">
 			<ArrowsLeftRightIcon aria-hidden="true" />Swap
 		</Button>
-		<Button href={action('unmount')} variant="outline" class="px-2">
+		<Button href={action('unmount')} variant="tonal" class="gap-1.5 px-2 desktop:px-2">
 			<MinusCircleIcon aria-hidden="true" />Unmount
 		</Button>
 	{/if}
@@ -236,7 +237,7 @@
 		<svelte:element
 			this={panel ? 'h3' : 'h2'}
 			id={`${idPrefix}mounted`}
-			class="mb-1 font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+			class="mb-1 text-small font-medium text-muted-foreground"
 		>
 			Parts · {view.children.length}
 		</svelte:element>
@@ -259,7 +260,7 @@
 	<svelte:element
 		this={panel ? 'h3' : 'h2'}
 		id={`${idPrefix}history`}
-		class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+		class="text-small font-medium text-muted-foreground"
 	>
 		History
 	</svelte:element>

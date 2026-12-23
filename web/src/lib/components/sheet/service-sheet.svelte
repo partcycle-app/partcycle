@@ -10,11 +10,11 @@
 		ClockClockwiseIcon,
 		MinusIcon,
 		PencilSimpleIcon,
-		PlusIcon,
-		WarningIcon
+		PlusIcon
 	} from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { StatusChip } from '#lib/components/status/index.js';
 	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { ruleDetail, statusOf } from '#lib/garage.js';
@@ -37,6 +37,8 @@
 		type Done,
 		type SheetKind
 	} from '#lib/service.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import Chips from './chips.svelte';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
@@ -137,13 +139,15 @@
 		try {
 			const done = checking ? await pushBack() : await logService(measured);
 			if (done !== null) {
+				// Stays locked while the sheet closes, or a slow page behind it
+				// would leave time to save twice.
 				ondone(done);
+				return;
 			}
 		} catch {
 			failure = offline.detail ?? offline.title;
-		} finally {
-			saving = false;
 		}
+		saving = false;
 	}
 
 	async function logService(measured: number | null): Promise<Done | null> {
@@ -235,7 +239,7 @@
 	}
 </script>
 
-<form onsubmit={save} class="flex flex-col gap-4.5" novalidate>
+<form onsubmit={save} class="flex flex-col gap-5" novalidate>
 	{#if pushable && rule !== undefined}
 		<Segmented
 			label="What you did"
@@ -272,12 +276,12 @@
 					<label for="custom" class="sr-only">
 						Push back by, in {customUnit(rule.push_back_unit, units)}
 					</label>
-					<input
+					<Input
 						id="custom"
 						inputmode="decimal"
 						bind:value={custom}
 						placeholder="0"
-						class="min-h-12 w-28 rounded-lg border-[1.5px] border-border-strong bg-background px-3 text-center font-mono text-lead font-bold tabular-nums"
+						class="w-28 text-center text-lead font-semibold"
 					/>
 					<span class="text-muted-foreground">{customUnit(rule.push_back_unit, units)}</span>
 				</div>
@@ -299,12 +303,12 @@
 
 		{#if amount !== null && !overBudget}
 			{@const next = nextDue(rule, amount, units, now)}
-			<div class="flex items-center justify-between gap-3 rounded-lg border bg-card p-4">
+			<div class="flex items-center justify-between gap-3 rounded-xl bg-surface p-4">
 				<span class="flex items-center gap-2.5 font-semibold">
 					<ClockClockwiseIcon size={20} aria-hidden="true" />Next due
 				</span>
 				<span class="text-right">
-					<span class="block font-mono text-title font-bold tabular-nums">{next.value}</span>
+					<span class="block text-title font-semibold">{next.value}</span>
 					<span class="text-small text-muted-foreground">{next.detail}</span>
 				</span>
 			</div>
@@ -312,12 +316,7 @@
 
 		<div class="flex flex-col gap-1.5">
 			<label for="note" class="font-semibold">Note (optional)</label>
-			<input
-				id="note"
-				bind:value={note}
-				placeholder="What did you check?"
-				class="min-h-12 rounded-lg border-[1.5px] border-border-strong bg-background px-3"
-			/>
+			<Input id="note" bind:value={note} placeholder="What did you check?" />
 		</div>
 	{:else}
 		<fieldset>
@@ -337,34 +336,36 @@
 				{measurementLabels[measurement]}{kind === 'measure' ? '' : ' (optional)'}
 			</label>
 			<div class="flex items-center gap-2">
-				<button
-					type="button"
+				<Button
+					variant="tonal"
+					size="icon"
+					class="size-action desktop:size-action desktop:rounded-full"
 					aria-label="Less"
 					onclick={() => (value = stepValue(measurement, value, -1, latest?.value ?? null))}
-					class="flex h-13 w-14 flex-none items-center justify-center rounded-lg border hover:bg-accent"
 				>
-					<MinusIcon size={20} aria-hidden="true" />
-				</button>
-				<input
+					<MinusIcon aria-hidden="true" />
+				</Button>
+				<Input
 					id="measured"
 					inputmode="decimal"
 					bind:value
 					placeholder={latest === null
 						? (0).toFixed(stepper.decimals)
 						: latest.value.toFixed(stepper.decimals)}
-					class="h-13 w-0 min-w-0 flex-1 rounded-lg border-[1.5px] border-border-strong bg-background text-center font-mono text-[1.5rem] font-bold tabular-nums placeholder:text-muted-foreground/60"
+					class="w-0 flex-1 text-center text-figure font-semibold"
 				/>
 				<span class="w-6 text-muted-foreground">
 					{measurement === 'chain_elongation' ? '%' : 'mm'}
 				</span>
-				<button
-					type="button"
+				<Button
+					variant="tonal"
+					size="icon"
+					class="size-action desktop:size-action desktop:rounded-full"
 					aria-label="More"
 					onclick={() => (value = stepValue(measurement, value, 1, latest?.value ?? null))}
-					class="flex h-13 w-14 flex-none items-center justify-center rounded-lg border hover:bg-accent"
 				>
-					<PlusIcon size={20} aria-hidden="true" />
-				</button>
+					<PlusIcon aria-hidden="true" />
+				</Button>
 			</div>
 			{#if latest !== null}
 				<p class="text-small text-muted-foreground">
@@ -380,7 +381,7 @@
 
 	{#if spare !== undefined && !checking && kind !== 'measure'}
 		<label
-			class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border bg-card p-4"
+			class="flex min-h-row cursor-pointer items-center justify-between gap-3 rounded-xl bg-surface px-4 py-2.5 hover:bg-raised"
 		>
 			<span class="flex items-center gap-3">
 				<ArrowsLeftRightIcon size={20} aria-hidden="true" />
@@ -393,7 +394,7 @@
 					</span>
 				</span>
 			</span>
-			<input type="checkbox" bind:checked={swap} class="size-6 accent-primary" />
+			<input type="checkbox" bind:checked={swap} class="size-5.5 flex-none accent-foreground" />
 		</label>
 	{/if}
 
@@ -402,20 +403,19 @@
 	{/if}
 
 	{#if failure !== null}
-		<p role="alert" class="flex items-start gap-2 text-small text-destructive">
-			<WarningIcon size={16} weight="bold" aria-hidden="true" class="mt-0.5 flex-none" />{failure}
-		</p>
+		<FormError message={failure} />
 	{/if}
 
-	<button
+	<Button
 		type="submit"
-		disabled={saving || (checking && (amount === null || overBudget))}
-		class="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-primary text-lead font-semibold text-primary-foreground hover:bg-primary/80 disabled:opacity-50"
+		size="lg"
+		loading={saving}
+		disabled={checking && (amount === null || overBudget)}
 	>
 		{#if checking}
-			<ClockClockwiseIcon size={20} aria-hidden="true" />Push back
+			<ClockClockwiseIcon aria-hidden="true" />Push back
 		{:else}
-			<CheckIcon size={20} aria-hidden="true" />Save
+			<CheckIcon aria-hidden="true" />Save
 		{/if}
-	</button>
+	</Button>
 </form>

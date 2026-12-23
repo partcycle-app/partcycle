@@ -33,8 +33,8 @@
 	</p>
 	<div class="flex gap-2">
 		{#if !missing}
-			<Button onclick={retry} disabled={trying}>{trying ? 'Loading…' : 'Try again'}</Button>
+			<Button onclick={retry} loading={trying}>Try again</Button>
 		{/if}
-		<Button variant="outline" href={resolve('/(app)')}>To the garage</Button>
+		<Button variant="tonal" href={resolve('/(app)')}>To the garage</Button>
 	</div>
 </main>

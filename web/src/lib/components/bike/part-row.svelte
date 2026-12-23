@@ -13,7 +13,8 @@
 		WrenchIcon
 	} from 'phosphor-svelte';
 	import type { PartRow } from '#lib/bike.js';
-	import { StatusIcon } from '#lib/components/status/index.js';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import { StatusChip } from '#lib/components/status/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { cn } from '#lib/utils.js';
 
@@ -62,7 +63,7 @@
 		<span aria-hidden="true" class="absolute inset-y-1 -left-px w-[3px] rounded-full bg-brand"
 		></span>
 	{/if}
-	<StatusIcon status={row.status} />
+	<PartIcon type={row.type} class="mx-1.5" />
 	{#if row.isBike}
 		<div class="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
 			<p class="truncate font-semibold">{row.name}</p>
@@ -82,10 +83,11 @@
 			<span class="truncate text-small text-muted-foreground">{row.detail}</span>
 		</a>
 	{/if}
+	<StatusChip status={row.status} />
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger
 			aria-label={`Actions: ${row.name}`}
-			class="flex size-11 flex-none items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-selected data-[state=open]:text-foreground"
+			class="flex size-touch flex-none items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-selected data-[state=open]:text-foreground desktop:size-dense desktop:rounded-md"
 		>
 			<DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
 		</DropdownMenu.Trigger>

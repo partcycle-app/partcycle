@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { BicycleIcon, CaretLeftIcon, PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatDuration } from '#lib/format.js';
 	import { hiddenRides, hide, settle, unhide } from '#lib/hidden.svelte.js';
@@ -91,8 +92,7 @@
 		await goto(resolve('/(app)/rides'), { replace: true });
 	}
 
-	const sectionTitle =
-		'font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase';
+	const sectionTitle = 'text-small font-medium text-muted-foreground';
 	const select =
 		'h-11 w-full rounded-lg border border-input bg-surface px-3 text-body outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 </script>
@@ -147,7 +147,7 @@
 		{/if}
 	</dl>
 
-	<section class="flex flex-col gap-3 rounded-lg border bg-card p-3" aria-label="Bike">
+	<section class="flex flex-col gap-3 rounded-xl bg-card p-3" aria-label="Bike">
 		<div class="flex items-center gap-3">
 			<span
 				class="flex size-11 flex-none items-center justify-center rounded-full border text-muted-foreground"
@@ -159,7 +159,7 @@
 				<p class="truncate text-lead font-bold">{bike?.name ?? 'No bike'}</p>
 			</div>
 			{#if !changing}
-				<Button variant="outline" onclick={() => (changing = true)}>
+				<Button variant="tonal" onclick={() => (changing = true)}>
 					<PencilSimpleIcon aria-hidden="true" />
 					{bike === undefined ? 'Assign' : 'Change'}
 				</Button>
@@ -185,14 +185,10 @@
 		Change the bike and the distance moves to its parts.
 	</p>
 	{#if error !== null}
-		<p role="alert" class="text-small text-destructive">{error}</p>
+		<FormError message={error} />
 	{/if}
 
-	<Button
-		variant="outline"
-		onclick={() => void remove()}
-		class="w-fit border-destructive text-destructive hover:text-destructive"
-	>
+	<Button variant="tonal" onclick={() => void remove()} class="w-fit text-destructive">
 		<TrashIcon aria-hidden="true" /> Delete ride
 	</Button>
 </main>

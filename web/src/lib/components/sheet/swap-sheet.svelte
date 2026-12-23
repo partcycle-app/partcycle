@@ -3,14 +3,16 @@
 	the old part goes to stock or is retired. Keeps km and history either way.
 -->
 <script lang="ts">
-	import { ArchiveIcon, ArrowsLeftRightIcon, PackageIcon, WarningIcon } from 'phosphor-svelte';
+	import { ArchiveIcon, ArrowsLeftRightIcon, PackageIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { typeLabel } from '#lib/bike.js';
-	import { StatusIcon } from '#lib/components/status/index.js';
+	import { StatusChip } from '#lib/components/status/index.js';
 	import { formatDistance, formatMonthYear, type UnitSystem } from '#lib/format.js';
 	import { ruleDetail, statusOf, worst, type Status } from '#lib/garage.js';
 	import type { Done } from '#lib/service.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
 
@@ -50,12 +52,10 @@
 	const where = $derived(
 		[
 			bikeName === null ? (subject.mounted ? 'Mounted' : 'In stock') : `On ${bikeName} now`,
-			formatDistance(subject.usage.distance, units),
-			urgent === undefined ? '' : ruleDetail(urgent, units, now)
-		]
-			.filter(Boolean)
-			.join(' · ')
+			`${formatDistance(subject.usage.distance, units)} ridden`
+		].join(', ')
 	);
+	const left = $derived(urgent === undefined ? undefined : ruleDetail(urgent, units, now));
 
 	// svelte-ignore state_referenced_locally
 	let replacement: string | null = $state(stock[0]?.id ?? null);
@@ -94,8 +94,10 @@
 			if (result.data === undefined) {
 				const problem = problemOf(result);
 				failure = problem.detail ?? problem.title;
+				saving = false;
 				return;
 			}
+			// Stays locked while the sheet closes and the page behind it loads.
 			ondone({
 				message:
 					goesTo === 'retired'
@@ -104,55 +106,50 @@
 			});
 		} catch {
 			failure = offline.detail ?? offline.title;
-		} finally {
 			saving = false;
 		}
 	}
 </script>
 
-<form onsubmit={save} class="flex flex-col gap-4.5" novalidate>
-	<div class="flex items-center gap-2.5">
-		<StatusIcon {status} />
-		<p class="min-w-0 flex-1">
-			<span class="block font-semibold">{subject.name}</span>
-			<span class="text-small text-muted-foreground">{where}</span>
-		</p>
-	</div>
+<form onsubmit={save} class="flex flex-col gap-5" novalidate>
+	<p class="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-small text-muted-foreground">
+		{where}<StatusChip {status} label={left} />
+	</p>
 
 	{#if !subject.mounted}
 		<p class="text-muted-foreground">
 			{subject.name} is in stock. Mount it from the bike's part tree instead.
 		</p>
 	{:else}
-		<fieldset class="flex flex-col gap-1.5">
-			<legend
-				class="mb-1.5 font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-			>
-				Replace with · in your stock
+		<fieldset>
+			<legend class="mb-2 px-2 text-small font-medium text-muted-foreground">
+				Replace with, from your stock
 			</legend>
-			{#each stock as part (part.id)}
-				<label
-					class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border bg-card p-4 has-checked:border-primary has-checked:ring-1 has-checked:ring-primary"
-				>
-					<input
-						type="radio"
-						name="replacement"
-						value={part.id}
-						bind:group={replacement}
-						class="size-5 accent-primary"
-					/>
-					<span class="min-w-0 flex-1">
-						<span class="block font-semibold">{part.name}</span>
-						<span class="font-mono text-small text-muted-foreground tabular-nums">
-							{about(part)}
+			<div class="segments">
+				{#each stock as part (part.id)}
+					<label
+						class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 -outline-offset-2 outline-muted-foreground hover:bg-raised has-checked:outline-2"
+					>
+						<input
+							type="radio"
+							name="replacement"
+							value={part.id}
+							bind:group={replacement}
+							class="size-5.5 flex-none accent-foreground"
+						/>
+						<span class="min-w-0 flex-1">
+							<span class="block font-medium">{part.name}</span>
+							<span class="text-small text-muted-foreground">
+								{about(part)}
+							</span>
 						</span>
-					</span>
-				</label>
-			{:else}
-				<p class="rounded-lg border border-dashed border-border-strong p-4 text-muted-foreground">
-					No spare {typeLabel(subject.type).toLowerCase()} in stock. Add one under Parts first.
-				</p>
-			{/each}
+					</label>
+				{:else}
+					<p class="p-4 text-muted-foreground">
+						No spare {typeLabel(subject.type).toLowerCase()} in stock. Add one under Parts first.
+					</p>
+				{/each}
+			</div>
 		</fieldset>
 
 		<div class="flex flex-col gap-1.5">
@@ -171,17 +168,11 @@
 		<WhenField bind:value={when} />
 
 		{#if failure !== null}
-			<p role="alert" class="flex items-start gap-2 text-small text-destructive">
-				<WarningIcon size={16} weight="bold" aria-hidden="true" class="mt-0.5 flex-none" />{failure}
-			</p>
+			<FormError message={failure} />
 		{/if}
 
-		<button
-			type="submit"
-			disabled={saving || replacement === null}
-			class="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-primary text-lead font-semibold text-primary-foreground hover:bg-primary/80 disabled:opacity-50"
-		>
-			<ArrowsLeftRightIcon size={20} aria-hidden="true" />Swap
-		</button>
+		<Button type="submit" size="lg" loading={saving} disabled={replacement === null}>
+			<ArrowsLeftRightIcon aria-hidden="true" />Swap
+		</Button>
 	{/if}
 </form>

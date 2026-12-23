@@ -3,6 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { EnvelopeSimpleIcon, MonitorIcon, MoonIcon, SignOutIcon, SunIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { delayed, Ring } from '#lib/components/loading/index.js';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/theme.js';
 	import type { PageProps } from './$types';
@@ -15,6 +17,7 @@
 	});
 
 	let signingOut = $state(false);
+	const leaving = delayed(() => signingOut);
 	let error = $state<string | null>(null);
 
 	async function signOut(): Promise<void> {
@@ -36,8 +39,7 @@
 		}
 	}
 
-	const sectionTitle =
-		'font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase';
+	const sectionTitle = 'text-small font-medium text-muted-foreground';
 </script>
 
 <svelte:head>
@@ -63,24 +65,29 @@
 
 	<section class="mt-4 flex flex-col gap-2" aria-labelledby="account">
 		<h2 id="account" class={sectionTitle}>Account</h2>
-		<div class="rounded-lg border bg-card">
-			<div class="flex min-h-12 items-center gap-3 border-b px-3">
-				<EnvelopeSimpleIcon size={20} class="text-muted-foreground" aria-hidden="true" />
-				<span class="font-semibold">Email address</span>
+		<div class="segments">
+			<div class="flex items-center gap-3.5 px-4">
+				<EnvelopeSimpleIcon size={24} class="flex-none" aria-hidden="true" />
+				<span class="flex-none font-medium">Email address</span>
 				<span class="ml-auto truncate text-small text-muted-foreground">{data.user.email}</span>
 			</div>
 			<button
 				type="button"
 				onclick={signOut}
 				disabled={signingOut}
-				class="flex min-h-12 w-full items-center gap-3 px-3 text-left hover:bg-accent disabled:opacity-60"
+				aria-busy={signingOut}
+				class="flex w-full items-center gap-3.5 px-4 text-left hover:bg-raised"
 			>
-				<SignOutIcon size={20} class="text-muted-foreground" aria-hidden="true" />
-				<span class="font-semibold">Sign out</span>
+				{#if leaving.current}
+					<Ring class="mx-0.5" />
+				{:else}
+					<SignOutIcon size={24} aria-hidden="true" />
+				{/if}
+				<span class="font-medium">Sign out</span>
 			</button>
 		</div>
 		{#if error !== null}
-			<p role="alert" class="text-small text-destructive">{error}</p>
+			<FormError message={error} />
 		{/if}
 	</section>
 </main>

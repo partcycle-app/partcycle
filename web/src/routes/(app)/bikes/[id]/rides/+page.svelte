@@ -49,7 +49,7 @@
 		No rides on this bike yet.
 	</div>
 {:else}
-	<ul class="rounded-lg border bg-card">
+	<ul class="rounded-xl bg-card">
 		{#each rides as ride (ride.id)}
 			<li class="flex items-center gap-3 border-b p-3 last:border-b-0">
 				<div class="min-w-0 flex-1">
@@ -66,9 +66,7 @@
 		{/each}
 	</ul>
 	{#if next !== null}
-		<Button variant="outline" onclick={() => void loadMore()} disabled={loading}>
-			{loading ? 'Loading…' : 'Load more'}
-		</Button>
+		<Button variant="tonal" onclick={() => void loadMore()} {loading}>Load more</Button>
 	{/if}
 	{#if failure !== null}
 		<p role="alert" class="text-small text-status-soon">{failure}</p>
