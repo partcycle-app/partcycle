@@ -10,6 +10,7 @@ pub mod activities;
 pub mod auth;
 pub mod bikes;
 pub mod catalog;
+pub mod cleanup;
 pub mod components;
 pub mod config;
 pub mod crypto;

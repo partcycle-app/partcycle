@@ -9,7 +9,7 @@ use super::{
 use crate::{crypto::Cipher, error::ApiError};
 
 /// What the server knows to talk to the providers.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Integrations {
     /// Seals tokens and keys. Without it, linking is off altogether.
     pub cipher: Option<Cipher>,

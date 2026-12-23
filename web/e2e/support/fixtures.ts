@@ -32,7 +32,7 @@ async function signIn(email: string): Promise<string> {
 	const session = await anonymous.POST('/v1/sessions', {
 		body: { login_code_id: sent.data.id, code, unit_system: 'metric' }
 	});
-	if (session.data === undefined) {
+	if (typeof session.data?.token !== 'string') {
 		throw new Error(`sign-in failed: ${String(session.response.status)}`);
 	}
 	return session.data.token;

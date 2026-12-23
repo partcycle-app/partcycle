@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { EnvelopeSimpleIcon, MonitorIcon, MoonIcon, SignOutIcon, SunIcon } from 'phosphor-svelte';
+	import {
+		DevicesIcon,
+		EnvelopeSimpleIcon,
+		MonitorIcon,
+		MoonIcon,
+		SignOutIcon,
+		SunIcon
+	} from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { delayed, Ring } from '#lib/components/loading/index.js';
@@ -16,15 +23,17 @@
 		setThemeChoice(theme);
 	});
 
-	let signingOut = $state(false);
-	const leaving = delayed(() => signingOut);
+	/** One session or all of them. */
+	type Sessions = '/v1/sessions/current' | '/v1/sessions';
+	let signingOut = $state<Sessions | null>(null);
+	const leaving = delayed(() => signingOut !== null);
 	let error = $state<string | null>(null);
 
-	async function signOut(): Promise<void> {
-		signingOut = true;
+	async function signOut(path: Sessions): Promise<void> {
+		signingOut = path;
 		error = null;
 		try {
-			const result = await api.DELETE('/v1/sessions/current');
+			const result = await api.DELETE(path);
 			// 401: the session was already gone, which is what we wanted.
 			if (result.response.ok || result.response.status === 401) {
 				await goto(resolve('/sign-in'), { replace: true });
@@ -35,7 +44,7 @@
 		} catch {
 			error = offline.detail ?? offline.title;
 		} finally {
-			signingOut = false;
+			signingOut = null;
 		}
 	}
 
@@ -73,17 +82,31 @@
 			</div>
 			<button
 				type="button"
-				onclick={signOut}
-				disabled={signingOut}
-				aria-busy={signingOut}
+				onclick={() => signOut('/v1/sessions/current')}
+				disabled={signingOut !== null}
+				aria-busy={signingOut === '/v1/sessions/current'}
 				class="flex w-full items-center gap-3.5 px-4 text-left hover:bg-raised"
 			>
-				{#if leaving.current}
+				{#if leaving.current && signingOut === '/v1/sessions/current'}
 					<Ring class="mx-0.5" />
 				{:else}
 					<SignOutIcon size={24} aria-hidden="true" />
 				{/if}
 				<span class="font-medium">Sign out</span>
+			</button>
+			<button
+				type="button"
+				onclick={() => signOut('/v1/sessions')}
+				disabled={signingOut !== null}
+				aria-busy={signingOut === '/v1/sessions'}
+				class="flex w-full items-center gap-3.5 px-4 text-left hover:bg-raised"
+			>
+				{#if leaving.current && signingOut === '/v1/sessions'}
+					<Ring class="mx-0.5" />
+				{:else}
+					<DevicesIcon size={24} aria-hidden="true" />
+				{/if}
+				<span class="font-medium">Sign out on all devices</span>
 			</button>
 		</div>
 		{#if error !== null}

@@ -87,7 +87,5 @@
 		</Button>
 	</form>
 
-	<p class="mt-auto text-center text-small text-muted-foreground">
-		Open source · self-hostable · your data, exportable
-	</p>
+	<p class="mt-auto text-center text-small text-muted-foreground">Open source · self-hostable</p>
 </main>

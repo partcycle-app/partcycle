@@ -35,11 +35,12 @@ export interface paths {
 		put?: never;
 		/**
 		 * Log in with a login code.
-		 * @description Creates the account on first login. The token is returned in the body for
-		 *     apps and set as an HttpOnly cookie for the web.
+		 * @description Creates the account on first login. The token is returned in the body, or
+		 *     set as an HttpOnly cookie if `token_in` says so.
 		 */
 		post: operations['create_session'];
-		delete?: never;
+		/** Log out on all devices: delete all of the user's sessions. */
+		delete: operations['delete_sessions'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -1718,6 +1719,7 @@ export interface components {
 			login_code_id: string;
 			code: string;
 			unit_system?: components['schemas']['UnitSystem'] | null;
+			token_in?: components['schemas']['TokenIn'];
 		};
 		/** @description A new deferral with the rule's state after it. */
 		CreatedDeferral: components['schemas']['Deferral'] & {
@@ -3271,7 +3273,8 @@ export interface components {
 			/** Format: uuid */
 			id: string;
 			user: components['schemas']['User'];
-			token: string;
+			/** @description `null` with `token_in: cookie`. */
+			token?: string | null;
 			/** Format: date-time */
 			expires_at: string;
 		};
@@ -3452,6 +3455,11 @@ export interface components {
 		 * @example 2027-03-01T10:00:00Z
 		 */
 		Timestamp: string;
+		/**
+		 * @description Where a client gets the session token.
+		 * @enum {string}
+		 */
+		TokenIn: 'body' | 'cookie';
 		/**
 		 * @description How distances are shown to the user. The API is always metric; this is
 		 *     for clients' display and for texts the server writes, such as emails.
@@ -3728,7 +3736,7 @@ export interface operations {
 			/** @description Logged in */
 			201: {
 				headers: {
-					/** @description Session cookie */
+					/** @description Session cookie, with `token_in: cookie` */
 					'Set-Cookie'?: string;
 					[name: string]: unknown;
 				};
@@ -3737,6 +3745,42 @@ export interface operations {
 				};
 			};
 			/** @description `invalid_code` or `code_expired` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_sessions: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Logged out everywhere, cookie cleared */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Missing or invalid session */
 			401: {
 				headers: {
 					[name: string]: unknown;

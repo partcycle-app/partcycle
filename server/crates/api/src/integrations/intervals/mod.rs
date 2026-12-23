@@ -23,8 +23,9 @@ use client::{Client, Credentials, OAuthApp};
 
 pub const DEFAULT_BASE_URL: &str = "https://intervals.icu";
 
-/// What the server knows to talk to Intervals.icu.
-#[derive(Debug, Clone)]
+/// What the server knows to talk to Intervals.icu. No `Debug`, as it holds
+/// secrets.
+#[derive(Clone)]
 pub struct Intervals {
     pub client: Client,
     /// Our registered OAuth app; `None`: OAuth linking is off.

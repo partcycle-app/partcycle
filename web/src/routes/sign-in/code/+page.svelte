@@ -60,7 +60,7 @@
 		error = null;
 		try {
 			const result = await api.POST('/v1/sessions', {
-				body: { login_code_id: pending.loginCodeId, code: value }
+				body: { login_code_id: pending.loginCodeId, code: value, token_in: 'cookie' }
 			});
 			if (result.data !== undefined) {
 				clearPendingLogin(sessionStorage);

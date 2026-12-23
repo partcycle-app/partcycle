@@ -9,14 +9,22 @@ use uuid::Uuid;
 use super::{hash::token_hash, store};
 use crate::{AppState, error::ApiError};
 
-/// Name of the session cookie.
-pub const SESSION_COOKIE: &str = "flint_session";
+/// Name of the session cookie. Over HTTPS it has a prefix that makes browsers
+/// accept it only from this very host, not from another subdomain.
+pub fn cookie_name(secure: bool) -> &'static str {
+    if secure {
+        "__Host-flint_session"
+    } else {
+        "flint_session"
+    }
+}
 
 /// The `Set-Cookie` value for a session; `max_age` 0 clears it.
 pub(super) fn session_cookie(token: &str, max_age: i32, secure: bool) -> HeaderValue {
+    let name = cookie_name(secure);
     let secure = if secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
-        "{SESSION_COOKIE}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
+        "{name}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
     ))
     .expect("cookie is valid ASCII")
 }
@@ -38,7 +46,7 @@ fn bearer_token(parts: &Parts) -> Option<&str> {
         .map(str::trim)
 }
 
-fn cookie_token(parts: &Parts) -> Option<&str> {
+fn cookie_token<'p>(parts: &'p Parts, cookie: &str) -> Option<&'p str> {
     parts
         .headers
         .get_all(header::COOKIE)
@@ -46,7 +54,7 @@ fn cookie_token(parts: &Parts) -> Option<&str> {
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, _)| *name == SESSION_COOKIE)
+        .find(|(name, _)| *name == cookie)
         .map(|(_, value)| value)
 }
 
@@ -55,7 +63,7 @@ impl FromRequestParts<AppState> for CurrentUser {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         let token = bearer_token(parts)
-            .or_else(|| cookie_token(parts))
+            .or_else(|| cookie_token(parts, cookie_name(state.cookie_secure)))
             .filter(|t| !t.is_empty())
             .ok_or(ApiError::Unauthenticated)?;
 

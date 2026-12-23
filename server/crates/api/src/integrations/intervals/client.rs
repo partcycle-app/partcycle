@@ -122,8 +122,8 @@ impl Activity {
 pub const ACTIVITY_FIELDS: &str = "id,start_date,type,name,distance,moving_time,elapsed_time,\
 total_elevation_gain,total_elevation_loss,trainer,gear,source,device_name,_note";
 
-/// OAuth app registered with Intervals.icu.
-#[derive(Debug, Clone)]
+/// OAuth app registered with Intervals.icu. No `Debug`, as it holds a secret.
+#[derive(Clone)]
 pub struct OAuthApp {
     pub client_id: String,
     pub client_secret: String,

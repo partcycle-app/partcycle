@@ -5,8 +5,10 @@
 //!    exists, so the endpoint does not reveal registered addresses.
 //! 2. `POST /v1/sessions {login_code_id, code}` checks the code. On success the
 //!    account is created if needed and a session is created. The session token
-//!    is returned in the body (for apps) and as an HttpOnly cookie (for the web).
-//! 3. `DELETE /v1/sessions/current` logs out, `GET /v1/users/me` returns the
+//!    is returned in the body (for apps) or, with `token_in: cookie`, set as an
+//!    HttpOnly cookie that scripts cannot read (for the web).
+//! 3. `DELETE /v1/sessions/current` logs out, `DELETE /v1/sessions` does so on
+//!    all devices. `GET /v1/users/me` returns the
 //!    user and `PATCH /v1/users/me` changes their settings (unit system).
 //!
 //! Requests carry the token as `Authorization: Bearer <token>` or in the cookie.
@@ -21,7 +23,8 @@ mod user;
 
 pub use hash::token_hash;
 pub use http::router;
-pub use session::{CurrentUser, SESSION_COOKIE};
+pub use session::{CurrentUser, cookie_name};
+pub(crate) use store::{delete_expired_sessions, delete_old_codes};
 pub use user::{UnitSystem, User};
 
 /// How long a login code is valid.
@@ -40,3 +43,5 @@ pub const MAX_CODES_PER_CLIENT: i64 = 30;
 pub const MAX_CODES_TOTAL: i64 = 500;
 /// Session lifetime; extended on use, so active devices stay logged in.
 pub const SESSION_TTL_DAYS: i32 = 30;
+/// How often the use of a session is noted at most.
+pub const SESSION_SEEN_EVERY_MINUTES: i32 = 5;

@@ -29,6 +29,9 @@ pub const MIN_DELAY: Duration = Duration::minutes(15);
 /// Latest time ahead of now a notification can be put off to.
 pub const MAX_DELAY: Duration = Duration::days(30);
 
+/// How long the links in a delivered message work.
+pub const LINK_TTL_DAYS: i32 = 60;
+
 /// Why a notification cannot be snoozed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnoozeError {
