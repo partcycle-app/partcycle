@@ -511,7 +511,8 @@ export interface paths {
 		 *     are reported as duplicates and left alone, so uploading the same files
 		 *     again is harmless. Rides that overlap other activities otherwise go to the
 		 *     "to resolve" list (`/v1/activity-conflicts`). Files are parsed and
-		 *     discarded; only the summaries are stored.
+		 *     discarded; only the summaries are stored. A user's uploads are worked one
+		 *     after the other.
 		 */
 		post: operations['import_files'];
 		delete?: never;
@@ -5565,7 +5566,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `payload_too_large`: more than 100 MiB in one upload */
+			/** @description `payload_too_large`: more than 100 MiB, 2000 files or 2 GiB unpacked in one upload */
 			413: {
 				headers: {
 					[name: string]: unknown;

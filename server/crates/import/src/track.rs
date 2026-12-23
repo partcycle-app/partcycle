@@ -1,5 +1,6 @@
 //! GPX and TCX: XML track formats. Distance, moving time, elevation gain and loss
-//! are computed from the track points; TCX lap totals win where present.
+//! are summed up while reading the track points, which are not kept; TCX lap
+//! totals win where present.
 
 use quick_xml::{
     Reader, XmlVersion,
@@ -8,12 +9,16 @@ use quick_xml::{
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::Point;
-use crate::{FileError, Summary, haversine, type_from_text};
+use crate::{FileError, MAX_RIDES_PER_FILE, Summary, haversine, type_from_text};
 
 /// Slower than this between two points counts as standing (m/s, 3.6 km/h).
 const MIN_MOVING_SPEED: f64 = 1.0;
 /// Elevation changes smaller than this are treated as noise (metres).
 const ELEVATION_HYSTERESIS: f64 = 3.0;
+/// Elements nested deeper than this are not a track file.
+const MAX_DEPTH: usize = 64;
+/// Attributes looked at per element.
+const MAX_ATTRIBUTES: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -48,89 +53,84 @@ struct TrackPoint {
 }
 
 /// Totals over track segments; points of different segments are not joined.
+/// Each point is counted and dropped once the next one starts.
 #[derive(Debug, Default)]
 struct Track {
-    segments: Vec<Vec<TrackPoint>>,
+    /// The point being read.
+    current: Option<TrackPoint>,
+    any_point: bool,
+    /// The last point with a position in this segment, and its time.
+    previous: Option<(Point, Option<OffsetDateTime>)>,
+    /// The elevation the next climb or descent in this segment counts from.
+    reference: Option<f64>,
+    first_time: Option<OffsetDateTime>,
+    last_time: Option<OffsetDateTime>,
+    start: Option<Point>,
+    /// Metres.
+    distance: f64,
+    /// Seconds.
+    moving_time: f64,
+    /// Metres climbed and descended, if any point has an elevation.
+    elevation: Option<(f64, f64)>,
 }
 
 impl Track {
     fn new_segment(&mut self) {
-        self.segments.push(Vec::new());
+        self.finish_point();
+        self.previous = None;
+        self.reference = None;
     }
 
     fn push(&mut self, p: TrackPoint) {
-        match self.segments.last_mut() {
-            Some(segment) => segment.push(p),
-            None => self.segments.push(vec![p]),
-        }
+        self.finish_point();
+        self.any_point = true;
+        self.current = Some(p);
     }
 
     fn last_mut(&mut self) -> Option<&mut TrackPoint> {
-        self.segments.last_mut()?.last_mut()
+        self.current.as_mut()
     }
 
-    fn points(&self) -> impl Iterator<Item = &TrackPoint> {
-        self.segments.iter().flatten()
-    }
-
-    fn first_time(&self) -> Option<OffsetDateTime> {
-        self.points().filter_map(|p| p.time).min()
-    }
-
-    fn last_time(&self) -> Option<OffsetDateTime> {
-        self.points().filter_map(|p| p.time).max()
-    }
-
-    fn start(&self) -> Option<Point> {
-        self.points().find_map(|p| p.pos)
-    }
-
-    /// Distance and moving time in metres and seconds.
-    fn distance_and_moving_time(&self) -> (f64, f64) {
-        let (mut distance, mut moving) = (0.0, 0.0);
-        for segment in &self.segments {
-            let positioned: Vec<_> = segment
-                .iter()
-                .filter_map(|p| Some((p.pos?, p.time)))
-                .collect();
-            for &[(pos_a, time_a), (pos_b, time_b)] in positioned.array_windows() {
-                let d = haversine(pos_a, pos_b);
-                distance += d;
-                if let (Some(a), Some(b)) = (time_a, time_b) {
-                    let dt = (b - a).as_seconds_f64();
-                    if dt > 0.0 && d / dt >= MIN_MOVING_SPEED {
-                        moving += dt;
-                    }
-                }
+    /// Counts the point being read; nothing changes it any more.
+    fn finish_point(&mut self) {
+        let Some(p) = self.current.take() else { return };
+        if let Some(time) = p.time {
+            self.first_time = Some(self.first_time.map_or(time, |t| t.min(time)));
+            self.last_time = Some(self.last_time.map_or(time, |t| t.max(time)));
+        }
+        if let Some(pos) = p.pos {
+            self.start.get_or_insert(pos);
+            if let Some((from, since)) = self.previous.replace((pos, p.time)) {
+                self.count_leg(haversine(from, pos), since, p.time);
             }
         }
-        (distance, moving)
+        if let Some(ele) = p.ele {
+            self.count_elevation(ele);
+        }
     }
 
-    /// Sums of climbs and descents, ignoring wiggles below
+    /// Adds the way between two points of a segment.
+    fn count_leg(&mut self, d: f64, from: Option<OffsetDateTime>, to: Option<OffsetDateTime>) {
+        self.distance += d;
+        if let (Some(from), Some(to)) = (from, to) {
+            let dt = (to - from).as_seconds_f64();
+            if dt > 0.0 && d / dt >= MIN_MOVING_SPEED {
+                self.moving_time += dt;
+            }
+        }
+    }
+
+    /// Adds to the climbs or descents, ignoring wiggles below
     /// [`ELEVATION_HYSTERESIS`].
-    fn elevation(&self) -> Option<(f64, f64)> {
-        let (mut gain, mut loss) = (0.0, 0.0);
-        let mut any = false;
-        for segment in &self.segments {
-            let mut reference: Option<f64> = None;
-            for ele in segment.iter().filter_map(|p| p.ele) {
-                any = true;
-                match reference {
-                    None => reference = Some(ele),
-                    Some(r) if ele >= r + ELEVATION_HYSTERESIS => {
-                        gain += ele - r;
-                        reference = Some(ele);
-                    }
-                    Some(r) if ele <= r - ELEVATION_HYSTERESIS => {
-                        loss += r - ele;
-                        reference = Some(ele);
-                    }
-                    Some(_) => {}
-                }
-            }
+    fn count_elevation(&mut self, ele: f64) {
+        let (gain, loss) = self.elevation.get_or_insert_default();
+        match self.reference {
+            Some(r) if ele >= r + ELEVATION_HYSTERESIS => *gain += ele - r,
+            Some(r) if ele <= r - ELEVATION_HYSTERESIS => *loss += r - ele,
+            Some(_) => return,
+            None => {}
         }
-        any.then_some((gain, loss))
+        self.reference = Some(ele);
     }
 }
 
@@ -143,9 +143,9 @@ struct Walker<'a> {
     close_next: bool,
 }
 
-enum Step {
-    /// An element opened, with its attributes (local names).
-    Open(Vec<(String, String)>),
+enum Step<'a> {
+    /// An element opened; [`attr`] reads its attributes.
+    Open(BytesStart<'a>),
     /// An element closed: `here()` still names it and `text` holds its text.
     Close,
     Eof,
@@ -174,23 +174,16 @@ impl<'a> Walker<'a> {
         (name, parent)
     }
 
-    fn attributes(e: &BytesStart<'_>) -> Vec<(String, String)> {
-        e.attributes()
-            .flatten()
-            .filter_map(|a| {
-                let value = a.normalized_value(XmlVersion::Implicit1_0).ok()?;
-                Some((a.key.local_name().as_ref().to_owned(), value.into_owned()))
-            })
-            .collect()
-    }
-
-    fn open(&mut self, e: &BytesStart<'_>) -> Step {
+    fn open(&mut self, e: BytesStart<'a>) -> Result<Step<'a>, FileError> {
+        if self.path.len() >= MAX_DEPTH {
+            return Err(FileError::Invalid);
+        }
         self.path.push(e.local_name().as_ref().to_owned());
         self.text.clear();
-        Step::Open(Self::attributes(e))
+        Ok(Step::Open(e))
     }
 
-    fn next(&mut self) -> Result<Step, FileError> {
+    fn next(&mut self) -> Result<Step<'a>, FileError> {
         if self.pop_next {
             self.path.pop();
             self.pop_next = false;
@@ -202,10 +195,10 @@ impl<'a> Walker<'a> {
         }
         loop {
             match self.reader.read_event().map_err(|_| FileError::Invalid)? {
-                Event::Start(e) => return Ok(self.open(&e)),
+                Event::Start(e) => return self.open(e),
                 Event::Empty(e) => {
                     self.close_next = true;
-                    return Ok(self.open(&e));
+                    return self.open(e);
                 }
                 Event::Text(t) => self.text.push_str(&t.xml10_content()),
                 Event::CData(t) => self.text.push_str(&t),
@@ -234,11 +227,15 @@ impl<'a> Walker<'a> {
     }
 }
 
-fn attr<'v>(attrs: &'v [(String, String)], name: &str) -> Option<&'v str> {
-    attrs
-        .iter()
-        .find(|(k, _)| k == name)
-        .map(|(_, v)| v.as_str())
+/// The attribute with this local name among the first [`MAX_ATTRIBUTES`].
+fn attr(e: &BytesStart<'_>, name: &str) -> Option<String> {
+    e.attributes()
+        .with_checks(false)
+        .flatten()
+        .take(MAX_ATTRIBUTES)
+        .find(|a| a.key.local_name().as_ref() == name)
+        .and_then(|a| a.normalized_value(XmlVersion::Implicit1_0).ok())
+        .map(std::borrow::Cow::into_owned)
 }
 
 fn number(raw: &str) -> Option<f64> {
@@ -261,28 +258,26 @@ fn point(lat: Option<f64>, lon: Option<f64>) -> Option<Point> {
 fn summary(
     track: &Track,
     fallback_start: Option<OffsetDateTime>,
-    totals: Option<(f64, f64)>,
+    (distance, moving_time): (f64, f64),
     sport: Option<&str>,
     name: Option<String>,
 ) -> Result<Summary, FileError> {
     let started_at = track
-        .first_time()
+        .first_time
         .or(fallback_start)
         .ok_or(FileError::NoTimestamps)?;
-    let (distance, moving_time) = totals.unwrap_or_else(|| track.distance_and_moving_time());
     let elapsed_time = track
-        .last_time()
+        .last_time
         .map_or(0.0, |end| (end - started_at).as_seconds_f64())
         .max(moving_time);
-    let elevation = track.elevation();
     Ok(Summary {
         started_at,
         elapsed_time,
         distance,
         moving_time,
-        elevation_gain: elevation.map(|(gain, _)| gain),
-        elevation_loss: elevation.map(|(_, loss)| loss),
-        start: track.start(),
+        elevation_gain: track.elevation.map(|(gain, _)| gain),
+        elevation_loss: track.elevation.map(|(_, loss)| loss),
+        start: track.start,
         r#type: type_from_text(sport.unwrap_or("")),
         name,
     })
@@ -296,13 +291,13 @@ pub fn parse_gpx(text: &str) -> Result<Summary, FileError> {
     let mut saw_root = false;
     loop {
         match w.next()? {
-            Step::Open(attrs) => match w.here().0 {
+            Step::Open(e) => match w.here().0 {
                 "gpx" => saw_root = true,
                 "trkseg" => track.new_segment(),
                 "trkpt" => track.push(TrackPoint {
                     pos: point(
-                        attr(&attrs, "lat").and_then(number),
-                        attr(&attrs, "lon").and_then(number),
+                        attr(&e, "lat").as_deref().and_then(number),
+                        attr(&e, "lon").as_deref().and_then(number),
                     ),
                     ..TrackPoint::default()
                 }),
@@ -330,13 +325,14 @@ pub fn parse_gpx(text: &str) -> Result<Summary, FileError> {
             Step::Eof => break,
         }
     }
-    if !saw_root || track.points().next().is_none() {
+    track.finish_point();
+    if !saw_root || !track.any_point {
         return Err(FileError::Invalid);
     }
     summary(
         &track,
         meta_time,
-        None,
+        (track.distance, track.moving_time),
         sport.as_deref(),
         name.or(meta_name),
     )
@@ -358,10 +354,10 @@ pub fn parse_tcx(text: &str) -> Result<Vec<Summary>, FileError> {
     let mut current: Option<TcxActivity> = None;
     loop {
         match w.next()? {
-            Step::Open(attrs) => match w.here().0 {
+            Step::Open(e) => match w.here().0 {
                 "Activity" => {
                     current = Some(TcxActivity {
-                        sport: attr(&attrs, "Sport").map(str::to_owned),
+                        sport: attr(&e, "Sport"),
                         ..TcxActivity::default()
                     });
                 }
@@ -421,18 +417,25 @@ pub fn parse_tcx(text: &str) -> Result<Vec<Summary>, FileError> {
                         }
                     }
                     ("Activity", _) => {
-                        let Some(a) = current.take() else { continue };
-                        let totals = (a.lap_time > 0.0 || a.lap_distance > 0.0).then(|| {
-                            let (distance, moving) = a.track.distance_and_moving_time();
-                            (
-                                if a.lap_distance > 0.0 {
-                                    a.lap_distance
-                                } else {
-                                    distance
-                                },
-                                if a.lap_time > 0.0 { a.lap_time } else { moving },
-                            )
-                        });
+                        let Some(mut a) = current.take() else {
+                            continue;
+                        };
+                        if done.len() >= MAX_RIDES_PER_FILE {
+                            return Err(FileError::TooLarge);
+                        }
+                        a.track.finish_point();
+                        let totals = (
+                            if a.lap_distance > 0.0 {
+                                a.lap_distance
+                            } else {
+                                a.track.distance
+                            },
+                            if a.lap_time > 0.0 {
+                                a.lap_time
+                            } else {
+                                a.track.moving_time
+                            },
+                        );
                         done.push(summary(
                             &a.track,
                             a.id_time,
@@ -498,17 +501,19 @@ mod tests {
             ele: Some(ele),
             ..TrackPoint::default()
         };
-        let track = Track {
-            segments: vec![
-                [100.0, 110.0, 108.0, 95.0, 96.5, 90.0]
-                    .into_iter()
-                    .map(point)
-                    .collect(),
-            ],
-        };
+        let mut track = Track::default();
+        for ele in [100.0, 110.0, 108.0, 95.0, 96.5, 90.0] {
+            track.push(point(ele));
+        }
+        track.finish_point();
         // Up 10, down 20 (108 and 96.5 are noise).
-        assert_eq!(track.elevation(), Some((10.0, 20.0)));
-        assert_eq!(Track::default().elevation(), None);
+        assert_eq!(track.elevation, Some((10.0, 20.0)));
+        // A new segment does not continue the last one.
+        track.new_segment();
+        track.push(point(500.0));
+        track.finish_point();
+        assert_eq!(track.elevation, Some((10.0, 20.0)));
+        assert_eq!(Track::default().elevation, None);
     }
 
     #[test]
@@ -592,6 +597,21 @@ mod tests {
         // No track points: the start comes from <Id>.
         assert_eq!(all[1].started_at, datetime!(2027-03-02 10:00:00 UTC));
         assert_eq!(all[1].r#type, None);
+    }
+
+    #[test]
+    fn limits_rides_and_nesting() {
+        let tcx = |n| {
+            let ride = "<Activity><Id>2027-03-01T10:00:00Z</Id></Activity>".repeat(n);
+            format!("<TrainingCenterDatabase>{ride}</TrainingCenterDatabase>")
+        };
+        assert_eq!(parse_tcx(&tcx(MAX_RIDES_PER_FILE)).unwrap().len(), 100);
+        assert_eq!(
+            parse_tcx(&tcx(MAX_RIDES_PER_FILE + 1)).unwrap_err(),
+            FileError::TooLarge
+        );
+        let nested = format!("<gpx>{}{}</gpx>", "<a>".repeat(64), "</a>".repeat(64));
+        assert_eq!(parse_gpx(&nested).unwrap_err(), FileError::Invalid);
     }
 
     #[test]

@@ -57,6 +57,7 @@ pub struct AppState {
     /// Inserts background jobs.
     pub jobs: riverqueue::Client,
     pub imports: std::sync::Arc<config::ImportConfig>,
+    pub uploads: activities::upload::UploadSlots,
     /// Linking accounts at providers (Intervals.icu) and reading rides from there.
     pub integrations: std::sync::Arc<integrations::Integrations>,
 }
@@ -103,6 +104,7 @@ impl AppState {
             mailer,
             cookie_secure,
             imports,
+            uploads: activities::upload::UploadSlots::default(),
             integrations,
         })
     }

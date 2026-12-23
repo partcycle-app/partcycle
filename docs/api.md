@@ -616,8 +616,10 @@ others:
 ### Importing files
 
 `POST /v1/activities/import` takes `multipart/form-data` with one `files`
-part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`), up to 100 MiB per
-request. The format is detected from the content, not the name. Optional parts:
+part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`). A request
+holds up to 100 MiB, 2000 files and 2 GiB unpacked (`413` beyond that); a file
+up to 64 MiB unpacked and 100 rides (`file_too_large`). A user's uploads are
+worked one after the other. The format is detected from the content, not the name. Optional parts:
 `bike_id` puts every ride of the upload on that bike, `unassigned=true` leaves
 them without one; otherwise they go to the default bike.
 
