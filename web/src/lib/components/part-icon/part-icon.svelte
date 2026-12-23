@@ -1,6 +1,6 @@
 <!--
 	Our own icons for part types. The shapes are those of design/icons/ (a test
-	compares them); a bike and types without a shape of their own get the closest one.
+	compares them); a bike has a general one.
 -->
 <script lang="ts">
 	import { BicycleIcon } from 'phosphor-svelte';
@@ -68,6 +68,13 @@
 			<path
 				d="M12 9.4C12 7 13 5 14.8 3.6M14.5 11.2c2.3-.7 4.5-.4 6.2.9M13.5 14.1c1.3 1.9 1.8 4 1.3 6.1M10.5 14.1c-1.5 1.9-3.4 2.9-5.6 2.9M9.5 11.2C7.2 10.5 5.6 9 4.9 7"
 			/>
+		{:else if icon === 'shock'}
+			<g transform="rotate(45 12 12)">
+				<circle cx="12" cy="1.4" r="2.1" />
+				<circle cx="12" cy="22.6" r="2.1" />
+				<rect x="8.2" y="5.6" width="7.6" height="9" rx="1.6" />
+				<path d="M12 3.5V5.6M12 14.6V20.5M8.2 9.2H15.8M9.6 17.6H14.4" />
+			</g>
 		{:else if icon === 'tire'}
 			<path d="M3.5 20.5C3.5 11.1 11.1 3.5 20.5 3.5" />
 			<path d="M10.5 20.5c0-5.5 4.5-10 10-10" />

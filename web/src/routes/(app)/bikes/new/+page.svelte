@@ -8,12 +8,8 @@
 	import { resolve } from '$app/paths';
 	import { ArrowRightIcon, CaretLeftIcon, CheckIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
-	import FullSuspension from '#lib/components/bike/drawings/full-suspension.svelte';
-	import Gravel from '#lib/components/bike/drawings/gravel.svelte';
-	import Hardtail from '#lib/components/bike/drawings/hardtail.svelte';
-	import Road from '#lib/components/bike/drawings/road.svelte';
-	import { view } from '#lib/components/bike/layout.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -206,24 +202,7 @@
 								onchange={() => (picked = option.id)}
 								class="sr-only"
 							/>
-							<svg
-								viewBox={`${String(view.x)} ${String(view.y)} ${String(view.width)} ${String(view.height)}`}
-								fill="none"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								class="h-auto w-full rounded-md border bg-background"
-								aria-hidden="true"
-							>
-								{#if option.bike_type === 'road'}
-									<Road />
-								{:else if option.bike_type === 'hardtail'}
-									<Hardtail />
-								{:else if option.bike_type === 'full_suspension'}
-									<FullSuspension />
-								{:else}
-									<Gravel />
-								{/if}
-							</svg>
+							<BikeDrawing drawing={option.bike_type} parts={[]} />
 							<span class="font-semibold">{option.name}</span>
 							<span class="-mt-2 text-small text-muted-foreground">
 								{option.parts.filter((p) => !p.optional).length} parts

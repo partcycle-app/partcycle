@@ -119,29 +119,24 @@ export interface PartGroup {
 	open: boolean;
 }
 
-export type MarkerTarget = { part: string } | { group: GroupKey };
-
-export interface Marker {
-	/** Anchor name on the drawing, see drawings.ts. */
-	anchor: Anchor;
-	status: Status;
-	/** Pill text for Soon and Due: "Chain due", "Tire soon +1". */
-	text: string;
-	/** "Chain B: due, wax", read out instead of the pill. */
-	label: string;
-	target: MarkerTarget;
-}
-
-export type Anchor =
+/** Parts the drawing can show, see components/bike/shapes.ts. */
+export type DrawnPart =
 	| 'chain'
+	| 'cassette'
 	| 'bottom_bracket'
 	| 'headset'
+	| 'fork'
+	| 'rear_shock'
 	| 'pads_front'
 	| 'pads_rear'
-	| 'front_wheel'
-	| 'rear_wheel'
-	| 'fork'
-	| 'rear_shock';
+	| `${'front' | 'rear'}_${'tire' | 'wheel' | 'rotor' | 'hub'}`;
+
+/** A part and where the drawing shows it. */
+export interface PartOnBike {
+	id: string;
+	drawn: DrawnPart;
+	status: Status;
+}
 
 /** A group header (no `part`) or a part row in the part tree. */
 export interface TreeTarget {
@@ -151,7 +146,8 @@ export interface TreeTarget {
 
 export interface BikeOverview {
 	groups: PartGroup[];
-	markers: Marker[];
+	/** What the drawing can light up. */
+	drawn: PartOnBike[];
 	parts: number;
 }
 
@@ -269,7 +265,7 @@ export function buildSubtree(
 
 /**
  * Builds the bike overview: the part tree in groups (urgent groups first,
- * urgent parts first within a group) and the markers on the drawing.
+ * urgent parts first within a group) and where the drawing shows each part.
  * `rules` may contain rules of other bikes; they are ignored.
  */
 export function buildOverview(
@@ -282,7 +278,7 @@ export function buildOverview(
 
 	const rowsByGroup = new Map<GroupKey, PartRow[]>();
 	const summaries = new Map<GroupKey, string>();
-	const markers: Marker[] = [];
+	const drawn: PartOnBike[] = [];
 	let parts = 0;
 
 	/**
@@ -296,6 +292,10 @@ export function buildOverview(
 		rows.push(own);
 		rowsByGroup.set(key, rows);
 		parts += 1;
+		const place = drawnAs(node.type, slot, key);
+		if (place !== null) {
+			drawn.push({ id: node.id, drawn: place, status: own.status });
+		}
 		for (const child of node.components) {
 			const childSlot = child.mount?.slot ?? '';
 			if (childSlot === 'front_wheel' || childSlot === 'rear_wheel') {
@@ -315,10 +315,7 @@ export function buildOverview(
 		if (key === 'front_wheel' || key === 'rear_wheel') {
 			summaries.set(key, node.name);
 		}
-		const own = add(node, key);
-		if (isAnchor(slot) && slot !== 'front_wheel' && slot !== 'rear_wheel' && own.serviceable) {
-			markers.push(partMarker(slot, own));
-		}
+		add(node, key);
 	}
 
 	// Rules on the bike itself (e.g. bleeding brakes) sit in the frame group.
@@ -352,9 +349,6 @@ export function buildOverview(
 			open: status !== 'ok'
 		};
 		groups.push(group);
-		if (key === 'front_wheel' || key === 'rear_wheel') {
-			markers.push(groupMarker(key, group));
-		}
 	}
 
 	const order = new Map(groupOrder.map((key, i) => [key, i]));
@@ -362,71 +356,36 @@ export function buildOverview(
 		(a, b) => rank[b.status] - rank[a.status] || (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0)
 	);
 
-	return { groups, markers, parts };
+	return { groups, drawn, parts };
 }
 
-const anchors = new Set<string>([
-	'chain',
-	'bottom_bracket',
-	'headset',
-	'pads_front',
-	'pads_rear',
-	'front_wheel',
-	'rear_wheel',
-	'fork',
-	'rear_shock'
-]);
-
-function isAnchor(slot: string): slot is Anchor {
-	return anchors.has(slot);
-}
-
-const statusWords: Record<Status, string> = { ok: 'OK', soon: 'soon', due: 'due' };
-
-/** Short name for a pill: "Chain", "Pads" ("Brake pads" is too long). */
-function pillName(label: string): string {
-	return label.replace(/^Brake pads/, 'Pads').replace(/, .*$/, '');
-}
-
-function partMarker(anchor: Anchor, row: PartRow): Marker {
-	const action =
-		row.kind === null || row.status === 'ok' ? '' : `, ${ruleAction(row.kind).toLowerCase()}`;
-	return {
-		anchor,
-		status: row.status,
-		text: `${pillName(row.label)} ${statusWords[row.status]}`,
-		label: `${row.name}: ${statusWords[row.status]}${action}`,
-		target: { part: row.id }
-	};
-}
-
-function groupMarker(key: 'front_wheel' | 'rear_wheel', group: PartGroup): Marker {
-	const urgent = group.rows.filter((r) => r.status !== 'ok');
-	const first = urgent[0];
-	if (first === undefined) {
-		return {
-			anchor: key,
-			status: 'ok',
-			text: `${group.label} OK`,
-			label: `${group.label}: OK`,
-			target: { group: key }
-		};
+/** Where the drawing shows a part, `null` for what it leaves out. */
+function drawnAs(type: ComponentType, slot: string | null, group: GroupKey): DrawnPart | null {
+	const side = group === 'front_wheel' ? 'front' : 'rear';
+	switch (type) {
+		case 'chain':
+		case 'cassette':
+		case 'bottom_bracket':
+		case 'headset':
+		case 'fork':
+		case 'rear_shock':
+			return type;
+		case 'pads':
+			return slot === 'pads_front' ? 'pads_front' : 'pads_rear';
+		case 'front_wheel':
+		case 'rear_wheel':
+			return type;
+		case 'tire':
+		case 'rotor':
+			return `${side}_${type}`;
+		case 'freehub':
+			return 'rear_hub';
+		case 'bearing':
+			// Only the bearings in a hub; others have no place of their own.
+			return group === 'front_wheel' || group === 'rear_wheel' ? `${side}_hub` : null;
+		case 'bike':
+			return null;
 	}
-	const more = urgent.length - 1;
-	const name = pillName(first.label);
-	return {
-		anchor: key,
-		status: group.status,
-		text:
-			more > 0
-				? `${name} ${statusWords[first.status]} +${String(more)}`
-				: `${name} ${statusWords[first.status]}`,
-		label:
-			`${group.label}: ${name.toLowerCase()} ${statusWords[first.status]}` +
-			(more > 0 ? ` and ${String(more)} more ${more === 1 ? 'part' : 'parts'}` : '') +
-			'. Jumps to it in the parts list',
-		target: { group: key }
-	};
 }
 
 /** Where a part sits in the tree, `null` for a part that isn't on the bike. */
@@ -439,36 +398,14 @@ export function findPart(groups: PartGroup[], id: string): TreeTarget | null {
 	return null;
 }
 
-/**
- * Markers on the drawing that stand for a tree target: the part's own
- * marker, or the wheel marker for anything on a wheel. A group header
- * lights up every marker of its parts.
- */
-export function markersOf(overview: BikeOverview, target: TreeTarget | null): Set<Anchor> {
-	const out = new Set<Anchor>();
+/** The parts a tree target stands for: one part, or all of a group from its header. */
+export function partsOf(groups: PartGroup[], target: TreeTarget | null): Set<string> {
 	if (target === null) {
-		return out;
+		return new Set();
 	}
-	const group = overview.groups.find((g) => g.key === target.group);
-	const parts = new Set(
-		target.part === undefined ? (group?.rows.map((r) => r.id) ?? []) : [target.part]
-	);
-	for (const marker of overview.markers) {
-		const hit =
-			'part' in marker.target
-				? parts.has(marker.target.part)
-				: marker.target.group === target.group;
-		if (hit) {
-			out.add(marker.anchor);
-		}
+	if (target.part !== undefined) {
+		return new Set([target.part]);
 	}
-	return out;
-}
-
-/** The tree target a marker stands for: its part, or the wheel's group. */
-export function targetOf(overview: BikeOverview, marker: Marker): TreeTarget | null {
-	if ('group' in marker.target) {
-		return { group: marker.target.group };
-	}
-	return findPart(overview.groups, marker.target.part);
+	const group = groups.find((g) => g.key === target.group);
+	return new Set(group?.rows.map((r) => r.id));
 }

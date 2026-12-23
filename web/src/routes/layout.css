@@ -44,10 +44,6 @@
 	 * drops them when it moves to the new components (docs/design-system.md,
 	 * "Moving the web app over"); the block goes with the last one.
 	 */
-	--token-color-illustration-wheel: var(--token-color-illustration-component);
-	--token-color-illustration-detail: var(--token-color-illustration-component);
-	--token-color-illustration-leader: var(--token-color-illustration-frame);
-	--token-color-illustration-ground: var(--token-color-background);
 	--token-color-status-ok-fg: var(--token-color-muted);
 	--token-color-status-ok-bg: var(--token-color-surface);
 	--token-color-status-ok-border: var(--token-color-border-strong);
