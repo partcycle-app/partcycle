@@ -112,7 +112,8 @@ export function ruleAction(kind: ServiceKind): string {
 	return taskTitle(kind, null);
 }
 
-const logLabels: Record<Exclude<ServiceKind, 'replace'>, string> = {
+/** Buttons say what they record. */
+export const logLabels: Record<Exclude<ServiceKind, 'replace'> | 'measure', string> = {
 	wax: 'Log wax',
 	lube: 'Log lube',
 	clean: 'Log cleaning',
@@ -126,7 +127,8 @@ const logLabels: Record<Exclude<ServiceKind, 'replace'>, string> = {
 	overhaul: 'Log overhaul',
 	lower_leg_service: 'Log service',
 	air_can_service: 'Log service',
-	damper_service: 'Log service'
+	damper_service: 'Log service',
+	measure: 'Log measurement'
 };
 
 /** Measuring settles some rules (chain, rotor), a new part others, a service the rest. */

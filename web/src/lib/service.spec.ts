@@ -135,17 +135,17 @@ describe('push back', () => {
 	it('offers presets in the unit of the limiting interval', () => {
 		const km = rule({ interval_distance: 400_000 });
 		expect(deferralPresets(km, 'metric').map((p) => p.label)).toEqual([
-			'+100 km',
-			'+250 km',
-			'+500 km'
+			'100 km',
+			'250 km',
+			'500 km'
 		]);
 		expect(deferralPresets(km, 'imperial')[0]?.amount).toBe(160_934);
 
 		const days = rule({ kind: 'sealant_refresh', interval_days: 90, push_back_unit: 'days' });
 		expect(deferralPresets(days, 'metric').map((p) => p.label)).toEqual([
-			'+1 week',
-			'+2 weeks',
-			'+1 month'
+			'1 week',
+			'2 weeks',
+			'1 month'
 		]);
 		expect(deferralBody(days, 14)).toEqual({ extend_days: 14 });
 	});
@@ -157,9 +157,9 @@ describe('push back', () => {
 		);
 		expect(deferralBudget(brakes)).toBe(30);
 		expect(deferralPresets(brakes, 'metric').map((p) => [p.label, p.disabled])).toEqual([
-			['+2 weeks', false],
-			['+1 month', false],
-			['+3 months', true]
+			['2 weeks', false],
+			['1 month', false],
+			['3 months', true]
 		]);
 		expect(deferralBudget(rule({ interval_distance: 1000 }))).toBeNull();
 	});
@@ -175,9 +175,9 @@ describe('push back', () => {
 		});
 
 		const ahead = rule({ interval_distance: 400_000 }, { remaining_distance: 50_000 });
-		expect(nextDue(ahead, 250_000, 'metric', now)).toEqual({ value: '~300 km', detail: 'left' });
+		expect(nextDue(ahead, 250_000, 'metric', now)).toEqual({ value: '300 km', detail: 'left' });
 		const late = rule({ interval_distance: 400_000 }, { remaining_distance: -20_000 });
-		expect(nextDue(late, 100_000, 'metric', now).value).toBe('~100 km');
+		expect(nextDue(late, 100_000, 'metric', now).value).toBe('100 km');
 	});
 
 	it('converts custom amounts to API units', () => {
