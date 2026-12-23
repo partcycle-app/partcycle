@@ -13,8 +13,10 @@
 //! - `http`, [`store`]: rides one by one.
 //! - [`upload`]: rides from FIT, GPX and TCX files.
 //! - [`conflicts`]: imported rides that overlap others and wait for the user.
+//! - [`effects`]: what a ride did to the parts of its bike.
 
 pub mod conflicts;
+pub mod effects;
 mod http;
 pub mod store;
 pub mod upload;
@@ -27,4 +29,5 @@ pub fn router() -> OpenApiRouter<AppState> {
     http::router()
         .merge(upload::router())
         .merge(conflicts::router())
+        .merge(effects::router())
 }

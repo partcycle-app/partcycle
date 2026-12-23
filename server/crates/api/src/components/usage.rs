@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use sqlx::{AssertSqlSafe, PgExecutor};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
@@ -95,4 +96,71 @@ pub async fn for_components<'e>(
     .fetch_all(db)
     .await?;
     Ok(rows_to_map(rows))
+}
+
+/// A component and the time its usage counts from.
+#[derive(Debug, Clone, Copy)]
+pub struct Span {
+    pub component_id: Uuid,
+    /// `None`: since ever, with the component's initial values.
+    pub from: Option<OffsetDateTime>,
+}
+
+/// Usage of each span by the activities that started before `until`, in the
+/// order of `spans`. The path walk is the one of `USAGE_SQL`, bounded by
+/// the span.
+pub async fn within<'e>(
+    db: impl PgExecutor<'e>,
+    spans: &[Span],
+    until: OffsetDateTime,
+) -> sqlx::Result<Vec<Usage>> {
+    let ids: Vec<Uuid> = spans.iter().map(|s| s.component_id).collect();
+    let from: Vec<Option<OffsetDateTime>> = spans.iter().map(|s| s.from).collect();
+    let rows: Vec<(i64, i64)> = sqlx::query_as(
+        "WITH RECURSIVE span AS (
+             SELECT * FROM unnest($1::uuid[], $2::timestamptz[])
+                 WITH ORDINALITY AS s (component_id, since, nr)
+         ),
+         path (nr, ancestor_id, valid) AS (
+             SELECT s.nr, s.component_id, tstzrange(s.since, $3) FROM span s
+             -- An empty range has no bounds, it would count everything.
+             WHERE s.since IS NULL OR s.since < $3
+           UNION ALL
+             SELECT p.nr, m.parent_id, p.valid * tstzrange(m.mounted_at, m.unmounted_at)
+             FROM path p
+             JOIN mount m ON m.child_id = p.ancestor_id
+             WHERE p.valid && tstzrange(m.mounted_at, m.unmounted_at)
+         ) CYCLE ancestor_id SET is_cycle USING visited
+         SELECT CASE WHEN s.since IS NULL THEN c.initial_distance ELSE 0 END
+                    + COALESCE(SUM(a.distance), 0)::bigint,
+                CASE WHEN s.since IS NULL THEN c.initial_moving_time ELSE 0 END
+                    + COALESCE(SUM(a.moving_time), 0)::bigint
+         FROM span s
+         JOIN component c ON c.id = s.component_id
+         JOIN component_type t ON t.key = c.type
+         LEFT JOIN path p ON p.nr = s.nr AND NOT p.is_cycle
+         LEFT JOIN LATERAL (
+             SELECT SUM(a.distance) AS distance, SUM(a.moving_time) AS moving_time
+             FROM activity a
+             WHERE a.bike_id = p.ancestor_id
+               -- `p.valid @> a.started_at`, written so that it can use the index.
+               AND a.started_at >= COALESCE(lower(p.valid), '-infinity')
+               AND a.started_at < upper(p.valid)
+               AND a.type = ANY (t.counted_activity_types)
+         ) a ON true
+         GROUP BY s.nr, s.since, c.id
+         ORDER BY s.nr",
+    )
+    .bind(&ids)
+    .bind(&from)
+    .bind(until)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(distance, moving_time)| Usage {
+            distance,
+            moving_time,
+        })
+        .collect())
 }

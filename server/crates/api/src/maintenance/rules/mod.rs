@@ -10,6 +10,7 @@
 //! due point back for the current cycle (see [`crate::maintenance::deferrals`]); the
 //! extensions are added to the intervals until the next service.
 
+pub(crate) mod as_of;
 mod http;
 pub mod store;
 pub mod templates;
