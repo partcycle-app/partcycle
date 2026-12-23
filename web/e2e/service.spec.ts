@@ -29,7 +29,8 @@ test('a due service shows up in the garage and is logged from the sheet', async 
 	await expect(sheet).toBeVisible();
 	// The due kind is preselected.
 	await expect(sheet.getByRole('radio', { name: 'Lube' })).toBeChecked();
-	await sheet.getByRole('button', { name: 'Save' }).click();
+	await sheet.getByLabel('Note').fill('Dripping wet');
+	await sheet.getByRole('button', { name: 'Log lube' }).click();
 	await expect(page.getByText('Logged lube')).toBeVisible();
 
 	const state = ok(
@@ -37,6 +38,12 @@ test('a due service shows up in the garage and is logged from the sheet', async 
 	);
 	expect(state.status.due).toBe(false);
 	expect(state.status.last_service_id).not.toBeNull();
+	const service = ok(
+		await user.api.GET('/v1/services/{id}', {
+			params: { path: { id: state.status.last_service_id ?? '' } }
+		})
+	);
+	expect(service.notes).toBe('Dripping wet');
 
 	await page.goto('/');
 	await expect(

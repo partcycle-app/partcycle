@@ -3,14 +3,12 @@
 	the old part goes to stock or is retired. Keeps km and history either way.
 -->
 <script lang="ts">
-	import { ArchiveIcon, ArrowsLeftRightIcon, PackageIcon } from 'phosphor-svelte';
+	import { ArrowsLeftRightIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { typeLabel } from '#lib/bike.js';
-	import { StatusChip } from '#lib/components/status/index.js';
 	import { formatDistance, formatMonthYear, type UnitSystem } from '#lib/format.js';
-	import { ruleDetail, statusOf, worst, type Status } from '#lib/garage.js';
 	import type { Done } from '#lib/service.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Segmented from './segmented.svelte';
@@ -18,12 +16,9 @@
 
 	type Component = components['schemas']['Component'];
 	type ComponentType = components['schemas']['ComponentType'];
-	type ServiceRule = components['schemas']['ServiceRule'];
 
 	let {
 		subject,
-		bikeName,
-		rules,
 		stock,
 		units,
 		ondone
@@ -32,30 +27,14 @@
 			id: string;
 			name: string;
 			type: ComponentType;
-			usage: { distance: number };
 			mounted: boolean;
 		};
-		bikeName: string | null;
-		rules: ServiceRule[];
 		stock: Component[];
 		units: UnitSystem;
 		ondone: (done: Done) => void;
 	} = $props();
 
-	const now = new Date();
-	const status: Status = $derived(rules.map(statusOf).reduce(worst, 'ok'));
-	const urgent = $derived(
-		rules
-			.filter((r) => statusOf(r) !== 'ok')
-			.sort((a, b) => b.status.progress - a.status.progress)[0]
-	);
-	const where = $derived(
-		[
-			bikeName === null ? (subject.mounted ? 'Mounted' : 'In stock') : `On ${bikeName} now`,
-			`${formatDistance(subject.usage.distance, units)} ridden`
-		].join(', ')
-	);
-	const left = $derived(urgent === undefined ? undefined : ruleDetail(urgent, units, now));
+	const name = $derived(typeLabel(subject.type).toLowerCase());
 
 	// svelte-ignore state_referenced_locally
 	let replacement: string | null = $state(stock[0]?.id ?? null);
@@ -65,12 +44,11 @@
 	let failure: string | null = $state(null);
 
 	function about(part: Component): string {
-		if (part.usage.distance === 0) {
-			return part.purchased_at
-				? `New · bought ${formatMonthYear(new Date(part.purchased_at))}`
-				: 'New';
-		}
-		return formatDistance(part.usage.distance, units);
+		const maker = [part.brand, part.model].filter(Boolean).join(' ');
+		const bought = part.purchased_at
+			? `bought ${formatMonthYear(new Date(part.purchased_at))}`
+			: '';
+		return [maker, bought].filter(Boolean).join(', ') || 'In your stock';
 	}
 
 	async function save(event: SubmitEvent): Promise<void> {
@@ -101,7 +79,7 @@
 			ondone({
 				message:
 					goesTo === 'retired'
-						? `Swapped to ${next.name} · ${subject.name} retired`
+						? `Swapped to ${next.name}, ${subject.name} retired`
 						: `Swapped to ${next.name}`
 			});
 		} catch {
@@ -112,67 +90,68 @@
 </script>
 
 <form onsubmit={save} class="flex flex-col gap-5" novalidate>
-	<p class="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-small text-muted-foreground">
-		{where}<StatusChip {status} label={left} />
-	</p>
-
 	{#if !subject.mounted}
-		<p class="text-muted-foreground">
-			{subject.name} is in stock. Mount it from the bike's part tree instead.
+		<p class="px-4 text-muted-foreground">
+			{subject.name} is in stock, so there is nothing to swap.
 		</p>
 	{:else}
 		<fieldset>
-			<legend class="mb-2 px-2 text-small font-medium text-muted-foreground">
-				Replace with, from your stock
-			</legend>
+			<legend class="mb-2 px-4 text-small font-medium text-muted-foreground">New part</legend>
 			<div class="segments">
 				{#each stock as part (part.id)}
 					<label
-						class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 -outline-offset-2 outline-muted-foreground hover:bg-raised has-checked:outline-2"
+						class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 -outline-offset-2 outline-ring hover:bg-raised has-focus-visible:outline-2"
 					>
 						<input
 							type="radio"
 							name="replacement"
 							value={part.id}
 							bind:group={replacement}
-							class="size-5.5 flex-none accent-foreground"
+							class="size-5.5 flex-none appearance-none rounded-full border-2 border-muted-foreground outline-none checked:border-6 checked:border-foreground"
 						/>
 						<span class="min-w-0 flex-1">
-							<span class="block font-medium">{part.name}</span>
-							<span class="text-small text-muted-foreground">
-								{about(part)}
-							</span>
+							<span class="line-clamp-2 font-medium wrap-anywhere">{part.name}</span>
+							<span class="block text-small text-muted-foreground">{about(part)}</span>
+						</span>
+						<span class="flex-none font-semibold">
+							{part.usage.distance === 0 ? 'New' : formatDistance(part.usage.distance, units)}
 						</span>
 					</label>
 				{:else}
-					<p class="p-4 text-muted-foreground">
-						No spare {typeLabel(subject.type).toLowerCase()} in stock. Add one under Parts first.
-					</p>
+					<p class="px-4 py-5 text-muted-foreground">No spare {name} in stock.</p>
 				{/each}
 			</div>
 		</fieldset>
 
-		<div class="flex flex-col gap-1.5">
-			<p class="font-semibold">{subject.name} goes to</p>
-			<Segmented
-				label={`${subject.name} goes to`}
-				options={[
-					{ value: 'stock', label: 'Stock', icon: PackageIcon },
-					{ value: 'retired', label: 'Retired', icon: ArchiveIcon }
-				]}
-				bind:value={goesTo}
-			/>
-			<p class="text-small text-muted-foreground">Keeps its km and history either way.</p>
-		</div>
+		{#if stock.length > 0}
+			<div class="flex flex-col gap-2">
+				<p class="px-4 text-small font-medium text-muted-foreground">The old part goes to</p>
+				<Segmented
+					label="The old part goes to"
+					options={[
+						{ value: 'stock', label: 'Stock' },
+						{ value: 'retired', label: 'Retired' }
+					]}
+					bind:value={goesTo}
+				/>
+			</div>
 
-		<WhenField bind:value={when} />
+			<div class="segments"><WhenField bind:value={when} /></div>
+		{/if}
 
 		{#if failure !== null}
 			<FormError message={failure} />
 		{/if}
 
-		<Button type="submit" size="lg" loading={saving} disabled={replacement === null}>
-			<ArrowsLeftRightIcon aria-hidden="true" />Swap
-		</Button>
+		<div class="flex flex-col gap-2.5">
+			<Button type="submit" size="lg" loading={saving} disabled={replacement === null}>
+				<ArrowsLeftRightIcon aria-hidden="true" />Swap
+			</Button>
+			{#if stock.length > 0}
+				<p class="text-center text-small text-muted-foreground">
+					Both parts keep their distance and history
+				</p>
+			{/if}
+		</div>
 	{/if}
 </form>

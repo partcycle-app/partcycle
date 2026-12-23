@@ -71,8 +71,8 @@ test('pushes a due rule back after checking the part', async ({ page, user }) =>
 
 	await page.goto(`/parts/${chain.id}/service`);
 	const sheet = page.getByRole('dialog');
-	await sheet.getByRole('radio', { name: 'Checked, still ok' }).check();
-	await sheet.getByRole('group', { name: 'Push back by' }).getByRole('radio').first().check();
+	await sheet.getByRole('radio', { name: 'Push back' }).check();
+	await sheet.getByRole('radiogroup', { name: 'Push back by' }).getByRole('radio').first().check();
 	await sheet.getByRole('button', { name: 'Push back' }).click();
 	await expect(page.getByText(/Pushed back/)).toBeVisible();
 

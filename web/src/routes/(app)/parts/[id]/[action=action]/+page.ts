@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { api, problemOf } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
 import { buildSubtree } from '#lib/bike.js';
+import { drawnAs, type WheelSide } from '#lib/drawn.js';
 import { stockFor } from '#lib/service.js';
 import type { components } from '#lib/api/schema.js';
 import type { PageLoad } from './$types';
@@ -52,7 +53,8 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 					wear: [],
 					mount: null
 				},
-				bike: { id: bike.id, name: bike.name },
+				bike: { id: bike.id, name: bike.name, type: bike.bike_type ?? 'gravel' },
+				drawn: [],
 				componentType: typeOf('bike'),
 				rules: own,
 				stock: [],
@@ -74,14 +76,20 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 
 	// Walk up the mount tree to the bike (a tire hangs on a wheel on a bike).
 	let bike = null;
+	let side: WheelSide | null = null;
 	let current = part.mount?.parent_id;
 	for (let depth = 0; depth < 16 && current !== undefined; depth += 1) {
 		bike = bikeById.get(current) ?? null;
 		if (bike !== null) {
 			break;
 		}
-		current = partById.get(current)?.mount?.parent_id;
+		const mount = partById.get(current)?.mount;
+		if (mount?.slot === 'front_wheel' || mount?.slot === 'rear_wheel') {
+			side = mount.slot === 'front_wheel' ? 'front' : 'rear';
+		}
+		current = mount?.parent_id;
 	}
+	const place = drawnAs(part.type, part.mount?.slot ?? null, side);
 
 	return {
 		action: params.action,
@@ -94,7 +102,12 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 			wear: part.wear,
 			mount: part.mount ?? null
 		},
-		bike: bike === null ? null : { id: bike.id, name: bike.name },
+		bike: bike === null ? null : { id: bike.id, name: bike.name, type: bike.bike_type ?? 'gravel' },
+		// Lit in the drawing behind the sheet while it is due.
+		drawn:
+			place !== null && own.some((r) => r.status.due)
+				? [{ id: part.id, drawn: place, status: 'due' as const }]
+				: [],
 		componentType: typeOf(part.type, part.subtype ?? null),
 		rules: own,
 		stock: stockFor(part, parts),
