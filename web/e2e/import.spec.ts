@@ -15,7 +15,7 @@ test('imports ride files and skips them the second time', async ({ page, user })
 	}));
 
 	await page.goto('/rides');
-	await page.getByRole('link', { name: 'Import' }).click();
+	await page.getByRole('main').getByRole('link', { name: 'Import' }).click();
 	await expect(page.getByRole('heading', { name: 'Import' })).toBeVisible();
 	await expect(page.getByLabel('Rides go to')).toHaveValue('default');
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { buildOverview, buildSubtree, partLabel } from './bike';
+import { buildOverview, buildSubtree, findPart, markersOf, partLabel, targetOf } from './bike';
 import { placeMarkers } from './components/bike/layout';
 import { anchors } from './components/bike/anchors';
 
@@ -255,5 +255,37 @@ describe('buildSubtree', () => {
 			['Hub bearing', 0, 'ok']
 		]);
 		expect(buildSubtree('chain', parts, rules, 'metric', now)).toEqual([]);
+	});
+});
+
+describe('hover coupling between tree and drawing', () => {
+	const overview = buildOverview(bike, rules, 'metric', now);
+	const marker = (anchor: string) => overview.markers.find((m) => m.anchor === anchor);
+
+	it('finds where a part sits in the tree', () => {
+		expect(findPart(overview.groups, 'tire')).toEqual({ group: 'rear_wheel', part: 'tire' });
+		expect(findPart(overview.groups, 'nowhere')).toBeNull();
+	});
+
+	it('lights the own marker of a part, or its wheel', () => {
+		expect([...markersOf(overview, { group: 'drivetrain', part: 'chain' })]).toEqual(['chain']);
+		expect([...markersOf(overview, { group: 'rear_wheel', part: 'tire' })]).toEqual(['rear_wheel']);
+		// The rigid fork has no marker; nothing lights up.
+		expect([...markersOf(overview, { group: 'frame', part: 'fork' })]).toEqual([]);
+		expect([...markersOf(overview, null)]).toEqual([]);
+	});
+
+	it('lights every marker of a group from its header', () => {
+		expect([...markersOf(overview, { group: 'drivetrain' })].sort()).toEqual([
+			'bottom_bracket',
+			'chain'
+		]);
+	});
+
+	it('maps a marker back to its row or group', () => {
+		const chain = marker('chain');
+		const rear = marker('rear_wheel');
+		expect(chain && targetOf(overview, chain)).toEqual({ group: 'drivetrain', part: 'chain' });
+		expect(rear && targetOf(overview, rear)).toEqual({ group: 'rear_wheel' });
 	});
 });

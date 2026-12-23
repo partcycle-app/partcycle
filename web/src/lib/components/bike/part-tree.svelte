@@ -10,7 +10,7 @@
 		ClockIcon,
 		WarningIcon
 	} from 'phosphor-svelte';
-	import type { GroupKey, PartGroup } from '#lib/bike.js';
+	import type { GroupKey, PartGroup, TreeTarget } from '#lib/bike.js';
 	import PartRow from './part-row.svelte';
 	import { cn } from '#lib/utils.js';
 	import type { SvelteSet } from 'svelte/reactivity';
@@ -18,13 +18,25 @@
 	let {
 		groups,
 		open,
-		highlight = null
+		highlight = null,
+		selected = null,
+		hovered = null,
+		onselect,
+		onhover
 	}: {
 		groups: PartGroup[];
 		/** Keys of the groups that are open. */
 		open: SvelteSet<GroupKey>;
 		/** Group the user jumped to from the drawing. */
 		highlight?: GroupKey | null;
+		/** Part shown in the detail panel (wide screens). */
+		selected?: string | null;
+		/** Part or group whose marker on the drawing is under the pointer. */
+		hovered?: TreeTarget | null;
+		/** Clicking a row selects it instead of opening its page. */
+		onselect?: (id: string) => void;
+		/** Pointer or focus on a group header or row, `null` when it leaves. */
+		onhover?: (target: TreeTarget | null) => void;
 	} = $props();
 
 	function toggle(key: GroupKey): void {
@@ -43,6 +55,7 @@
 			id={`group-${group.key}`}
 			class={cn(
 				'flex scroll-mt-4 items-center gap-1 rounded-lg border-b border-b-border',
+				hovered?.part === undefined && hovered?.group === group.key && 'bg-accent',
 				highlight === group.key && 'bg-selected ring-2 ring-brand ring-inset'
 			)}
 		>
@@ -53,6 +66,10 @@
 				onclick={() => {
 					toggle(group.key);
 				}}
+				onmouseenter={() => onhover?.({ group: group.key })}
+				onmouseleave={() => onhover?.(null)}
+				onfocus={() => onhover?.({ group: group.key })}
+				onblur={() => onhover?.(null)}
 				class="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 pl-1 text-left"
 			>
 				{#if expanded}
@@ -92,7 +109,17 @@
 		{#if expanded}
 			<ul id={`parts-${group.key}`} class="ml-3.25 border-l-2 pl-3">
 				{#each group.rows as row (row.id)}
-					<PartRow {row} />
+					<PartRow
+						{row}
+						selected={selected === row.id}
+						hovered={hovered?.part === row.id}
+						{onselect}
+						onhover={onhover === undefined
+							? undefined
+							: (inside) => {
+									onhover(inside ? { part: row.id, group: group.key } : null);
+								}}
+					/>
 				{/each}
 			</ul>
 		{/if}

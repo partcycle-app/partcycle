@@ -2,12 +2,13 @@
   Bike side view with status markers. The drawing is decorative; the markers
   carry the information and link to the part (single parts) or to the group in
   the part tree below (wheels). Everything is repeated in the tree, so nobody
-  has to hit a small marker.
+  has to hit a small marker. On the wide bike page markers also light up with
+  their row in the tree (`active`) and select their part on click.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { CheckIcon, ClockIcon, WarningIcon } from 'phosphor-svelte';
-	import type { GroupKey, Marker } from '#lib/bike.js';
+	import type { Anchor, GroupKey, Marker } from '#lib/bike.js';
 	import { anchors, type BikeDrawing } from './anchors.js';
 	import FullSuspension from './drawings/full-suspension.svelte';
 	import Gravel from './drawings/gravel.svelte';
@@ -19,7 +20,10 @@
 		drawing,
 		name,
 		markers,
-		onGroup
+		onGroup,
+		active = new Set(),
+		onhover,
+		onselect
 	}: {
 		drawing: BikeDrawing;
 		/** Bike name, for the drawing's accessible label. */
@@ -27,12 +31,21 @@
 		markers: Marker[];
 		/** A wheel marker was chosen: open that group in the tree and scroll to it. */
 		onGroup: (key: GroupKey) => void;
+		/** Markers to light up: the hovered or selected row in the tree. */
+		active?: Set<Anchor>;
+		/** Pointer or focus on a marker, `null` when it leaves. */
+		onhover?: (marker: Marker | null) => void;
+		/** Takes over clicks on every marker (the wide bike page selects instead of navigating). */
+		onselect?: (marker: Marker) => void;
 	} = $props();
 
 	const placed = $derived(placeMarkers(markers, anchors[drawing]));
 
 	function select(event: MouseEvent, marker: Marker): void {
-		if ('group' in marker.target) {
+		if (onselect !== undefined && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+			event.preventDefault();
+			onselect(marker);
+		} else if ('group' in marker.target) {
 			event.preventDefault();
 			onGroup(marker.target.group);
 		}
@@ -59,6 +72,7 @@
 	{/if}
 
 	{#each placed as { marker, at, pill } (marker.anchor)}
+		{@const lit = active.has(marker.anchor)}
 		<a
 			href={'part' in marker.target
 				? resolve('/(app)/parts/[id]', { id: marker.target.part })
@@ -67,6 +81,10 @@
 			onclick={(e) => {
 				select(e, marker);
 			}}
+			onmouseenter={() => onhover?.(marker)}
+			onmouseleave={() => onhover?.(null)}
+			onfocus={() => onhover?.(marker)}
+			onblur={() => onhover?.(null)}
 			class="marker"
 		>
 			{#if at.target !== undefined}
@@ -88,6 +106,16 @@
 			{/if}
 			{#if pill === null}
 				<circle class="hit" cx={at.x} cy={at.y} r="17" fill="transparent" />
+				{#if lit}
+					<circle
+						cx={at.x}
+						cy={at.y}
+						r="12"
+						stroke="var(--token-color-brand)"
+						stroke-width="2"
+						fill="var(--token-color-selected)"
+					/>
+				{/if}
 				<circle
 					cx={at.x}
 					cy={at.y}
@@ -107,6 +135,17 @@
 			{:else}
 				{@const end = leaderEnd(at, pill)}
 				{@const due = marker.status === 'due'}
+				{#if lit}
+					<rect
+						x={pill.x - 3}
+						y={pill.y - 3}
+						width={pill.width + 6}
+						height={pill.height + 6}
+						rx="15"
+						stroke="var(--token-color-brand)"
+						stroke-width="2"
+					/>
+				{/if}
 				<line
 					x1={at.x}
 					y1={at.y}
