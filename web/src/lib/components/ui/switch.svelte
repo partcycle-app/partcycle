@@ -1,4 +1,4 @@
-<!-- On or off, saved right away. The label is around it or in `aria-labelledby`. -->
+<!-- On or off, saved right away. A `<label>` around the row makes all of it the target. -->
 <script lang="ts">
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import { cn } from '#lib/utils.js';
@@ -27,7 +27,7 @@
 	<span
 		class={cn(
 			'size-6 rounded-full transition-transform desktop:size-4',
-			checked ? 'translate-x-5 bg-background desktop:translate-x-4' : 'bg-muted-foreground'
+			checked ? 'translate-x-5 bg-background desktop:translate-x-4' : 'bg-border-strong'
 		)}
 	></span>
 </button>
