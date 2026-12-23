@@ -148,22 +148,22 @@
 		<section aria-labelledby="notifications">
 			<h2 id="notifications" class={heading}>Notifications</h2>
 			<div class="segments">
-				<div class={row}>
+				<label class={[row, 'cursor-pointer']}>
 					<EnvelopeSimpleIcon size={24} class="flex-none" aria-hidden="true" />
-					<div class="min-w-0 flex-1">
-						<p id="notify-email" class="font-medium">Email</p>
-						<p class="truncate text-small text-muted-foreground">{data.user.email}</p>
-					</div>
+					<span class="min-w-0 flex-1">
+						<span id="notify-email" class="block font-medium">Email</span>
+						<span class="block truncate text-small text-muted-foreground">{data.user.email}</span>
+					</span>
 					<Switch
 						aria-labelledby="notify-email"
 						checked={notifications.channels.email.enabled}
 						onchange={setEmail}
 					/>
-				</div>
+				</label>
 				{#each kinds as { kind, label, icon: KindIcon } (kind)}
-					<div class={row}>
+					<label class={[row, 'cursor-pointer']}>
 						<KindIcon size={24} class="flex-none" aria-hidden="true" />
-						<p id={`notify-${kind}`} class="min-w-0 flex-1 font-medium">{label}</p>
+						<span id={`notify-${kind}`} class="min-w-0 flex-1 font-medium">{label}</span>
 						<Switch
 							aria-labelledby={`notify-${kind}`}
 							checked={notifications.channels.email.enabled && notifications.kinds[kind].email}
@@ -172,7 +172,7 @@
 								setKind(kind, on);
 							}}
 						/>
-					</div>
+					</label>
 				{/each}
 			</div>
 		</section>

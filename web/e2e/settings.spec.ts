@@ -9,7 +9,8 @@ test('turns emails off and changes the units', async ({ page, user }) => {
 	const settings = async () => ok(await user.api.GET('/v1/users/me/notification-settings'));
 	const service = page.getByRole('switch', { name: 'Service due' });
 	await expect(service).toBeChecked();
-	await service.click();
+	// The whole row is the target.
+	await page.getByText('Service due').click();
 	await expect(service).not.toBeChecked();
 	await expect.poll(async () => (await settings()).kinds.service_due.email).toBe(false);
 
