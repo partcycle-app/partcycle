@@ -104,7 +104,7 @@
 
 	function act(action: PartAction): void {
 		const row = rows.find((r) => r.id === selected);
-		if (row !== undefined && (action !== 'service' || row.serviceable)) {
+		if (row !== undefined && (action === 'service' ? row.serviceable : row.mounted !== false)) {
 			void open({ id: row.id, action, kind: null });
 		}
 	}

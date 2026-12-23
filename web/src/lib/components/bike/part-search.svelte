@@ -1,12 +1,26 @@
 <!-- Search field of the parts table; "/" jumps into it, Escape empties it. -->
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { MagnifyingGlassIcon } from 'phosphor-svelte';
 	import Kbd from '#lib/components/ui/kbd.svelte';
 	import { hasModifier, isTaken } from '#lib/keys.js';
 
-	let { value = $bindable() }: { value: string } = $props();
+	let {
+		value = $bindable(),
+		autofocus = false
+	}: {
+		value: string;
+		/** It was just opened, to type right away. */
+		autofocus?: boolean;
+	} = $props();
 
 	let input: HTMLInputElement | undefined = $state();
+
+	onMount(() => {
+		if (autofocus) {
+			input?.focus();
+		}
+	});
 
 	function jump(event: KeyboardEvent): void {
 		if (event.key === '/' && !hasModifier(event) && !isTaken(event)) {
@@ -43,5 +57,5 @@
 		autocomplete="off"
 		class="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
 	/>
-	<Kbd class="text-muted-foreground">/</Kbd>
+	<Kbd class="hidden text-muted-foreground desktop:inline-flex">/</Kbd>
 </label>

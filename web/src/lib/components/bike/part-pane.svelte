@@ -195,8 +195,12 @@
 	>
 		{#if form === null}
 			<span class="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> Select</span>
-			<span class="flex items-center gap-1"><Kbd>L</Kbd> Log service</span>
-			<span class="flex items-center gap-1"><Kbd>S</Kbd> Swap</span>
+			{#if view?.part.serviceable === true && (view.part.retired_at ?? null) === null}
+				<span class="flex items-center gap-1"><Kbd>L</Kbd> Log service</span>
+			{/if}
+			{#if (view?.part.mount ?? null) !== null}
+				<span class="flex items-center gap-1"><Kbd>S</Kbd> Swap</span>
+			{/if}
 		{:else}
 			<span class="flex items-center gap-1"><Kbd>Esc</Kbd> Back</span>
 			<span class="flex items-center gap-1"><Kbd>Ctrl ↵</Kbd> Save</span>

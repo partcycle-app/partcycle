@@ -40,12 +40,19 @@ export function formatDays(days: number): string {
 /** What a part is and where: "Chain, KMC X12, on Grinder since Nov 2". */
 export function partNote(part: Component, bike: { name: string } | null, now: Date): string {
 	const mount = part.mount ?? null;
+	const retired = part.retired_at ?? null;
 	const since = mount === null ? '' : ` since ${formatShortDate(new Date(mount.mounted_at), now)}`;
 	return [
 		partLabel(part.type, mount?.slot ?? null),
 		[part.brand, part.model].filter(Boolean).join(' '),
 		part.purchased_at ? `bought ${formatMonthYear(new Date(part.purchased_at))}` : '',
-		mount === null ? 'in stock' : bike === null ? `mounted${since}` : `on ${bike.name}${since}`
+		retired !== null
+			? `retired ${formatShortDate(new Date(retired), now)}`
+			: mount === null
+				? 'in stock'
+				: bike === null
+					? `mounted${since}`
+					: `on ${bike.name}${since}`
 	]
 		.filter(Boolean)
 		.join(', ');
