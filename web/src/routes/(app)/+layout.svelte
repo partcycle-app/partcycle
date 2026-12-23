@@ -53,7 +53,7 @@
 		class="fixed inset-x-0 bottom-0 box-content grid h-nav-bar grid-cols-4 bg-panel px-3 pb-[env(safe-area-inset-bottom)] lg:hidden"
 	>
 		{#each navItems as item (item.route)}
-			{@const active = isActive(item, page.url.pathname)}
+			{const active = $derived(isActive(item, page.url.pathname))}
 			<a
 				href={resolve(item.route)}
 				aria-current={active ? 'page' : undefined}

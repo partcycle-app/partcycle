@@ -58,7 +58,7 @@
 <div class="segments">
 	{@render first?.()}
 	{#each groups as group (group.key)}
-		{@const expanded = open.has(group.key)}
+		{const expanded = $derived(open.has(group.key))}
 		<button
 			type="button"
 			aria-expanded={expanded}

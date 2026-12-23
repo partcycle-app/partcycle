@@ -20,7 +20,7 @@
 
 <div role="radiogroup" aria-label={label} class="grid auto-cols-fr grid-flow-col gap-segment">
 	{#each options as option (option.value)}
-		{@const selected = option.value === value}
+		{const selected = $derived(option.value === value)}
 		<button
 			type="button"
 			role="radio"

@@ -248,8 +248,8 @@
 					<h2 id={`group-${group.key}`} class={sectionTitle}>{group.label}</h2>
 					<ul class="rounded-xl bg-card">
 						{#each group.parts as part (part.path)}
-							{@const added = isAdded(part, parts)}
-							{@const blocked = part.selected && !added}
+							{const added = $derived(isAdded(part, parts))}
+							{const blocked = $derived(part.selected && !added)}
 							<li class="border-b last:border-b-0">
 								<label
 									class={cn(

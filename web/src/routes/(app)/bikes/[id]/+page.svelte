@@ -108,8 +108,13 @@
 <!-- On wide screens the due card is in the panel; one per page is enough. -->
 {#snippet first()}
 	{#if overview.next?.task}
-		{@const { id, type, value, task } = overview.next}
-		<DueCard {id} {type} title={task.title} why={value} action={task.action} />
+		<DueCard
+			id={overview.next.id}
+			type={overview.next.type}
+			title={overview.next.task.title}
+			why={overview.next.value}
+			action={overview.next.task.action}
+		/>
 	{/if}
 {/snippet}
 
