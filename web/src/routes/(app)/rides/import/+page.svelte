@@ -495,9 +495,7 @@
 					)}
 				{/if}
 			</div>
-			<p class="px-4 text-small text-muted-foreground">
-				New bikes come without parts. Add them on the bike’s page later.
-			</p>
+			<p class="px-4 text-small text-muted-foreground">New bikes come without parts.</p>
 			<div class="flex gap-2">
 				<Button
 					size="lg"

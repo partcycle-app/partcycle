@@ -1,18 +1,18 @@
 <!--
-  Setup guide for a new bike: name and type, the generic parts of that type,
-  and the suggested service rules for them. Everything is created at the end,
-  so leaving halfway leaves nothing behind.
+  Setup guide for a new bike: its type, then name and the generic parts of
+  that type, then the suggested service rules for them. Everything is created
+  at the end, so leaving halfway leaves nothing behind.
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ArrowRightIcon, CaretLeftIcon, CheckIcon } from 'phosphor-svelte';
+	import { CheckIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
 	import {
 		buildRequest,
 		groupParts,
@@ -32,8 +32,8 @@
 	const units = $derived(data.user.unit_system);
 	const unit = $derived(units === 'imperial' ? 'mi' : 'km');
 
-	const steps = ['bike', 'parts', 'reminders'] as const;
-	let step = $state<(typeof steps)[number]>('bike');
+	const steps = ['type', 'parts', 'reminders'] as const;
+	let step = $state<(typeof steps)[number]>('type');
 	const stepIndex = $derived(steps.indexOf(step));
 
 	let name = $state('');
@@ -51,7 +51,6 @@
 	let rules = $state<SetupRule[]>([]);
 
 	const groups = $derived(groupParts(parts));
-	const typeName = $derived(build?.name ?? '');
 	const addedCount = $derived(parts.filter((p) => isAdded(p, parts)).length);
 
 	let saving = $state(false);
@@ -60,15 +59,7 @@
 	function next(event: SubmitEvent): void {
 		event.preventDefault();
 		error = null;
-		if (step === 'bike') {
-			nameError = name.trim() === '' ? 'Give the bike a name.' : null;
-			riddenError =
-				parseDistance(ridden, units) === null
-					? `Enter a distance in ${unit}, or leave it empty.`
-					: null;
-			if (nameError !== null || riddenError !== null) {
-				return;
-			}
+		if (step === 'type') {
 			if (build === undefined) {
 				return;
 			}
@@ -76,21 +67,34 @@
 				parts = setupParts(build);
 				partsFor = build.id;
 			}
-			step = 'parts';
+			go('parts');
 		} else if (step === 'parts') {
+			nameError = name.trim() === '' ? 'Give the bike a name.' : null;
+			riddenError =
+				parseDistance(ridden, units) === null
+					? `Enter a distance in ${unit}, or leave it empty.`
+					: null;
+			if (nameError !== null || riddenError !== null) {
+				window.scrollTo({ top: 0 });
+				return;
+			}
 			const fresh = setupRules(parts, data.templates, data.types, units);
 			const before = new Map(rules.map((r) => [r.key, r.selected]));
 			rules = fresh.map((r) => ({ ...r, selected: before.get(r.key) ?? true }));
-			step = 'reminders';
+			go('reminders');
 		} else {
 			void create();
 		}
+	}
+
+	function go(to: (typeof steps)[number]): void {
+		step = to;
 		window.scrollTo({ top: 0 });
 	}
 
 	function back(): void {
-		step = steps[Math.max(stepIndex - 1, 0)] ?? 'bike';
-		window.scrollTo({ top: 0 });
+		error = null;
+		go(steps[Math.max(stepIndex - 1, 0)] ?? 'type');
 	}
 
 	function message(result: { error?: unknown; response: Response }): string {
@@ -125,73 +129,51 @@
 	}
 
 	const titles = {
-		bike: 'Add a bike',
+		type: 'What kind of bike?',
 		parts: 'Check the parts',
 		reminders: 'Reminders'
 	} as const;
-	const sectionTitle = 'text-small font-medium text-muted-foreground';
+	const title = $derived(titles[step]);
+	const heading = 'px-4 pb-2 text-small font-medium text-muted-foreground';
+	const line =
+		'flex cursor-pointer items-center gap-3.5 px-4 py-2.5 hover:bg-raised desktop:min-h-row-dense!';
+	const field =
+		'min-w-0 flex-1 bg-transparent text-right font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground';
 </script>
 
 <svelte:head>
-	<title>{titles[step]}</title>
+	<title>{title}</title>
 </svelte:head>
 
-<main class="mx-auto flex max-w-3xl flex-col gap-4 px-5 pt-6 pb-6">
-	{#if step === 'bike'}
-		<a
-			href={resolve('/(app)')}
-			class="-ml-2 flex min-h-11 w-fit items-center gap-1 rounded-lg px-2 text-link hover:bg-accent"
-		>
-			<CaretLeftIcon size={18} weight="bold" aria-hidden="true" /> Garage
-		</a>
-	{:else}
-		<button
-			type="button"
-			onclick={back}
-			class="-ml-2 flex min-h-11 w-fit items-center gap-1 rounded-lg px-2 text-link hover:bg-accent"
-		>
-			<CaretLeftIcon size={18} weight="bold" aria-hidden="true" /> Back
-		</button>
-	{/if}
-
-	<div class="flex gap-1.5" aria-hidden="true">
+<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 lg:pt-5">
+	<PageHeader
+		{title}
+		back={step === 'type'
+			? { href: resolve('/(app)'), label: 'Garage' }
+			: { onclick: back, label: 'the step before' }}
+	/>
+	<div class="flex gap-1">
 		{#each steps as s, i (s)}
-			<span class={cn('h-1 flex-1 rounded-full bg-border', i <= stepIndex && 'bg-brand')}></span>
+			<span
+				aria-hidden="true"
+				class={cn('h-1 flex-1 rounded-full bg-track', i <= stepIndex && 'bg-foreground')}
+			></span>
 		{/each}
+		<span class="sr-only">Step {stepIndex + 1} of {steps.length}</span>
 	</div>
-	<p class={sectionTitle}>
-		Step {stepIndex + 1} of {steps.length}{step === 'bike' ? '' : ` · ${typeName}`}
-	</p>
-	<h1 class="-mt-2 text-heading leading-tight font-heading tracking-tight">{titles[step]}</h1>
 
-	<form class="flex flex-col gap-4" onsubmit={next} novalidate>
-		{#if step === 'bike'}
-			<div class="flex flex-col gap-2">
-				<Label for="bike-name">Name</Label>
-				<Input
-					id="bike-name"
-					autocomplete="off"
-					placeholder="e.g. Grinder"
-					bind:value={name}
-					aria-invalid={nameError === null ? undefined : true}
-					aria-describedby={nameError === null ? undefined : 'bike-name-error'}
-				/>
-				{#if nameError !== null}
-					<p id="bike-name-error" class="text-small text-destructive">{nameError}</p>
-				{/if}
-			</div>
-
-			<fieldset class="flex flex-col gap-2">
-				<legend class="mb-2 font-semibold">What kind of bike is it?</legend>
-				<p class="-mt-1 mb-1 text-small text-muted-foreground">
-					We add the usual parts with reminders. You can untick what your bike doesn’t have.
-				</p>
-				<div class="grid grid-cols-2 gap-2.5">
+	<form class="flex flex-col gap-4.5 pt-1.5" onsubmit={next} novalidate>
+		{#if step === 'type'}
+			<fieldset>
+				<legend class="px-1 pb-3 text-muted-foreground">
+					We add the usual parts. Untick in the next step what your bike doesn’t have.
+				</legend>
+				<div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
 					{#each data.builds as option (option.id)}
 						<label
 							class={cn(
-								'flex cursor-pointer flex-col gap-2 rounded-xl bg-card p-3 hover:bg-accent has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
-								buildId === option.id && 'border-2 border-brand p-[11px]'
+								'flex cursor-pointer flex-col rounded-xl bg-card px-3.5 pt-4 pb-3 outline-ring hover:bg-raised has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2',
+								buildId === option.id && 'ring-2 ring-foreground ring-inset'
 							)}
 						>
 							<input
@@ -203,72 +185,93 @@
 								class="sr-only"
 							/>
 							<BikeDrawing drawing={option.bike_type} parts={[]} />
-							<span class="font-semibold">{option.name}</span>
-							<span class="-mt-2 text-small text-muted-foreground">
+							<span class="pt-2.5 leading-snug font-semibold">{option.name}</span>
+							<span class="text-small text-muted-foreground">
 								{option.parts.filter((p) => !p.optional).length} parts
 							</span>
 						</label>
 					{/each}
 				</div>
 			</fieldset>
-
-			<div class="flex flex-col gap-2">
-				<Label for="ridden">Already ridden</Label>
-				<div class="relative">
-					<Input
-						id="ridden"
-						inputmode="numeric"
-						autocomplete="off"
-						placeholder="0"
-						bind:value={ridden}
-						class="pr-12 font-mono tabular-nums"
-						aria-invalid={riddenError === null ? undefined : true}
-						aria-describedby="ridden-hint"
-					/>
-					<span
-						class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted-foreground"
-					>
-						{unit}
-					</span>
-				</div>
-				<p
-					id="ridden-hint"
-					class={cn('text-small text-muted-foreground', riddenError !== null && 'text-destructive')}
-				>
-					{riddenError ?? 'Before the rides you import. Leave empty for a new bike.'}
-				</p>
-			</div>
 		{:else if step === 'parts'}
-			<p class="-mt-2 text-muted-foreground">
-				Generic parts of the {typeName} build, mounted from today. Untick what your bike doesn’t have;
-				parts on an unticked wheel go with it. Pick the exact models later.
+			<div>
+				<div class="segments">
+					<label
+						class="flex items-center gap-4 px-4 -outline-offset-2 outline-ring focus-within:outline-2"
+					>
+						<span class="font-medium">Name</span>
+						<input
+							autocomplete="off"
+							placeholder="Grinder"
+							bind:value={name}
+							aria-invalid={nameError === null ? undefined : true}
+							aria-describedby={nameError === null ? undefined : 'bike-name-error'}
+							class={field}
+						/>
+					</label>
+					<label
+						class="flex items-center gap-4 px-4 -outline-offset-2 outline-ring focus-within:outline-2"
+					>
+						<span>
+							<span class="block font-medium">Already ridden</span>
+							<span class="block text-small text-muted-foreground">Counts for every part</span>
+						</span>
+						<input
+							inputmode="numeric"
+							autocomplete="off"
+							placeholder="0"
+							bind:value={ridden}
+							aria-invalid={riddenError === null ? undefined : true}
+							aria-describedby="ridden-hint"
+							class={field}
+						/>
+						<span class="-ml-2 text-muted-foreground">{unit}</span>
+					</label>
+				</div>
+				<div class="flex flex-col gap-1 px-4 pt-2">
+					{#if nameError !== null}
+						<FormError id="bike-name-error" message={nameError} />
+					{/if}
+					{#if riddenError !== null}
+						<FormError id="ridden-hint" message={riddenError} />
+					{:else}
+						<p id="ridden-hint" class="text-small text-muted-foreground">
+							Without the rides you import. Leave it empty for a new bike.
+						</p>
+					{/if}
+				</div>
+			</div>
+			<p class="px-4 text-small text-muted-foreground">
+				Untick what your bike doesn’t have; parts on an unticked wheel go with it. You can name the
+				exact models later.
 			</p>
 			{#each groups as group (group.key)}
-				<section class="flex flex-col gap-2" aria-labelledby={`group-${group.key}`}>
-					<h2 id={`group-${group.key}`} class={sectionTitle}>{group.label}</h2>
-					<ul class="rounded-xl bg-card">
+				<section aria-labelledby={`group-${group.key}`}>
+					<h2 id={`group-${group.key}`} class={heading}>{group.label}</h2>
+					<ul class="segments">
 						{#each group.parts as part (part.path)}
 							{const added = $derived(isAdded(part, parts))}
 							{const blocked = $derived(part.selected && !added)}
-							<li class="border-b last:border-b-0">
+							<li class="grid overflow-hidden desktop:min-h-row-dense">
 								<label
 									class={cn(
-										'flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent',
+										line,
 										blocked && 'cursor-default text-muted-foreground hover:bg-transparent'
 									)}
 								>
-									<input
-										type="checkbox"
-										bind:checked={part.selected}
-										disabled={blocked}
-										class="size-5 flex-none accent-foreground"
-									/>
-									<span class="flex-1 font-semibold">{part.name}</span>
+									<PartIcon type={part.type} />
+									<span class="flex-1 font-medium">{part.name}</span>
 									{#if part.subtype !== null}
 										<span class="text-small text-muted-foreground">
 											{part.subtype === 'rigid' ? 'Rigid' : 'Air'}
 										</span>
 									{/if}
+									<input
+										type="checkbox"
+										bind:checked={part.selected}
+										disabled={blocked}
+										class="size-5.5 flex-none accent-foreground"
+									/>
 								</label>
 							</li>
 						{/each}
@@ -276,48 +279,49 @@
 				</section>
 			{/each}
 		{:else}
-			<p class="-mt-2 text-muted-foreground">
-				Intervals from the makers’ service guides. We remind you by email when one is due.
+			<p class="px-4 text-muted-foreground">
+				Intervals from the makers’ service guides. We email you when one is due.
 			</p>
 			{#if rules.length === 0}
-				<p class="rounded-lg border border-dashed p-4 text-center text-muted-foreground">
+				<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">
 					No reminders for these parts.
 				</p>
 			{:else}
-				<ul class="rounded-xl bg-card">
+				<ul class="segments">
 					{#each rules as rule (rule.key)}
-						<li class="border-b last:border-b-0">
-							<label
-								class="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent"
-							>
-								<input
-									type="checkbox"
-									bind:checked={rule.selected}
-									class="size-5 flex-none accent-foreground"
-								/>
+						<li class="grid overflow-hidden desktop:min-h-row-dense">
+							<label class={line}>
 								<span class="flex min-w-0 flex-1 flex-col">
-									<span class="font-semibold">{rule.title}</span>
+									<span class="font-medium">{rule.title}</span>
 									<span class="text-small text-muted-foreground">
 										{rule.subject ?? name.trim()}
 									</span>
 								</span>
+								<input
+									type="checkbox"
+									bind:checked={rule.selected}
+									class="size-5.5 flex-none accent-foreground"
+								/>
 							</label>
 						</li>
 					{/each}
 				</ul>
 			{/if}
-			{#if error !== null}
-				<FormError message={error} />
-			{/if}
+		{/if}
+		{#if error !== null}
+			<FormError message={error} />
 		{/if}
 
-		<Button type="submit" size="lg" class="mt-2 w-full" loading={saving}>
-			{#if step === 'reminders'}
-				<CheckIcon aria-hidden="true" />
-				{`Add bike with ${String(addedCount)} parts`}
-			{:else}
-				Continue <ArrowRightIcon aria-hidden="true" />
-			{/if}
-		</Button>
+		<div
+			class="sticky bottom-[calc(var(--token-size-nav-bar)+env(safe-area-inset-bottom))] -mx-4 bg-background px-4 py-3 lg:bottom-0"
+		>
+			<Button type="submit" size="lg" class="w-full lg:w-auto lg:min-w-64" loading={saving}>
+				{#if step === 'reminders'}
+					<CheckIcon aria-hidden="true" />{`Add bike with ${String(addedCount)} parts`}
+				{:else}
+					Continue
+				{/if}
+			</Button>
+		</div>
 	</form>
 </main>

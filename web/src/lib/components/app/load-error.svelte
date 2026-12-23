@@ -22,8 +22,8 @@
 	<title>{missing ? 'Not found' : 'Something went wrong'}</title>
 </svelte:head>
 
-<main class="mx-auto flex max-w-md flex-col gap-4 px-6 pt-30 pb-8">
-	<h1 class="text-heading font-heading tracking-tight">
+<main class="mx-auto flex max-w-md flex-col gap-2 px-5 pt-30 pb-8">
+	<h1 class="text-heading leading-tight font-semibold tracking-tight">
 		{missing ? 'Not found' : 'This page could not be loaded'}
 	</h1>
 	<p class="text-muted-foreground">
@@ -31,7 +31,7 @@
 			? 'This page does not exist, or what it showed was removed.'
 			: 'Check your connection and try again.'}
 	</p>
-	<div class="flex gap-2">
+	<div class="flex gap-2 pt-4">
 		{#if !missing}
 			<Button onclick={retry} loading={trying}>Try again</Button>
 		{/if}
