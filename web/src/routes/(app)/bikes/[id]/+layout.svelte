@@ -59,7 +59,7 @@
 
 	<nav aria-label="Bike" class="flex gap-segment lg:self-start" data-sveltekit-noscroll>
 		{#each tabs as tab (tab.href)}
-			{@const active = page.url.pathname === tab.href}
+			{const active = $derived(page.url.pathname === tab.href)}
 			<a
 				href={tab.href}
 				aria-current={active ? 'page' : undefined}

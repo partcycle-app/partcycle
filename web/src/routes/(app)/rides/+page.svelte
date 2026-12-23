@@ -157,7 +157,7 @@
 			<h2 id="to-resolve" class={sectionTitle}>To resolve · {conflicts.length}</h2>
 			<p class="-mt-1">These rides overlap in time. Tap the one to keep.</p>
 			{#each conflicts as conflict (conflict.id)}
-				{@const incoming = conflict.incoming}
+				{const incoming = $derived(conflict.incoming)}
 				<p class="-mb-1 font-mono text-small text-muted-foreground">
 					{formatShortDate(new Date(incoming.started_at))}
 				</p>
