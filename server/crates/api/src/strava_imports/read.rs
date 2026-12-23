@@ -1,11 +1,8 @@
 //! Reading a spooled export in the background.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::{Arc, atomic::Ordering},
-};
+use std::sync::{Arc, atomic::Ordering};
 
-use import::strava;
+use import::strava::{self, Export};
 use riverqueue::{
     BoxError, Job, JobArgs, WorkCancelled, WorkContext, WorkOutcome, Worker, WorkerTimeout,
 };
@@ -13,7 +10,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::store;
+use super::{
+    apply::to_activity,
+    spool::{remove_spooled, spool_path},
+    store,
+};
 use crate::{
     config::ImportConfig,
     notifications::{
@@ -21,11 +22,6 @@ use crate::{
         import_finished::{ImportFinished, ImportOutcome, ImportSource},
     },
 };
-
-/// Where the export of import `id` waits to be read.
-pub(super) fn spool_path(dir: &Path, id: Uuid) -> PathBuf {
-    dir.join(format!("strava-{id}.zip"))
-}
 
 /// Job: read the spooled export of a Strava import.
 #[derive(Debug, Clone, Serialize, Deserialize, JobArgs)]
@@ -112,9 +108,11 @@ impl ReadExportWorker {
         }
 
         let progress = Arc::new(strava::Progress::default());
+        // However this ends, the parse threads must not go on.
+        let _stop = StopOnDrop(progress.clone());
         let mut read = tokio::task::spawn_blocking({
             let (path, progress) = (path.clone(), progress.clone());
-            move || strava::read_zip(&path, &progress)
+            move || strava::read_zip(&path, &progress).map(plausible)
         });
         let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
         let read = loop {
@@ -129,8 +127,7 @@ impl ReadExportWorker {
                         return Ok(WorkOutcome::Complete);
                     }
                     // The app is stopping: River hands the job out again
-                    // without counting this attempt. The parse thread ends
-                    // with the process.
+                    // without counting this attempt.
                     return Err(WorkCancelled.into());
                 }
                 _ = tick.tick() => {
@@ -145,9 +142,9 @@ impl ReadExportWorker {
             }
         };
         match read {
-            Ok(Ok(export)) => {
+            Ok(Ok((export, implausible))) => {
                 let mut tx = self.db.begin().await?;
-                if let Some(user_id) = store::finish(&mut tx, id, &export).await? {
+                if let Some(user_id) = store::finish(&mut tx, id, &export, implausible).await? {
                     let outcome = ImportOutcome::Ready {
                         bikes: i64::try_from(export.bikes.len()).unwrap_or(i64::MAX),
                         rides: i64::try_from(export.rides.len()).unwrap_or(i64::MAX),
@@ -167,30 +164,24 @@ impl ReadExportWorker {
     }
 }
 
-fn remove_spooled(path: &Path) {
-    if let Err(err) = std::fs::remove_file(path)
-        && err.kind() != std::io::ErrorKind::NotFound
-    {
-        tracing::warn!(error = %err, path = %path.display(), "removing a spooled export failed");
+/// Stops reading an export when the job goes away, whatever the reason.
+struct StopOnDrop(Arc<strava::Progress>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.stop();
     }
 }
 
-/// Removes spooled files older than a day: left over from crashes, their
-/// imports have expired anyway.
-pub fn clean_spool(dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let day = std::time::Duration::from_hours(24);
-    for entry in entries.flatten() {
-        let old = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day));
-        if old {
-            remove_spooled(&entry.path());
-        }
-    }
+/// Leaves out rides with values we do not store (e.g. a GPS glitch of
+/// 10 000 km, a year 9999), and counts them.
+fn plausible(mut export: Export) -> (Export, usize) {
+    let all = export.rides.len();
+    export
+        .rides
+        .retain(|ride| to_activity(ride, None).validated().is_ok());
+    let implausible = all - export.rides.len();
+    (export, implausible)
 }
 
 /// Marks the import failed with error `code` and tells the user.

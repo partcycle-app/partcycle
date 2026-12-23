@@ -1,14 +1,28 @@
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use std::{any::Any, time::Duration};
+
+use axum::{
+    Json, Router,
+    extract::State,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::get,
+};
 use serde_json::{Value, json};
+use tower_http::{catch_panic::CatchPanicLayer, timeout::RequestBodyTimeoutLayer};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
-    AppState, activities, auth, bikes, catalog, components, integrations, maintenance,
-    notifications,
+    AppState, activities, auth, bikes, catalog, components,
+    error::ApiError,
+    integrations, maintenance, notifications,
     openapi::{self, ApiDoc},
     strava_imports,
 };
+
+/// How long a request body may stall. Uploads hold their user's slot (see
+/// [`activities::upload::UploadSlots`]), so a lost connection must end.
+const BODY_IDLE_TIMEOUT: Duration = Duration::from_mins(1);
 
 /// The versioned API with its OpenAPI description.
 pub fn api_router() -> OpenApiRouter<AppState> {
@@ -37,6 +51,19 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/openapi.json", get(move || async move { spec }))
         .merge(api)
         .with_state(state)
+        .layer(RequestBodyTimeoutLayer::new(BODY_IDLE_TIMEOUT))
+        .layer(CatchPanicLayer::custom(panicked))
+}
+
+/// A bug in a handler is a `500` like any other failure, not a dropped
+/// connection.
+fn panicked(panic: Box<dyn Any + Send>) -> Response {
+    let message = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&str>().copied())
+        .unwrap_or("unknown");
+    ApiError::Internal(anyhow::anyhow!("handler panicked: {message}")).into_response()
 }
 
 /// Liveness: the process is up.
@@ -55,5 +82,26 @@ async fn readyz(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
                 Json(json!({ "status": "unavailable" })),
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn panics_become_problems() {
+        async fn handler() {
+            panic!("oops");
+        }
+        let app = Router::<()>::new()
+            .route("/", get(handler))
+            .layer(CatchPanicLayer::custom(panicked));
+        let reply = app.oneshot(Request::new(Body::empty())).await.unwrap();
+        assert_eq!(reply.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(reply.headers()["content-type"], "application/problem+json");
     }
 }

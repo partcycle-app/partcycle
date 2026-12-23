@@ -13,6 +13,7 @@ CREATE TABLE strava_import (
     rides       jsonb,
     not_rides   integer,
     unreadable  integer,
+    implausible integer,
     -- Progress while processing: original files parsed of those to parse.
     files_total integer,
     files_done  integer,

@@ -52,6 +52,9 @@ pub struct StravaSummary {
     pub not_rides: i32,
     /// Rows that could not be read.
     pub unreadable: i32,
+    /// Rides with impossible values (a distance of 200 000 km, a start in
+    /// the year 9999), not counted in `rides` and not imported.
+    pub implausible: i32,
     pub bikes: Vec<StravaBike>,
 }
 
@@ -69,7 +72,9 @@ pub struct StravaImport {
     pub id: Uuid,
     pub status: ImportStatus,
     /// When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,
-    /// `upload_lost` (the server restarted before reading it; upload again)
+    /// `export_too_large` (more than 50,000 rides, 1,000 bikes or 20 GiB
+    /// unpacked), `upload_lost` (the server restarted before reading it;
+    /// upload again)
     /// or `internal` (reading it crashed the server twice or took over 30
     /// minutes).
     pub error: Option<String>,
@@ -203,6 +208,7 @@ pub(super) async fn describe(
                 without_gear: rides.iter().filter(|r| r.gear.is_none()).count(),
                 not_rides: row.not_rides.unwrap_or(0),
                 unreadable: row.unreadable.unwrap_or(0),
+                implausible: row.implausible.unwrap_or(0),
                 bikes,
             })
         }
