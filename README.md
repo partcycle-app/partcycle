@@ -56,7 +56,8 @@ them, which is what you want locally. Settings:
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
 | `SPOOL_DIR` | `<temp dir>/flint-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
 | `STRAVA_IMPORT_MAX_BYTES` | `1073741824` | Largest Strava export accepted (1 GiB) |
-| `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` altogether (10 GiB); beyond that, new exports are refused for the moment |
+| `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` altogether, uploads in progress included (10 GiB); beyond that, new exports are refused for the moment. Keep it below the size of the volume, and the volume apart from the database's |
+| `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |
 | `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |
 | `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |

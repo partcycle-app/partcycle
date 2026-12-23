@@ -58,7 +58,9 @@ pub struct AppState {
     pub jobs: riverqueue::Client,
     pub imports: std::sync::Arc<config::ImportConfig>,
     pub uploads: activities::upload::UploadSlots,
-    /// The same for Strava exports.
+    /// Memory for those uploads, shared by all users.
+    pub upload_memory: activities::upload::UploadMemory,
+    /// One upload per user, too, for Strava exports.
     pub exports: activities::upload::UploadSlots,
     /// Linking accounts at providers (Intervals.icu) and reading rides from there.
     pub integrations: std::sync::Arc<integrations::Integrations>,
@@ -91,6 +93,7 @@ impl AppState {
             web_url,
             reminder_check_every,
         } = parts;
+        let upload_memory = activities::upload::UploadMemory::new(imports.max_upload_memory_bytes);
         let imports = std::sync::Arc::new(imports);
         let integrations = std::sync::Arc::new(integrations);
         Ok(Self {
@@ -107,6 +110,7 @@ impl AppState {
             cookie_secure,
             imports,
             uploads: activities::upload::UploadSlots::default(),
+            upload_memory,
             exports: activities::upload::UploadSlots::default(),
             integrations,
         })
