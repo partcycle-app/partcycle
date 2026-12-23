@@ -4,19 +4,12 @@
       "$type": "fontFamily",
       "sans": {
         "$value": [
-          "Inter",
+          "Google Sans Flex",
+          "Roboto",
           "system-ui",
           "sans-serif"
         ],
-        "$description": "Headings and body"
-      },
-      "mono": {
-        "$value": [
-          "JetBrains Mono",
-          "ui-monospace",
-          "monospace"
-        ],
-        "$description": "Numbers (tabular), units, small uppercase labels"
+        "$description": "Everything, numbers included (always with tabular figures)"
       }
     },
     "weight": {
@@ -25,16 +18,12 @@
         "$value": 400
       },
       "medium": {
-        "$value": 500
+        "$value": 500,
+        "$description": "Names in rows, tonal buttons"
       },
       "semibold": {
-        "$value": 600
-      },
-      "bold": {
-        "$value": 700
-      },
-      "heading": {
-        "$value": 800
+        "$value": 600,
+        "$description": "Headings, values, main action, selected items. Nothing is heavier"
       }
     },
     "size": {
@@ -43,88 +32,128 @@
         "$value": {
           "value": 12,
           "unit": "px"
-        }
+        },
+        "$description": "Navigation bar, badges, key caps"
       },
-      "small": {
+      "caption": {
         "$value": {
           "value": 13,
           "unit": "px"
-        }
+        },
+        "$description": "Table headers, counts in the side menu"
+      },
+      "small": {
+        "$value": {
+          "value": 14,
+          "unit": "px"
+        },
+        "$description": "Secondary lines, section labels; body text on desktop"
       },
       "body": {
         "$value": {
-          "value": 15,
+          "value": 16,
           "unit": "px"
-        }
+        },
+        "$description": "Body text on phones"
       },
       "lead": {
         "$value": {
-          "value": 17,
+          "value": 18,
           "unit": "px"
-        }
+        },
+        "$description": "Bike names, headings inside a pane"
       },
-      "title": {
+      "card-title": {
         "$value": {
           "value": 20,
           "unit": "px"
         },
-        "$description": "Sheet and panel titles"
+        "$description": "Title of the due card"
+      },
+      "title": {
+        "$value": {
+          "value": 22,
+          "unit": "px"
+        },
+        "$description": "Sheet and pane titles, values in desktop tiles"
+      },
+      "figure": {
+        "$value": {
+          "value": 24,
+          "unit": "px"
+        },
+        "$description": "Key figures on a part"
       },
       "heading": {
         "$value": {
           "value": 28,
           "unit": "px"
         },
-        "$description": "Page titles (h1), every screen"
-      },
-      "figure": {
-        "$value": {
-          "value": 40,
-          "unit": "px"
-        },
-        "$description": "Key figure, e.g. km on a part"
+        "$description": "Page titles (h1)"
       }
     }
   },
   "radius": {
     "$type": "dimension",
-    "sm": {
+    "xs": {
       "$value": {
         "value": 4,
         "unit": "px"
-      }
+      },
+      "$description": "Inner corners between list segments"
     },
-    "md": {
+    "sm": {
       "$value": {
         "value": 8,
         "unit": "px"
       },
-      "$description": "Cards, buttons, inputs"
+      "$description": "Inner corners of a button group, menu items"
     },
-    "lg": {
+    "md": {
       "$value": {
-        "value": 12,
+        "value": 10,
         "unit": "px"
       },
-      "$description": "Drawing cards and large panels on desktop"
+      "$description": "Table rows, icon buttons on desktop"
     },
-    "xl": {
+    "lg": {
       "$value": {
         "value": 16,
         "unit": "px"
       },
-      "$description": "FAB and top corners of bottom sheets"
+      "$description": "Text fields, toasts, menus"
+    },
+    "xl": {
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      },
+      "$description": "Outer corners of a list group, cards"
+    },
+    "2xl": {
+      "$value": {
+        "value": 28,
+        "unit": "px"
+      },
+      "$description": "Top corners of sheets"
     },
     "pill": {
       "$value": {
         "value": 999,
         "unit": "px"
       },
-      "$description": "Status chips"
+      "$description": "Buttons, search, nav items, status pill"
     }
   },
   "space": {
     "$type": "dimension",
+    "segment": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      },
+      "$description": "Gap between the segments of a list or button group"
+    },
     "1": {
       "$value": {
         "value": 4,
@@ -184,10 +213,73 @@
     "$type": "dimension",
     "touch-target": {
       "$value": {
-        "value": 44,
+        "value": 48,
         "unit": "px"
       },
-      "$description": "Minimum hit area for anything tappable"
+      "$description": "Minimum hit area on touch screens"
+    },
+    "control-dense": {
+      "$value": {
+        "value": 36,
+        "unit": "px"
+      },
+      "$description": "Buttons, icon buttons and search on desktop"
+    },
+    "action": {
+      "$value": {
+        "value": 56,
+        "unit": "px"
+      },
+      "$description": "Full-width main action, text fields"
+    },
+    "row": {
+      "$value": {
+        "value": 64,
+        "unit": "px"
+      },
+      "$description": "List row on phones"
+    },
+    "row-dense": {
+      "$value": {
+        "value": 52,
+        "unit": "px"
+      },
+      "$description": "List row in a desktop pane"
+    },
+    "table-row": {
+      "$value": {
+        "value": 38,
+        "unit": "px"
+      },
+      "$description": "Row of a desktop table"
+    },
+    "nav-bar": {
+      "$value": {
+        "value": 80,
+        "unit": "px"
+      },
+      "$description": "Navigation bar on phones"
+    },
+    "menu": {
+      "$value": {
+        "value": 232,
+        "unit": "px"
+      },
+      "$description": "Side menu, open"
+    },
+    "menu-closed": {
+      "$value": {
+        "value": 72,
+        "unit": "px"
+      },
+      "$description": "Side menu, icons only"
+    },
+    "detail-pane": {
+      "$value": {
+        "value": 392,
+        "unit": "px"
+      },
+      "$description": "Pane on the right of a desktop page"
     }
   },
   "icon": {
