@@ -37,6 +37,24 @@ cargo run -p api             # runs migrations, listens on :8080
 curl localhost:8080/readyz
 ```
 
+### Demo with example data
+
+```sh
+make demo         # Ctrl+C stops it, the data stays
+make demo-reset   # start over with fresh data
+```
+
+Starts everything: Postgres and Mailpit in Docker, the API, and the web app on
+http://localhost:5173. It also needs Node and pnpm (see
+[web/README.md](web/README.md)). Sign in as `demo@example.com`; the login code
+and the reminders arrive in Mailpit on http://localhost:8025.
+
+The account has a gravel bike, a road bike, a hardtail and a trail bike with
+14 months of rides, services and swapped parts, some of it due or worn out.
+Dates count back from the day the data was created, so reset it when it gets
+old. It lives in a database of its own (`flint_demo`), apart from the `flint`
+one above. The data is in `web/scripts/demo/`.
+
 ### API
 
 The HTTP API follows the conventions in [docs/api.md](docs/api.md): resources
@@ -100,6 +118,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web app (SvelteKit single-page app), see [web/README.md](web/README.md) |
 | `docs/` | API conventions and other developer docs |
+| `Makefile`, `scripts/` | Local demo with example data |
 | `compose.yaml` | Postgres for development, base for self-hosting |
 
 ## License

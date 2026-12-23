@@ -4,7 +4,7 @@
 # file) before the first start.
 #   docker compose up -d db      # only Postgres, run the server with cargo
 #   docker compose up --build    # everything
-#   docker compose --profile e2e up -d db mailpit   # for web/e2e
+#   docker compose --profile e2e up -d db mailpit   # for web/e2e and make demo
 services:
   db:
     image: postgres:19

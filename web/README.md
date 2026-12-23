@@ -14,7 +14,8 @@ pnpm install
 pnpm dev          # http://localhost:5173, proxies /v1 to the API on :8080
 ```
 
-Start the API first (see the main README) with `COOKIE_SECURE=false`, so the
+To get everything at once, with example data, run `make demo` in the
+repository root. Otherwise start the API first (see the main README) with `COOKIE_SECURE=false`, so the
 session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 
 | Command          | What it does                                                      |
