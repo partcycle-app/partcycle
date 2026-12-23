@@ -68,7 +68,7 @@ Errors:
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
 | `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`provider_unavailable`) |
-| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server. Or no room for the moment (`import_storage_full`); try again later |
+| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server. Or no room for the moment (`import_storage_full`, `uploads_busy`); try again later |
 
 ## Bodies
 
@@ -622,7 +622,8 @@ others:
 part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`). A request
 holds up to 100 MiB, 2000 files and 2 GiB unpacked (`413` beyond that); a file
 up to 64 MiB unpacked and 100 rides (`file_too_large`). A user's uploads are
-worked one after the other. The format is detected from the content, not the name. Optional parts:
+worked one after the other. When many users upload at once, a request waits up
+to 30 seconds for its turn, then gets `503 uploads_busy`. The format is detected from the content, not the name. Optional parts:
 `bike_id` puts every ride of the upload on that bike, `unassigned=true` leaves
 them without one; otherwise they go to the default bike.
 
@@ -667,8 +668,9 @@ from files or other services. A second export later only adds what is new.
    It is spooled to the server's spool folder and read by a background job;
    the answer is `202` with `status: processing`. One import per user is
    uploaded and read at a time: another upload meanwhile gets
-   `409 import_running`. When too many exports are waiting, uploads get
-   `503 import_storage_full`; try again later.
+   `409 import_running`. Room is set aside when an upload
+   starts (its `Content-Length`, else the largest size allowed); without
+   enough of it, the upload gets `503 import_storage_full`: try again later.
    `GET /v1/strava-imports` lists the user's imports that wait to be read or
    applied, newest first, so a client can pick one up again.
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing

@@ -5626,6 +5626,15 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
+			/** @description `uploads_busy`: too many uploads at the moment; try again later */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
 			/** @description Any other error, as problem details (RFC 9457) */
 			default: {
 				headers: {
@@ -7014,7 +7023,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `import_storage_full`: too many exports are waiting to be read; try again later */
+			/** @description `import_storage_full`: no room for the export at the moment; try again later */
 			503: {
 				headers: {
 					[name: string]: unknown;

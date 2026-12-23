@@ -526,7 +526,7 @@ async fn takes_one_upload_per_user_at_a_time(db: PgPool) {
         http_body_util::Full::new(axum::body::Bytes::from(head))
             .with_trailers(std::future::pending()),
     );
-    let mut first = Box::pin(client.upload_body("/v1/strava-imports", "b", stalled));
+    let mut first = Box::pin(client.upload_body("/v1/strava-imports", "b", None, stalled));
     let wait = Duration::from_millis(300);
     assert!(tokio::time::timeout(wait, &mut first).await.is_err());
 
@@ -544,10 +544,12 @@ async fn takes_one_upload_per_user_at_a_time(db: PgPool) {
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn refuses_exports_when_the_spool_folder_is_full(db: PgPool) {
-    let mut client = Client::with_imports(db, |c| c.max_spool_bytes = 100);
+    let export = standard_export();
+    // Room for one export with the form around it, not for two.
+    let room = export.len() as u64 * 3 / 2;
+    let mut client = Client::with_imports(db, |c| c.max_spool_bytes = room);
     client.login("rider@example.com").await;
     client.migrate_jobs().await;
-    let export = standard_export();
     let parts = [("file", Some("export.zip"), export.as_slice())];
     let reply = client.upload("/v1/strava-imports", &parts).await;
     assert_eq!(reply.status, StatusCode::ACCEPTED);
@@ -557,6 +559,37 @@ async fn refuses_exports_when_the_spool_folder_is_full(db: PgPool) {
     assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(reply.code(), "import_storage_full");
     assert_eq!(client.spooled_files(), 1);
+}
+
+/// An upload that began has its room, also before its bytes arrived.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn reserves_room_for_the_whole_export(db: PgPool) {
+    let mut client = Client::with_imports(db, |c| {
+        c.max_export_bytes = 100_000;
+        c.max_spool_bytes = 100_000;
+    });
+    client.login("rider@example.com").await;
+    client.migrate_jobs().await;
+    let export = standard_export();
+    let parts = [("file", Some("export.zip"), export.as_slice())];
+
+    // Of unknown length, so it may need all there is.
+    let head = "--b\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nPK";
+    let stalled = axum::body::Body::new(
+        http_body_util::Full::new(axum::body::Bytes::from(head))
+            .with_trailers(std::future::pending()),
+    );
+    let mut first = Box::pin(client.upload_body("/v1/strava-imports", "b", None, stalled));
+    let wait = Duration::from_millis(300);
+    assert!(tokio::time::timeout(wait, &mut first).await.is_err());
+
+    let other = client.other_user("other@example.com").await;
+    let reply = other.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(reply.code(), "import_storage_full");
+
+    drop(first);
+    let reply = other.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
 }
 
 /// Rides with values we do not store are counted before the user applies the

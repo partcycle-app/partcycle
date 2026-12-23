@@ -5,7 +5,7 @@ use std::io::Write;
 use axum::{
     Json,
     extract::{DefaultBodyLimit, Multipart, State, multipart::MultipartRejection},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
 };
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -19,6 +19,7 @@ use super::{
 };
 use crate::{
     AppState,
+    activities::upload::announced_size,
     auth::CurrentUser,
     error::{ApiError, IdPath, JsonBody, Problem},
     pagination::Page,
@@ -36,10 +37,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(apply_import))
         .merge(upload)
 }
-
-/// After how many uploaded bytes to look again whether the spool folder has
-/// room.
-const CHECK_ROOM_EVERY: u64 = 16 * 1024 * 1024;
 
 /// Multipart form of an export upload.
 #[derive(ToSchema)]
@@ -69,12 +66,13 @@ struct UploadExport {
         (status = 413, description = "`payload_too_large`: more than the server's limit (1 GiB by default)", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "`unsupported_media_type`: not `multipart/form-data`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`no_files`: no `file` part", body = Problem, content_type = "application/problem+json"),
-        (status = 503, description = "`import_storage_full`: too many exports are waiting to be read; try again later", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`import_storage_full`: no room for the export at the moment; try again later", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_import(
     State(state): State<AppState>,
     auth: CurrentUser,
+    headers: HeaderMap,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, Json<StravaImport>), ApiError> {
     let mut multipart = multipart
@@ -92,37 +90,32 @@ async fn create_import(
 
     // Spool to a temporary file in the spool folder: exports are far too
     // big for memory. It is deleted on drop unless handed to the job.
+    let most = state.imports.max_export_bytes;
+    let reserved = announced_size(&headers).map_or(most, |size| size.min(most));
     let mut spooled = None;
     while let Some(mut field) = multipart.next_field().await.map_err(ApiError::multipart)? {
         if field.name() != Some("file") || spooled.is_some() {
             continue;
         }
-        let mut file = tempfile::NamedTempFile::new_in(&state.imports.spool_dir)?;
+        let imports = state.imports.clone();
+        let mut file = tokio::task::spawn_blocking(move || {
+            spool::reserve(&imports.spool_dir, reserved, imports.max_spool_bytes)
+        })
+        .await??;
         let mut size = 0u64;
-        let mut checked = None;
         while let Some(chunk) = field.chunk().await.map_err(ApiError::multipart)? {
             size += chunk.len() as u64;
             if size > state.imports.max_export_bytes {
                 return Err(ApiError::payload_too_large());
             }
-            // Now and then, as it reads the folder.
-            let check = checked.is_none_or(|at| size - at >= CHECK_ROOM_EVERY);
-            if check {
-                checked = Some(size);
-            }
-            let imports = state.imports.clone();
             file = tokio::task::spawn_blocking(move || {
-                if check && !spool::has_room(&imports.spool_dir, imports.max_spool_bytes) {
-                    return Err(ApiError::new(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "import_storage_full",
-                    ));
-                }
-                file.write_all(&chunk)?;
-                Ok(file)
+                file.write_all(&chunk).map_err(spool::write_error)?;
+                Ok::<_, ApiError>(file)
             })
             .await??;
         }
+        // The form around the file was reserved as well.
+        file.as_file().set_len(size)?;
         spooled = Some(file);
     }
     let file = spooled.ok_or(ApiError::invalid("no_files"))?;

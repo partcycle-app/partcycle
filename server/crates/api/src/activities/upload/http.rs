@@ -1,9 +1,11 @@
 //! `/v1/activities/import`.
 
+use std::time::Duration;
+
 use axum::{
     Json,
     extract::{DefaultBodyLimit, Multipart, State, multipart::MultipartRejection},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header::CONTENT_LENGTH},
 };
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -20,6 +22,14 @@ use crate::{
 pub const MAX_UPLOAD_BYTES: usize = 100 * 1024 * 1024;
 /// Most files in one upload.
 const MAX_FILES: usize = 2000;
+/// How long an upload waits for memory that others take.
+const MEMORY_WAIT: Duration = Duration::from_secs(30);
+
+/// Size of the request body as the client announced it; `None` if it did not.
+/// The server reads no more than that.
+pub(crate) fn announced_size(headers: &HeaderMap) -> Option<u64> {
+    headers.get(CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
+}
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -64,11 +74,13 @@ struct ImportFiles {
         (status = 413, description = "`payload_too_large`: more than 100 MiB, 2000 files or 2 GiB unpacked in one upload", body = Problem, content_type = "application/problem+json"),
         (status = 415, description = "`unsupported_media_type`: not `multipart/form-data`", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`no_files`, `unknown_bike` or `invalid_body` (bad `bike_id`/`unassigned`)", body = Problem, content_type = "application/problem+json"),
+        (status = 503, description = "`uploads_busy`: too many uploads at the moment; try again later", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn import_files(
     State(state): State<AppState>,
     auth: CurrentUser,
+    headers: HeaderMap,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Json<ImportReport>, ApiError> {
     let mut multipart = multipart
@@ -76,6 +88,13 @@ async fn import_files(
 
     // Before reading the files: they stay in memory until they are parsed.
     let slot = state.uploads.wait(auth.user_id).await?;
+    let most = MAX_UPLOAD_BYTES as u64;
+    let size = announced_size(&headers).map_or(most, |size| size.min(most));
+    let memory = state
+        .upload_memory
+        .reserve(size, MEMORY_WAIT)
+        .await
+        .ok_or_else(|| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "uploads_busy"))?;
     let mut files = Vec::new();
     let mut bike_id = None;
     let mut unassigned = false;
@@ -122,7 +141,7 @@ async fn import_files(
     // CPU-bound: off the async runtime, spread over all cores.
     let parsed = tokio::task::spawn_blocking(move || {
         // Kept until the files are gone, even if the client hangs up.
-        let _slot = slot;
+        let _held = (slot, memory);
         import::parse_many(files)
     })
     .await?

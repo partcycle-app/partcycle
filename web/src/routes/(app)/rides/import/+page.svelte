@@ -82,7 +82,9 @@
 			fileError =
 				result.problem.status === 413
 					? 'Too much at once: upload at most 100 MB and 2,000 files per batch.'
-					: (result.problem.detail ?? result.problem.title);
+					: result.problem.code === 'uploads_busy'
+						? 'Many riders are uploading right now. Try again in a minute.'
+						: (result.problem.detail ?? result.problem.title);
 			return;
 		}
 		lastUpload = { files: fileCount, report: result.data as ImportReport };
@@ -117,7 +119,8 @@
 		import_running: 'An export is still being uploaded or read. Wait for it to finish.',
 		payload_too_large:
 			'The export is over 1 GB. Photos and videos usually make up most of it: delete the media folder from the ZIP and try again.',
-		import_storage_full: 'Many exports are being read right now. Try again in a few minutes.'
+		import_storage_full:
+			'There is no room for another export right now. Try again in a few minutes.'
 	};
 
 	async function refresh(id: string): Promise<void> {
