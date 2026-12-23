@@ -90,6 +90,7 @@ export function ruleAction(kind: ServiceKind): string {
 export interface PartRow {
 	id: string;
 	name: string;
+	type: ComponentType;
 	/** "Chain", "Bearing, left" */
 	label: string;
 	status: Status;
@@ -200,6 +201,7 @@ function rowBuilder(
 		return {
 			id,
 			name,
+			type,
 			label,
 			status,
 			detail,

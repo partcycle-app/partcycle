@@ -63,14 +63,14 @@
 {/snippet}
 
 {#if months === undefined}
-	<ol class="rounded-lg border bg-card">
+	<ol class="rounded-xl bg-card">
 		{@render list(entries)}
 	</ol>
 {:else}
-	<div class="overflow-hidden rounded-lg border bg-card">
+	<div class="overflow-hidden rounded-xl bg-card">
 		{#each months as month (month.label)}
 			<h3
-				class="border-b bg-background px-3 pt-3 pb-1.5 font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
+				class="border-b bg-background px-3 pt-3 pb-1.5 text-small font-medium text-muted-foreground"
 			>
 				{month.label}
 			</h3>

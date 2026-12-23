@@ -1,4 +1,4 @@
-<!-- Single choice as pill chips; the selected one is filled amber. -->
+<!-- Single choice as pill chips; the selected one is inverse. -->
 <script lang="ts" generics="T extends string | number">
 	import type { Component } from 'svelte';
 	import { cn } from '#lib/utils.js';
@@ -33,12 +33,12 @@
 			disabled={option.disabled}
 			onclick={() => (value = option.value)}
 			class={cn(
-				'inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-border-strong px-3.5 text-small font-semibold hover:bg-accent disabled:pointer-events-none disabled:opacity-45',
-				selected && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90'
+				'inline-flex min-h-touch min-w-touch items-center justify-center gap-1.5 rounded-full bg-raised px-4.5 font-medium disabled:pointer-events-none disabled:opacity-45 desktop:min-h-dense desktop:min-w-dense desktop:px-4 desktop:text-small',
+				selected ? 'bg-foreground font-semibold text-background' : 'hover:bg-selected'
 			)}
 		>
 			{#if option.icon}
-				<option.icon size={18} aria-hidden="true" />
+				<option.icon size={20} aria-hidden="true" />
 			{:else}
 				{option.label}
 			{/if}

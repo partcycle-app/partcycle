@@ -51,13 +51,10 @@
 
 	{#if tasks.length > 0}
 		<section class="flex flex-col gap-2" aria-labelledby="attention">
-			<h2
-				id="attention"
-				class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-			>
+			<h2 id="attention" class="text-small font-medium text-muted-foreground">
 				Needs attention · {tasks.length}
 			</h2>
-			<ul class="rounded-lg border bg-card">
+			<ul class="rounded-xl bg-card">
 				{#each tasks as task (task.ruleId)}
 					<li class="border-b last:border-b-0">
 						<a
@@ -101,7 +98,7 @@
 			</Button>
 			<Button
 				href={resolve('/(app)/rides/import')}
-				variant="outline"
+				variant="tonal"
 				size="lg"
 				class="w-full max-w-sm"
 			>
@@ -110,10 +107,7 @@
 		</section>
 	{:else}
 		<section class="flex flex-col gap-2" aria-labelledby="bikes">
-			<h2
-				id="bikes"
-				class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-			>
+			<h2 id="bikes" class="text-small font-medium text-muted-foreground">
 				Bikes · {bikes.length}
 			</h2>
 			<ul class="flex flex-col gap-2">
@@ -121,7 +115,7 @@
 					<li>
 						<a
 							href={resolve('/(app)/bikes/[id]', { id: bike.id })}
-							class="flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-accent"
+							class="flex items-center gap-3 rounded-xl bg-card p-3 hover:bg-accent"
 						>
 							<div
 								class="flex h-13 w-18 flex-none items-center justify-center rounded-lg border bg-background text-muted-foreground"

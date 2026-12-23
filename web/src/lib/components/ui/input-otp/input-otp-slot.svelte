@@ -15,7 +15,7 @@
 	bind:ref
 	data-slot="input-otp-slot"
 	class={cn(
-		'relative flex h-15 w-12 items-center justify-center rounded-lg border-[1.5px] border-input bg-surface font-mono text-2xl font-semibold tabular-nums transition-all outline-none aria-invalid:border-destructive data-[active=true]:z-10 data-[active=true]:border-2 data-[active=true]:border-ring data-[active=true]:aria-invalid:border-destructive',
+		'relative flex h-action flex-1 items-center justify-center rounded-lg border border-input text-title font-semibold outline-none aria-invalid:border-destructive data-[active=true]:outline-2 data-[active=true]:-outline-offset-1 data-[active=true]:outline-ring',
 		className
 	)}
 	{...restProps}
@@ -25,7 +25,7 @@
 			{cell.char}
 			{#if cell.hasFakeCaret}
 				<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-					<div class="h-4 w-px animate-caret-blink bg-foreground duration-1000"></div>
+					<div class="h-6 w-0.5 animate-caret-blink bg-foreground duration-1000"></div>
 				</div>
 			{/if}
 		</div>

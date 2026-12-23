@@ -26,7 +26,7 @@
 	<!-- Mobile: tab bar at the bottom. -->
 	<nav
 		aria-label="Main"
-		class="fixed inset-x-0 bottom-0 flex h-21 justify-around border-t bg-background pt-2.5 pb-[env(safe-area-inset-bottom)] lg:hidden"
+		class="fixed inset-x-0 bottom-0 box-content grid h-nav-bar grid-cols-4 bg-panel px-3 pb-[env(safe-area-inset-bottom)] lg:hidden"
 	>
 		{#each navItems as item (item.route)}
 			{@const active = isActive(item, page.url.pathname)}
@@ -34,16 +34,22 @@
 				href={resolve(item.route)}
 				aria-current={active ? 'page' : undefined}
 				class={cn(
-					'flex min-h-11 min-w-16 flex-col items-center gap-1 text-label font-medium text-muted-foreground',
-					active && 'font-bold text-foreground'
+					'flex flex-col items-center justify-center gap-0.5 text-label font-medium text-muted-foreground',
+					active && 'font-semibold text-foreground'
 				)}
 			>
-				<item.icon
-					size={24}
-					weight={active ? item.activeWeight : item.path === '/more' ? 'bold' : 'regular'}
-					aria-hidden="true"
-					class={active ? 'text-brand' : undefined}
-				/>
+				<span
+					class={cn(
+						'flex h-8 w-14 items-center justify-center rounded-full',
+						active && 'bg-selected'
+					)}
+				>
+					<item.icon
+						size={24}
+						weight={active ? item.activeWeight : item.path === '/more' ? 'bold' : 'regular'}
+						aria-hidden="true"
+					/>
+				</span>
 				{item.label}
 			</a>
 		{/each}

@@ -10,14 +10,16 @@
 		ArrowsLeftRightIcon,
 		MinusCircleIcon,
 		PackageIcon,
-		StackIcon,
 		WarningIcon
 	} from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { partLabel, type SubtreeRow } from '#lib/bike.js';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { formatDistance, formatMonthYear, type UnitSystem } from '#lib/format.js';
 	import type { Done } from '#lib/service.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
 
@@ -47,10 +49,10 @@
 	const where = $derived.by(() => {
 		const km = formatDistance(subject.usage.distance, units);
 		if (subject.mount === null) {
-			return `In stock · ${km}`;
+			return `In stock, ${km} ridden`;
 		}
 		const since = formatMonthYear(new Date(subject.mount.mounted_at));
-		return `${bikeName === null ? 'Mounted' : `On ${bikeName}`} since ${since} · ${km}`;
+		return `${bikeName === null ? 'Mounted' : `On ${bikeName}`} since ${since}, ${km} ridden`;
 	});
 	const slot = $derived(partLabel(subject.type, subject.mount?.slot ?? null).toLowerCase());
 
@@ -79,50 +81,39 @@
 			if (result.data === undefined) {
 				const problem = problemOf(result);
 				failure = problem.detail ?? problem.title;
+				saving = false;
 				return;
 			}
+			// Stays locked while the sheet closes and the page behind it loads.
 			ondone({
 				message: goesTo === 'retired' ? `${subject.name} retired` : `${subject.name} is in stock`
 			});
 		} catch {
 			failure = offline.detail ?? offline.title;
-		} finally {
 			saving = false;
 		}
 	}
 </script>
 
-<form onsubmit={save} class="flex flex-col gap-4.5" novalidate>
-	<div class="flex items-center gap-2.5">
-		<span
-			aria-hidden="true"
-			class="flex size-9 flex-none items-center justify-center rounded-full border-[1.5px] border-border-strong text-muted-foreground"
-		>
-			<StackIcon size={18} />
-		</span>
-		<p class="min-w-0 flex-1">
-			<span class="block font-semibold">{subject.name}</span>
-			<span class="text-small text-muted-foreground">{where}</span>
-		</p>
-	</div>
+<form onsubmit={save} class="flex flex-col gap-5" novalidate>
+	<p class="px-2 text-small text-muted-foreground">{where}</p>
 
 	{#if subject.mount === null}
 		<p class="text-muted-foreground">{subject.name} is already in stock.</p>
 	{:else}
 		{#if children.length > 0}
 			<section aria-labelledby="along" class="flex flex-col gap-1.5">
-				<h3
-					id="along"
-					class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-				>
-					{goesTo === 'retired' ? 'Go to stock' : 'Comes along'} · {children.length}
+				<h3 id="along" class="px-2 text-small font-medium text-muted-foreground">
+					{children.length}
 					{children.length === 1 ? 'part' : 'parts'}
+					{goesTo === 'retired' ? 'to stock' : 'on it'}
 				</h3>
-				<ul class="rounded-lg border bg-card px-3 py-1">
+				<ul class="segments">
 					{#each children as row (row.id)}
-						<li class="flex min-h-9 items-center gap-3 border-b text-small last:border-b-0">
-							<span class="flex-1 font-semibold">{row.name}</span>
-							<span class="text-muted-foreground">{row.label}</span>
+						<li class="flex min-h-row-dense items-center gap-3.5 px-4">
+							<PartIcon type={row.type} />
+							<span class="flex-1 font-medium">{row.name}</span>
+							<span class="text-small text-muted-foreground">{row.label}</span>
 						</li>
 					{/each}
 				</ul>
@@ -159,26 +150,22 @@
 		<WhenField bind:value={when} />
 
 		{#if failure !== null}
-			<p role="alert" class="flex items-start gap-2 text-small text-destructive">
-				<WarningIcon size={16} weight="bold" aria-hidden="true" class="mt-0.5 flex-none" />{failure}
-			</p>
+			<FormError message={failure} />
 		{/if}
 
 		<div class="grid grid-cols-2 gap-2">
-			<a
+			<Button
+				variant="tonal"
+				size="lg"
+				class="px-4 text-body"
 				href={resolve('/(app)/parts/[id]/[action=action]', { id: subject.id, action: 'swap' })}
 				data-sveltekit-replacestate
-				class="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg border font-semibold hover:bg-accent"
 			>
-				<ArrowsLeftRightIcon size={20} aria-hidden="true" />Swap instead
-			</a>
-			<button
-				type="submit"
-				disabled={saving}
-				class="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-primary text-lead font-semibold text-primary-foreground hover:bg-primary/80 disabled:opacity-50"
-			>
-				<MinusCircleIcon size={20} aria-hidden="true" />Unmount
-			</button>
+				<ArrowsLeftRightIcon aria-hidden="true" />Swap instead
+			</Button>
+			<Button type="submit" size="lg" loading={saving}>
+				<MinusCircleIcon aria-hidden="true" />Unmount
+			</Button>
 		</div>
 	{/if}
 </form>

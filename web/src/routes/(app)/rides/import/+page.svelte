@@ -15,6 +15,7 @@
 	import { onMount } from 'svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatShortDate } from '#lib/format.js';
 	import {
@@ -39,8 +40,7 @@
 	);
 	const defaultBike = $derived(bikes.find((b) => b.is_default));
 
-	const sectionTitle =
-		'font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase';
+	const sectionTitle = 'text-small font-medium text-muted-foreground';
 	const select =
 		'h-11 w-full rounded-lg border border-input bg-surface px-3 text-body outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -278,7 +278,7 @@
 			stravaShare !== null
 				? Math.floor(stravaShare * 100)
 				: percent(strava?.progress?.files_done ?? 0, strava?.progress?.files_total ?? 0)}
-		<section class="flex flex-col gap-2 rounded-lg border bg-card p-4" aria-label="Strava export">
+		<section class="flex flex-col gap-2 rounded-xl bg-card p-4" aria-label="Strava export">
 			<div class="flex items-center gap-2">
 				<ArrowsClockwiseIcon size={20} aria-hidden="true" />
 				<span class="flex-1 text-lead font-semibold">
@@ -319,14 +319,11 @@
 			<p class="text-small text-muted-foreground">
 				{stravaErrors[strava.error ?? ''] ?? 'Something went wrong.'}
 			</p>
-			<Button variant="outline" onclick={discard} class="w-fit">Dismiss</Button>
+			<Button variant="tonal" onclick={discard} class="w-fit">Dismiss</Button>
 		</section>
 	{:else if strava?.status === 'ready' && strava.summary}
 		{@const summary = strava.summary}
-		<section
-			class="flex flex-col gap-3 rounded-lg border bg-card p-4"
-			aria-labelledby="strava-ready"
-		>
+		<section class="flex flex-col gap-3 rounded-xl bg-card p-4" aria-labelledby="strava-ready">
 			<h2 id="strava-ready" class="text-lead font-bold">Strava export: {summary.rides} rides</h2>
 			<p class="-mt-2 text-small text-muted-foreground">
 				{[
@@ -384,11 +381,11 @@
 				New bikes come without parts; add them on the bike page later.
 			</p>
 			<div class="flex gap-2">
-				<Button onclick={apply} disabled={applying} class="flex-1">
+				<Button onclick={apply} loading={applying} class="flex-1">
 					<CheckIcon aria-hidden="true" />
-					{applying ? 'Importing…' : 'Import rides'}
+					Import rides
 				</Button>
-				<Button variant="outline" onclick={discard} disabled={applying}>Discard</Button>
+				<Button variant="tonal" onclick={discard} disabled={applying}>Discard</Button>
 			</div>
 		</section>
 	{/if}
@@ -398,15 +395,12 @@
 		</p>
 	{/if}
 	{#if stravaError !== null}
-		<p role="alert" class="text-small text-destructive">{stravaError}</p>
+		<FormError message={stravaError} />
 	{/if}
 
 	<h2 class={`${sectionTitle} mt-2`}>Add rides</h2>
 
-	<section
-		class="flex items-center gap-3 rounded-lg border bg-card p-4"
-		aria-labelledby="strava-title"
-	>
+	<section class="flex items-center gap-3 rounded-xl bg-card p-4" aria-labelledby="strava-title">
 		<div class="min-w-0 flex-1">
 			<h3 id="strava-title" class="text-lead font-semibold">Strava bulk export</h3>
 			<p class="text-small text-muted-foreground">
@@ -424,7 +418,7 @@
 			disabled={importId !== null || stravaShare !== null}
 		/>
 		<Button
-			variant="outline"
+			variant="tonal"
 			onclick={() => stravaInput?.click()}
 			disabled={importId !== null || stravaShare !== null}
 			aria-label="Upload Strava export"
@@ -433,7 +427,7 @@
 		</Button>
 	</section>
 
-	<section class="flex flex-col gap-3 rounded-lg border bg-card p-4" aria-labelledby="files-title">
+	<section class="flex flex-col gap-3 rounded-xl bg-card p-4" aria-labelledby="files-title">
 		<div class="flex items-center gap-3">
 			<div class="min-w-0 flex-1">
 				<h3 id="files-title" class="text-lead font-semibold">FIT, GPX or TCX files</h3>
@@ -449,7 +443,7 @@
 				onchange={uploadFiles}
 			/>
 			<Button
-				variant="outline"
+				variant="tonal"
 				onclick={() => fileInput?.click()}
 				disabled={uploadShare !== null}
 				aria-label="Upload ride files"
@@ -477,7 +471,7 @@
 			</div>
 		{/if}
 		{#if fileError !== null}
-			<p role="alert" class="text-small text-destructive">{fileError}</p>
+			<FormError message={fileError} />
 		{/if}
 	</section>
 
@@ -487,7 +481,7 @@
 
 	{#if lastUpload !== null || applied !== null}
 		<h2 class={`${sectionTitle} mt-2`}>Last import</h2>
-		<section class="flex flex-col gap-1.5 rounded-lg border bg-card p-4" aria-label="Last import">
+		<section class="flex flex-col gap-1.5 rounded-xl bg-card p-4" aria-label="Last import">
 			{#if applied !== null}
 				<p class="font-semibold">Strava export</p>
 				<p class="flex items-center gap-1.5 text-small text-muted-foreground">

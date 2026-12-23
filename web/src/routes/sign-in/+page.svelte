@@ -4,6 +4,7 @@
 	import { ArrowRightIcon, BicycleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import { readPendingLogin, savePendingLogin } from '#lib/auth/pending.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -76,13 +77,12 @@
 				bind:value={email}
 				aria-invalid={error === null ? undefined : true}
 				aria-describedby={error === null ? undefined : 'email-error'}
-				class="h-13 text-lead"
 			/>
 			{#if error !== null}
-				<p id="email-error" class="text-small text-status-soon" role="alert">{error}</p>
+				<FormError id="email-error" message={error} />
 			{/if}
 		</div>
-		<Button type="submit" size="lg" class="h-13" disabled={sending}>
+		<Button type="submit" size="lg" loading={sending}>
 			Send code<ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
 		</Button>
 	</form>

@@ -8,6 +8,9 @@
 @import '@fontsource-variable/google-sans-flex';
 @import '../lib/styles/tokens.css';
 
+/* Wide screen and a mouse: the dense sizes. Tablets keep the touch sizes. */
+@custom-variant desktop (@media (min-width: 64rem) and (pointer: fine));
+
 /* `dark:` follows the resolved theme on <html> (see app.html), not only the device. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
@@ -148,6 +151,29 @@
 	--spacing-detail-pane: var(--token-size-detail-pane);
 	--spacing-touch: var(--token-size-touch-target);
 
+	/* Loading, see docs/design-system.md; `calm` replaces motion where it is reduced. */
+	--animate-loading-bar: loading-bar 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+	--animate-ring: spin 0.9s linear infinite;
+	--animate-calm: calm 2s ease-in-out infinite;
+	@keyframes loading-bar {
+		from {
+			transform: translateX(-100%);
+		}
+		to {
+			transform: translateX(250%);
+		}
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@keyframes calm {
+		50% {
+			opacity: 0.35;
+		}
+	}
+
 	--animate-caret-blink: caret-blink 1.25s ease-out infinite;
 	@keyframes caret-blink {
 		0%,
@@ -164,10 +190,40 @@
 
 @layer base {
 	* {
-		@apply border-border outline-ring/50;
+		@apply border-border;
+	}
+
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-ring;
 	}
 
 	body {
 		@apply bg-background font-sans text-body text-foreground tabular-nums antialiased;
+	}
+}
+
+/*
+ * Segmented list, the base of every screen: each child is a segment, 2 px
+ * apart, round where the list ends.
+ */
+@utility segments {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--token-space-segment);
+
+	& > * {
+		min-height: var(--token-size-row);
+		border-radius: var(--token-radius-xs);
+		background: var(--token-color-surface);
+	}
+
+	& > :first-child {
+		border-top-left-radius: var(--token-radius-xl);
+		border-top-right-radius: var(--token-radius-xl);
+	}
+
+	& > :last-child {
+		border-bottom-right-radius: var(--token-radius-xl);
+		border-bottom-left-radius: var(--token-radius-xl);
 	}
 }

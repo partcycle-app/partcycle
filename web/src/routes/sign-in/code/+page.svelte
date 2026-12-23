@@ -12,6 +12,8 @@
 		savePendingLogin,
 		type PendingLogin
 	} from '#lib/auth/pending.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { delayed, Ring } from '#lib/components/loading/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as InputOTP from '#lib/components/ui/input-otp/index.js';
 
@@ -20,6 +22,7 @@
 	let pending = $state<PendingLogin | null>(readPendingLogin(sessionStorage));
 	let code = $state('');
 	let checking = $state(false);
+	const signingIn = delayed(() => checking);
 	let error = $state<string | null>(null);
 	let now = $state(Date.now());
 	let codeInput = $state<HTMLInputElement | null>(null);
@@ -154,17 +157,21 @@
 					</InputOTP.Group>
 				{/snippet}
 			</InputOTP.Root>
-			{#if error === null}
+			{#if signingIn.current}
+				<p role="status" class="flex items-center gap-2 text-small">
+					<Ring class="size-4" />Signing in
+				</p>
+			{:else if error === null}
 				<p class="text-small text-muted-foreground">
 					Paste works too. We sign you in as soon as all six digits are in.
 				</p>
 			{:else}
-				<p class="text-small text-status-soon" role="alert">{error}</p>
+				<FormError message={error} />
 			{/if}
 		</div>
 
 		{#if inbox !== null}
-			<Button href={inbox} target="_blank" rel="noopener noreferrer" size="lg" class="h-13">
+			<Button href={inbox} target="_blank" rel="noopener noreferrer" size="lg">
 				<EnvelopeSimpleIcon data-icon="inline-start" aria-hidden="true" />Open inbox
 			</Button>
 		{/if}
