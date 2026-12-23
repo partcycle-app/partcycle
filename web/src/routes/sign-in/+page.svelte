@@ -42,7 +42,7 @@
 			case 422:
 				return 'That doesn’t look like an email address.';
 			case 429:
-				return 'Too many codes for this address. Try again in an hour.';
+				return 'Too many codes requested. Try again in an hour.';
 			default:
 				return title;
 		}

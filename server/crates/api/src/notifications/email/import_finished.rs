@@ -48,6 +48,7 @@ fn reason(code: &str) -> &'static str {
         "no_activities_csv" => {
             "it has no activities.csv, so it does not look like a Strava export."
         }
+        "export_too_large" => "it holds more than we can read.",
         "unknown_csv_layout" => "its activities.csv has a layout we do not know.",
         "upload_lost" => "the upload was lost on our side.",
         _ => "something went wrong on our side.",

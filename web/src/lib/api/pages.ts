@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { problemOf } from './client.js';
 
 interface PageResult<T> {
@@ -20,7 +21,7 @@ export async function allPages<T>(
 		const result = await get(cursor);
 		if (result.data === undefined) {
 			const problem = problemOf(result);
-			throw new Error(problem.detail ?? problem.title);
+			error(result.response.status, problem.detail ?? problem.title);
 		}
 		items.push(...result.data.items);
 		const next = result.data.next_cursor;

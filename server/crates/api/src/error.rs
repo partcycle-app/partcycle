@@ -78,10 +78,15 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, code)
     }
 
+    /// 413: more than one request may hold.
+    pub fn payload_too_large() -> Self {
+        Self::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large")
+    }
+
     /// A multipart body that cannot be read, or is larger than allowed.
     pub fn multipart(err: MultipartError) -> Self {
         if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            Self::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large")
+            Self::payload_too_large()
         } else {
             Self::new(StatusCode::BAD_REQUEST, "malformed_body")
         }

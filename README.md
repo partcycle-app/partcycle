@@ -54,8 +54,11 @@ them, which is what you want locally. Settings:
 | `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
 | `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. Unset: emails carry no links |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
+| `CLIENT_IP_HEADER` | unset | Behind a proxy: the header in which it passes the client's IP address, e.g. `X-Forwarded-For` (the last address counts). Limits how many login codes one client can request; use a header the proxy always sets itself, as clients could make it up otherwise |
 | `SPOOL_DIR` | `<temp dir>/flint-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
-| `STRAVA_IMPORT_MAX_BYTES` | `4294967296` | Largest Strava export accepted (4 GiB) |
+| `STRAVA_IMPORT_MAX_BYTES` | `1073741824` | Largest Strava export accepted (1 GiB) |
+| `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` altogether, uploads in progress included (10 GiB); beyond that, new exports are refused for the moment. Keep it below the size of the volume, and the volume apart from the database's |
+| `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |
 | `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |
 | `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |

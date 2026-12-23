@@ -68,7 +68,7 @@ Errors:
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
 | `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`provider_unavailable`) |
-| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server |
+| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server. Or no room for the moment (`import_storage_full`, `uploads_busy`); try again later |
 
 ## Bodies
 
@@ -115,6 +115,9 @@ A running server also serves it at `GET /v1/openapi.json`.
 ## Authentication
 
 - `POST /v1/login-codes {email}` mails a one-time code → `201 {id, expires_at}`.
+  Per hour there are 5 codes for an address and client, 15 for an address,
+  30 for a client (an IPv4 address or IPv6 /64) and 500 altogether; beyond
+  that `429` with `Retry-After`. Codes already sent keep working.
 - `POST /v1/sessions {login_code_id, code, unit_system?}` →
   `201 {id, user, token, expires_at}` and an HttpOnly session cookie.
 - Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).
@@ -639,8 +642,11 @@ moving a ride to another bike or correcting it needs no recalculation.
 ### Importing files
 
 `POST /v1/activities/import` takes `multipart/form-data` with one `files`
-part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`), up to 100 MiB per
-request. The format is detected from the content, not the name. Optional parts:
+part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`). A request
+holds up to 100 MiB, 2000 files and 2 GiB unpacked (`413` beyond that); a file
+up to 64 MiB unpacked and 100 rides (`file_too_large`). A user's uploads are
+worked one after the other. When many users upload at once, a request waits up
+to 30 seconds for its turn, then gets `503 uploads_busy`. The format is detected from the content, not the name. Optional parts:
 `bike_id` puts every ride of the upload on that bike, `unassigned=true` leaves
 them without one; otherwise they go to the default bike.
 
@@ -681,21 +687,28 @@ account data"), imported once; the Strava API is not used. Later rides come
 from files or other services. A second export later only adds what is new.
 
 1. `POST /v1/strava-imports` with `multipart/form-data`, part `file`: the
-   export ZIP as is (up to 4 GiB by default, else `413 payload_too_large`).
+   export ZIP as is (up to 1 GiB by default, else `413 payload_too_large`).
    It is spooled to the server's spool folder and read by a background job;
-   the answer is `202` with `status: processing`. One import per user is read
-   at a time: another upload meanwhile gets `409 import_running`.
+   the answer is `202` with `status: processing`. One import per user is
+   uploaded and read at a time: another upload meanwhile gets
+   `409 import_running`. Room is set aside when an upload
+   starts (its `Content-Length`, else the largest size allowed); without
+   enough of it, the upload gets `503 import_storage_full`: try again later.
+   `GET /v1/strava-imports` lists the user's imports that wait to be read or
+   applied, newest first, so a client can pick one up again.
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,
-   `unknown_csv_layout`, `upload_lost` (upload again), `internal` (the
+   `unknown_csv_layout`, `export_too_large` (more than 50,000 rides, 1,000
+   bikes or 20 GiB unpacked), `upload_lost` (upload again), `internal` (the
    server could not finish reading it: it crashed while reading it twice,
    or it took over 30 minutes). The
    `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
    rides) with ride count, distance, first and last ride and a
    `suggested_bike_id` (same Strava gear id as before, or the same name), and
    counts rides, `already_imported`, `conflicts`, `without_gear`,
-   `not_rides`, `unreadable` (original files that could not be read).
+   `not_rides`, `unreadable` (original files that could not be read) and
+   `implausible` (rides with impossible values, left out).
    Reading the export ends with an `import_finished` notification (off by
    default), so the user may leave meanwhile.
 3. `POST /v1/strava-imports/{id}/apply` with one mapping per Strava bike that

@@ -12,6 +12,7 @@ const summary: StravaSummary = {
 	conflicts: 0,
 	without_gear: 2,
 	not_rides: 0,
+	implausible: 0,
 	unreadable: 0,
 	bikes: [
 		{ key: 'Synapse', rides: 20, distance: 900_000, last_ride_at: '2026-12-01T08:00:00Z' },

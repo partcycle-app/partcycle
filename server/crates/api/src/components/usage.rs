@@ -23,6 +23,9 @@ pub struct Usage {
 /// within the resulting interval. The component itself is the first ancestor
 /// with an unbounded interval, so bikes are covered by the same query.
 ///
+/// The activities are summed up per interval (`LATERAL`), so only those within
+/// it are read, however often a component was moved.
+///
 /// `$1` selects the components: `WHERE {filter}` is spliced in below.
 const USAGE_SQL: &str = r"
 WITH RECURSIVE path (component_id, ancestor_id, valid) AS (
@@ -42,10 +45,15 @@ SELECT
 FROM component c
 JOIN component_type t ON t.key = c.type
 LEFT JOIN path p ON p.component_id = c.id AND NOT p.is_cycle
-LEFT JOIN activity a
-       ON a.bike_id = p.ancestor_id
-      AND p.valid @> a.started_at
+LEFT JOIN LATERAL (
+    SELECT SUM(a.distance) AS distance, SUM(a.moving_time) AS moving_time
+    FROM activity a
+    WHERE a.bike_id = p.ancestor_id
+      -- `p.valid @> a.started_at`, written so that it can use the index.
+      AND a.started_at >= COALESCE(lower(p.valid), '-infinity')
+      AND a.started_at < COALESCE(upper(p.valid), 'infinity')
       AND a.type = ANY (t.counted_activity_types)
+) a ON true
 WHERE {filter}
 GROUP BY c.id
 ";
@@ -76,15 +84,15 @@ pub async fn for_component<'e>(
     Ok(rows_to_map(rows).remove(&component_id))
 }
 
-/// Usage of every component of a user, in one query.
-pub async fn for_user<'e>(
+/// Usage of several components, in one query.
+pub async fn for_components<'e>(
     db: impl PgExecutor<'e>,
-    user_id: Uuid,
+    component_ids: &[Uuid],
 ) -> sqlx::Result<HashMap<Uuid, Usage>> {
     let rows = sqlx::query_as(AssertSqlSafe(
-        USAGE_SQL.replace("{filter}", "c.user_id = $1"),
+        USAGE_SQL.replace("{filter}", "c.id = ANY ($1)"),
     ))
-    .bind(user_id)
+    .bind(component_ids)
     .fetch_all(db)
     .await?;
     Ok(rows_to_map(rows))

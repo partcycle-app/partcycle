@@ -17,6 +17,7 @@ use common::{
     Client,
     fit::{self, Ride},
 };
+use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -464,8 +465,15 @@ async fn reads_one_export_per_user_at_a_time(db: PgPool) {
     assert_eq!(second.code(), "import_running");
     assert_eq!(client.spooled_files(), 1);
 
+    let list = client.get("/v1/strava-imports").await.body;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    assert_eq!(list["items"][0]["id"], reply.body["id"]);
+    assert_eq!(list["items"][0]["status"], "processing");
+
     // Another user is not held up.
     let other = client.other_user("other@example.com").await;
+    let list = other.get("/v1/strava-imports").await.body;
+    assert_eq!(list["items"], json!([]));
     let reply = other
         .upload(
             "/v1/strava-imports",
@@ -502,6 +510,116 @@ async fn refuses_exports_over_the_limit(db: PgPool) {
     assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(reply.code(), "payload_too_large");
     assert_eq!(client.spooled_files(), 0);
+}
+
+/// The first upload is still on its way when the second one comes.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn takes_one_upload_per_user_at_a_time(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    let export = standard_export();
+    let parts = [("file", Some("export.zip"), export.as_slice())];
+
+    // A body that sends its first part and then never goes on.
+    let head = "--b\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nPK";
+    let stalled = axum::body::Body::new(
+        http_body_util::Full::new(axum::body::Bytes::from(head))
+            .with_trailers(std::future::pending()),
+    );
+    let mut first = Box::pin(client.upload_body("/v1/strava-imports", "b", None, stalled));
+    let wait = Duration::from_millis(300);
+    assert!(tokio::time::timeout(wait, &mut first).await.is_err());
+
+    let second = client.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(second.code(), "import_running");
+    let other = client.other_user("other@example.com").await;
+    let reply = other.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
+
+    // Once the client of the first is gone, there is room again.
+    drop(first);
+    let third = client.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(third.status, StatusCode::ACCEPTED);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn refuses_exports_when_the_spool_folder_is_full(db: PgPool) {
+    let export = standard_export();
+    // Room for one export with the form around it, not for two.
+    let room = export.len() as u64 * 3 / 2;
+    let mut client = Client::with_imports(db, |c| c.max_spool_bytes = room);
+    client.login("rider@example.com").await;
+    client.migrate_jobs().await;
+    let parts = [("file", Some("export.zip"), export.as_slice())];
+    let reply = client.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
+
+    let other = client.other_user("other@example.com").await;
+    let reply = other.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(reply.code(), "import_storage_full");
+    assert_eq!(client.spooled_files(), 1);
+}
+
+/// An upload that began has its room, also before its bytes arrived.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn reserves_room_for_the_whole_export(db: PgPool) {
+    let mut client = Client::with_imports(db, |c| {
+        c.max_export_bytes = 100_000;
+        c.max_spool_bytes = 100_000;
+    });
+    client.login("rider@example.com").await;
+    client.migrate_jobs().await;
+    let export = standard_export();
+    let parts = [("file", Some("export.zip"), export.as_slice())];
+
+    // Of unknown length, so it may need all there is.
+    let head = "--b\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nPK";
+    let stalled = axum::body::Body::new(
+        http_body_util::Full::new(axum::body::Bytes::from(head))
+            .with_trailers(std::future::pending()),
+    );
+    let mut first = Box::pin(client.upload_body("/v1/strava-imports", "b", None, stalled));
+    let wait = Duration::from_millis(300);
+    assert!(tokio::time::timeout(wait, &mut first).await.is_err());
+
+    let other = client.other_user("other@example.com").await;
+    let reply = other.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(reply.code(), "import_storage_full");
+
+    drop(first);
+    let reply = other.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
+}
+
+/// Rides with values we do not store are counted before the user applies the
+/// import, not lost while applying it.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn counts_rides_with_impossible_values(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let row = |id, date, metres| (id, date, "Ride", "", "", 3600, metres, 10.0);
+    let zip = export_zip(
+        &activities_csv(&[
+            row(1, "Sep 1, 2024, 8:00:00 AM", 20_000.0),
+            row(2, "Sep 2, 2024, 8:00:00 AM", 2e8),
+            row(3, "Sep 3, 9999, 8:00:00 AM", 20_000.0),
+            row(4, "Dec 31, -9999, 8:00:00 AM", 20_000.0),
+            row(5, "Sep 5, 2024, 8:00:00 AM", 1e300),
+        ]),
+        &[],
+    );
+    let import = upload(&client, &zip).await;
+    assert_eq!(import["status"], "ready", "{import}");
+    assert_eq!(import["summary"]["rides"], 1);
+    assert_eq!(import["summary"]["implausible"], 4);
+
+    let path = format!(
+        "/v1/strava-imports/{}/apply",
+        import["id"].as_str().unwrap()
+    );
+    let reply = client.post(&path, json!({ "bikes": [] })).await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    assert_eq!(reply.body["created"], 1);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

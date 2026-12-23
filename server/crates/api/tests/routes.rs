@@ -17,6 +17,7 @@ async fn health_and_readiness(db: PgPool) {
             db,
             mailer,
             cookie_secure: true,
+            client_ip_header: None,
             imports: api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
             integrations: api::integrations::Integrations::disabled(),
             web_url: None,

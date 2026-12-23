@@ -165,14 +165,26 @@ pub(crate) async fn mounted_tree(
         .bind(user_id)
         .fetch_all(&mut *db)
         .await?;
-    let usage = usage::for_user(&mut *db, user_id).await?;
-
     let mut by_parent: HashMap<Uuid, Vec<ComponentRow>> = HashMap::new();
     for row in rows {
         if let Some(parent) = row.mount_parent_id {
             by_parent.entry(parent).or_default().push(row);
         }
     }
+
+    // Usage only of what hangs on `root`, not of the user's other bikes.
+    let mut ids = Vec::new();
+    let mut parents = vec![root];
+    while let Some(parent) = parents.pop() {
+        for row in by_parent.get(&parent).into_iter().flatten() {
+            // Each part hangs on one parent, so only a cycle repeats it.
+            if row.id != root {
+                ids.push(row.id);
+                parents.push(row.id);
+            }
+        }
+    }
+    let usage = usage::for_components(&mut *db, &ids).await?;
 
     // The mount tree has no cycles (checked when mounting); the depth limit
     // only guards against corrupt data.
@@ -371,7 +383,8 @@ pub async fn list(
     .bind(limit)
     .fetch_all(&mut *db)
     .await?;
-    let usage = usage::for_user(&mut *db, user_id).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let usage = usage::for_components(&mut *db, &ids).await?;
 
     Ok(rows
         .into_iter()

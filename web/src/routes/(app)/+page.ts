@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { api, problemOf } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
 import { buildGarage } from '#lib/garage.js';
@@ -18,7 +19,7 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 	]);
 	if (conflicts.data === undefined) {
 		const problem = problemOf(conflicts);
-		throw new Error(problem.detail ?? problem.title);
+		error(conflicts.response.status, problem.detail ?? problem.title);
 	}
 	return {
 		garage: buildGarage(bikes, parts, rules, user.unit_system, new Date()),

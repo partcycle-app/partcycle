@@ -15,7 +15,9 @@ mod apply;
 mod http;
 mod preview;
 mod read;
+mod spool;
 mod store;
 
 pub use http::router;
-pub use read::{ReadExport, ReadExportWorker, clean_spool};
+pub use read::{ReadExport, ReadExportWorker};
+pub use spool::clean_spool;

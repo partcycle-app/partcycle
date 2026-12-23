@@ -13,7 +13,7 @@
 #![allow(clippy::float_cmp, reason = "tests compare values that decode exactly")]
 
 use fitparser::{Value, profile::MesgNum};
-use import::{RideType, Summary, fit};
+use import::{FileError, MAX_RIDES_PER_FILE, RideType, Summary, fit};
 use time::OffsetDateTime;
 
 const FIT_EPOCH: i64 = 631_065_600;
@@ -269,6 +269,31 @@ fn multisport_and_chained_files() {
     assert_eq!(rides[0].r#type, None);
     assert_eq!(rides[1].r#type, Some(RideType::VirtualRide));
     assert_eq!(rides[1].started_at, at(START + 4000));
+}
+
+#[test]
+fn limits_rides_per_file() {
+    let file = |rides| {
+        let mut w = Writer::new(false);
+        let s = session(START, 2, 7, Some((48.0, 8.0)));
+        w.define(0, 18, &s, &[]);
+        for _ in 0..rides {
+            w.message(0, &s, &[]);
+        }
+        w.file()
+    };
+    assert_eq!(fit::parse(&file(MAX_RIDES_PER_FILE)).unwrap().len(), 100);
+    assert_eq!(
+        fit::parse(&file(MAX_RIDES_PER_FILE + 1)).unwrap_err(),
+        FileError::TooLarge
+    );
+    // Sessions without any field are refused at the first one.
+    let mut w = Writer::new(false);
+    w.define(0, 18, &[], &[]);
+    for _ in 0..1000 {
+        w.message(0, &[], &[]);
+    }
+    assert_eq!(fit::parse(&w.file()).unwrap_err(), FileError::NoTimestamps);
 }
 
 #[test]

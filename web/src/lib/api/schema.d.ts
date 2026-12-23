@@ -511,7 +511,8 @@ export interface paths {
 		 *     are reported as duplicates and left alone, so uploading the same files
 		 *     again is harmless. Rides that overlap other activities otherwise go to the
 		 *     "to resolve" list (`/v1/activity-conflicts`). Files are parsed and
-		 *     discarded; only the summaries are stored.
+		 *     discarded; only the summaries are stored. A user's uploads are worked one
+		 *     after the other.
 		 */
 		post: operations['import_files'];
 		delete?: never;
@@ -835,6 +836,31 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/strava-imports': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List the imports that wait to be read or applied, newest first.
+		 * @description Applied, discarded and expired imports are gone. Always one page.
+		 */
+		get: operations['list_imports'];
+		put?: never;
+		/**
+		 * Upload a Strava bulk export.
+		 * @description Answers `202` right away; the export is read in the background. Poll
+		 *     `GET /v1/strava-imports/{id}` until `status` is `ready`, then apply it.
+		 */
+		post: operations['create_import'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/strava-imports/{id}': {
 		parameters: {
 			query?: never;
@@ -869,27 +895,6 @@ export interface paths {
 		 *     default, so later uploads have a home.
 		 */
 		post: operations['apply_import'];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	'/v1/strava-imports': {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/**
-		 * Upload a Strava bulk export.
-		 * @description Answers `202` right away; the export is read in the background. Poll
-		 *     `GET /v1/strava-imports/{id}` until `status` is `ready`, then apply it.
-		 */
-		post: operations['create_import'];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -2891,6 +2896,18 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
+		Page_StravaImportEntry: {
+			items: {
+				/** Format: uuid */
+				id: string;
+				status: components['schemas']['ImportStatus'];
+				created_at: components['schemas']['Timestamp'];
+				/** @description Unapplied imports are dropped after this. */
+				expires_at: components['schemas']['Timestamp'];
+			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
 		/** @description What an activity did to one part. */
 		PartEffect: {
 			/** Format: uuid */
@@ -3359,7 +3376,9 @@ export interface components {
 			status: components['schemas']['ImportStatus'];
 			/**
 			 * @description When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,
-			 *     `upload_lost` (the server restarted before reading it; upload again)
+			 *     `export_too_large` (more than 50,000 rides, 1,000 bikes or 20 GiB
+			 *     unpacked), `upload_lost` (the server restarted before reading it;
+			 *     upload again)
 			 *     or `internal` (reading it crashed the server twice or took over 30
 			 *     minutes).
 			 */
@@ -3369,6 +3388,15 @@ export interface components {
 			/** @description Unapplied imports are dropped after this. */
 			expires_at: components['schemas']['Timestamp'];
 			summary?: components['schemas']['StravaSummary'] | null;
+		};
+		/** @description An import as the list shows it, without what the export holds. */
+		StravaImportEntry: {
+			/** Format: uuid */
+			id: string;
+			status: components['schemas']['ImportStatus'];
+			created_at: components['schemas']['Timestamp'];
+			/** @description Unapplied imports are dropped after this. */
+			expires_at: components['schemas']['Timestamp'];
 		};
 		StravaImportResult: {
 			/** @description Rides stored. */
@@ -3404,6 +3432,12 @@ export interface components {
 			 * @description Rows that could not be read.
 			 */
 			unreadable: number;
+			/**
+			 * Format: int32
+			 * @description Rides with impossible values (a distance of 200 000 km, a start in
+			 *     the year 9999), not counted in `rides` and not imported.
+			 */
+			implausible: number;
 			bikes: components['schemas']['StravaBike'][];
 		};
 		/** @description A subtype whose maintenance differs from its type's. */
@@ -3656,7 +3690,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Too many codes for this address; see `Retry-After` */
+			/** @description Too many codes for this address or from this client, or on the server altogether; see `Retry-After` */
 			429: {
 				headers: {
 					/** @description Seconds until a new code can be requested */
@@ -5654,7 +5688,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `payload_too_large`: more than 100 MiB in one upload */
+			/** @description `payload_too_large`: more than 100 MiB, 2000 files or 2 GiB unpacked in one upload */
 			413: {
 				headers: {
 					[name: string]: unknown;
@@ -5674,6 +5708,15 @@ export interface operations {
 			};
 			/** @description `no_files`, `unknown_bike` or `invalid_body` (bad `bike_id`/`unassigned`) */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `uploads_busy`: too many uploads at the moment; try again later */
+			503: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -7005,6 +7048,140 @@ export interface operations {
 			};
 		};
 	};
+	list_imports: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The imports */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_StravaImportEntry'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_import: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'multipart/form-data': components['schemas']['UploadExport'];
+			};
+		};
+		responses: {
+			/** @description Accepted, being read */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['StravaImport'];
+				};
+			};
+			/** @description `malformed_body` */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `import_running`: another export of this user is still being uploaded or read */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `payload_too_large`: more than the server's limit (1 GiB by default) */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `unsupported_media_type`: not `multipart/form-data` */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `no_files`: no `file` part */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `import_storage_full`: no room for the export at the moment; try again later */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	get_import: {
 		parameters: {
 			query?: never;
@@ -7156,93 +7333,6 @@ export interface operations {
 				};
 			};
 			/** @description `missing_bike_mapping`, `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`) */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description Any other error, as problem details (RFC 9457) */
-			default: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-		};
-	};
-	create_import: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				'multipart/form-data': components['schemas']['UploadExport'];
-			};
-		};
-		responses: {
-			/** @description Accepted, being read */
-			202: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/json': components['schemas']['StravaImport'];
-				};
-			};
-			/** @description `malformed_body` */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description Missing or invalid session */
-			401: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description `import_running`: another export of this user is still being read */
-			409: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description `payload_too_large`: more than the server's limit (4 GiB by default) */
-			413: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description `unsupported_media_type`: not `multipart/form-data` */
-			415: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description `no_files`: no `file` part */
 			422: {
 				headers: {
 					[name: string]: unknown;

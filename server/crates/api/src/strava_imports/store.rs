@@ -1,5 +1,6 @@
 //! Imports waiting in `strava_import`, from upload to being applied.
 
+use domain::timestamp::Timestamp;
 use import::strava::{Export, ExportBike, ExportRide};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json as SqlJson};
@@ -30,6 +31,7 @@ pub(super) struct ImportRow {
     pub(super) rides: Option<SqlJson<Vec<ExportRide>>>,
     pub(super) not_rides: Option<i32>,
     pub(super) unreadable: Option<i32>,
+    pub(super) implausible: Option<i32>,
     pub(super) files_total: Option<i32>,
     pub(super) files_done: Option<i32>,
     pub(super) created_at: OffsetDateTime,
@@ -37,7 +39,7 @@ pub(super) struct ImportRow {
 }
 
 const IMPORT_COLUMNS: &str = "id, status, error, bikes, rides, not_rides, unreadable, \
-     files_total, files_done, created_at, expires_at";
+     implausible, files_total, files_done, created_at, expires_at";
 
 /// An import of the user that has not expired; `404` if there is none.
 pub(super) async fn load(
@@ -73,6 +75,30 @@ async fn select(
     .fetch_optional(db)
     .await?
     .ok_or_else(ApiError::not_found)
+}
+
+/// An import as the list shows it, without what the export holds.
+#[derive(Debug, sqlx::FromRow, Serialize, ToSchema)]
+pub struct StravaImportEntry {
+    pub id: Uuid,
+    pub status: ImportStatus,
+    #[sqlx(try_from = "OffsetDateTime")]
+    pub created_at: Timestamp,
+    /// Unapplied imports are dropped after this.
+    #[sqlx(try_from = "OffsetDateTime")]
+    pub expires_at: Timestamp,
+}
+
+/// The user's imports that wait to be read or applied, newest first.
+pub(super) async fn list(db: &PgPool, user_id: Uuid) -> sqlx::Result<Vec<StravaImportEntry>> {
+    sqlx::query_as(
+        "SELECT id, status, created_at, expires_at FROM strava_import
+         WHERE user_id = $1 AND expires_at > now()
+         ORDER BY created_at DESC, id DESC",
+    )
+    .bind(user_id)
+    .fetch_all(db)
+    .await
 }
 
 /// Whether an export of the user is still being read.
@@ -138,10 +164,12 @@ pub(super) async fn finish(
     db: &mut PgConnection,
     id: Uuid,
     export: &Export,
+    implausible: usize,
 ) -> Result<Option<Uuid>, sqlx::Error> {
     sqlx::query_scalar(
         "UPDATE strava_import
-         SET status = 'ready', bikes = $2, rides = $3, not_rides = $4, unreadable = $5
+         SET status = 'ready', bikes = $2, rides = $3, not_rides = $4, unreadable = $5,
+             implausible = $6
          WHERE id = $1 AND status = 'processing'
          RETURNING user_id",
     )
@@ -150,6 +178,7 @@ pub(super) async fn finish(
     .bind(SqlJson(&export.rides))
     .bind(count(export.not_rides))
     .bind(count(export.unreadable))
+    .bind(count(implausible))
     .fetch_optional(db)
     .await
 }

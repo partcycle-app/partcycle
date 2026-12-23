@@ -13,7 +13,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use super::{
-    CODE_TTL_MINUTES, MAX_CODES_PER_HOUR, SESSION_TTL_DAYS,
+    CODE_TTL_MINUTES, SESSION_TTL_DAYS,
+    client::ClientAddr,
     hash::{code_hash, token_hash},
     session::{CurrentUser, session_cookie},
     store,
@@ -69,12 +70,13 @@ struct LoginCode {
     responses(
         (status = 201, description = "Code sent", body = LoginCode),
         (status = 422, description = "`invalid_email`", body = Problem, content_type = "application/problem+json"),
-        (status = 429, description = "Too many codes for this address; see `Retry-After`", body = Problem, content_type = "application/problem+json",
+        (status = 429, description = "Too many codes for this address or from this client, or on the server altogether; see `Retry-After`", body = Problem, content_type = "application/problem+json",
             headers(("Retry-After" = u64, description = "Seconds until a new code can be requested"))),
     ),
 )]
 async fn create_login_code(
     State(state): State<AppState>,
+    ClientAddr(client): ClientAddr,
     JsonBody(req): JsonBody<CreateLoginCode>,
 ) -> Result<(StatusCode, Json<LoginCode>), ApiError> {
     let email = normalize_email(&req.email).ok_or(ApiError::new(
@@ -82,16 +84,18 @@ async fn create_login_code(
         "invalid_email",
     ))?;
 
-    let (recent, retry_after) = store::recent_codes(&state.db, &email).await?;
-    if recent >= MAX_CODES_PER_HOUR {
-        let retry_after = retry_after.unwrap_or(1).max(1).unsigned_abs();
+    let mut tx = state.db.begin().await?;
+    if let Err(retry_after) = store::check_limits(&mut tx, &email, client).await? {
+        tracing::warn!(?client, "too many login codes requested");
         return Err(ApiError::TooManyRequests { retry_after });
     }
 
     let code = format!("{:06}", rand::random_range(0..1_000_000u32));
     let login_id = Uuid::now_v7();
-    let expires_at =
-        store::create_code(&state.db, login_id, &email, &code_hash(login_id, &code)).await?;
+    let hash = code_hash(login_id, &code);
+    let expires_at = store::create_code(&mut tx, login_id, &email, &hash, client).await?;
+    // Before mailing: others wait for this transaction.
+    tx.commit().await?;
 
     state
         .mailer

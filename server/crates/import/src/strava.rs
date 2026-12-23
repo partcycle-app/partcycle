@@ -8,11 +8,14 @@
 //! file is present it supplies the start point and the exact start time.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
-    io::{BufReader, Read, Seek},
+    io::{BufReader, Read, Seek, SeekFrom},
     path::Path,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    },
 };
 
 use csv::ByteRecord;
@@ -21,6 +24,19 @@ use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time};
 use zip::ZipArchive;
 
 use crate::{MAX_FILE_BYTES, Point, RideType, Summary, type_from_text};
+
+/// Most rides read from one export; a daily commuter has some 500 a year.
+pub const MAX_RIDES: usize = 50_000;
+
+/// Most bikes read from one export.
+pub const MAX_BIKES: usize = 1000;
+
+/// Most bytes read from the original files of one export, unpacked.
+pub const MAX_UNPACKED_BYTES: u64 = 20 * 1024 * 1024 * 1024;
+
+/// Most bytes read to list the contents of the archive: some 100,000 files.
+/// The list is held in memory once per thread.
+const MAX_LISTING_BYTES: u64 = 16 * 1024 * 1024;
 
 /// A bike as named in the export.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -74,6 +90,11 @@ pub enum ExportError {
     NoActivities,
     /// `activities.csv` has columns we cannot place.
     UnknownLayout,
+    /// More than [`MAX_RIDES`], [`MAX_BIKES`] or [`MAX_UNPACKED_BYTES`],
+    /// or far too many files.
+    TooLarge,
+    /// [`Progress::stop`] was called.
+    Stopped,
 }
 
 impl ExportError {
@@ -82,6 +103,8 @@ impl ExportError {
             Self::NotAZip => "not_a_zip",
             Self::NoActivities => "no_activities_csv",
             Self::UnknownLayout => "unknown_csv_layout",
+            Self::TooLarge => "export_too_large",
+            Self::Stopped => "stopped",
         }
     }
 }
@@ -92,15 +115,78 @@ impl ExportError {
 pub struct Progress {
     pub total: AtomicUsize,
     pub done: AtomicUsize,
+    unpacked: AtomicU64,
+    stopped: AtomicBool,
+}
+
+impl Progress {
+    /// Makes the reader give up before the next original file.
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::Relaxed);
+    }
+
+    fn unpacked(&self, bytes: u64) {
+        self.unpacked.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    fn check(&self, max_unpacked: u64) -> Result<(), ExportError> {
+        if self.stopped.load(Ordering::Relaxed) {
+            Err(ExportError::Stopped)
+        } else if self.unpacked.load(Ordering::Relaxed) > max_unpacked {
+            Err(ExportError::TooLarge)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// A file that can be read up to a limit, until the limit is lifted.
+struct Limited {
+    file: File,
+    left: Arc<AtomicU64>,
+}
+
+impl Read for Limited {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.left.load(Ordering::Relaxed);
+        if left == 0 {
+            return Err(std::io::ErrorKind::QuotaExceeded.into());
+        }
+        let n = self.file.read(buf)?;
+        self.left
+            .store(left.saturating_sub(n as u64), Ordering::Relaxed);
+        Ok(n)
+    }
+}
+
+impl Seek for Limited {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        self.file.seek(pos)
+    }
+}
+
+type Archive = ZipArchive<BufReader<Limited>>;
+
+/// Opens an archive whose list of contents takes up to `max_listing` bytes.
+fn open(path: &Path, max_listing: u64) -> Result<Archive, ExportError> {
+    let file = File::open(path).map_err(|_| ExportError::NotAZip)?;
+    let left = Arc::new(AtomicU64::new(max_listing));
+    let reader = BufReader::new(Limited {
+        file,
+        left: left.clone(),
+    });
+    let zip = ZipArchive::new(reader);
+    // Used up counts as too large, whatever the ZIP reader made of the error.
+    if left.swap(u64::MAX, Ordering::Relaxed) == 0 {
+        return Err(ExportError::TooLarge);
+    }
+    zip.map_err(|_| ExportError::NotAZip)
 }
 
 /// Reads an export archive from a file. The original files of the rides are
 /// parsed on all cores, each thread with its own handle on the archive.
 pub fn read_zip(path: &Path, progress: &Progress) -> Result<Export, ExportError> {
-    let open = || -> Option<ZipArchive<BufReader<File>>> {
-        ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok()
-    };
-    let mut zip = open().ok_or(ExportError::NotAZip)?;
+    let mut zip = open(path, MAX_LISTING_BYTES)?;
     // Unpacked and re-zipped exports may sit in a folder: take the
     // shallowest activities.csv and resolve everything relative to it.
     let csv_path = zip
@@ -115,26 +201,30 @@ pub fn read_zip(path: &Path, progress: &Progress) -> Result<Export, ExportError>
         .ok_or(ExportError::NoActivities)?
         .to_owned();
 
-    let activities = entry(&mut zip, &csv_path).ok_or(ExportError::NoActivities)?;
-    let bikes = entry(&mut zip, &format!("{base}bikes.csv"));
+    let activities = entry(&mut zip, &csv_path, progress).ok_or(ExportError::NoActivities)?;
+    let bikes = entry(&mut zip, &format!("{base}bikes.csv"), progress);
     drop(zip);
     read(
         &activities,
         bikes.as_deref(),
-        open,
-        |zip, file| entry(zip.as_mut()?, &format!("{base}{file}")),
+        || open(path, MAX_LISTING_BYTES).ok(),
+        |zip, file| entry(zip.as_mut()?, &format!("{base}{file}"), progress),
         progress,
     )
 }
 
-/// One entry of the archive, if present and not too big.
-fn entry<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<Vec<u8>> {
+/// One entry of the archive, if present and not too big. Notes in `progress`
+/// how much was unpacked, also of an entry that is too big or broken.
+fn entry<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    name: &str,
+    progress: &Progress,
+) -> Option<Vec<u8>> {
     let mut file = zip.by_name(name).ok()?;
     let mut out = Vec::with_capacity(file.size().min(MAX_FILE_BYTES) as usize);
-    file.by_ref()
-        .take(MAX_FILE_BYTES + 1)
-        .read_to_end(&mut out)
-        .ok()?;
+    let read = file.by_ref().take(MAX_FILE_BYTES + 1).read_to_end(&mut out);
+    progress.unpacked(out.len() as u64);
+    read.ok()?;
     (out.len() as u64 <= MAX_FILE_BYTES).then_some(out)
 }
 
@@ -343,6 +433,7 @@ fn csv_reader(bytes: &[u8]) -> csv::Reader<&[u8]> {
 /// Parses the CSVs of an export. `original` returns the bytes of a file
 /// named in the `Filename` column, if the archive has it; it runs on
 /// several threads, each with its own state from `init` (an archive handle).
+/// A file is read once: only the first row that names it gets its data.
 pub fn read<S>(
     activities: &[u8],
     bikes: Option<&[u8]>,
@@ -356,6 +447,7 @@ pub fn read<S>(
     // 1. The rows, in one pass with one reused record.
     let mut export = Export::default();
     let mut rows = Vec::new();
+    let mut filenames = HashSet::new();
     let mut record = ByteRecord::new();
     loop {
         match reader.read_byte_record(&mut record) {
@@ -375,6 +467,9 @@ pub fn read<S>(
             export.unreadable = export.unreadable.saturating_add(1);
             continue;
         };
+        if rows.len() >= MAX_RIDES {
+            return Err(ExportError::TooLarge);
+        }
         let num = |i: Option<usize>| field(&record, i).and_then(number);
         rows.push(Row {
             id: id.to_owned(),
@@ -385,7 +480,9 @@ pub fn read<S>(
             gear_id: num(cols.gear_id)
                 .filter(|g| *g > 0.0)
                 .map(|g| format!("{g:.0}")),
-            filename: field(&record, cols.filename).map(str::to_owned),
+            filename: field(&record, cols.filename)
+                .map(str::to_owned)
+                .filter(|name| filenames.insert(name.clone())),
             distance: num(Some(cols.distance)).map(
                 |d| {
                     if cols.distance_km { d * 1000.0 } else { d }
@@ -408,14 +505,23 @@ pub fn read<S>(
     let files: Vec<Option<Summary>> = rows
         .par_iter()
         .map_init(&init, |state, row| {
-            let name = row.filename.as_deref()?;
+            let Some(name) = row.filename.as_deref() else {
+                return Ok(None);
+            };
+            progress.check(MAX_UNPACKED_BYTES)?;
             let summary = original(state, name)
-                .and_then(|bytes| crate::parse(&bytes).ok())
+                .and_then(|bytes| {
+                    // The packed size of a gzipped file is counted already.
+                    let size = |size: u64| {
+                        progress.unpacked(size.saturating_sub(bytes.len() as u64));
+                    };
+                    crate::parse_counted(&bytes, size).ok()
+                })
                 .and_then(|parsed| parsed.activities.into_iter().next());
             progress.done.fetch_add(1, Ordering::Relaxed);
-            summary
+            Ok(summary)
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
 
     // 3. Rides from both.
     let mut gear_ids: HashMap<&str, &str> = HashMap::new();
@@ -474,14 +580,18 @@ pub fn read<S>(
     }
 
     // Bikes from bikes.csv (name, brand, model), then gear only seen on rides.
+    let mut keys = HashSet::new();
     if let Some(bikes) = bikes {
         let mut reader = csv_reader(bikes);
         while reader.read_byte_record(&mut record).unwrap_or(false) {
             let Some(key) = field(&record, Some(0)) else {
                 continue;
             };
-            if export.bikes.iter().any(|b| b.key == key) {
+            if !keys.insert(key.to_owned()) {
                 continue;
+            }
+            if keys.len() > MAX_BIKES {
+                return Err(ExportError::TooLarge);
             }
             export.bikes.push(ExportBike {
                 gear_id: gear_ids.get(key).map(|g| (*g).to_owned()),
@@ -493,8 +603,12 @@ pub fn read<S>(
     }
     for ride in &export.rides {
         if let Some(gear) = &ride.gear
-            && !export.bikes.iter().any(|b| &b.key == gear)
+            && !keys.contains(gear)
         {
+            keys.insert(gear.clone());
+            if keys.len() > MAX_BIKES {
+                return Err(ExportError::TooLarge);
+            }
             export.bikes.push(ExportBike {
                 key: gear.clone(),
                 brand: None,
@@ -662,6 +776,67 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
         assert_eq!(ride.moving_time, 1284.0);
         assert_eq!(ride.elevation_gain, Some(41.03));
         assert_eq!(ride.elevation_loss, None);
+    }
+
+    #[test]
+    fn limits_and_stop() {
+        let gpx = br#"<gpx><trk><trkseg><trkpt lat="46.5" lon="11.3"><time>2024-09-10T18:00:03Z</time></trkpt></trkseg></trk></gpx>"#;
+        let csv = |rows: usize, gear: fn(usize) -> usize| {
+            let mut csv = "Activity ID,Activity Date,Activity Type,Activity Gear,Filename,Moving Time,Distance\n".to_owned();
+            for i in 0..rows {
+                csv += &format!(
+                    "{i},\"Sep 10, 2024, 6:00:00 PM\",Ride,g{},1.gpx,1,1\n",
+                    gear(i)
+                );
+            }
+            csv
+        };
+        let reads = AtomicUsize::new(0);
+        let read = |csv: String, progress: &Progress| {
+            let original = |(): &mut (), _: &str| {
+                reads.fetch_add(1, Ordering::Relaxed);
+                Some(gpx.to_vec())
+            };
+            read(csv.as_bytes(), None, || (), original, progress)
+        };
+
+        // Rows that name the same file read it once.
+        let export = read(csv(3, |_| 0), &Progress::default()).unwrap();
+        assert_eq!(export.rides.len(), 3);
+        assert_eq!(reads.load(Ordering::Relaxed), 1);
+        assert!(export.rides[0].start.is_some());
+        assert_eq!(export.rides[1].start, None);
+
+        let too_large = Err(ExportError::TooLarge);
+        assert_eq!(
+            read(csv(MAX_RIDES + 1, |_| 0), &Progress::default()),
+            too_large
+        );
+        assert_eq!(
+            read(csv(MAX_BIKES + 1, |i| i), &Progress::default()),
+            too_large
+        );
+        assert!(read(csv(MAX_BIKES, |i| i), &Progress::default()).is_ok());
+        let progress = Progress::default();
+        progress.unpacked(MAX_UNPACKED_BYTES + 1);
+        assert_eq!(read(csv(1, |_| 0), &progress), too_large);
+
+        let progress = Progress::default();
+        progress.stop();
+        assert_eq!(read(csv(1, |_| 0), &progress), Err(ExportError::Stopped));
+    }
+
+    #[test]
+    fn limits_the_list_of_files() {
+        let mut zip = zip::ZipWriter::new(tempfile::NamedTempFile::new().unwrap());
+        for i in 0..1000 {
+            zip.start_file(format!("{i}"), zip::write::SimpleFileOptions::default())
+                .unwrap();
+        }
+        let file = zip.finish().unwrap();
+        assert_eq!(open(file.path(), 200_000).unwrap().len(), 1000);
+        let error = open(file.path(), 20_000).err();
+        assert_eq!(error, Some(ExportError::TooLarge));
     }
 
     #[test]

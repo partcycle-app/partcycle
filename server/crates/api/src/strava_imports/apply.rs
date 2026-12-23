@@ -142,29 +142,8 @@ pub(super) async fn apply(
             Some(gear) => target[gear],
             None => req.without_gear,
         };
-        let new = NewActivity {
-            bike_id,
-            r#type: activities::file_type(ride.r#type),
-            name: ride
-                .name
-                .as_deref()
-                .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect()),
-            started_at: ride.started_at,
-            distance: saturating_i64(ride.distance.round()),
-            moving_time: saturating_i64(ride.moving_time.round()),
-            elapsed_time: saturating_i64(ride.elapsed_time.max(ride.moving_time).round()),
-            elevation_gain: ride.elevation_gain.map(|e| saturating_i64(e.round())),
-            elevation_loss: ride.elevation_loss.map(|e| saturating_i64(e.round())),
-            start: ride.start.map(Into::into),
-            source: Source::Strava,
-            external_id: Some(ride.external_id.clone()),
-            source_gear_id: None,
-            origin: None,
-            device_name: None,
-        };
-        // Implausible values (e.g. a GPS glitch of 10 000 km) are left out
-        // rather than failing the whole import.
-        let Ok(new) = new.validated() else { continue };
+        // Rides that fail this were left out when the export was read.
+        let new = to_activity(ride, bike_id).validated()?;
         match activities::find_clash(tx, user_id, &new, None).await? {
             Clash::Duplicate(_) => duplicates += 1,
             Clash::Overlap(_) => {
@@ -192,4 +171,28 @@ pub(super) async fn apply(
         conflicts: parked,
         bikes: mapped,
     })
+}
+
+/// The activity a ride of an export becomes, not validated yet.
+pub(super) fn to_activity(ride: &ExportRide, bike_id: Option<Uuid>) -> NewActivity {
+    NewActivity {
+        bike_id,
+        r#type: activities::file_type(ride.r#type),
+        name: ride
+            .name
+            .as_deref()
+            .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect()),
+        started_at: ride.started_at,
+        distance: saturating_i64(ride.distance.round()),
+        moving_time: saturating_i64(ride.moving_time.round()),
+        elapsed_time: saturating_i64(ride.elapsed_time.max(ride.moving_time).round()),
+        elevation_gain: ride.elevation_gain.map(|e| saturating_i64(e.round())),
+        elevation_loss: ride.elevation_loss.map(|e| saturating_i64(e.round())),
+        start: ride.start.map(Into::into),
+        source: Source::Strava,
+        external_id: Some(ride.external_id.clone()),
+        source_gear_id: None,
+        origin: None,
+        device_name: None,
+    }
 }

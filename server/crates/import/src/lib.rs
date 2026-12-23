@@ -24,7 +24,10 @@ pub mod fit;
 pub mod strava;
 pub mod track;
 
-use std::io::Read;
+use std::{
+    io::Read,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -61,6 +64,13 @@ pub enum Format {
 /// Largest file we parse after decompression. Long multi-day FIT files stay
 /// well below this; it guards against gzip bombs.
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Most rides read from one file. Usually there is one, a few in multisport
+/// files.
+pub const MAX_RIDES_PER_FILE: usize = 100;
+
+/// Most bytes parsed for one call of [`parse_many`], after decompression.
+pub const MAX_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// What a file says about one ride.
 #[derive(Debug, Clone, PartialEq)]
@@ -113,7 +123,8 @@ pub enum FileError {
     Invalid,
     /// No time stamps, so the ride cannot be placed in time.
     NoTimestamps,
-    /// Larger than [`MAX_FILE_BYTES`] after decompression.
+    /// Larger than [`MAX_FILE_BYTES`] after decompression, or more rides than
+    /// [`MAX_RIDES_PER_FILE`].
     TooLarge,
 }
 
@@ -128,15 +139,27 @@ impl FileError {
     }
 }
 
+/// The files together hold more than [`MAX_TOTAL_BYTES`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooMuch;
+
 /// Detects the format by content (names lie) and parses the file.
 pub fn parse(bytes: &[u8]) -> Result<ParsedFile, FileError> {
-    let decompressed;
+    parse_counted(bytes, |_| {})
+}
+
+/// [`parse`], telling `size` how many bytes it had to look at, decompressed.
+fn parse_counted(bytes: &[u8], size: impl FnOnce(u64)) -> Result<ParsedFile, FileError> {
+    let mut decompressed = Vec::new();
     let bytes = if bytes.starts_with(&[0x1f, 0x8b]) {
-        decompressed = gunzip(bytes)?;
+        let result = gunzip(bytes, &mut decompressed);
+        size(decompressed.len() as u64);
+        result?;
         &decompressed[..]
     } else if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(FileError::TooLarge);
     } else {
+        size(bytes.len() as u64);
         bytes
     };
     let content_hash = hex::encode(Sha256::digest(bytes));
@@ -162,33 +185,53 @@ pub fn parse(bytes: &[u8]) -> Result<ParsedFile, FileError> {
     })
 }
 
+/// A file's key and what came of it.
+pub type Keyed<K> = (K, Result<ParsedFile, FileError>);
+
 /// Parses many files on all cores, keeping their order and whatever key
-/// the caller gives each file (a name, an index).
-pub fn parse_many<K, B>(files: Vec<(K, B)>) -> Vec<(K, Result<ParsedFile, FileError>)>
+/// the caller gives each file (a name, an index). Gives up once the files
+/// exceed [`MAX_TOTAL_BYTES`] together.
+pub fn parse_many<K, B>(files: Vec<(K, B)>) -> Result<Vec<Keyed<K>>, TooMuch>
+where
+    K: Send,
+    B: AsRef<[u8]> + Send,
+{
+    parse_up_to(MAX_TOTAL_BYTES, files)
+}
+
+fn parse_up_to<K, B>(max_bytes: u64, files: Vec<(K, B)>) -> Result<Vec<Keyed<K>>, TooMuch>
 where
     K: Send,
     B: AsRef<[u8]> + Send,
 {
     use rayon::prelude::*;
+    let total = AtomicU64::new(0);
     files
         .into_par_iter()
         .map(|(key, bytes)| {
-            let parsed = parse(bytes.as_ref());
-            (key, parsed)
+            if total.load(Ordering::Relaxed) > max_bytes {
+                return Err(TooMuch);
+            }
+            let parsed = parse_counted(bytes.as_ref(), |size| {
+                total.fetch_add(size, Ordering::Relaxed);
+            });
+            if total.load(Ordering::Relaxed) > max_bytes {
+                return Err(TooMuch);
+            }
+            Ok((key, parsed))
         })
         .collect()
 }
 
-fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, FileError> {
-    let mut out = Vec::new();
+fn gunzip(bytes: &[u8], out: &mut Vec<u8>) -> Result<(), FileError> {
     flate2::read::MultiGzDecoder::new(bytes)
         .take(MAX_FILE_BYTES + 1)
-        .read_to_end(&mut out)
+        .read_to_end(out)
         .map_err(|_| FileError::Invalid)?;
     if out.len() as u64 > MAX_FILE_BYTES {
         return Err(FileError::TooLarge);
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Maps a free-text sport (GPX `<type>`, TCX `Sport`, Strava activity type)
@@ -295,6 +338,17 @@ mod tests {
     fn haversine_one_degree_latitude() {
         let d = haversine(Point { lat: 0.0, lon: 0.0 }, Point { lat: 1.0, lon: 0.0 });
         assert!((d - 111_195.0).abs() < 10.0, "{d}");
+    }
+
+    #[test]
+    fn limits_all_files_together() {
+        let gpx = br#"<gpx><trk><trkseg><trkpt lat="1" lon="1"><time>2027-03-01T10:00:00Z</time></trkpt></trkseg></trk></gpx>"#;
+        let files = || vec![("a", gpx.as_slice()), ("b", b"hello"), ("c", gpx)];
+        let size = files().iter().map(|(_, f)| f.len() as u64).sum();
+        let parsed = parse_up_to(size, files()).unwrap();
+        let keys: Vec<_> = parsed.iter().map(|(k, r)| (*k, r.is_ok())).collect();
+        assert_eq!(keys, [("a", true), ("b", false), ("c", true)]);
+        assert_eq!(parse_up_to(size - 1, files()).unwrap_err(), TooMuch);
     }
 
     #[test]

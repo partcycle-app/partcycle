@@ -50,7 +50,7 @@
             }
           },
           "429": {
-            "description": "Too many codes for this address; see `Retry-After`",
+            "description": "Too many codes for this address or from this client, or on the server altogether; see `Retry-After`",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -2625,7 +2625,7 @@
           "activities"
         ],
         "summary": "Import activities from files.",
-        "description": "Rides that are already there (same file, or a nearly identical activity)\nare reported as duplicates and left alone, so uploading the same files\nagain is harmless. Rides that overlap other activities otherwise go to the\n\"to resolve\" list (`/v1/activity-conflicts`). Files are parsed and\ndiscarded; only the summaries are stored.",
+        "description": "Rides that are already there (same file, or a nearly identical activity)\nare reported as duplicates and left alone, so uploading the same files\nagain is harmless. Rides that overlap other activities otherwise go to the\n\"to resolve\" list (`/v1/activity-conflicts`). Files are parsed and\ndiscarded; only the summaries are stored. A user's uploads are worked one\nafter the other.",
         "operationId": "import_files",
         "requestBody": {
           "content": {
@@ -2669,7 +2669,7 @@
             }
           },
           "413": {
-            "description": "`payload_too_large`: more than 100 MiB in one upload",
+            "description": "`payload_too_large`: more than 100 MiB, 2000 files or 2 GiB unpacked in one upload",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2690,6 +2690,16 @@
           },
           "422": {
             "description": "`no_files`, `unknown_bike` or `invalid_body` (bad `bike_id`/`unassigned`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`uploads_busy`: too many uploads at the moment; try again later",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4403,6 +4413,158 @@
         }
       }
     },
+    "/v1/strava-imports": {
+      "get": {
+        "tags": [
+          "strava-imports"
+        ],
+        "summary": "List the imports that wait to be read or applied, newest first.",
+        "description": "Applied, discarded and expired imports are gone. Always one page.",
+        "operationId": "list_imports",
+        "responses": {
+          "200": {
+            "description": "The imports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_StravaImportEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "strava-imports"
+        ],
+        "summary": "Upload a Strava bulk export.",
+        "description": "Answers `202` right away; the export is read in the background. Poll\n`GET /v1/strava-imports/{id}` until `status` is `ready`, then apply it.",
+        "operationId": "create_import",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted, being read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StravaImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`malformed_body`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`import_running`: another export of this user is still being uploaded or read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`: more than the server's limit (1 GiB by default)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type`: not `multipart/form-data`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`no_files`: no `file` part",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`import_storage_full`: no room for the export at the moment; try again later",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/strava-imports/{id}": {
       "get": {
         "tags": [
@@ -4593,108 +4755,6 @@
           },
           "422": {
             "description": "`missing_bike_mapping`, `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Any other error, as problem details (RFC 9457)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/strava-imports": {
-      "post": {
-        "tags": [
-          "strava-imports"
-        ],
-        "summary": "Upload a Strava bulk export.",
-        "description": "Answers `202` right away; the export is read in the background. Poll\n`GET /v1/strava-imports/{id}` until `status` is `ready`, then apply it.",
-        "operationId": "create_import",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/UploadExport"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "description": "Accepted, being read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StravaImport"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`malformed_body`",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid session",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "`import_running`: another export of this user is still being read",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "`payload_too_large`: more than the server's limit (4 GiB by default)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "`unsupported_media_type`: not `multipart/form-data`",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "`no_files`: no `file` part",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10066,6 +10126,50 @@
           }
         }
       },
+      "Page_StravaImportEntry": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "An import as the list shows it, without what the export holds.",
+              "required": [
+                "id",
+                "status",
+                "created_at",
+                "expires_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "$ref": "#/components/schemas/ImportStatus"
+                },
+                "created_at": {
+                  "$ref": "#/components/schemas/Timestamp"
+                },
+                "expires_at": {
+                  "$ref": "#/components/schemas/Timestamp",
+                  "description": "Unapplied imports are dropped after this."
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
       "PartEffect": {
         "type": "object",
         "description": "What an activity did to one part.",
@@ -11041,7 +11145,7 @@
               "string",
               "null"
             ],
-            "description": "When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,\n`upload_lost` (the server restarted before reading it; upload again)\nor `internal` (reading it crashed the server twice or took over 30\nminutes)."
+            "description": "When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,\n`export_too_large` (more than 50,000 rides, 1,000 bikes or 20 GiB\nunpacked), `upload_lost` (the server restarted before reading it;\nupload again)\nor `internal` (reading it crashed the server twice or took over 30\nminutes)."
           },
           "progress": {
             "oneOf": [
@@ -11071,6 +11175,32 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "StravaImportEntry": {
+        "type": "object",
+        "description": "An import as the list shows it, without what the export holds.",
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImportStatus"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Unapplied imports are dropped after this."
           }
         }
       },
@@ -11115,6 +11245,7 @@
           "without_gear",
           "not_rides",
           "unreadable",
+          "implausible",
           "bikes"
         ],
         "properties": {
@@ -11147,6 +11278,11 @@
             "type": "integer",
             "format": "int32",
             "description": "Rows that could not be read."
+          },
+          "implausible": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rides with impossible values (a distance of 200 000 km, a start in\nthe year 9999), not counted in `rides` and not imported."
           },
           "bikes": {
             "type": "array",

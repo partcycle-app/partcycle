@@ -22,6 +22,9 @@ pub struct Config {
     /// for links in emails. Unset: emails carry no links.
     pub web_url: Option<String>,
     pub cookie_secure: bool,
+    /// Header in which the proxy in front passes the client's IP address
+    /// (`CLIENT_IP_HEADER`), for rate limits. Unset: no proxy.
+    pub client_ip_header: Option<axum::http::HeaderName>,
     /// How long running jobs get to finish when the app stops, before they
     /// are cancelled and handed out again. Keep it below the platform's
     /// kill timeout.
@@ -41,19 +44,29 @@ pub struct ImportConfig {
     pub spool_dir: PathBuf,
     /// Largest Strava export accepted, in bytes.
     pub max_export_bytes: u64,
+    /// How much may wait in `spool_dir` altogether, in bytes.
+    pub max_spool_bytes: u64,
+    /// How much memory uploads of single ride files may take altogether on
+    /// this machine, in bytes.
+    pub max_upload_memory_bytes: u64,
     /// Exports read at the same time on this machine. Each one uses all
     /// cores while it parses, so more than a few gains nothing.
     pub workers: usize,
 }
 
 impl ImportConfig {
-    pub const DEFAULT_MAX_EXPORT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+    pub const DEFAULT_MAX_EXPORT_BYTES: u64 = 1024 * 1024 * 1024;
+    pub const DEFAULT_MAX_SPOOL_BYTES: u64 = 10 * 1024 * 1024 * 1024;
+    pub const DEFAULT_MAX_UPLOAD_MEMORY_BYTES: u64 = 512 * 1024 * 1024;
 
-    /// Defaults: a folder in the system's temp dir, 4 GiB, 2 workers.
+    /// Defaults: a folder in the system's temp dir, 1 GiB per export and
+    /// 10 GiB altogether, 512 MiB of memory for ride files, 2 workers.
     pub fn with_spool_dir(spool_dir: PathBuf) -> Self {
         Self {
             spool_dir,
             max_export_bytes: Self::DEFAULT_MAX_EXPORT_BYTES,
+            max_spool_bytes: Self::DEFAULT_MAX_SPOOL_BYTES,
+            max_upload_memory_bytes: Self::DEFAULT_MAX_UPLOAD_MEMORY_BYTES,
             workers: 2,
         }
     }
@@ -67,6 +80,16 @@ impl ImportConfig {
             config.max_export_bytes = v
                 .parse()
                 .context("STRAVA_IMPORT_MAX_BYTES must be a number of bytes")?;
+        }
+        if let Ok(v) = std::env::var("SPOOL_MAX_BYTES") {
+            config.max_spool_bytes = v
+                .parse()
+                .context("SPOOL_MAX_BYTES must be a number of bytes")?;
+        }
+        if let Ok(v) = std::env::var("UPLOAD_MEMORY_MAX_BYTES") {
+            config.max_upload_memory_bytes = v
+                .parse()
+                .context("UPLOAD_MEMORY_MAX_BYTES must be a number of bytes")?;
         }
         if let Ok(v) = std::env::var("IMPORT_WORKERS") {
             config.workers = v
@@ -103,6 +126,11 @@ impl Config {
             Ok(other) => anyhow::bail!("COOKIE_SECURE must be true or false, got {other:?}"),
         };
 
+        let client_ip_header = env("CLIENT_IP_HEADER")
+            .map(|name| name.trim().parse())
+            .transpose()
+            .context("CLIENT_IP_HEADER is not a valid header name")?;
+
         let job_stop_timeout = match env("JOB_STOP_TIMEOUT_SECS") {
             None => std::time::Duration::from_secs(15),
             Some(v) => std::time::Duration::from_secs(
@@ -129,6 +157,7 @@ impl Config {
             mail_from,
             web_url,
             cookie_secure,
+            client_ip_header,
             job_stop_timeout,
             reminder_check_every,
             imports: ImportConfig::from_env()?,
