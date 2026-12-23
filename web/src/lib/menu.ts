@@ -42,21 +42,26 @@ export interface MenuData {
 	toResolve: string | null;
 }
 
-export async function loadMenu(units: UnitSystem): Promise<MenuData> {
-	const [bikes, parts, rules, conflicts] = await Promise.all([
-		allPages((cursor) => api.GET('/v1/bikes', { params: { query: { limit: 200, cursor } } })),
-		allPages((cursor) => api.GET('/v1/components', { params: { query: { limit: 200, cursor } } })),
-		allPages(() => api.GET('/v1/service-rules')),
-		api.GET('/v1/activity-conflicts', { params: { query: { limit: 200 } } })
-	]);
+/** Rides to resolve, e.g. "2" or "200+"; `null` without any. Phones show it on Rides. */
+export async function loadToResolve(): Promise<string | null> {
+	const conflicts = await api.GET('/v1/activity-conflicts', {
+		params: { query: { limit: 200 } }
+	});
 	if (conflicts.data === undefined) {
 		const problem = problemOf(conflicts);
 		throw new Error(problem.detail ?? problem.title);
 	}
 	const { items, next_cursor: next } = conflicts.data;
 	const more = next !== null && next !== undefined;
-	return {
-		bikes: buildGarage(bikes, parts, rules, units, new Date()).bikes,
-		toResolve: items.length === 0 ? null : `${String(items.length)}${more ? '+' : ''}`
-	};
+	return items.length === 0 ? null : `${String(items.length)}${more ? '+' : ''}`;
+}
+
+export async function loadMenu(units: UnitSystem): Promise<MenuData> {
+	const [bikes, parts, rules, toResolve] = await Promise.all([
+		allPages((cursor) => api.GET('/v1/bikes', { params: { query: { limit: 200, cursor } } })),
+		allPages((cursor) => api.GET('/v1/components', { params: { query: { limit: 200, cursor } } })),
+		allPages(() => api.GET('/v1/service-rules')),
+		loadToResolve()
+	]);
+	return { bikes: buildGarage(bikes, parts, rules, units, new Date()).bikes, toResolve };
 }

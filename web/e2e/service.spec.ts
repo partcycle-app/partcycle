@@ -24,8 +24,6 @@ test('a due service shows up in the garage and is logged from the sheet', async 
 	await expect(attention).toContainText(bike.name);
 
 	await attention.getByRole('link', { name: /Lube Chain A/ }).click();
-	await expect(page.getByRole('heading', { name: chain.name })).toBeVisible();
-	await page.getByRole('link', { name: 'Service', exact: true }).click();
 
 	const sheet = page.getByRole('dialog');
 	await expect(sheet).toBeVisible();
