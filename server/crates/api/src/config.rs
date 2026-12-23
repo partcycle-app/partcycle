@@ -10,7 +10,8 @@ use crate::{
     },
 };
 
-#[derive(Debug, Clone)]
+// No `Debug`: it holds secrets (database and SMTP passwords, keys).
+#[derive(Clone)]
 pub struct Config {
     pub database_url: String,
     pub listen_addr: SocketAddr,

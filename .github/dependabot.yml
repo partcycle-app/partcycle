@@ -4,6 +4,10 @@ updates:
     directory: /server
     schedule:
       interval: weekly
+    # As for npm: a bad release is usually found within days. Security
+    # updates come right away.
+    cooldown:
+      default-days: 3
     groups:
       cargo-minor:
         update-types: [minor, patch]
@@ -35,6 +39,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       actions:
         patterns: ["*"]

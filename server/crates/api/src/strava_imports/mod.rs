@@ -21,3 +21,4 @@ mod store;
 pub use http::router;
 pub use read::{ReadExport, ReadExportWorker};
 pub use spool::clean_spool;
+pub(crate) use store::delete_expired;

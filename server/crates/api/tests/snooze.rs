@@ -326,3 +326,18 @@ async fn single_parts_and_undo(db: PgPool) {
         "came back already"
     );
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn links_stop_working_after_60_days(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_, notification, token) = reminded(&client, &db).await;
+    let link = format!("/v1/notifications/{notification}?token={token}");
+    for (days, status) in [(59, StatusCode::OK), (60, StatusCode::UNAUTHORIZED)] {
+        sqlx::query("UPDATE notification SET created_at = now() - make_interval(days => $1)")
+            .bind(days)
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(client.anonymous().get(&link).await.status, status);
+    }
+}

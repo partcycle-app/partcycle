@@ -118,10 +118,13 @@ A running server also serves it at `GET /v1/openapi.json`.
   Per hour there are 5 codes for an address and client, 15 for an address,
   30 for a client (an IPv4 address or IPv6 /64) and 500 altogether; beyond
   that `429` with `Retry-After`. Codes already sent keep working.
-- `POST /v1/sessions {login_code_id, code, unit_system?}` →
-  `201 {id, user, token, expires_at}` and an HttpOnly session cookie.
+- `POST /v1/sessions {login_code_id, code, unit_system?, token_in?}` →
+  `201 {id, user, token, expires_at}`. With `token_in: cookie` (web pages)
+  the token comes in an HttpOnly cookie instead and `token` is `null`, so
+  scripts never see it.
 - Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).
-- `DELETE /v1/sessions/current` logs out → `204`.
+- `DELETE /v1/sessions/current` logs out → `204`; `DELETE /v1/sessions` does
+  so on all devices.
 - `GET /v1/users/me` returns the logged-in user.
 
 ### User settings
@@ -224,7 +227,7 @@ The snooze lives in the core; channels only offer the action. An email
 links to `WEB_URL/notifications/{id}/snooze?token=...`, a web page that
 shows the parts (`GET` with `?token=`) and posts the choice with `token`
 instead of a session. The token is random per delivery (only its hash is
-stored) and works only for that notification. Push will offer the same as
+stored), works only for that notification and for 60 days. Push will offer the same as
 an action.
 
 ## Bikes and components

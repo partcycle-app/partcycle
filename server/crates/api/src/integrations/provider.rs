@@ -77,7 +77,8 @@ pub struct Account {
 }
 
 /// What an OAuth code was traded for.
-#[derive(Debug, Clone)]
+// No `Debug`: it holds a secret.
+#[derive(Clone)]
 pub struct Grant {
     pub access_token: String,
     pub scope: Option<String>,

@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { EnvelopeSimpleIcon, MonitorIcon, MoonIcon, SignOutIcon, SunIcon } from 'phosphor-svelte';
+	import {
+		DevicesIcon,
+		EnvelopeSimpleIcon,
+		MonitorIcon,
+		MoonIcon,
+		SignOutIcon,
+		SunIcon
+	} from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/theme.js';
@@ -17,11 +24,11 @@
 	let signingOut = $state(false);
 	let error = $state<string | null>(null);
 
-	async function signOut(): Promise<void> {
+	async function signOut(path: '/v1/sessions/current' | '/v1/sessions'): Promise<void> {
 		signingOut = true;
 		error = null;
 		try {
-			const result = await api.DELETE('/v1/sessions/current');
+			const result = await api.DELETE(path);
 			// 401: the session was already gone, which is what we wanted.
 			if (result.response.ok || result.response.status === 401) {
 				await goto(resolve('/sign-in'), { replace: true });
@@ -71,12 +78,21 @@
 			</div>
 			<button
 				type="button"
-				onclick={signOut}
+				onclick={() => signOut('/v1/sessions/current')}
 				disabled={signingOut}
-				class="flex min-h-12 w-full items-center gap-3 px-3 text-left hover:bg-accent disabled:opacity-60"
+				class="flex min-h-12 w-full items-center gap-3 border-b px-3 text-left hover:bg-accent disabled:opacity-60"
 			>
 				<SignOutIcon size={20} class="text-muted-foreground" aria-hidden="true" />
 				<span class="font-semibold">Sign out</span>
+			</button>
+			<button
+				type="button"
+				onclick={() => signOut('/v1/sessions')}
+				disabled={signingOut}
+				class="flex min-h-12 w-full items-center gap-3 px-3 text-left hover:bg-accent disabled:opacity-60"
+			>
+				<DevicesIcon size={20} class="text-muted-foreground" aria-hidden="true" />
+				<span class="font-semibold">Sign out on all devices</span>
 			</button>
 		</div>
 		{#if error !== null}

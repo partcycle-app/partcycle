@@ -29,7 +29,7 @@ use crate::{
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create_login_code))
-        .routes(routes!(create_session))
+        .routes(routes!(create_session, delete_sessions))
         .routes(routes!(delete_current_session))
         .routes(routes!(me, update_me))
 }
@@ -129,6 +129,19 @@ struct CreateSession {
     /// decides (`imperial` for the US, Liberia and Myanmar).
     #[serde(default)]
     unit_system: Option<UnitSystem>,
+    #[serde(default)]
+    token_in: TokenIn,
+}
+
+/// Where a client gets the session token.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum TokenIn {
+    /// In the body, for apps, which send it as `Authorization: Bearer`.
+    #[default]
+    Body,
+    /// In an HttpOnly cookie, for web pages, whose scripts never see it.
+    Cookie,
 }
 
 /// Changes to the logged-in user (JSON merge patch).
@@ -143,15 +156,16 @@ struct UpdateUser {
 struct Session {
     id: Uuid,
     user: User,
-    token: String,
+    /// `null` with `token_in: cookie`.
+    token: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     expires_at: OffsetDateTime,
 }
 
 /// Log in with a login code.
 ///
-/// Creates the account on first login. The token is returned in the body for
-/// apps and set as an HttpOnly cookie for the web.
+/// Creates the account on first login. The token is returned in the body, or
+/// set as an HttpOnly cookie if `token_in` says so.
 #[utoipa::path(
     post,
     path = "/sessions",
@@ -160,7 +174,7 @@ struct Session {
     request_body = CreateSession,
     responses(
         (status = 201, description = "Logged in", body = Session,
-            headers(("Set-Cookie" = String, description = "Session cookie"))),
+            headers(("Set-Cookie" = String, description = "Session cookie, with `token_in: cookie`"))),
         (status = 401, description = "`invalid_code` or `code_expired`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
@@ -203,14 +217,38 @@ async fn create_session(
         store::create_session(&mut tx, user.id, &token_hash(&token), user_agent.as_deref()).await?;
     tx.commit().await?;
 
-    let cookie = session_cookie(&token, SESSION_TTL_DAYS * 86_400, state.cookie_secure);
-    let body = Json(Session {
-        id: session_id,
-        user,
-        token,
-        expires_at,
-    });
-    Ok((StatusCode::CREATED, [(header::SET_COOKIE, cookie)], body).into_response())
+    let session = |token| {
+        let body = Json(Session {
+            id: session_id,
+            user,
+            token,
+            expires_at,
+        });
+        (StatusCode::CREATED, body)
+    };
+    Ok(match req.token_in {
+        TokenIn::Body => session(Some(token)).into_response(),
+        TokenIn::Cookie => {
+            let cookie = session_cookie(&token, SESSION_TTL_DAYS * 86_400, state.cookie_secure);
+            ([(header::SET_COOKIE, cookie)], session(None)).into_response()
+        }
+    })
+}
+
+/// Log out on all devices: delete all of the user's sessions.
+#[utoipa::path(
+    delete,
+    path = "/sessions",
+    tag = "auth",
+    responses((status = 204, description = "Logged out everywhere, cookie cleared")),
+)]
+async fn delete_sessions(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+) -> Result<Response, ApiError> {
+    store::delete_sessions(&state.db, auth.user_id).await?;
+    let cookie = session_cookie("", 0, state.cookie_secure);
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
 /// Log out: delete the current session.

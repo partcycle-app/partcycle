@@ -11,7 +11,7 @@ use api::{
     AppParts, AppState,
     auth::{
         MAX_CODE_ATTEMPTS, MAX_CODES_PER_ADDRESS, MAX_CODES_PER_CLIENT, MAX_CODES_PER_HOUR,
-        MAX_CODES_TOTAL, SESSION_COOKIE,
+        MAX_CODES_TOTAL, cookie_name,
     },
     mail::{Email, Mailer},
     routes,
@@ -178,15 +178,7 @@ async fn login_creates_account_and_session(db: PgPool) {
     assert_eq!(verified.body["user"]["email"], "Rider@Example.com");
     let token = verified.body["token"].as_str().unwrap();
     assert_eq!(token.len(), 64);
-
-    let cookie = verified.set_cookie.unwrap();
-    assert!(
-        cookie.starts_with(&format!("{SESSION_COOKIE}={token};")),
-        "{cookie}"
-    );
-    for attr in ["HttpOnly", "SameSite=Lax", "Secure", "Path=/"] {
-        assert!(cookie.contains(attr), "{cookie} lacks {attr}");
-    }
+    assert_eq!(verified.set_cookie, None);
 
     // Only hashes are stored.
     let stored: i64 = sqlx::query_scalar(
@@ -201,11 +193,37 @@ async fn login_creates_account_and_session(db: PgPool) {
     let me = t.me_with("authorization", &format!("Bearer {token}")).await;
     assert_eq!(me.status, StatusCode::OK);
     assert_eq!(me.body["id"], verified.body["user"]["id"]);
+}
 
-    let me = t
-        .me_with("cookie", &format!("theme=dark; {SESSION_COOKIE}={token}"))
-        .await;
+/// The web gets the token where its scripts cannot read it.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn web_login_keeps_the_token_in_the_cookie(db: PgPool) {
+    let t = TestApp::new(db);
+    let started = t.start("rider@example.com").await;
+    let body = json!({
+        "login_code_id": started.body["id"],
+        "code": t.last_code(),
+        "token_in": "cookie",
+    });
+    let session = t.post("/v1/sessions", body).await;
+    assert_eq!(session.status, StatusCode::CREATED, "{:?}", session.body);
+    assert_eq!(session.body["token"], Value::Null);
+
+    let cookie = session.set_cookie.unwrap();
+    let (pair, attrs) = cookie.split_once("; ").unwrap();
+    let (name, token) = pair.split_once('=').unwrap();
+    assert_eq!(name, "__Host-flint_session");
+    assert_eq!(
+        attrs,
+        "Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure"
+    );
+
+    let me = t.me_with("cookie", &format!("theme=dark; {pair}")).await;
     assert_eq!(me.status, StatusCode::OK);
+    // Without the prefix, another subdomain may have set it.
+    let unprefixed = format!("{}={token}", cookie_name(false));
+    let me = t.me_with("cookie", &unprefixed).await;
+    assert_eq!(me.status, StatusCode::UNAUTHORIZED);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -351,13 +369,6 @@ async fn code_requests_are_limited_altogether(db: PgPool) {
     let refused = t.start(email).await;
     assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(refused.retry_after.as_deref(), Some("3000"));
-
-    // Codes of the days before are gone.
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM login_code")
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    assert_eq!(left, MAX_CODES_TOTAL);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -454,24 +465,91 @@ async fn logout_ends_only_this_session(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
-async fn session_use_extends_expiry(db: PgPool) {
+async fn logout_everywhere_ends_all_sessions_of_the_user(db: PgPool) {
+    let t = TestApp::new(db);
+    let phone = t.login("rider@example.com").await;
+    let laptop = t.login("rider@example.com").await;
+    let other = t.login("other@example.com").await;
+
+    let req = Request::delete("/v1/sessions")
+        .header("authorization", format!("Bearer {phone}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = t.call(req).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    assert!(res.set_cookie.unwrap().contains("Max-Age=0"));
+
+    for (token, status) in [
+        (phone, StatusCode::UNAUTHORIZED),
+        (laptop, StatusCode::UNAUTHORIZED),
+        (other, StatusCode::OK),
+    ] {
+        let me = t.me_with("authorization", &format!("Bearer {token}")).await;
+        assert_eq!(me.status, status);
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn session_use_extends_expiry_every_few_minutes(db: PgPool) {
     let t = TestApp::new(db.clone());
     let token = t.login("rider@example.com").await;
-    sqlx::query("UPDATE session SET expires_at = now() + interval '1 day'")
+    for (last_seen, extended) in [("1 minute", false), ("6 minutes", true)] {
+        sqlx::query(
+            "UPDATE session SET expires_at = now() + interval '1 day',
+                                last_seen_at = now() - $1::text::interval",
+        )
+        .bind(last_seen)
         .execute(&db)
         .await
         .unwrap();
 
-    let me = t.me_with("authorization", &format!("Bearer {token}")).await;
-    assert_eq!(me.status, StatusCode::OK);
+        let me = t.me_with("authorization", &format!("Bearer {token}")).await;
+        assert_eq!(me.status, StatusCode::OK);
 
-    let days_left: f64 = sqlx::query_scalar(
-        "SELECT extract(epoch FROM expires_at - now())::float8 / 86400 FROM session",
+        let days_left: f64 = sqlx::query_scalar(
+            "SELECT extract(epoch FROM expires_at - now())::float8 / 86400 FROM session",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(days_left > 29.0, extended, "{last_seen}: {days_left}");
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn cleanup_deletes_only_what_has_expired(db: PgPool) {
+    let t = TestApp::new(db.clone());
+    t.login("old@example.com").await;
+    sqlx::raw_sql(
+        "UPDATE login_code SET created_at = now() - interval '25 hours';
+         UPDATE session SET expires_at = now() - interval '1 second';
+         INSERT INTO strava_import (user_id, expires_at)
+         SELECT id, now() - interval '1 second' FROM app_user",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let token = t.login("new@example.com").await;
+    sqlx::query(
+        "INSERT INTO strava_import (user_id)
+         SELECT id FROM app_user WHERE email = 'new@example.com'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    api::cleanup::clean_up(&db).await.unwrap();
+
+    let left: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM login_code), (SELECT count(*) FROM session),
+                (SELECT count(*) FROM strava_import)",
     )
     .fetch_one(&db)
     .await
     .unwrap();
-    assert!(days_left > 29.0, "{days_left}");
+    assert_eq!(left, (1, 1, 1));
+    let me = t.me_with("authorization", &format!("Bearer {token}")).await;
+    assert_eq!(me.status, StatusCode::OK);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

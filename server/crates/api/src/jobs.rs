@@ -13,6 +13,7 @@ use riverqueue::{
 use sqlx::PgPool;
 
 use crate::{
+    cleanup,
     config::ImportConfig,
     integrations::{Integrations, sync},
     mail::Mailer,
@@ -79,6 +80,7 @@ pub fn client(parts: JobParts) -> Result<Client, riverqueue::Error> {
         ),
     })?;
     workers.add(crate::resurface::ResurfaceWorker { db: db.clone() })?;
+    workers.add(cleanup::CleanupWorker { db: db.clone() })?;
     Client::builder(db)
         .workers(workers)
         // Jobs running when the app died stay `running` until rescued and
@@ -94,6 +96,14 @@ pub fn client(parts: JobParts) -> Result<Client, riverqueue::Error> {
             || sync::SyncDue {},
             PeriodicJobOpts::new()
                 .with_id("integration_sync_due")
+                .with_run_on_start(true),
+        ))
+        .queue(cleanup::QUEUE, QueueConfig::new(1))
+        .periodic_job(PeriodicJob::with_options(
+            IntervalSchedule::new(cleanup::EVERY)?,
+            || cleanup::Cleanup {},
+            PeriodicJobOpts::new()
+                .with_id("cleanup")
                 .with_run_on_start(true),
         ))
         .periodic_job(PeriodicJob::with_options(

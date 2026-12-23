@@ -5,6 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::content::{Channel, Kind, Notification};
+use super::snooze::LINK_TTL_DAYS;
 use crate::auth::{UnitSystem, token_hash};
 
 /// Stores `notification` for the user; `snoozed_from` is the snoozed one it
@@ -141,7 +142,7 @@ pub(super) async fn set_link_token(
 }
 
 /// The user and notification a link token from a delivered message stands
-/// for, if it is valid for `notification_id`.
+/// for, if it is valid for `notification_id` and not too old.
 pub(super) async fn link_token_user(
     db: &PgPool,
     notification_id: Uuid,
@@ -150,10 +151,12 @@ pub(super) async fn link_token_user(
     sqlx::query_scalar(
         "SELECT n.user_id FROM notification_delivery d
          JOIN notification n ON n.id = d.notification_id
-         WHERE d.notification_id = $1 AND d.link_token_hash = $2",
+         WHERE d.notification_id = $1 AND d.link_token_hash = $2
+           AND n.created_at > now() - make_interval(days => $3)",
     )
     .bind(notification_id)
     .bind(token_hash(token))
+    .bind(LINK_TTL_DAYS)
     .fetch_optional(db)
     .await
 }

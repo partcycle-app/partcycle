@@ -14,7 +14,7 @@ use utoipa::{
     },
 };
 
-use crate::{auth::SESSION_COOKIE, error::Problem};
+use crate::{auth::cookie_name, error::Problem};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -57,7 +57,7 @@ impl Modify for Security {
         );
         components.add_security_scheme(
             "cookie",
-            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(SESSION_COOKIE))),
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(cookie_name(true)))),
         );
         openapi.security = Some(vec![
             SecurityRequirement::new("bearer", Vec::<String>::new()),
