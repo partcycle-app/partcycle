@@ -133,18 +133,20 @@
 </svelte:head>
 
 {#if snoozedFor !== null}
-	<main class="mx-auto flex max-w-md flex-col gap-4 px-5 pt-11">
-		<h1 class="text-heading font-heading tracking-tight">Reminding you {snoozedFor}</h1>
+	<main class="mx-auto flex max-w-md flex-col gap-3 px-4 pt-7">
+		<h1 class="pt-3 text-heading leading-tight font-semibold tracking-tight">
+			Reminding you {snoozedFor}
+		</h1>
 		<p class="text-muted-foreground">
 			You’ll get the email again then, with what still needs attention.
 		</p>
-		<Button href={resolve('/sign-in')} class="w-fit">Sign in</Button>
+		<Button href={resolve('/sign-in')} size="lg" class="mt-2">Sign in</Button>
 	</main>
 {:else}
 	<!-- What the sheet opens over, for orientation. -->
 	<div
 		aria-hidden="true"
-		class="mx-auto max-w-3xl px-5 pt-11 text-heading font-heading tracking-tight"
+		class="mx-auto max-w-3xl px-4 pt-10 text-heading font-semibold tracking-tight"
 	>
 		Garage
 	</div>
@@ -171,7 +173,7 @@
 									/>
 									<StatusIcon status="due" class="size-7" />
 									<span class="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
-									<span class="font-mono text-small text-muted-foreground tabular-nums">
+									<span class="text-small text-muted-foreground">
 										{item.detail}
 									</span>
 								</label>
@@ -181,10 +183,10 @@
 				</fieldset>
 			{:else}
 				{#each items as item (item.id)}
-					<div class="flex min-h-row items-center gap-3 rounded-xl bg-surface px-4 py-2">
+					<div class="flex min-h-row items-center gap-3 rounded-xl bg-card px-4 py-2">
 						<StatusIcon status="due" class="size-7" />
 						<span class="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
-						<span class="font-mono text-small text-muted-foreground tabular-nums">
+						<span class="text-small text-muted-foreground">
 							{item.detail}
 						</span>
 					</div>
@@ -215,7 +217,7 @@
 
 			<p class="text-muted-foreground">
 				{#if untilValid}
-					<span class="font-mono tabular-nums">{formatWhen(until, now)}</span> · {staysNote(
+					<span class="font-semibold text-foreground">{formatWhen(until, now)}</span>, {staysNote(
 						notification.content
 					)}
 				{:else}

@@ -1,22 +1,102 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		DevicesIcon,
 		EnvelopeSimpleIcon,
+		PathIcon,
 		MonitorIcon,
 		MoonIcon,
 		SignOutIcon,
-		SunIcon
+		SunIcon,
+		UploadSimpleIcon,
+		WarningIcon,
+		WrenchIcon
 	} from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { delayed, Ring } from '#lib/components/loading/index.js';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
+	import Switch from '#lib/components/ui/switch.svelte';
+	import type { UnitSystem } from '#lib/format.js';
 	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/theme.js';
 	import type { PageProps } from './$types';
 
+	type Kind = keyof components['schemas']['Kinds'];
+
 	let { data }: PageProps = $props();
+
+	// ---- Notifications and units: saved with every change ----
+
+	/** Shows a change at once; the loaded settings again if it fails. */
+	let notifications = $derived(data.notifications);
+	let units = $derived(data.user.unit_system);
+	let saveError = $state<string | null>(null);
+
+	const kinds: { kind: Kind; label: string; icon: typeof WrenchIcon }[] = [
+		{ kind: 'service_due', label: 'Service due', icon: WrenchIcon },
+		{ kind: 'part_worn', label: 'Part worn', icon: WarningIcon },
+		{ kind: 'activity_conflicts', label: 'Same ride twice', icon: PathIcon },
+		{ kind: 'import_finished', label: 'Import finished', icon: UploadSimpleIcon }
+	];
+
+	/** Runs a save and says why it failed, if it did. */
+	async function save(
+		request: () => Promise<{ error?: unknown; response: Response }>
+	): Promise<boolean> {
+		saveError = null;
+		try {
+			const result = await request();
+			if (result.response.ok) {
+				return true;
+			}
+			const problem = problemOf(result);
+			saveError = problem.detail ?? problem.title;
+		} catch {
+			saveError = offline.detail ?? offline.title;
+		}
+		return false;
+	}
+
+	async function notify(
+		change: components['schemas']['UpdateNotificationSettings'],
+		shown: typeof notifications
+	): Promise<void> {
+		const before = notifications;
+		notifications = shown;
+		if (!(await save(() => api.PATCH('/v1/users/me/notification-settings', { body: change })))) {
+			notifications = before;
+		}
+	}
+
+	function setEmail(enabled: boolean): void {
+		void notify(
+			{ channels: { email: { enabled } } },
+			{ ...notifications, channels: { email: { ...notifications.channels.email, enabled } } }
+		);
+	}
+
+	function setKind(kind: Kind, email: boolean): void {
+		void notify(
+			{ kinds: { [kind]: { email } } },
+			{ ...notifications, kinds: { ...notifications.kinds, [kind]: { email } } }
+		);
+	}
+
+	async function setUnits(value: UnitSystem): Promise<void> {
+		const before = units;
+		units = value;
+		if (await save(() => api.PATCH('/v1/users/me', { body: { unit_system: value } }))) {
+			// The numbers everywhere, the menu included, are in the new unit.
+			await refreshAll();
+		} else {
+			units = before;
+		}
+	}
+
+	// ---- Theme ----
 
 	let theme = $state<ThemeChoice>(readThemeChoice(localStorage));
 	$effect(() => {
@@ -48,69 +128,108 @@
 		}
 	}
 
-	const sectionTitle = 'text-small font-medium text-muted-foreground';
+	const heading = 'px-4 pb-2 text-small font-medium text-muted-foreground';
+	const row = 'flex items-center gap-3.5 px-4 py-2 desktop:min-h-row-dense!';
 </script>
 
 <svelte:head>
 	<title>Settings</title>
 </svelte:head>
 
-<main class="mx-auto flex max-w-3xl flex-col gap-3 px-5 pt-11 pb-6">
-	<h1 class="mb-3 text-heading font-heading tracking-tight">Settings</h1>
+<main
+	class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 xl:mx-0 xl:max-w-6xl xl:px-7 xl:pt-5"
+>
+	<PageHeader title="Settings" />
+	{#if saveError !== null}
+		<FormError message={saveError} />
+	{/if}
 
-	<section class="flex flex-col gap-2" aria-labelledby="appearance">
-		<h2 id="appearance" class={sectionTitle}>Appearance</h2>
-		<Segmented
-			label="Theme"
-			bind:value={theme}
-			options={[
-				{ value: 'system', label: 'System', icon: MonitorIcon },
-				{ value: 'dark', label: 'Dark', icon: MoonIcon },
-				{ value: 'light', label: 'Light', icon: SunIcon }
-			]}
-		/>
-		<p class="text-small text-muted-foreground">Only on this device.</p>
-	</section>
-
-	<section class="mt-4 flex flex-col gap-2" aria-labelledby="account">
-		<h2 id="account" class={sectionTitle}>Account</h2>
-		<div class="segments">
-			<div class="flex items-center gap-3.5 px-4">
-				<EnvelopeSimpleIcon size={24} class="flex-none" aria-hidden="true" />
-				<span class="flex-none font-medium">Email address</span>
-				<span class="ml-auto truncate text-small text-muted-foreground">{data.user.email}</span>
+	<div class="flex flex-col gap-4.5 xl:grid xl:grid-cols-2 xl:items-start xl:gap-7">
+		<section aria-labelledby="notifications">
+			<h2 id="notifications" class={heading}>Notifications</h2>
+			<div class="segments">
+				<div class={row}>
+					<EnvelopeSimpleIcon size={24} class="flex-none" aria-hidden="true" />
+					<div class="min-w-0 flex-1">
+						<p id="notify-email" class="font-medium">Email</p>
+						<p class="truncate text-small text-muted-foreground">{data.user.email}</p>
+					</div>
+					<Switch
+						aria-labelledby="notify-email"
+						checked={notifications.channels.email.enabled}
+						onchange={setEmail}
+					/>
+				</div>
+				{#each kinds as { kind, label, icon: KindIcon } (kind)}
+					<div class={row}>
+						<KindIcon size={24} class="flex-none" aria-hidden="true" />
+						<p id={`notify-${kind}`} class="min-w-0 flex-1 font-medium">{label}</p>
+						<Switch
+							aria-labelledby={`notify-${kind}`}
+							checked={notifications.channels.email.enabled && notifications.kinds[kind].email}
+							disabled={!notifications.channels.email.enabled}
+							onchange={(on: boolean) => {
+								setKind(kind, on);
+							}}
+						/>
+					</div>
+				{/each}
 			</div>
-			<button
-				type="button"
-				onclick={() => signOut('/v1/sessions/current')}
-				disabled={signingOut !== null}
-				aria-busy={signingOut === '/v1/sessions/current'}
-				class="flex w-full items-center gap-3.5 px-4 text-left hover:bg-raised"
-			>
-				{#if leaving.current && signingOut === '/v1/sessions/current'}
-					<Ring class="mx-0.5" />
-				{:else}
-					<SignOutIcon size={24} aria-hidden="true" />
+		</section>
+
+		<div class="flex flex-col gap-4.5">
+			<section aria-labelledby="units">
+				<h2 id="units" class={heading}>Units</h2>
+				<Segmented
+					label="Units"
+					options={[
+						{ value: 'metric', label: 'Metric' },
+						{ value: 'imperial', label: 'Imperial' }
+					]}
+					bind:value={() => units, (value) => void setUnits(value)}
+				/>
+			</section>
+
+			<section aria-labelledby="appearance">
+				<h2 id="appearance" class={heading}>Appearance on this device</h2>
+				<Segmented
+					label="Theme"
+					bind:value={theme}
+					options={[
+						{ value: 'system', label: 'System', icon: MonitorIcon },
+						{ value: 'dark', label: 'Dark', icon: MoonIcon },
+						{ value: 'light', label: 'Light', icon: SunIcon }
+					]}
+				/>
+			</section>
+
+			<section aria-labelledby="account">
+				<h2 id="account" class={heading}>Account</h2>
+				<div class="segments">
+					{@render leave('/v1/sessions/current', 'Sign out', SignOutIcon)}
+					{@render leave('/v1/sessions', 'Sign out on all devices', DevicesIcon)}
+				</div>
+				{#if error !== null}
+					<div class="px-4 pt-2"><FormError message={error} /></div>
 				{/if}
-				<span class="font-medium">Sign out</span>
-			</button>
-			<button
-				type="button"
-				onclick={() => signOut('/v1/sessions')}
-				disabled={signingOut !== null}
-				aria-busy={signingOut === '/v1/sessions'}
-				class="flex w-full items-center gap-3.5 px-4 text-left hover:bg-raised"
-			>
-				{#if leaving.current && signingOut === '/v1/sessions'}
-					<Ring class="mx-0.5" />
-				{:else}
-					<DevicesIcon size={24} aria-hidden="true" />
-				{/if}
-				<span class="font-medium">Sign out on all devices</span>
-			</button>
+			</section>
 		</div>
-		{#if error !== null}
-			<FormError message={error} />
-		{/if}
-	</section>
+	</div>
 </main>
+
+{#snippet leave(path: Sessions, label: string, LeaveIcon: typeof SignOutIcon)}
+	<button
+		type="button"
+		onclick={() => signOut(path)}
+		disabled={signingOut !== null}
+		aria-busy={signingOut === path}
+		class={[row, 'text-left -outline-offset-2 hover:bg-raised']}
+	>
+		{#if leaving.current && signingOut === path}
+			<Ring class="mx-0.5" />
+		{:else}
+			<LeaveIcon size={24} aria-hidden="true" />
+		{/if}
+		<span class="font-medium">{label}</span>
+	</button>
+{/snippet}
