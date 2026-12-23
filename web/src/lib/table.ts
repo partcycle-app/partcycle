@@ -1,7 +1,7 @@
 import type { PartGroup, PartRow } from './bike';
 import type { Status } from './garage';
 
-export type SortKey = 'name' | 'type' | 'next' | 'left' | 'ridden' | 'last';
+export type SortKey = 'name' | 'bike' | 'type' | 'next' | 'left' | 'ridden' | 'last';
 
 export interface Sort {
 	key: SortKey;
@@ -26,6 +26,7 @@ const text = new Intl.Collator('en', { numeric: true });
 /** What a column sorts by; `null` for a row without a value there. */
 const valueOf: Record<SortKey, (row: PartRow) => string | number | null> = {
 	name: (row) => row.name,
+	bike: (row) => row.bike ?? null,
 	type: (row) => row.label,
 	next: (row) => row.next,
 	// Due before soon before the rest, whatever their share.
@@ -47,15 +48,18 @@ export function sortRows(rows: PartRow[], { key, descending }: Sort): PartRow[] 
 	});
 }
 
-/** Groups with only the parts that match every word: by name, type, group or next service. */
-export function searchGroups(groups: PartGroup[], query: string): PartGroup[] {
+/** Groups with only the parts that match every word: by name, type, group, bike or next service. */
+export function searchGroups<G extends Pick<PartGroup, 'rows'> & { label: string | null }>(
+	groups: G[],
+	query: string
+): G[] {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (words.length === 0) {
 		return groups;
 	}
 	return groups.flatMap((group) => {
 		const rows = group.rows.filter((row) => {
-			const all = [row.name, row.label, group.label, row.next ?? ''].join(' ').toLowerCase();
+			const all = [row.name, row.label, group.label, row.bike, row.next].join(' ').toLowerCase();
 			return words.every((word) => all.includes(word));
 		});
 		return rows.length === 0 ? [] : [{ ...group, rows }];

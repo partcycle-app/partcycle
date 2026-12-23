@@ -11,13 +11,12 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, formatShortDate } from '#lib/format.js';
-	import { hiddenConflicts, hiddenRides, hide, settle, unhide } from '#lib/hidden.svelte.js';
+	import { hiddenConflicts, hiddenRides } from '#lib/hidden.svelte.js';
+	import { keep } from '#lib/keep-ride.js';
 	import { byMonth, sourceLabel, timeRange } from '#lib/rides.js';
-	import { showToast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	type Activity = components['schemas']['Activity'];
-	type ActivityConflict = components['schemas']['ActivityConflict'];
 
 	let { data }: PageProps = $props();
 
@@ -95,33 +94,6 @@
 			more = [...more, ...page.items];
 			nextCursor = page.next;
 		}
-	}
-
-	/** Keep one side of a conflict; the API call waits for the Undo toast. */
-	function keep(conflict: ActivityConflict, incoming: boolean, name: string): void {
-		hide(hiddenConflicts, conflict.id);
-		const id = conflict.id;
-		showToast(
-			`Kept ${name}`,
-			{
-				label: 'Undo',
-				run: () => {
-					unhide(hiddenConflicts, id);
-				}
-			},
-			() => {
-				const options = { params: { path: { id } }, keepalive: true };
-				return settle(
-					hiddenConflicts,
-					id,
-					() =>
-						incoming
-							? api.POST('/v1/activity-conflicts/{id}/accept', options)
-							: api.DELETE('/v1/activity-conflicts/{id}', options),
-					'Your choice could not be saved. The rides are still to resolve.'
-				);
-			}
-		);
 	}
 
 	function bikeLine(ride: Pick<Activity, 'bike_id' | 'source' | 'origin'>): string {

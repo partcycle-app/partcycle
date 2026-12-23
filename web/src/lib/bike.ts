@@ -2,6 +2,7 @@ import type { components } from './api/schema';
 import { formatDistance, type UnitSystem } from './format';
 import { drawnAs, type PartOnBike } from './drawn';
 import {
+	placesOf,
 	ruleAction,
 	ruleDetail,
 	shareLeft,
@@ -12,7 +13,9 @@ import {
 	type Status,
 	type TaskAction
 } from './garage';
+import { stockFor } from './service';
 
+type Bike = components['schemas']['Bike'];
 type BikeDetail = components['schemas']['BikeDetail'];
 type Component = components['schemas']['Component'];
 type ComponentNode = components['schemas']['ComponentNode'];
@@ -102,6 +105,8 @@ export interface PartRow {
 	value: string;
 	/** Share left of the most urgent interval, `null` for parts without rules. */
 	left: number | null;
+	/** The bike's name in a list over several bikes; `null` in stock. */
+	bike?: string | null;
 	/** What comes up next, short: "Wax"; `null` for parts without rules. */
 	next: string | null;
 	/** Metres until the first distance interval is due, `null` without one. */
@@ -152,7 +157,7 @@ function byUrgency(a: ServiceRule, b: ServiceRule): number {
 }
 
 /** Parts with rules, what comes up first on top. */
-function byLeft(rows: PartRow[]): PartRow[] {
+function byLeft<Row extends PartRow>(rows: Row[]): Row[] {
 	return rows
 		.filter((r) => r.left !== null)
 		.toSorted((a, b) => rank[b.status] - rank[a.status] || (a.left ?? 0) - (b.left ?? 0));
@@ -378,4 +383,52 @@ export function buildOverview(
 	const next = byLeft(groups.flatMap((g) => g.rows).filter((r) => r.status === 'due'))[0] ?? null;
 
 	return { groups, drawn, next, parts };
+}
+
+/** A part in the garage's list of what comes up next. */
+export interface NextRow extends PartRow {
+	bikeId: string | null;
+	/** Parts of the same type in stock, for a part to replace soon; else `null`. */
+	spares: number | null;
+}
+
+/**
+ * Every part with rules on any bike, what comes up first on top. A part in
+ * stock is only listed while it needs attention.
+ */
+export function buildNextUp(
+	bikes: Bike[],
+	parts: Component[],
+	rules: ServiceRule[],
+	units: UnitSystem,
+	now: Date
+): NextRow[] {
+	const { row, hasRules } = rowBuilder(rules, units, now);
+	const placeOf = placesOf(bikes, parts);
+	const rows: NextRow[] = [];
+	for (const part of parts) {
+		if (!hasRules(part.id)) {
+			continue;
+		}
+		const { bike } = placeOf(part.id);
+		const slot = part.mount?.slot ?? null;
+		const own = row(part.id, part.name, part.type, slot, part.usage.distance, part.serviceable);
+		if (bike === null && own.status === 'ok') {
+			continue;
+		}
+		const replace = own.status !== 'ok' && own.task?.action.sheet === 'swap';
+		rows.push({
+			...own,
+			bike: bike?.name ?? null,
+			bikeId: bike?.id ?? null,
+			spares: replace ? stockFor(part, parts).length : null
+		});
+	}
+	for (const bike of bikes) {
+		if (hasRules(bike.id)) {
+			const own = row(bike.id, 'Frame', 'bike', null, bike.usage.distance);
+			rows.push({ ...own, bike: bike.name, bikeId: bike.id, spares: null });
+		}
+	}
+	return byLeft(rows);
 }

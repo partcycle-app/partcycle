@@ -25,6 +25,7 @@
 
 	let {
 		groups,
+		columns = ['name', 'type', 'next', 'left', 'ridden', 'last'],
 		sort = $bindable(),
 		units,
 		selected,
@@ -33,8 +34,9 @@
 		onhover,
 		onaction
 	}: {
-		/** One group without a label when sorted by a column. */
+		/** One group without a label for a plain list. */
 		groups: (Pick<PartGroup, 'rows'> & { key: string; label: string | null })[];
+		columns?: SortKey[];
 		sort: Sort | null;
 		units: UnitSystem;
 		selected: string | null;
@@ -42,25 +44,22 @@
 		hovered: string | null;
 		onselect: (id: string) => void;
 		/** Part under the pointer in the table, `null` when it leaves. */
-		onhover: (id: string | null) => void;
+		onhover?: (id: string | null) => void;
 		onaction: (id: string, action: PartAction) => void;
 	} = $props();
 
 	const now = new Date();
 
 	// Narrow tables drop what the pane says anyway.
-	const columns: { key: SortKey; label: string; class?: string }[] = [
-		{ key: 'name', label: 'Part' },
-		{ key: 'type', label: 'Type', class: 'hidden @4xl:table-cell' },
-		{ key: 'next', label: 'Next service', class: 'hidden @2xl:table-cell' },
-		{ key: 'left', label: 'Left' },
-		{ key: 'ridden', label: 'Ridden', class: 'hidden text-right @xl:table-cell' },
-		{ key: 'last', label: 'Last service', class: 'hidden @5xl:table-cell' }
-	];
-	const hide = Object.fromEntries(columns.map((c) => [c.key, c.class])) as Record<
-		SortKey,
-		string | undefined
-	>;
+	const known: Record<SortKey, { label: string; class?: string }> = {
+		name: { label: 'Part' },
+		bike: { label: 'Bike' },
+		type: { label: 'Type', class: 'hidden @4xl:table-cell' },
+		next: { label: 'Next service', class: 'hidden @2xl:table-cell' },
+		left: { label: 'Left' },
+		ridden: { label: 'Ridden', class: 'hidden text-right @xl:table-cell' },
+		last: { label: 'Last service', class: 'hidden @5xl:table-cell' }
+	};
 
 	const cell = 'px-2.5';
 	const action =
@@ -81,10 +80,10 @@
 			current && 'bg-selected hover:bg-selected'
 		)}
 		onmouseenter={() => {
-			onhover(row.id);
+			onhover?.(row.id);
 		}}
 		onmouseleave={() => {
-			onhover(null);
+			onhover?.(null);
 		}}
 	>
 		<td class={cn(cell, 'w-full max-w-0 min-w-40 rounded-l-md')}>
@@ -109,24 +108,37 @@
 				<span class="truncate font-medium">{row.name}</span>
 			</a>
 		</td>
-		<td class={cn(cell, 'whitespace-nowrap text-muted-foreground', hide.type)}>{row.label}</td>
-		<td class={cn(cell, 'whitespace-nowrap', hide.next)}>{row.next}</td>
-		<td class={cell}>
-			{#if row.left !== null}
-				<RemainingValue
-					status={row.status}
-					value={row.value}
-					left={row.left}
-					class="flex-row-reverse items-center justify-end gap-3 *:font-medium"
-				/>
-			{/if}
-		</td>
-		<td class={cn(cell, 'whitespace-nowrap', hide.ridden)}>
-			{formatDistance(row.distance, units)}
-		</td>
-		<td class={cn(cell, 'whitespace-nowrap text-muted-foreground', hide.last)}>
-			{row.lastService === null ? '' : formatShortDate(row.lastService, now)}
-		</td>
+		{#each columns.slice(1) as key (key)}
+			<td
+				class={cn(
+					cell,
+					'whitespace-nowrap',
+					['bike', 'type', 'last'].includes(key) && 'text-muted-foreground',
+					known[key].class
+				)}
+			>
+				{#if key === 'left'}
+					{#if row.left !== null}
+						<RemainingValue
+							status={row.status}
+							value={row.value}
+							left={row.left}
+							class="flex-row-reverse items-center justify-end gap-3 *:font-medium"
+						/>
+					{/if}
+				{:else if key === 'bike'}
+					{row.bike ?? 'In stock'}
+				{:else if key === 'type'}
+					{row.label}
+				{:else if key === 'next'}
+					{row.next}
+				{:else if key === 'ridden'}
+					{formatDistance(row.distance, units)}
+				{:else if key === 'last' && row.lastService !== null}
+					{formatShortDate(row.lastService, now)}
+				{/if}
+			</td>
+		{/each}
 		<td class="rounded-r-md pr-1.5">
 			<div
 				class={cn(
@@ -190,8 +202,9 @@
 	<table class="w-full border-separate border-spacing-0">
 		<thead>
 			<tr>
-				{#each columns as column (column.key)}
-					{const active = $derived(sort?.key === column.key ? sort : null)}
+				{#each columns as key (key)}
+					{const column = $derived(known[key])}
+					{const active = $derived(sort?.key === key ? sort : null)}
 					<th
 						scope="col"
 						aria-sort={active === null ? undefined : active.descending ? 'descending' : 'ascending'}
@@ -200,7 +213,7 @@
 						<button
 							type="button"
 							onclick={() => {
-								sort = nextSort(sort, column.key);
+								sort = nextSort(sort, key);
 							}}
 							class={cn(
 								'inline-flex h-full items-center gap-1 rounded-md px-2.5 whitespace-nowrap text-muted-foreground hover:text-foreground',
@@ -222,7 +235,11 @@
 			<tbody>
 				{#if group.label !== null}
 					<tr>
-						<th scope="rowgroup" colspan="7" class="px-2.5 pt-3 pb-1.5 text-left font-semibold">
+						<th
+							scope="rowgroup"
+							colspan={columns.length + 1}
+							class="px-2.5 pt-3 pb-1.5 text-left font-semibold"
+						>
 							{group.label}
 							<span class="font-normal text-muted-foreground">{group.rows.length}</span>
 						</th>

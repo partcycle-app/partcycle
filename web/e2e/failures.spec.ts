@@ -66,6 +66,8 @@ test('a page that could not be loaded can be tried again', async ({ page, user }
 	await bikeWithChain(user.api);
 	await importRides(user.api, [morning]);
 	await page.goto('/');
+	// The garage asks for rides too; the refusal is for the rides page.
+	await expect(page.getByRole('heading', { name: 'Garage' })).toBeVisible();
 	await refuse(page, '**/v1/activities?*', 'GET', 1);
 	await page.getByRole('link', { name: 'Rides', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'This page could not be loaded' })).toBeVisible();
