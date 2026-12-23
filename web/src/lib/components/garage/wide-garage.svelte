@@ -13,13 +13,14 @@
 	import PartSearch from '#lib/components/bike/part-search.svelte';
 	import PartsWithPane from '#lib/components/bike/parts-with-pane.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import RideList from '#lib/components/ride/ride-list.svelte';
+	import SameRide from '#lib/components/ride/same-ride.svelte';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { StatusChip } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
+	import { formatDistance, type UnitSystem } from '#lib/format.js';
 	import type { Garage } from '#lib/garage.js';
 	import { hiddenConflicts, hiddenRides } from '#lib/hidden.svelte.js';
-	import SameRide from './same-ride.svelte';
 
 	type Schemas = components['schemas'];
 
@@ -41,7 +42,6 @@
 		units: UnitSystem;
 	} = $props();
 
-	const now = new Date();
 	const bikes = $derived(garage.bikes);
 	const names = $derived(new Map(bikes.map((bike) => [bike.id, bike.name])));
 
@@ -184,29 +184,11 @@
 					<Button href={resolve('/(app)/rides/import')} variant="tonal">Import rides</Button>
 				</div>
 			{:else}
-				<ul class="segments">
-					{#each lastRides as ride (ride.id)}
-						<li class="flex min-h-0! overflow-hidden">
-							<a
-								href={resolve('/(app)/rides/[id]', { id: ride.id })}
-								class={[line, 'min-w-0 flex-1 -outline-offset-2 hover:bg-raised']}
-							>
-								<span class="min-w-0 flex-1">
-									<span class="block truncate font-medium">{ride.name ?? 'Ride'}</span>
-									<span class="block truncate text-muted-foreground">
-										{bikeName(ride.bike_id) ?? 'No bike'}
-									</span>
-								</span>
-								<span class="flex-none text-right">
-									<span class="block font-semibold">{formatDistance(ride.distance, units)}</span>
-									<span class="block text-muted-foreground">
-										{formatShortDate(new Date(ride.started_at), now)}
-									</span>
-								</span>
-							</a>
-						</li>
-					{/each}
-				</ul>
+				<RideList
+					rides={lastRides}
+					{units}
+					note={(ride: Schemas['Activity']) => bikeName(ride.bike_id) ?? 'No bike'}
+				/>
 			{/if}
 		</section>
 

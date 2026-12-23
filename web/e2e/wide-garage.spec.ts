@@ -43,7 +43,7 @@ test('the wide garage filters the parts by bike and settles a double ride', asyn
 	await expect(pane.getByRole('heading', { name: 'Chain D' })).toBeVisible();
 	await page.keyboard.press('Escape');
 
-	await pane.getByRole('button', { name: /24 km/ }).click();
+	await pane.getByRole('button', { name: /24\.0 km/ }).click();
 	await expect(page.getByText('Kept Morning loop')).toBeVisible();
 	await expect(pane.getByRole('heading', { name: 'Same ride twice' })).toHaveCount(0);
 });

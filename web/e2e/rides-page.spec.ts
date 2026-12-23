@@ -22,8 +22,8 @@ test('resolves an overlap by tapping the ride to keep', async ({ page, user, isM
 	} else {
 		await page.goto('/rides');
 	}
-	const toResolve = page.getByRole('region', { name: /To resolve/ });
-	await expect(toResolve).toContainText('These rides overlap in time.');
+	const toResolve = page.getByRole('region', { name: 'Same ride twice' });
+	await expect(toResolve).toContainText('Pick the one to keep.');
 
 	// Undo keeps the conflict.
 	await toResolve.getByRole('button', { name: /Morning loop/ }).click();
@@ -55,15 +55,15 @@ test('moves a ride to another bike and deletes it', async ({ page, user }) => {
 	await expect(page.getByRole('heading', { name: 'Evening spin' })).toBeVisible();
 	await expect(page.getByText('From GPX upload')).toBeVisible();
 
-	await page.getByRole('button', { name: 'Change' }).click();
-	await page.getByLabel('Bike for this ride').selectOption(other.id);
+	const riddenOn = page.getByRole('main').getByLabel('Ridden on');
+	await riddenOn.selectOption(other.id);
 	await expect(page.getByText('Moved to Commuter')).toBeVisible();
-	await expect(page.getByRole('region', { name: 'Bike' })).toContainText('Commuter');
+	await expect(riddenOn).toHaveValue(other.id);
 	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(page.getByRole('region', { name: 'Bike' })).toContainText(bike.name);
+	await expect(riddenOn).toHaveValue(bike.id);
 
 	await page.getByRole('button', { name: 'Delete ride' }).click();
-	await expect(page.getByRole('heading', { name: 'Rides' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Rides', exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: /Evening spin/ })).toHaveCount(0);
 	await expect(page.getByText('Deleted Evening spin')).toBeHidden({ timeout: 10_000 });
 	await expect.poll(async () => ok(await user.api.GET('/v1/activities')).items.length).toBe(0);

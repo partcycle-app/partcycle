@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { BicycleIcon, CaretLeftIcon, PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
+	import { BicycleIcon, TrashIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatDistance, formatDuration } from '#lib/format.js';
+	import Select from '#lib/components/ui/select.svelte';
+	import { formatDuration, formatRideDistance } from '#lib/format.js';
 	import { hiddenRides, hide, settle, unhide } from '#lib/hidden.svelte.js';
 	import { formatElevation, rideWhen, sourceLabel } from '#lib/rides.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -15,15 +17,23 @@
 
 	const ride = $derived(data.ride);
 	const units = $derived(data.user.unit_system);
-	const bike = $derived(data.bikes.find((b) => b.id === ride.bike_id));
 	const choices = $derived(
 		data.bikes.filter(
 			(b) => b.id === ride.bike_id || b.retired_at === null || b.retired_at === undefined
 		)
 	);
-	const [distanceValue, distanceUnit] = $derived(formatDistance(ride.distance, units).split(' '));
+	/** What the ride adds up to, two in a row. */
+	const numbers = $derived([
+		{ label: 'distance', value: formatRideDistance(ride.distance, units) },
+		{ label: 'moving', value: formatDuration(ride.moving_time) },
+		...(ride.elevation_gain === null || ride.elevation_gain === undefined
+			? []
+			: [{ label: 'climbed', value: formatElevation(ride.elevation_gain, units) }]),
+		...(ride.elevation_loss === null || ride.elevation_loss === undefined
+			? []
+			: [{ label: 'descended', value: formatElevation(ride.elevation_loss, units) }])
+	]);
 
-	let changing = $state(false);
 	let saving = $state(false);
 	let error = $state<string | null>(null);
 
@@ -50,15 +60,13 @@
 		}
 	}
 
-	async function change(value: string): Promise<void> {
+	async function change(select: HTMLSelectElement): Promise<void> {
 		const before = ride.bike_id ?? null;
-		const target = value === '' ? null : value;
-		if (target === before) {
-			changing = false;
-			return;
-		}
-		if (await moveTo(target)) {
-			changing = false;
+		const target = select.value === '' ? null : select.value;
+		if (!(await moveTo(target))) {
+			// Not saved: show the bike it still has.
+			select.value = before ?? '';
+		} else {
 			const name = data.bikes.find((b) => b.id === target)?.name;
 			showToast(name === undefined ? 'Ride has no bike now' : `Moved to ${name}`, {
 				label: 'Undo',
@@ -91,104 +99,65 @@
 		);
 		await goto(resolve('/(app)/rides'), { replace: true });
 	}
-
-	const sectionTitle = 'text-small font-medium text-muted-foreground';
-	const select =
-		'h-11 w-full rounded-lg border border-input bg-surface px-3 text-body outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 </script>
 
 <svelte:head>
 	<title>{ride.name ?? 'Ride'}</title>
 </svelte:head>
 
-<main class="mx-auto flex max-w-3xl flex-col gap-4 px-5 pt-6 pb-6">
-	<a
-		href={resolve('/(app)/rides')}
-		class="-ml-2 flex min-h-11 w-fit items-center gap-1 rounded-lg px-2 text-link hover:bg-accent"
+<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6">
+	<PageHeader
+		title={ride.name ?? 'Ride'}
+		back={{ href: resolve('/(app)/rides'), label: 'Rides' }}
+		note={rideWhen(ride)}
+	/>
+
+	<dl
+		class="grid grid-cols-2 gap-segment overflow-hidden rounded-xl sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none"
 	>
-		<CaretLeftIcon size={18} weight="bold" aria-hidden="true" /> Rides
-	</a>
-
-	<div>
-		<p class={sectionTitle}>{rideWhen(ride)}</p>
-		<h1 class="mt-1 text-heading leading-tight font-heading tracking-tight">
-			{ride.name ?? 'Ride'}
-		</h1>
-		<p class="text-small text-muted-foreground">
-			From {sourceLabel(ride.source, ride.origin)}{ride.device_name ? ` · ${ride.device_name}` : ''}
-		</p>
-	</div>
-
-	<dl class="flex flex-wrap items-end gap-x-6 gap-y-2">
-		<div>
-			<dt class="sr-only">Distance</dt>
-			<dd class="font-mono text-figure leading-none font-bold tabular-nums">{distanceValue}</dd>
-			<dd class="text-small text-muted-foreground">{distanceUnit}</dd>
-		</div>
-		<div>
-			<dt class="sr-only">Moving time</dt>
-			<dd class="font-mono text-title font-bold tabular-nums">
-				{formatDuration(ride.moving_time)}
-			</dd>
-			<dd class="text-small text-muted-foreground">moving</dd>
-		</div>
-		{#if ride.elevation_gain !== null && ride.elevation_gain !== undefined}
-			<div>
-				<dt class="sr-only">Elevation</dt>
-				<dd class="font-mono text-title font-bold tabular-nums">
-					↑{formatElevation(ride.elevation_gain, units)}
-				</dd>
-				<dd class="font-mono text-small text-muted-foreground tabular-nums">
-					{ride.elevation_loss === null || ride.elevation_loss === undefined
-						? 'climbed'
-						: `↓${formatElevation(ride.elevation_loss, units)}`}
-				</dd>
+		{#each numbers as number (number.label)}
+			<div
+				class="flex flex-col-reverse rounded-xs bg-card px-4 py-3.5 last:odd:col-span-2 sm:last:odd:col-span-1"
+			>
+				<dt class="text-small text-muted-foreground">{number.label}</dt>
+				<dd class="text-title font-semibold">{number.value}</dd>
 			</div>
-		{/if}
+		{/each}
 	</dl>
 
-	<section class="flex flex-col gap-3 rounded-xl bg-card p-3" aria-label="Bike">
-		<div class="flex items-center gap-3">
-			<span
-				class="flex size-11 flex-none items-center justify-center rounded-full border text-muted-foreground"
-			>
-				<BicycleIcon size={22} aria-hidden="true" />
-			</span>
-			<div class="min-w-0 flex-1">
-				<p class="text-small text-muted-foreground">Ridden on</p>
-				<p class="truncate text-lead font-bold">{bike?.name ?? 'No bike'}</p>
+	<section aria-label="Bike">
+		<div class="segments">
+			<div class="flex items-center gap-3.5 px-4 py-2">
+				<BicycleIcon size={24} aria-hidden="true" class="flex-none" />
+				<label for="ride-bike" class="flex-none font-medium">Ridden on</label>
+				<Select
+					id="ride-bike"
+					class="ml-auto min-w-0 flex-1 sm:max-w-64"
+					value={ride.bike_id ?? ''}
+					disabled={saving}
+					onchange={(e: Event & { currentTarget: HTMLSelectElement }) =>
+						void change(e.currentTarget)}
+				>
+					{#each choices as option (option.id)}
+						<option value={option.id}>{option.name}</option>
+					{/each}
+					<option value="">No bike</option>
+				</Select>
 			</div>
-			{#if !changing}
-				<Button variant="tonal" onclick={() => (changing = true)}>
-					<PencilSimpleIcon aria-hidden="true" />
-					{bike === undefined ? 'Assign' : 'Change'}
-				</Button>
-			{/if}
 		</div>
-		{#if changing}
-			<label for="ride-bike" class="sr-only">Bike for this ride</label>
-			<select
-				id="ride-bike"
-				class={select}
-				value={ride.bike_id ?? ''}
-				disabled={saving}
-				onchange={(e) => void change(e.currentTarget.value)}
-			>
-				{#each choices as option (option.id)}
-					<option value={option.id}>{option.name}</option>
-				{/each}
-				<option value="">No bike</option>
-			</select>
+		<p class="px-4 pt-2 text-small text-muted-foreground">
+			Change the bike and the distance moves to its parts.
+		</p>
+		{#if error !== null}
+			<div class="px-4 pt-2"><FormError message={error} /></div>
 		{/if}
 	</section>
-	<p class="-mt-2 text-small text-muted-foreground">
-		Change the bike and the distance moves to its parts.
-	</p>
-	{#if error !== null}
-		<FormError message={error} />
-	{/if}
 
-	<Button variant="tonal" onclick={() => void remove()} class="w-fit text-destructive">
+	<p class="px-4 text-small text-muted-foreground">
+		From {sourceLabel(ride.source, ride.origin)}{ride.device_name ? `, ${ride.device_name}` : ''}
+	</p>
+
+	<Button variant="tonal" onclick={() => void remove()} class="mt-2 w-fit">
 		<TrashIcon aria-hidden="true" /> Delete ride
 	</Button>
 </main>
