@@ -270,6 +270,33 @@ async fn overlapping_runs_notify_once(db: PgPool) {
     assert_eq!(pending(&db).await.len(), 1);
 }
 
+/// Users are checked in blocks; one in the second block is reached too.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn reminds_users_of_every_block(db: PgPool) {
+    sqlx::raw_sql(
+        "WITH u AS (
+             INSERT INTO app_user (email)
+             SELECT 'user' || n || '@example.com' FROM generate_series(1, 1000) n
+             RETURNING id
+         ), c AS (
+             INSERT INTO component (user_id, type, name) SELECT id, 'chain', 'Chain' FROM u
+             RETURNING id
+         )
+         INSERT INTO service_rule (component_id, kind, interval_distance, starts_at)
+         SELECT id, 'wax', 500000, '2027-03-01' FROM c",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // User ids ascend, so this one comes after the first 1000.
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    due_chain(&client, &db).await;
+    let now = datetime!(2027-03-20 08:00 UTC);
+    let queued = api::maintenance::reminders::queue_due(&db, client.jobs(), now).await;
+    assert_eq!(queued.unwrap(), 1);
+}
+
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn jobs_send_the_email(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;

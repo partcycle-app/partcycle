@@ -63,8 +63,6 @@ pub(crate) struct RuleRow {
     pub interval_moving_time: Option<i32>,
     pub interval_days: Option<i32>,
     pub notify: bool,
-    /// `counted_from` of the cycle that was last reminded.
-    pub reminded_from: Option<OffsetDateTime>,
     pub starts_at: OffsetDateTime,
     pub created_at: OffsetDateTime,
     pub counted_from: OffsetDateTime,
@@ -136,14 +134,15 @@ impl RuleRow {
 }
 
 /// Rules with their usage and deferrals since `counted_from`, in one query.
-/// The path walk
-/// is the one of [`crate::components::usage`], starting at `counted_from` instead of the
-/// beginning of time. `{filter}` is a condition on `r` (service_rule) and
-/// `c` (its component).
+/// The path walk is the one of [`crate::components::usage`], starting at
+/// `counted_from` instead of the beginning of time. Usage is summed up once
+/// for all rules, not per rule: that would read the whole `path` for each.
+/// `{filter}` is a condition on `r` (service_rule), `c` (its component) and
+/// `ls` (its latest service).
 const RULES_SQL: &str = r"
 WITH RECURSIVE base AS (
     SELECT r.id, c.user_id, r.component_id, r.kind, r.interval_distance,
-           r.interval_moving_time, r.interval_days, r.notify, r.reminded_from, r.starts_at,
+           r.interval_moving_time, r.interval_days, r.notify, r.starts_at,
            r.created_at,
            c.type AS component_type,
            COALESCE(ls.performed_at, r.starts_at) AS counted_from,
@@ -177,51 +176,83 @@ path (rule_id, ancestor_id, valid) AS (
     WHERE p.valid && tstzrange(m.mounted_at, m.unmounted_at)
 ) CYCLE ancestor_id SET is_cycle USING visited
 SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_distance,
-       b.interval_moving_time, b.interval_days, b.notify, b.reminded_from, b.starts_at,
-       b.created_at, b.counted_from, b.last_service_id, u.distance, u.moving_time,
+       b.interval_moving_time, b.interval_days, b.notify, b.starts_at,
+       b.created_at, b.counted_from, b.last_service_id,
+       COALESCE(u.distance, 0)::bigint AS distance,
+       COALESCE(u.moving_time, 0)::bigint AS moving_time,
        b.deferred_count, b.deferred_distance, b.deferred_moving_time, b.deferred_days
 FROM base b
-JOIN component_type t ON t.key = b.component_type
-CROSS JOIN LATERAL (
-    SELECT COALESCE(SUM(a.distance), 0)::bigint     AS distance,
-           COALESCE(SUM(a.moving_time), 0)::bigint  AS moving_time
+LEFT JOIN (
+    SELECT p.rule_id, SUM(a.distance) AS distance, SUM(a.moving_time) AS moving_time
     FROM path p
+    JOIN base r ON r.id = p.rule_id
+    JOIN component_type t ON t.key = r.component_type
     JOIN activity a
       ON a.bike_id = p.ancestor_id
-     AND p.valid @> a.started_at
+     -- `p.valid @> a.started_at`, written so that it can use the index.
+     AND a.started_at >= COALESCE(lower(p.valid), '-infinity')
+     AND a.started_at < COALESCE(upper(p.valid), 'infinity')
      AND a.type = ANY (t.counted_activity_types)
-    WHERE p.rule_id = b.id AND NOT p.is_cycle
-) u
+    WHERE NOT p.is_cycle
+    GROUP BY p.rule_id
+) u ON u.rule_id = b.id
 ORDER BY b.id
 ";
 
 /// Which rules to load.
-pub(crate) enum Filter {
+pub(crate) enum Filter<'a> {
     /// All rules of a user.
     User(Uuid),
     /// One rule of a user.
     Rule { user_id: Uuid, id: Uuid },
-    /// Rules that send reminders, on components in use, of every user.
-    Reminders,
-    /// The same for one user.
+    /// Rules that send reminders, on components in use, of one user.
     UserReminders(Uuid),
+    /// The same for several users, without those already reminded in their
+    /// current cycle.
+    NewReminders(&'a [Uuid]),
 }
 
-pub(crate) async fn load(db: &mut PgConnection, filter: Filter) -> sqlx::Result<Vec<RuleRow>> {
+pub(crate) async fn load(db: &mut PgConnection, filter: Filter<'_>) -> sqlx::Result<Vec<RuleRow>> {
     let condition = match filter {
         Filter::User(_) => "c.user_id = $1",
         Filter::Rule { .. } => "c.user_id = $1 AND r.id = $2",
-        Filter::Reminders => "r.notify AND c.retired_at IS NULL",
         Filter::UserReminders(_) => "c.user_id = $1 AND r.notify AND c.retired_at IS NULL",
+        Filter::NewReminders(_) => {
+            "c.user_id = ANY ($1) AND r.notify AND c.retired_at IS NULL
+             AND r.reminded_from IS DISTINCT FROM COALESCE(ls.performed_at, r.starts_at)"
+        }
     };
     let sql = RULES_SQL.replace("{filter}", condition);
     let query = sqlx::query_as(AssertSqlSafe(sql));
     let query = match filter {
         Filter::User(user_id) | Filter::UserReminders(user_id) => query.bind(user_id),
         Filter::Rule { user_id, id } => query.bind(user_id).bind(id),
-        Filter::Reminders => query,
+        Filter::NewReminders(user_ids) => query.bind(user_ids),
     };
     query.fetch_all(db).await
+}
+
+/// Up to `limit` users with rules that send reminders, by id, starting after
+/// `after`.
+pub(crate) async fn users_with_reminders(
+    db: &mut PgConnection,
+    after: Option<Uuid>,
+    limit: i64,
+) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar(
+        "SELECT u.id FROM app_user u
+         WHERE ($1::uuid IS NULL OR u.id > $1)
+           AND EXISTS (
+               SELECT 1 FROM component c JOIN service_rule r ON r.component_id = c.id
+               WHERE c.user_id = u.id AND r.notify AND c.retired_at IS NULL
+           )
+         ORDER BY u.id
+         LIMIT $2",
+    )
+    .bind(after)
+    .bind(limit)
+    .fetch_all(db)
+    .await
 }
 
 pub(crate) async fn load_one(
