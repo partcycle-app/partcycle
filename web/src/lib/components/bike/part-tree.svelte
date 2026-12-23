@@ -13,7 +13,6 @@
 	let {
 		groups,
 		open,
-		highlight = null,
 		selected = null,
 		hovered = null,
 		onselect,
@@ -22,11 +21,9 @@
 		groups: PartGroup[];
 		/** Keys of the groups that are open. */
 		open: SvelteSet<GroupKey>;
-		/** Group the user jumped to from the drawing. */
-		highlight?: GroupKey | null;
 		/** Part shown in the detail panel (wide screens). */
 		selected?: string | null;
-		/** Part or group whose marker on the drawing is under the pointer. */
+		/** Part under the pointer in the drawing; a closed group lights up for it. */
 		hovered?: TreeTarget | null;
 		/** Clicking a row selects it instead of opening its page. */
 		onselect?: (id: string) => void;
@@ -50,8 +47,7 @@
 			id={`group-${group.key}`}
 			class={cn(
 				'flex scroll-mt-4 items-center gap-1 rounded-lg border-b border-b-border',
-				hovered?.part === undefined && hovered?.group === group.key && 'bg-accent',
-				highlight === group.key && 'bg-selected ring-2 ring-brand ring-inset'
+				!expanded && hovered?.group === group.key && 'bg-accent'
 			)}
 		>
 			<button

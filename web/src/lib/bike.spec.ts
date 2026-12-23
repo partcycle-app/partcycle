@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { buildOverview, buildSubtree, findPart, markersOf, partLabel, targetOf } from './bike';
-import { placeMarkers } from './components/bike/layout';
-import { anchors } from './components/bike/anchors';
+import { buildOverview, buildSubtree, findPart, partLabel, partsOf } from './bike';
+import { shapesOf, type BikeDrawing } from './components/bike/shapes';
 
 type BikeDetail = components['schemas']['BikeDetail'];
 type ComponentNode = components['schemas']['ComponentNode'];
@@ -127,23 +126,18 @@ describe('buildOverview', () => {
 		expect(rear?.rows[3]?.detail).toBe('Bearing, left · 7,310 km');
 	});
 
-	it('gives single parts a marker and wheels a group marker with a count', () => {
-		const byAnchor = Object.fromEntries(overview.markers.map((m) => [m.anchor, m]));
-		expect(byAnchor.chain).toMatchObject({
-			status: 'due',
-			text: 'Chain due',
-			label: 'Chain B: due, wax',
-			target: { part: 'chain' }
-		});
-		expect(byAnchor.rear_wheel).toMatchObject({
-			status: 'soon',
-			text: 'Tire soon +1',
-			target: { group: 'rear_wheel' }
-		});
-		expect(byAnchor.front_wheel?.status).toBe('ok');
-		// The rigid fork holds the front wheel but has no marker of its own.
-		expect(byAnchor.fork).toBeUndefined();
-		expect(byAnchor.pads_front?.text).toBe('Pads OK');
+	it('knows where the drawing shows each part', () => {
+		expect(overview.drawn).toEqual([
+			{ id: 'chain', drawn: 'chain', status: 'due' },
+			{ id: 'bb', drawn: 'bottom_bracket', status: 'ok' },
+			{ id: 'rear', drawn: 'rear_wheel', status: 'ok' },
+			{ id: 'tire', drawn: 'rear_tire', status: 'soon' },
+			{ id: 'cassette', drawn: 'cassette', status: 'soon' },
+			{ id: 'bl', drawn: 'rear_hub', status: 'ok' },
+			{ id: 'fork', drawn: 'fork', status: 'ok' },
+			{ id: 'front', drawn: 'front_wheel', status: 'ok' },
+			{ id: 'pads', drawn: 'pads_front', status: 'ok' }
+		]);
 	});
 
 	it('lists a rigid fork in the frame group without service actions', () => {
@@ -178,31 +172,6 @@ describe('buildOverview', () => {
 		expect(groups[0]?.label).toBe('Suspension');
 		expect(groups[0]?.rows.map((r) => r.label)).toEqual(['Fork', 'Rear shock']);
 	});
-
-	it('marks fork and rear shock where the drawing shows them', () => {
-		const trail: BikeDetail = {
-			...bike,
-			components: [
-				node('fork', 'fork', 'Pike', 'fork'),
-				node('shock', 'rear_shock', 'Float X', 'rear_shock')
-			]
-		};
-		const { markers } = buildOverview(
-			trail,
-			[rule('s', 'shock', 'air_can_service', 1.1)],
-			'metric',
-			now
-		);
-		expect(markers.map((m) => [m.anchor, m.text])).toEqual([
-			['fork', 'Fork OK'],
-			['rear_shock', 'Rear shock due']
-		]);
-		const anchorsOf = (drawing: keyof typeof anchors) =>
-			placeMarkers(markers, anchors[drawing]).map((p) => p.marker.anchor);
-		expect(anchorsOf('full_suspension')).toEqual(['rear_shock', 'fork']);
-		expect(anchorsOf('hardtail')).toEqual(['fork']);
-		expect(anchorsOf('gravel')).toEqual([]);
-	});
 });
 
 describe('partLabel', () => {
@@ -213,23 +182,15 @@ describe('partLabel', () => {
 	});
 });
 
-describe('placeMarkers', () => {
-	it('keeps pills apart and inside the drawing', () => {
-		const { markers } = buildOverview(bike, rules, 'metric', now);
-		const placed = placeMarkers(markers, anchors.gravel);
-		const pills = placed.flatMap((p) => (p.pill === null ? [] : [p.pill]));
-		expect(pills).toHaveLength(2);
-		for (const pill of pills) {
-			expect(pill.x).toBeGreaterThanOrEqual(4);
-			expect(pill.x + pill.width).toBeLessThanOrEqual(356);
+describe('shapesOf', () => {
+	const drawings: BikeDrawing[] = ['road', 'gravel', 'hardtail', 'full_suspension'];
+
+	it.each(drawings)('draws every part of the %s bike but a missing shock', (drawing) => {
+		const { drawn } = buildOverview(bike, [], 'metric', now);
+		for (const part of drawn) {
+			expect(shapesOf(drawing, part.drawn), part.drawn).not.toEqual([]);
 		}
-		for (const a of pills) {
-			for (const b of pills) {
-				if (a !== b && a.y === b.y) {
-					expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true);
-				}
-			}
-		}
+		expect(shapesOf(drawing, 'rear_shock').length > 0).toBe(drawing === 'full_suspension');
 	});
 });
 
@@ -259,33 +220,16 @@ describe('buildSubtree', () => {
 });
 
 describe('hover coupling between tree and drawing', () => {
-	const overview = buildOverview(bike, rules, 'metric', now);
-	const marker = (anchor: string) => overview.markers.find((m) => m.anchor === anchor);
+	const { groups } = buildOverview(bike, rules, 'metric', now);
 
 	it('finds where a part sits in the tree', () => {
-		expect(findPart(overview.groups, 'tire')).toEqual({ group: 'rear_wheel', part: 'tire' });
-		expect(findPart(overview.groups, 'nowhere')).toBeNull();
+		expect(findPart(groups, 'tire')).toEqual({ group: 'rear_wheel', part: 'tire' });
+		expect(findPart(groups, 'nowhere')).toBeNull();
 	});
 
-	it('lights the own marker of a part, or its wheel', () => {
-		expect([...markersOf(overview, { group: 'drivetrain', part: 'chain' })]).toEqual(['chain']);
-		expect([...markersOf(overview, { group: 'rear_wheel', part: 'tire' })]).toEqual(['rear_wheel']);
-		// The rigid fork has no marker; nothing lights up.
-		expect([...markersOf(overview, { group: 'frame', part: 'fork' })]).toEqual([]);
-		expect([...markersOf(overview, null)]).toEqual([]);
-	});
-
-	it('lights every marker of a group from its header', () => {
-		expect([...markersOf(overview, { group: 'drivetrain' })].sort()).toEqual([
-			'bottom_bracket',
-			'chain'
-		]);
-	});
-
-	it('maps a marker back to its row or group', () => {
-		const chain = marker('chain');
-		const rear = marker('rear_wheel');
-		expect(chain && targetOf(overview, chain)).toEqual({ group: 'drivetrain', part: 'chain' });
-		expect(rear && targetOf(overview, rear)).toEqual({ group: 'rear_wheel' });
+	it('lights one part from its row and all of a group from its header', () => {
+		expect([...partsOf(groups, { group: 'rear_wheel', part: 'tire' })]).toEqual(['tire']);
+		expect([...partsOf(groups, { group: 'drivetrain' })].sort()).toEqual(['bb', 'chain']);
+		expect([...partsOf(groups, null)]).toEqual([]);
 	});
 });

@@ -12,6 +12,7 @@ export type PartIconName =
 	| 'headset'
 	| 'hub'
 	| 'rotor'
+	| 'shock'
 	| 'tire'
 	| 'wheel';
 
@@ -28,6 +29,6 @@ export const iconOf: Record<ComponentType, PartIconName | 'bike'> = {
 	bottom_bracket: 'bearing',
 	headset: 'headset',
 	fork: 'fork',
-	rear_shock: 'fork',
+	rear_shock: 'shock',
 	bike: 'bike'
 };

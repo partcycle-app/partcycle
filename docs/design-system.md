@@ -88,8 +88,11 @@ and every empty state.
 
 - Frame in `illustration.frame`, tyres, drivetrain and cockpit in
   `illustration.component`, rims and spokes in `illustration.rim`. No card behind it.
-- Due parts are redrawn on top in `primary`. On the desktop the selected part is
-  drawn in `foreground`.
+- Due parts are redrawn in `primary`, on all four bike types; soon parts stay grey.
+  Tires, rims and the front rotor light up behind the frame, everything else on top.
+- On the desktop the selected part and the one under the pointer are drawn in
+  `foreground`. A due part stays amber and gets a `foreground` outline instead.
+  Pointing at a part in the drawing marks its row, a click selects it.
 - The drawing is decoration: the list or table next to it names every part, so
   nobody has to read or hit the drawing.
 
@@ -204,7 +207,7 @@ the children of an element a segmented list. Tailwind has a class for each token
 at 16 px and below, **fill** only for the current nav item. Part icons are our own
 ([`design/icons/`](../design/icons/), 24 px grid, 1.7 px line), because
 Phosphor has none: chain, cassette, bearing, brake-pads, tire, wheel, rotor, hub,
-fork, headset, cockpit, sealant. The cassette also stands for the drivetrain.
+fork, shock, headset, cockpit, sealant. The cassette also stands for the drivetrain.
 They use `currentColor` and are decoration next to the part's name.
 
 Sizes: 16 in status and small hints, 20 in buttons and tables, 24 in lists and the

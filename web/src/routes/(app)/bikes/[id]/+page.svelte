@@ -1,19 +1,10 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ArrowSquareOutIcon } from 'phosphor-svelte';
-	import {
-		findPart,
-		markersOf,
-		targetOf,
-		logPageSize,
-		type GroupKey,
-		type Marker,
-		type TreeTarget
-	} from '#lib/bike.js';
+	import { findPart, partsOf, logPageSize, type TreeTarget } from '#lib/bike.js';
 	import LogList from '#lib/components/bike/log-list.svelte';
 	import LogPages from '#lib/components/bike/log-pages.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
@@ -30,14 +21,6 @@
 
 	// Groups with a due or soon part start open; the user's toggles win after that.
 	const open = $derived(new SvelteSet(overview.groups.filter((g) => g.open).map((g) => g.key)));
-	let highlight = $state<GroupKey | null>(null);
-
-	async function showGroup(key: GroupKey): Promise<void> {
-		open.add(key);
-		highlight = key;
-		await tick();
-		document.getElementById(`group-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-	}
 
 	// Wide screens: parts tree, drawing and the selected part side by side.
 	// A click selects; nothing navigates away from the bike.
@@ -67,30 +50,19 @@
 		});
 	}
 
-	function selectMarker(marker: Marker): void {
-		if ('part' in marker.target) {
-			void select(marker.target.part);
-			return;
-		}
-		// A wheel: its most urgent part, and the group opens in the tree.
-		const key = marker.target.group;
-		const first = overview.groups.find((g) => g.key === key)?.rows[0];
-		void showGroup(key);
-		if (first !== undefined) {
-			void select(first.id);
-		}
-	}
-
-	// Hover coupling: a row lights up its marker, a marker its row.
+	// Hover coupling: a row lights up its part in the drawing, a part its row.
 	let hoveredRow = $state<TreeTarget | null>(null);
-	let hoveredMarker = $state<Marker | null>(null);
+	let hoveredPart = $state<string | null>(null);
 	const lit = $derived(
-		markersOf(
-			overview,
-			hoveredRow ?? (selected === null ? null : findPart(overview.groups, selected))
-		)
+		new Set([
+			...(selected === null ? [] : [selected]),
+			...(hoveredPart === null ? [] : [hoveredPart]),
+			...partsOf(overview.groups, hoveredRow)
+		])
 	);
-	const hoveredInTree = $derived(hoveredMarker === null ? null : targetOf(overview, hoveredMarker));
+	const hoveredInTree = $derived(
+		hoveredPart === null ? null : findPart(overview.groups, hoveredPart)
+	);
 
 	// The panel's part, loaded when the selection changes. The lists are the
 	// same for every part, so they load once.
@@ -134,22 +106,16 @@
 	class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(17rem,1fr)_minmax(20rem,1.05fr)]"
 >
 	<div class="flex flex-col gap-6 lg:sticky lg:top-6 xl:static">
-		<div class="rounded-xl bg-card px-2 pt-3.5 pb-1.5 lg:px-4 lg:py-6">
-			<!-- Bikes without a type yet get the gravel outline. -->
-			<BikeDrawing
-				drawing={data.bike.bike_type ?? 'gravel'}
-				name={data.bike.name}
-				markers={overview.markers}
-				onGroup={(key: GroupKey) => void showGroup(key)}
-				active={wide.current ? lit : undefined}
-				onhover={wide.current
-					? (marker: Marker | null) => {
-							hoveredMarker = marker;
-						}
-					: undefined}
-				onselect={wide.current ? selectMarker : undefined}
-			/>
-		</div>
+		<!-- Bikes without a type yet get the gravel outline. -->
+		<BikeDrawing
+			drawing={data.bike.bike_type ?? 'gravel'}
+			parts={overview.drawn}
+			lit={wide.current ? lit : undefined}
+			onhover={(id: string | null) => {
+				hoveredPart = id;
+			}}
+			onselect={wide.current ? (id: string) => void select(id) : undefined}
+		/>
 
 		{#if wide.current && data.latest.length > 0}
 			<!-- Wide screens: the whole log, a page at a time. It replaces the Log tab. -->
@@ -192,7 +158,6 @@
 			<PartTree
 				groups={overview.groups}
 				{open}
-				{highlight}
 				{selected}
 				hovered={hoveredInTree}
 				onselect={(id: string) => void select(id)}
@@ -201,7 +166,7 @@
 				}}
 			/>
 		{:else}
-			<PartTree groups={overview.groups} {open} {highlight} />
+			<PartTree groups={overview.groups} {open} />
 		{/if}
 	</section>
 
