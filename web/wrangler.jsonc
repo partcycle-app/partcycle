@@ -1,0 +1,18 @@
+// The hosted web app on Cloudflare Workers, deployed by
+// .github/workflows/deploy.yml. Not needed for self-hosting.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "partcycle-web",
+	"main": "worker/index.ts",
+	"compatibility_date": "2026-12-15",
+	"assets": {
+		"directory": "build",
+		"not_found_handling": "single-page-application"
+	},
+	"routes": [{ "pattern": "app.partcycle.app", "custom_domain": true }],
+	"workers_dev": false,
+	"preview_urls": false,
+	"vars": { "API_URL": "https://api.partcycle.app" },
+	"triggers": { "crons": ["7 * * * *"] },
+	"observability": { "enabled": true }
+}

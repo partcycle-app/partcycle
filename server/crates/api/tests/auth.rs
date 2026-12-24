@@ -44,6 +44,11 @@ struct Reply {
 
 impl TestApp {
     fn new(db: PgPool) -> Self {
+        Self::allowing(db, None)
+    }
+
+    /// An app that only lets in the addresses in `allowed`.
+    fn allowing(db: PgPool, allowed: Option<&str>) -> Self {
         let (mailer, outbox) = Mailer::memory();
         let app = routes::router(
             AppState::new(AppParts {
@@ -51,6 +56,7 @@ impl TestApp {
                 mailer,
                 cookie_secure: true,
                 client_ip_header: Some(CLIENT_IP),
+                allowed_emails: allowed.map(|list| list.parse().unwrap()),
                 imports: api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
                 integrations: api::integrations::Integrations::disabled(),
                 web_url: None,
@@ -243,6 +249,17 @@ async fn second_login_reuses_account_regardless_of_case(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(sessions, 2);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn only_invited_addresses_get_a_code(db: PgPool) {
+    let t = TestApp::allowing(db, Some("rider@example.com, friend@example.com"));
+    let refused = t.start("stranger@example.com").await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(refused.body["code"], "not_invited");
+    assert!(t.outbox.lock().unwrap().is_empty());
+
+    t.login(" Rider@Example.com").await;
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

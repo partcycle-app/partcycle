@@ -5,8 +5,8 @@ import { apiUrl, intervalsUrl, webUrl } from './e2e/support/env.ts';
 //
 // Postgres and Mailpit must already run (`docker compose --profile e2e up -d
 // db mailpit` in the repository root). Playwright starts the API with
-// `cargo run` and serves the web build with `vite preview`, which proxies
-// `/v1` to the API like the dev server does.
+// `cargo run` and serves the web build like Cloudflare does in production,
+// with the same headers, and with the API at another address.
 
 const ci = process.env.CI !== undefined;
 
@@ -60,11 +60,11 @@ export default defineConfig({
 			}
 		},
 		{
-			command: 'pnpm build && pnpm preview --port 4173 --strictPort',
+			command: 'pnpm build && pnpm exec wrangler dev --port 4173',
 			url: webUrl,
 			reuseExistingServer: !ci,
 			timeout: 3 * 60_000,
-			env: { API_URL: apiUrl }
+			env: { VITE_API_URL: apiUrl, WRANGLER_SEND_METRICS: 'false' }
 		}
 	]
 });

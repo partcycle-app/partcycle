@@ -95,7 +95,8 @@ Settings:
 | `SMTP_URL` | required | e.g. `smtps://user:pass@smtp.example.com:465` |
 | `LOG_EMAILS` | `false` | Development only, instead of `SMTP_URL`: `true` writes emails, login codes included, to the log |
 | `MAIL_FROM` | `PartCycle <noreply@localhost>` | Sender of outgoing email |
-| `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. Unset: emails carry no links |
+| `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. If the API has another address (`api.example.com`), this is also the only one whose pages may call it from the browser. Unset: emails carry no links, and the web app must share the API's address |
+| `ALLOWED_EMAILS` | unset | Only these email addresses, separated by commas, can sign in; e.g. for a closed test. Unset: everybody |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
 | `CLIENT_IP_HEADER` | unset | Behind a proxy: the header in which it passes the client's IP address, e.g. `X-Forwarded-For` (the last address counts). Limits how many login codes one client can request; use a header the proxy always sets itself, as clients could make it up otherwise |
 | `SPOOL_DIR` | `<temp dir>/partcycle-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
@@ -104,6 +105,7 @@ Settings:
 | `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |
 | `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |
 | `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
+| `IDLE_EXIT_SECS` | unset | Ends the app after this many seconds without successful requests and without jobs, for platforms that start it again with the next request. Reminders and syncs only run while the app does, so wake it regularly |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |
 | `TOKEN_ENCRYPTION_KEY` | unset | 32 random bytes as hex (`openssl rand -hex 32`); seals linked accounts' tokens. Needed for Intervals.icu linking |
 | `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`, `INTERVALS_REDIRECT_URI` | unset | Your OAuth app at Intervals.icu (apply at `intervals.icu/oauth/apply`); the redirect URI is `https://<web app>/integrations/intervals/callback` |
@@ -129,6 +131,24 @@ own database via `#[sqlx::test]`:
 cd server
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 ```
+
+## Hosting
+
+The hosted version runs in two parts: the web app as static files on Cloudflare
+Workers (`web/wrangler.jsonc`) at `app.partcycle.app`, the API on Fly.io
+(`server/fly.toml`) at `api.partcycle.app`, with its database at Neon. Both
+addresses share a domain, so the session cookie works between them.
+
+`.github/workflows/deploy.yml` brings `main` online after its CI has passed. It
+needs the GitHub environment `production` with the secrets `FLY_API_TOKEN` and
+`CLOUDFLARE_API_TOKEN`; the API's own secrets are set in Fly.
+
+The API stops itself after five minutes without use, so that the database can
+sleep as well. The next request starts it again, and the Worker calls it once an
+hour for reminders and syncs.
+
+For self-hosting, one address for both is simpler: serve `web/build` and pass
+`/v1` on to the API.
 
 ## Layout
 

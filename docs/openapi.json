@@ -39,6 +39,16 @@
               }
             }
           },
+          "403": {
+            "description": "`not_invited`: this server only lets in certain addresses, and this is none of them",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "`invalid_email`",
             "content": {

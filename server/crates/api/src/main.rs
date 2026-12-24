@@ -1,8 +1,9 @@
 use anyhow::Context;
 use api::{
-    AppParts, AppState, MIGRATOR, check_postgres_version, config::Config, jobs, mail::Mailer,
+    AppParts, AppState, MIGRATOR, check_postgres_version, config::Config, idle, jobs, mail::Mailer,
     routes, strava_imports,
 };
+use axum::middleware::from_fn_with_state;
 use sqlx::postgres::PgPoolOptions;
 use std::{net::SocketAddr, time::Duration};
 use tower_http::trace::TraceLayer;
@@ -46,11 +47,16 @@ async fn main() -> anyhow::Result<()> {
         Mailer::Log
     };
 
+    if config.allowed_emails.is_none() {
+        tracing::info!("anyone can sign up (no ALLOWED_EMAILS)");
+    }
+
     let state = AppState::new(AppParts {
-        db,
+        db: db.clone(),
         mailer,
         cookie_secure: config.cookie_secure,
         client_ip_header: config.client_ip_header,
+        allowed_emails: config.allowed_emails,
         imports: config.imports,
         integrations: config.integrations,
         web_url: config.web_url,
@@ -58,7 +64,10 @@ async fn main() -> anyhow::Result<()> {
     })
     .context("failed to set up jobs")?;
     let mut job_runner = state.jobs.start().context("failed to start job workers")?;
-    let app = routes::router(state).layer(TraceLayer::new_for_http());
+    let activity = idle::Activity::new();
+    let app = routes::router(state)
+        .layer(TraceLayer::new_for_http())
+        .layer(from_fn_with_state(activity.clone(), idle::track));
 
     let listener = tokio::net::TcpListener::bind(config.listen_addr)
         .await
@@ -67,7 +76,12 @@ async fn main() -> anyhow::Result<()> {
 
     let app = app.into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            tokio::select! {
+                () = shutdown_signal() => {},
+                () = idle_exit(&db, &activity, config.idle_exit) => {},
+            }
+        })
         .await?;
     // Running jobs get a moment to finish. Then they are cancelled: those
     // that stop on cancellation are handed out again right away, without
@@ -83,6 +97,17 @@ async fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+/// Returns when nobody needed the app for `idle`; never if that is unset.
+async fn idle_exit(db: &sqlx::PgPool, activity: &idle::Activity, idle: Option<Duration>) {
+    match idle {
+        Some(idle) => {
+            idle::wait(db, activity, idle).await;
+            tracing::info!("nobody needs the app, shutting down");
+        }
+        None => std::future::pending().await,
+    }
 }
 
 async fn shutdown_signal() {

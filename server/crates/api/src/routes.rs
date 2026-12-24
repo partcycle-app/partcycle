@@ -4,6 +4,7 @@ use axum::{
     Json, Router,
     extract::State,
     http::StatusCode,
+    middleware::map_response_with_state,
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -15,7 +16,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::{
     AppState, activities, auth, bikes, catalog, components,
     error::ApiError,
-    integrations, maintenance, notifications,
+    headers, integrations, maintenance, notifications,
     openapi::{self, ApiDoc},
     strava_imports,
 };
@@ -45,6 +46,8 @@ pub fn router(state: AppState) -> Router {
     let (api, mut spec) = api_router().split_for_parts();
     openapi::finish(&mut spec);
     let spec = Json(spec);
+    let cors = headers::cors(state.web_origin.clone());
+    let secure = map_response_with_state(state.clone(), headers::secure);
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
@@ -53,6 +56,8 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
         .layer(RequestBodyTimeoutLayer::new(BODY_IDLE_TIMEOUT))
         .layer(CatchPanicLayer::custom(panicked))
+        .layer(secure)
+        .layer(cors)
 }
 
 /// A bug in a handler is a `500` like any other failure, not a dropped

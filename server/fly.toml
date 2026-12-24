@@ -1,0 +1,47 @@
+# The hosted API on Fly.io, deployed by .github/workflows/deploy.yml.
+# Not needed for self-hosting. Secrets are set with `fly secrets`:
+# DATABASE_URL, SMTP_URL, TOKEN_ENCRYPTION_KEY, ALLOWED_EMAILS.
+app = "partcycle-api"
+primary_region = "fra"
+kill_signal = "SIGTERM"
+# Longer than JOB_STOP_TIMEOUT_SECS (15).
+kill_timeout = 25
+
+[build]
+build-target = "fly"
+
+[env]
+CLIENT_IP_HEADER = "Fly-Client-IP"
+IDLE_EXIT_SECS = "300"
+IMPORT_WORKERS = "1"
+MAIL_FROM = "PartCycle <noreply@partcycle.app>"
+SPOOL_MAX_BYTES = "2147483648"         # 2 GiB of the 3 GB volume
+UPLOAD_MEMORY_MAX_BYTES = "268435456"  # 256 MiB of 1 GB
+WEB_URL = "https://app.partcycle.app"
+
+[http_service]
+internal_port = 8080
+force_https = true
+# The app stops itself when idle (IDLE_EXIT_SECS): Fly would not wait for
+# background jobs. The next request starts it again.
+auto_stop_machines = "off"
+auto_start_machines = true
+
+[[http_service.checks]]
+method = "GET"
+path = "/healthz"
+interval = "30s"
+timeout = "5s"
+grace_period = "20s"
+
+# Stopping itself is no failure.
+[[restart]]
+policy = "on-failure"
+
+[mounts]
+source = "spool"
+destination = "/var/lib/partcycle"
+
+[[vm]]
+size = "shared-cpu-1x"
+memory = "1gb"

@@ -271,14 +271,17 @@
 				<template>
 					<p>Still loading</p>
 					<p>Your connection seems slow.</p>
-					<button type="button" onclick="location.reload()">Try again</button>
+					<button type="button">Try again</button>
 				</template>
 			</div>
 		</div>
 		<script>
 			setTimeout(() => {
 				const slow = document.querySelector('#boot template');
-				slow?.replaceWith(slow.content);
+				if (slow === null) return;
+				// Not in an attribute: the page's security policy forbids that.
+				slow.content.querySelector('button').addEventListener('click', () => location.reload());
+				slow.replaceWith(slow.content);
 			}, 10_000);
 		</script>
 		<div style="display: contents">%sveltekit.body%</div>
