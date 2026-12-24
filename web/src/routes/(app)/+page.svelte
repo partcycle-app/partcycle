@@ -1,13 +1,7 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import {
-		BicycleIcon,
-		CaretRightIcon,
-		PathIcon,
-		PlusIcon,
-		UploadSimpleIcon
-	} from 'phosphor-svelte';
+	import { CaretRightIcon, PathIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
 	import WideGarage from '#lib/components/garage/wide-garage.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
@@ -102,29 +96,43 @@
 
 		{#if bikes.length === 0}
 			<section
-				class="flex flex-col items-center gap-3 pt-16 text-center"
 				aria-labelledby="no-bikes"
+				class="flex flex-col gap-6 pt-6 lg:flex-row-reverse lg:items-center lg:gap-10 lg:pt-14"
 			>
-				<div
-					class="flex size-22 items-center justify-center rounded-full border border-dashed border-border-strong text-muted-foreground"
-				>
-					<BicycleIcon size={44} aria-hidden="true" />
+				<div class="px-4 lg:flex-[1.3] lg:px-0">
+					<BikeDrawing drawing="gravel" parts={[]} />
 				</div>
-				<h2 id="no-bikes" class="text-title font-bold">No bikes yet</h2>
-				<p class="max-w-sm text-muted-foreground">
-					Add a bike and its parts. Rides count from then on, or bring your history first.
-				</p>
-				<Button href={resolve('/(app)/bikes/new')} size="lg" class="mt-2 w-full max-w-sm">
-					<PlusIcon aria-hidden="true" /> Add bike
-				</Button>
-				<Button
-					href={resolve('/(app)/rides/import')}
-					variant="tonal"
-					size="lg"
-					class="w-full max-w-sm"
-				>
-					<UploadSimpleIcon aria-hidden="true" /> Import Strava export
-				</Button>
+				<div class="flex flex-1 flex-col gap-2">
+					<h2 id="no-bikes" class="px-1 text-heading leading-tight font-semibold tracking-tight">
+						Add your first bike
+					</h2>
+					<p class="px-1 text-muted-foreground">
+						Pick a type and we add the usual parts with sensible limits. Rides count from then on.
+					</p>
+					<Button href={resolve('/(app)/bikes/new')} size="lg" class="mt-4 lg:self-start">
+						<PlusIcon aria-hidden="true" />Add bike
+					</Button>
+				</div>
+			</section>
+			<section aria-labelledby="history" class="pt-3 lg:pt-10">
+				<h2 id="history" class="px-4 pb-2 text-small font-medium text-muted-foreground">
+					Already have a history?
+				</h2>
+				<div class="segments">
+					<a
+						href={resolve('/(app)/rides/import')}
+						class="flex items-center gap-3.5 px-4 py-2.5 -outline-offset-2 hover:bg-raised"
+					>
+						<UploadSimpleIcon size={24} aria-hidden="true" class="flex-none" />
+						<span class="flex-1">
+							<span class="block font-medium">Import Strava export</span>
+							<span class="block text-small text-muted-foreground">
+								Your bikes and all past rides
+							</span>
+						</span>
+						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+					</a>
+				</div>
 			</section>
 		{:else}
 			<section aria-labelledby="bikes">
