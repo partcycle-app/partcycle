@@ -7,7 +7,7 @@
 	import { snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { MagnifyingGlassIcon } from 'phosphor-svelte';
+	import { MagnifyingGlassIcon, PlusIcon } from 'phosphor-svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PartSearch from '#lib/components/bike/part-search.svelte';
 	import PartsWithPane from '#lib/components/bike/parts-with-pane.svelte';
@@ -38,6 +38,8 @@
 	const groups = $derived(data.stock[place]);
 	const selected = $derived(requested && holds(place, requested) ? requested : null);
 
+	let table: { add: () => void } | undefined = $state();
+
 	let query = $state('');
 	let searching = $state(false);
 	const found = $derived(searchGroups(groups, query));
@@ -63,7 +65,7 @@
 		retired: ['name', 'type', 'ridden']
 	};
 	const empty: Record<Place, string> = {
-		stock: 'Nothing in stock. Parts you unmount wait here for their next turn.',
+		stock: 'Nothing in stock. Parts you add or unmount wait here for their next turn.',
 		mounted: 'No parts on your bikes yet.',
 		retired: 'No retired parts. They keep their history here.'
 	};
@@ -85,12 +87,16 @@
 			<h1 class="text-heading leading-tight font-semibold tracking-tight">Parts</h1>
 			{@render filter()}
 			<div class="ml-auto w-60"><PartSearch bind:value={query} /></div>
+			<Button variant="tonal" onclick={() => table?.add()}>
+				<PlusIcon aria-hidden="true" />Add part
+			</Button>
 		</header>
 		<section aria-label="Parts">
 			{#if groups.length === 0}
 				<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">{empty[place]}</p>
 			{/if}
 			<PartsWithPane
+				bind:this={table}
 				{groups}
 				columns={columns[place]}
 				{query}
@@ -110,13 +116,21 @@
 					size="icon"
 					aria-label="Search"
 					aria-expanded={searching}
-					class="-mr-2"
 					onclick={() => {
 						searching = !searching;
 						query = '';
 					}}
 				>
 					<MagnifyingGlassIcon aria-hidden="true" class="size-6" />
+				</Button>
+				<Button
+					href={resolve('/(app)/parts/new')}
+					variant="ghost"
+					size="icon"
+					aria-label="Add part"
+					class="-mr-2"
+				>
+					<PlusIcon aria-hidden="true" class="size-6" />
 				</Button>
 			{/snippet}
 		</PageHeader>

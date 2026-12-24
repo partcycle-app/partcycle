@@ -4,8 +4,9 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { CaretDownIcon, CaretUpIcon } from 'phosphor-svelte';
-	import type { GroupKey, PartGroup } from '#lib/bike.js';
+	import { resolve } from '$app/paths';
+	import { CaretDownIcon, CaretUpIcon, PlusIcon } from 'phosphor-svelte';
+	import type { FreeSlot, GroupKey, PartGroup } from '#lib/bike.js';
 	import { PartIcon, type IconFor } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import PartRow from './part-row.svelte';
@@ -32,6 +33,15 @@
 		cockpit: 'cockpit',
 		frame: 'bike'
 	};
+
+	function add(free: FreeSlot): string {
+		const search = new URLSearchParams({
+			type: free.type,
+			parent: free.parent,
+			slot: free.slot
+		});
+		return `${resolve('/(app)/parts/new')}?${search.toString()}`;
+	}
 
 	function toggle(key: GroupKey): void {
 		if (open.has(key)) {
@@ -80,6 +90,27 @@
 			>
 				{#each group.rows as row (row.id)}
 					<PartRow {row} />
+				{/each}
+				{#each group.free as free (`${free.parent}:${free.slot}`)}
+					<li class="flex min-h-row-dense items-center rounded-xs bg-panel">
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- add() resolve()s the path -->
+						<a
+							href={add(free)}
+							class="flex min-w-0 flex-1 items-center gap-3 self-stretch py-1.5 pr-4 pl-13.5 -outline-offset-2 hover:bg-raised"
+						>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							<span class="min-w-0 flex-1">
+								<span class="block leading-snug font-medium">{free.label}</span>
+								<span class="block text-small text-muted-foreground">
+									{free.slot === 'fork'
+										? 'Nothing mounted, holds the front wheel'
+										: 'Nothing mounted'}
+								</span>
+							</span>
+							<PlusIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+							<span class="text-small font-semibold">Add</span>
+						</a>
+					</li>
 				{/each}
 			</ul>
 		{/if}

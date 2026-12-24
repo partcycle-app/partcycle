@@ -3,7 +3,8 @@
 	the old part goes to stock or is retired. Keeps km and history either way.
 -->
 <script lang="ts">
-	import { ArrowsLeftRightIcon } from 'phosphor-svelte';
+	import { ArrowsLeftRightIcon, PlusIcon } from 'phosphor-svelte';
+	import { resolve } from '$app/paths';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
@@ -11,6 +12,10 @@
 	import { formatDistance, formatMonthYear, type UnitSystem } from '#lib/format.js';
 	import type { Done } from '#lib/service.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import type { AddForm } from '#lib/part-action.js';
+	import { placeKey } from '#lib/mounting.js';
+	import { onPlainClick } from '#lib/utils.js';
+	import RadioRow from './radio-row.svelte';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
 
@@ -21,18 +26,39 @@
 		subject,
 		stock,
 		units,
-		ondone
+		ondone,
+		onadd
 	}: {
 		subject: {
 			id: string;
 			name: string;
 			type: ComponentType;
-			mounted: boolean;
+			mount: components['schemas']['CurrentMount'] | null;
 		};
 		stock: Component[];
 		units: UnitSystem;
 		ondone: (done: Done) => void;
+		/** Opens the form for a new part in place instead of its page. */
+		onadd?: (form: AddForm) => void;
 	} = $props();
+
+	// The new part takes this one's place, so the form does not ask for one.
+	const adding = $derived(
+		new URLSearchParams({
+			type: subject.type,
+			parent: subject.mount?.parent_id ?? '',
+			slot: subject.mount?.slot ?? '',
+			fresh: '1'
+		}).toString()
+	);
+	function add(): void {
+		onadd?.({
+			action: 'add',
+			type: subject.type,
+			place: subject.mount === null ? null : placeKey(subject.mount.parent_id, subject.mount.slot),
+			fresh: true
+		});
+	}
 
 	const name = $derived(typeLabel(subject.type).toLowerCase());
 
@@ -91,7 +117,7 @@
 </script>
 
 <form onsubmit={save} class="flex flex-col gap-5" novalidate>
-	{#if !subject.mounted}
+	{#if subject.mount === null}
 		<p class="px-4 text-muted-foreground">
 			{subject.name} is in stock, so there is nothing to swap.
 		</p>
@@ -100,27 +126,27 @@
 			<legend class="mb-2 px-4 text-small font-medium text-muted-foreground">New part</legend>
 			<div class="segments">
 				{#each stock as part (part.id)}
-					<label
-						class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 -outline-offset-2 outline-ring hover:bg-raised has-focus-visible:outline-2"
-					>
-						<input
-							type="radio"
-							name="replacement"
-							value={part.id}
-							bind:group={replacement}
-							class="size-5.5 flex-none appearance-none rounded-full border-2 border-muted-foreground outline-none checked:border-6 checked:border-foreground"
-						/>
-						<span class="min-w-0 flex-1">
-							<span class="line-clamp-2 font-medium wrap-anywhere">{part.name}</span>
-							<span class="block text-small text-muted-foreground">{about(part)}</span>
-						</span>
-						<span class="flex-none font-semibold">
-							{part.usage.distance === 0 ? 'New' : formatDistance(part.usage.distance, units)}
-						</span>
-					</label>
+					<RadioRow
+						name="replacement"
+						value={part.id}
+						bind:group={replacement}
+						title={part.name}
+						note={about(part)}
+						figure={part.usage.distance === 0 ? 'New' : formatDistance(part.usage.distance, units)}
+					/>
 				{:else}
 					<p class="px-4 py-5 text-muted-foreground">No spare {name} in stock.</p>
 				{/each}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- the path is resolve()d -->
+				<a
+					href={`${resolve('/(app)/parts/new')}?${adding}`}
+					data-sveltekit-replacestate
+					onclick={onadd && onPlainClick(add)}
+					class="flex items-center gap-3.5 px-4 py-2.5 font-medium -outline-offset-2 hover:bg-raised"
+				>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					<PlusIcon size={22} aria-hidden="true" class="flex-none" />Add a new {name}
+				</a>
 			</div>
 		</fieldset>
 
@@ -144,15 +170,15 @@
 			<FormError message={failure} />
 		{/if}
 
-		<div class="flex flex-col gap-2.5">
-			<Button type="submit" size="lg" loading={saving} disabled={replacement === null}>
-				<ArrowsLeftRightIcon aria-hidden="true" />Swap
-			</Button>
-			{#if stock.length > 0}
+		{#if stock.length > 0}
+			<div class="flex flex-col gap-2.5">
+				<Button type="submit" size="lg" loading={saving}>
+					<ArrowsLeftRightIcon aria-hidden="true" />Swap
+				</Button>
 				<p class="text-center text-small text-muted-foreground">
 					Both parts keep their distance and history
 				</p>
-			{/if}
-		</div>
+			</div>
+		{/if}
 	{/if}
 </form>

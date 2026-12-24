@@ -12,9 +12,11 @@
 		ArrowUpIcon,
 		DotsThreeIcon,
 		MinusCircleIcon,
+		PlusCircleIcon,
+		PlusIcon,
 		WrenchIcon
 	} from 'phosphor-svelte';
-	import type { PartGroup, PartRow } from '#lib/bike.js';
+	import type { FreeSlot, PartGroup, PartRow } from '#lib/bike.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -32,10 +34,15 @@
 		hovered,
 		onselect,
 		onhover,
-		onaction
+		onaction,
+		onadd
 	}: {
 		/** One group without a label for a plain list. */
-		groups: (Pick<PartGroup, 'rows'> & { key: string; label: string | null })[];
+		groups: (Pick<PartGroup, 'rows'> & {
+			key: string;
+			label: string | null;
+			free?: FreeSlot[];
+		})[];
 		columns?: SortKey[];
 		sort: Sort | null;
 		units: UnitSystem;
@@ -46,6 +53,8 @@
 		/** Part under the pointer in the table, `null` when it leaves. */
 		onhover?: (id: string | null) => void;
 		onaction: (id: string, action: PartAction) => void;
+		/** Fills a spot without a part. */
+		onadd: (free: FreeSlot) => void;
 	} = $props();
 
 	const now = new Date();
@@ -159,6 +168,19 @@
 						<WrenchIcon size={18} aria-hidden="true" />
 					</button>
 				{/if}
+				{#if row.mountable === true}
+					<button
+						type="button"
+						aria-label={`Mount ${row.name}`}
+						title="Mount"
+						class={action}
+						onclick={() => {
+							onaction(row.id, 'mount');
+						}}
+					>
+						<PlusCircleIcon size={18} aria-hidden="true" />
+					</button>
+				{/if}
 				{#if !row.isBike && row.mounted !== false}
 					<button
 						type="button"
@@ -247,6 +269,32 @@
 				{/if}
 				{#each group.rows as row (row.id)}
 					{@render line(row)}
+				{/each}
+				{#each group.free ?? [] as free (`${free.parent}:${free.slot}`)}
+					<tr class="relative h-touch hover:bg-card desktop:h-table-row">
+						<td class={cn(cell, 'rounded-l-md')}>
+							<span class="flex items-center gap-3">
+								<PartIcon type={free.type} class="size-5" />
+								<span class="font-medium">{free.label}</span>
+							</span>
+						</td>
+						<td colspan={columns.length} class="rounded-r-md pr-1.5 pl-2.5">
+							<span class="flex items-center justify-between gap-3">
+								<span class="text-muted-foreground">Nothing mounted</span>
+								<!-- The button covers the row, so all of it can be clicked. -->
+								<button
+									type="button"
+									aria-label={`Add ${free.label}`}
+									onclick={() => {
+										onadd(free);
+									}}
+									class="flex h-8 items-center gap-1.5 px-2 font-semibold outline-none after:absolute after:inset-0 after:rounded-md after:-outline-offset-2 after:outline-ring focus-visible:after:outline-2"
+								>
+									<PlusIcon size={16} weight="bold" aria-hidden="true" />Add
+								</button>
+							</span>
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		{/each}

@@ -6,10 +6,11 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
-	import type { PartGroup } from '#lib/bike.js';
+	import type { FreeSlot, PartGroup } from '#lib/bike.js';
 	import type { UnitSystem } from '#lib/format.js';
 	import { hasModifier, isTaken } from '#lib/keys.js';
-	import type { PaneForm, PartAction } from '#lib/part-action.js';
+	import { placeKey } from '#lib/mounting.js';
+	import type { AddForm, PaneForm, PartAction } from '#lib/part-action.js';
 	import { loadPartLists, type PartLists } from '#lib/part-page.js';
 	import type { Done } from '#lib/service.js';
 	import { showDone } from '#lib/components/sheet/done.js';
@@ -29,7 +30,11 @@
 		onhover,
 		idle
 	}: {
-		groups: (Pick<PartGroup, 'rows'> & { key: string; label: string | null })[];
+		groups: (Pick<PartGroup, 'rows'> & {
+			key: string;
+			label: string | null;
+			free?: FreeSlot[];
+		})[];
 		columns?: SortKey[];
 		/** From the search field. */
 		query: string;
@@ -49,8 +54,12 @@
 
 	let sort = $state<Sort | null>(null);
 	const rows = $derived(groups.flatMap((group) => group.rows));
+	const hasFree = $derived(groups.some((group) => (group.free ?? []).length > 0));
 	const shown = $derived.by(() => {
-		const found = searchGroups(groups, query);
+		// A search is for parts, not for spots without one.
+		const found = searchGroups(groups, query).map((group) =>
+			query.trim() === '' ? group : { ...group, free: [] }
+		);
 		if (sort === null || found.length === 0) {
 			return found;
 		}
@@ -61,7 +70,7 @@
 		return [{ key: 'all', label: null, rows: sorted }];
 	});
 
-	let form = $state.raw<PaneForm | null>(null);
+	let form = $state.raw<PaneForm | AddForm | null>(null);
 
 	// Loaded once for all parts, and again after a change.
 	let loaded: { source: object; lists: Promise<PartLists> } | null = null;
@@ -93,6 +102,15 @@
 		form = next;
 	}
 
+	/** Opens the form for a new part, for a spot on the bike or with a free choice. */
+	export function add(free?: FreeSlot): void {
+		form = {
+			action: 'add',
+			type: free?.type ?? null,
+			place: free === undefined ? null : placeKey(free.parent, free.slot)
+		};
+	}
+
 	async function done(result: Done): Promise<void> {
 		showDone(result);
 		await refreshAll();
@@ -104,7 +122,16 @@
 
 	function act(action: PartAction): void {
 		const row = rows.find((r) => r.id === selected);
-		if (row !== undefined && (action === 'service' ? row.serviceable : row.mounted !== false)) {
+		if (row === undefined) {
+			return;
+		}
+		const can =
+			action === 'service'
+				? row.serviceable
+				: action === 'mount'
+					? row.mountable === true
+					: row.mounted !== false;
+		if (can) {
 			void open({ id: row.id, action, kind: null });
 		}
 	}
@@ -152,6 +179,11 @@
 				event.preventDefault();
 				act('swap');
 				break;
+			case 'm':
+			case 'M':
+				event.preventDefault();
+				act('mount');
+				break;
 			case 'Escape':
 				void select(null);
 				break;
@@ -167,7 +199,7 @@
 	<p role="status" class="rounded-xl bg-card px-4 py-5 text-muted-foreground">
 		No part matches “{query}”.
 	</p>
-{:else if rows.length > 0}
+{:else if rows.length > 0 || hasFree}
 	<PartTable
 		groups={shown}
 		{columns}
@@ -178,6 +210,7 @@
 		onselect={(id: string) => void select(id)}
 		{onhover}
 		onaction={(id: string, action: PartAction) => void open({ id, action, kind: null })}
+		onadd={add}
 	/>
 {/if}
 
@@ -189,6 +222,9 @@
 		{units}
 		onselect={(id: string) => void select(id)}
 		onaction={(next: PaneForm) => void open(next)}
+		onadd={(next: AddForm) => {
+			form = next;
+		}}
 		oncancel={() => {
 			form = null;
 		}}

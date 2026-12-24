@@ -6,16 +6,18 @@ import type { LayoutLoad } from './$types';
 
 // The header, the drawing and the tabs share the bike with its parts.
 export const load: LayoutLoad = async ({ fetch, params, parent }) => {
-	const [{ user }, result, rules] = await Promise.all([
+	const [{ user }, result, rules, types] = await Promise.all([
 		parent(),
 		api.GET('/v1/bikes/{id}', { fetch, params: { path: { id: params.id } } }),
 		// All of the user's rules: a handful per part, and one request instead of one per part.
-		allPages(() => api.GET('/v1/service-rules', { fetch }))
+		allPages(() => api.GET('/v1/service-rules', { fetch })),
+		// The slots of a bike and its wheels, to offer the ones without a part.
+		allPages(() => api.GET('/v1/component-types', { fetch }))
 	]);
 	if (result.data !== undefined) {
 		return {
 			bike: result.data,
-			overview: buildOverview(result.data, rules, user.unit_system, new Date())
+			overview: buildOverview(result.data, rules, user.unit_system, new Date(), types)
 		};
 	}
 	const problem = problemOf(result);

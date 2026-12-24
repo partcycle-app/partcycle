@@ -100,7 +100,7 @@ export interface SetupRule {
 }
 
 /** Whether a part of this type and subtype takes this kind of service. */
-function fits(
+export function fits(
 	entry: ComponentTypeEntry | undefined,
 	subtype: string | null,
 	kind: RuleTemplate['kind']

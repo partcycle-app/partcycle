@@ -20,6 +20,7 @@ type BikeDetail = components['schemas']['BikeDetail'];
 type Component = components['schemas']['Component'];
 type ComponentNode = components['schemas']['ComponentNode'];
 type ComponentType = components['schemas']['ComponentType'];
+type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 /** Groups of the part tree, in their default order (docs/design-system.md). */
@@ -86,6 +87,11 @@ const slotSuffixes: Record<string, string> = {
 	pads_rear: 'rear'
 };
 
+/** "left", "front" for slots a part type has twice, else `null`. */
+export function slotSuffix(slot: string): string | null {
+	return slotSuffixes[slot] ?? null;
+}
+
 /** Type label with the side where a part type sits twice: "Bearing, left". */
 export function partLabel(type: ComponentType, slot: string | null): string {
 	const suffix = slot === null ? undefined : slotSuffixes[slot];
@@ -123,6 +129,18 @@ export interface PartRow {
 	isBike: boolean;
 	/** Gets maintenance; a rigid fork only has swap and unmount. */
 	serviceable: boolean;
+	/** In stock and not retired, so it can go on a bike. */
+	mountable?: boolean;
+}
+
+/** A spot on the bike where a part is missing. */
+export interface FreeSlot {
+	/** The bike, or the wheel or fork the slot belongs to. */
+	parent: string;
+	slot: string;
+	type: ComponentType;
+	/** "Tire", "Brake pads, front" */
+	label: string;
 }
 
 export interface PartGroup {
@@ -136,6 +154,8 @@ export interface PartGroup {
 	value: string | null;
 	left: number | null;
 	rows: PartRow[];
+	/** Spots without a part, to fill. */
+	free: FreeSlot[];
 	status: Status;
 	due: number;
 	soon: number;
@@ -292,19 +312,60 @@ export function buildSubtree(
 /**
  * Builds the bike overview: the part tree in groups (urgent groups first,
  * urgent parts first within a group) and where the drawing shows each part.
- * `rules` may contain rules of other bikes; they are ignored.
+ * `rules` may contain rules of other bikes; they are ignored. `types` says
+ * which slots there are, so the ones without a part can be offered.
  */
 export function buildOverview(
 	bike: BikeDetail,
 	rules: ServiceRule[],
 	units: UnitSystem,
-	now: Date
+	now: Date,
+	types: ComponentTypeEntry[] = []
 ): BikeOverview {
 	const { row, hasRules } = rowBuilder(rules, units, now);
 
 	const rowsByGroup = new Map<GroupKey, PartRow[]>();
 	const drawn: PartOnBike[] = [];
+	const freeByGroup = new Map<GroupKey, FreeSlot[]>();
 	let parts = 0;
+
+	/** Notes the slots of a parent that have no part; `key` is the parent's group. */
+	function addFree(
+		parent: string,
+		parentType: ComponentType,
+		mounted: ComponentNode[],
+		key: GroupKey | null
+	): void {
+		for (const slot of types.find((type) => type.key === parentType)?.slots ?? []) {
+			const fitsBike =
+				slot.bike_types === null ||
+				slot.bike_types === undefined ||
+				slot.bike_types.some((type) => type === bike.bike_type);
+			if (
+				!fitsBike ||
+				// Few riders track wheel bearings one by one, so a missing one is no gap.
+				slot.component_type === 'bearing' ||
+				mounted.some((node) => node.mount?.slot === slot.key)
+			) {
+				continue;
+			}
+			const rigid = bike.bike_type !== 'hardtail' && bike.bike_type !== 'full_suspension';
+			const own =
+				slot.key === 'front_wheel' || slot.key === 'rear_wheel'
+					? slot.key
+					: slot.key === 'fork' && rigid
+						? 'frame'
+						: (key ?? groupBySlot[slot.key] ?? 'frame');
+			const list = freeByGroup.get(own) ?? [];
+			list.push({
+				parent,
+				slot: slot.key,
+				type: slot.component_type,
+				label: partLabel(slot.component_type, slot.key)
+			});
+			freeByGroup.set(own, list);
+		}
+	}
 
 	/**
 	 * Adds a part and everything on it to group `key`. A wheel starts its
@@ -322,6 +383,7 @@ export function buildOverview(
 		if (place !== null) {
 			drawn.push({ id: node.id, drawn: place, status: own.status });
 		}
+		addFree(node.id, node.type, node.components, key);
 		for (const child of node.components) {
 			const childSlot = child.mount?.slot ?? '';
 			if (childSlot === 'front_wheel' || childSlot === 'rear_wheel') {
@@ -333,6 +395,7 @@ export function buildOverview(
 		return own;
 	}
 
+	addFree(bike.id, 'bike', bike.components, null);
 	for (const node of bike.components) {
 		const slot = node.mount?.slot ?? '';
 		// Parts without maintenance (a rigid fork) belong to the frame.
@@ -349,8 +412,9 @@ export function buildOverview(
 
 	const groups: PartGroup[] = [];
 	for (const key of groupOrder) {
-		const rows = rowsByGroup.get(key);
-		if (rows === undefined || rows.length === 0) {
+		const rows = rowsByGroup.get(key) ?? [];
+		const free = freeByGroup.get(key) ?? [];
+		if (rows.length + free.length === 0) {
 			continue;
 		}
 		const indexed = rows.map((r, i) => ({ r, i }));
@@ -359,7 +423,12 @@ export function buildOverview(
 		const due = rows.filter((r) => r.status === 'due').length;
 		const soon = rows.filter((r) => r.status === 'soon').length;
 		const status = rows.reduce<Status>((acc, r) => worst(acc, r.status), 'ok');
-		const count = `${String(rows.length)} ${rows.length === 1 ? 'part' : 'parts'}`;
+		const count = [
+			rows.length === 0 ? '' : `${String(rows.length)} ${rows.length === 1 ? 'part' : 'parts'}`,
+			free.length === 0 ? '' : `${String(free.length)} free`
+		]
+			.filter(Boolean)
+			.join(', ');
 		const first = byLeft(rows)[0];
 		const group: PartGroup = {
 			key,
@@ -369,6 +438,7 @@ export function buildOverview(
 			value: due === 0 ? (first?.value ?? null) : due === 1 ? 'Due' : `${String(due)} due`,
 			left: first?.left ?? null,
 			rows: sorted,
+			free,
 			status,
 			due,
 			soon,
@@ -424,6 +494,7 @@ export function buildNextUp(
 			bike: bike?.name ?? null,
 			bikeId: bike?.id ?? null,
 			mounted: (part.mount ?? null) !== null,
+			mountable: (part.mount ?? null) === null,
 			spares: replace ? stockFor(part, parts).length : null
 		});
 	}

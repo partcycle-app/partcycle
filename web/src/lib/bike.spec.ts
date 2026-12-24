@@ -178,6 +178,47 @@ describe('buildOverview', () => {
 		expect(frame?.rows[0]).toMatchObject({ name: 'Frame', isBike: true, status: 'due' });
 	});
 
+	it('offers the slots without a part, except wheel bearings', () => {
+		const slot = (
+			key: string,
+			type: ComponentType,
+			bikes: ('hardtail' | 'full_suspension')[] | null = null
+		) => ({
+			key,
+			component_type: type,
+			interface_kinds: [],
+			bike_types: bikes
+		});
+		const type = (key: ComponentType, slots: ReturnType<typeof slot>[]) => ({
+			key,
+			slots,
+			counted_activity_types: [],
+			service_kinds: [],
+			measure_alone: false,
+			serviceable: true,
+			subtype_overrides: []
+		});
+		const types = [
+			type('bike', [
+				slot('chain', 'chain'),
+				slot('pads_front', 'pads'),
+				slot('pads_rear', 'pads'),
+				slot('rear_shock', 'rear_shock', ['full_suspension'])
+			]),
+			type('rear_wheel', [
+				slot('tire', 'tire'),
+				slot('rotor', 'rotor'),
+				slot('bearing_right', 'bearing')
+			])
+		];
+		const { groups } = buildOverview({ ...bike, bike_type: 'gravel' }, [], 'metric', now, types);
+		expect(groups.flatMap((g) => g.free)).toEqual([
+			{ parent: 'rear', slot: 'rotor', type: 'rotor', label: 'Rotor' },
+			{ parent: 'bike', slot: 'pads_rear', type: 'pads', label: 'Brake pads, rear' }
+		]);
+		expect(groups.find((g) => g.key === 'rear_wheel')?.count).toBe('4 parts, 1 free');
+	});
+
 	it('groups fork and rear shock as suspension', () => {
 		const trail: BikeDetail = {
 			...bike,
