@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { defaultChoices, failedFiles, mappings, reportLine } from './import';
+import { defaultChoices, mappings, reportRows } from './import';
 
 type StravaSummary = components['schemas']['StravaSummary'];
 
@@ -48,7 +48,7 @@ describe('defaultChoices and mappings', () => {
 	});
 });
 
-describe('reportLine and failedFiles', () => {
+describe('reportRows', () => {
 	it('names only what happened', () => {
 		const report = {
 			created: 3,
@@ -61,10 +61,13 @@ describe('reportLine and failedFiles', () => {
 				{ file: 'b.txt', outcome: 'failed' as const, code: 'unsupported_file' as const }
 			]
 		};
-		expect(reportLine(report)).toBe(
-			'3 rides added · 1 duplicate skipped · 1 to resolve · 1 file failed'
-		);
-		expect(failedFiles(report)).toEqual(['b.txt: not a FIT, GPX or TCX file']);
-		expect(reportLine({ created: 1, duplicates: 0, conflicts: 0, bikes: [] })).toBe('1 ride added');
+		expect(reportRows(report, '6 files').map((row) => [row.title, row.note])).toEqual([
+			['3 rides added', 'From 6 files'],
+			['1 ride already there', 'Skipped'],
+			['1 file not imported', 'b.txt: not a FIT, GPX or TCX file']
+		]);
+		expect(
+			reportRows({ created: 1, duplicates: 0, conflicts: 0, bikes: [] }, 'the Strava export')
+		).toEqual([{ kind: 'added', title: '1 ride added', note: 'From the Strava export' }]);
 	});
 });

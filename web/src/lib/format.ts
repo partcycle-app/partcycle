@@ -13,6 +13,18 @@ export function formatDistance(metres: number, units: UnitSystem): string {
 	return `${whole.format(Math.round(value))} ${unit}`;
 }
 
+const tenths = new Intl.NumberFormat('en-US', {
+	minimumFractionDigits: 1,
+	maximumFractionDigits: 1
+});
+
+/** Distance of one ride, e.g. "64.2 km": two recordings often differ only in the decimals. */
+export function formatRideDistance(metres: number, units: UnitSystem): string {
+	return units === 'imperial'
+		? `${tenths.format(metres / metresPerMile)} mi`
+		: `${tenths.format(metres / 1000)} km`;
+}
+
 /** Moving time in whole hours, e.g. "12 h". */
 export function formatHours(seconds: number): string {
 	return `${whole.format(Math.round(seconds / 3600))} h`;
