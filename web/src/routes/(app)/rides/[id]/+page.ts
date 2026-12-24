@@ -1,18 +1,20 @@
 import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
+import { api } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
+import { loadRideView, RideLoadError } from '#lib/ride-page.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
-	const [ride, bikes] = await Promise.all([
-		api.GET('/v1/activities/{id}', { fetch, params: { path: { id: params.id } } }),
+	const [view, bikes] = await Promise.all([
+		loadRideView(fetch, params.id).catch((failure: unknown) => {
+			if (failure instanceof RideLoadError) {
+				error(failure.status === 404 ? 404 : 500, failure.message);
+			}
+			throw failure;
+		}),
 		allPages((cursor) =>
 			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
 		)
 	]);
-	if (ride.data === undefined) {
-		const problem = problemOf(ride);
-		error(ride.response.status === 404 ? 404 : 500, problem.detail ?? problem.title);
-	}
-	return { ride: ride.data, bikes };
+	return { ...view, bikes };
 };

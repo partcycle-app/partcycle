@@ -245,6 +245,11 @@ screen in `web/src/app.html`.
 - **Push back**: presets in the unit of the rule, with the new due point.
 - **Choosing between rides** that overlap: pick the one to keep, then a toast with
   Undo.
+- **Ride**: its numbers, its bike, and what it did to the parts, as things stood
+  right after it. A row says the job, what was left before ("Wax, was 28 km") and
+  what was left after; a job done since is named ("Waxed Nov 20"). What was due or
+  soon shows, at least three parts; the rest and the parts that do not count the
+  ride are folded.
 - **Bike page**: Parts, Log and Rides. Groups with something due or soon come first
   and start open.
 
