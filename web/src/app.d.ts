@@ -7,6 +7,8 @@ declare global {
 			part?: string;
 			/** Ride shown in the detail pane of the wide rides page; empty once it is closed. */
 			ride?: string;
+			/** Entry shown in the detail pane of the wide bike log; empty once it is closed. */
+			entry?: string;
 		}
 	}
 }

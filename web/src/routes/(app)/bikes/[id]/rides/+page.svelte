@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
+	import { refreshAll } from '$app/navigation';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import WideBikeRides from '#lib/components/bike/wide-bike-rides.svelte';
 	import RideList from '#lib/components/ride/ride-list.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDuration } from '#lib/format.js';
+	import { hiddenRides } from '#lib/hidden.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -14,7 +18,10 @@
 	let loading = $state(false);
 	let failure = $state<string | null>(null);
 
-	const rides = $derived([...data.rides, ...more]);
+	// Wide screens: a table of the rides and a pane with the selected one.
+	const wide = new MediaQuery('min-width: 80rem');
+
+	const rides = $derived([...data.rides, ...more].filter((r) => !hiddenRides.ids.includes(r.id)));
 	const units = $derived(data.user.unit_system);
 
 	async function loadMore(): Promise<void> {
@@ -46,7 +53,24 @@
 	<title>{data.bike.name} · Rides</title>
 </svelte:head>
 
-{#if rides.length === 0}
+{#if wide.current}
+	<!-- Another bike starts over: its own selection. -->
+	{#key data.bike.id}
+		<WideBikeRides
+			bike={data.bike}
+			overview={data.overview}
+			{units}
+			{rides}
+			recent={data.recent.filter((r) => !hiddenRides.ids.includes(r.id))}
+			bikes={data.bikes}
+			more={next === null ? null : () => void loadMore()}
+			{loading}
+			{failure}
+			source={data.rides}
+			onchanged={() => refreshAll()}
+		/>
+	{/key}
+{:else if rides.length === 0}
 	<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No rides on this bike yet.</p>
 {:else}
 	<RideList

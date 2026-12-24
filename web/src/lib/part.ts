@@ -302,15 +302,15 @@ export function wearRow(wear: Wear, now: Date): WearRow | null {
 	};
 }
 
-export interface LogMonth {
+export interface LogMonth<T extends BikeLogEntry = BikeLogEntry> {
 	/** "December 2026" */
 	label: string;
-	entries: BikeLogEntry[];
+	entries: T[];
 }
 
 /** Log entries (newest first) under a heading per month, in the device's time zone. */
-export function byMonth(entries: BikeLogEntry[]): LogMonth[] {
-	const months: LogMonth[] = [];
+export function byMonth<T extends BikeLogEntry>(entries: T[]): LogMonth<T>[] {
+	const months: LogMonth<T>[] = [];
 	for (const entry of entries) {
 		const label = formatLongMonthYear(entry.at);
 		const last = months.at(-1);

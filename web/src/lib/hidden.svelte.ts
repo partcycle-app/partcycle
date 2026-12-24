@@ -9,6 +9,8 @@ import { showToast } from './toast.svelte.js';
 export const hiddenRides = $state<{ ids: string[] }>({ ids: [] });
 /** Conflicts hidden while their resolution waits behind an Undo toast. */
 export const hiddenConflicts = $state<{ ids: string[] }>({ ids: [] });
+/** Log entries hidden while their delete waits, by the id of the service or measurement. */
+export const hiddenEntries = $state<{ ids: string[] }>({ ids: [] });
 
 export function hide(list: { ids: string[] }, id: string): void {
 	list.ids = [...list.ids, id];

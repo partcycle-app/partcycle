@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowSquareOutIcon, CaretLeftIcon, XIcon } from 'phosphor-svelte';
+	import { ArrowSquareOutIcon, CaretLeftIcon, TrashIcon, XIcon } from 'phosphor-svelte';
 	import SidePane from '#lib/components/app/side-pane.svelte';
 	import AddPartForm from '#lib/components/add-part/add-part-form.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
@@ -31,10 +31,13 @@
 		type AddPartData
 	} from '#lib/mounting.js';
 	import { loadPartView, type PartLists, type PartView } from '#lib/part-page.js';
+	import type { LogLine } from '#lib/log.js';
 	import type { Done } from '#lib/service.js';
+	import LogEntryDetail from './log-entry-detail.svelte';
 
 	let {
 		selected,
+		entry = null,
 		form,
 		lists,
 		units,
@@ -43,21 +46,26 @@
 		onadd,
 		oncancel,
 		onclose,
-		ondone
+		ondone,
+		ondelete
 	}: {
 		selected: string | null;
+		/** An entry of the log to show above its part; the bike's own have no part. */
+		entry?: LogLine | null;
 		/** Shown instead of the part. */
 		form: PaneForm | AddForm | null;
 		/** The same for every part, so they load once; new after a change. */
 		lists: () => Promise<PartLists>;
 		units: UnitSystem;
-		onselect: (id: string) => void;
+		/** A part mounted on this one; without it, its page opens. */
+		onselect?: (id: string) => void;
 		onaction: (form: PaneForm) => void;
 		onadd: (form: AddForm) => void;
 		/** Back from the form to the part. */
 		oncancel: () => void;
 		onclose: () => void;
 		ondone: (done: Done) => void;
+		ondelete?: (entry: LogLine) => void;
 	} = $props();
 
 	let pane: HTMLElement | undefined = $state();
@@ -136,8 +144,19 @@
 		return { data, kind, fresh, choose: type === null, place: spot ?? null };
 	});
 	const loading = $derived(
-		!failed && (form === null ? view?.part.id !== selected : ready === null && add === null)
+		!failed &&
+			(form === null
+				? selected !== null && view?.part.id !== selected
+				: ready === null && add === null)
 	);
+	// An entry and its part change together, not one after the other.
+	let last: LogLine | null = null;
+	const line = $derived.by(() => {
+		if (!loading || last === null) {
+			last = entry;
+		}
+		return last;
+	});
 	const slow = delayed(() => loading);
 	const heading = $derived(ready === null ? null : actionHeading(ready, units, new Date()));
 
@@ -238,24 +257,44 @@
 					{onadd}
 				/>
 			{/if}
+		{:else if line !== null && (selected === null || view === null)}
+			<LogEntryDetail {line} />
 		{:else if view !== null}
 			{const part = $derived(view.part)}
+			{#if line !== null}
+				<LogEntryDetail {line} />
+			{/if}
 			<PartDetail
 				{view}
 				{units}
 				now={new Date()}
 				panel
+				titled={line === null}
+				marked={line?.historyId ?? null}
 				{onselect}
 				onaction={(action: PartAction, kind: string | null) => {
 					onaction({ id: part.id, action, kind });
 				}}
 			/>
-			<a
-				href={resolve('/(app)/parts/[id]', { id: part.id })}
-				class="flex min-h-touch items-center gap-1.5 self-start text-small font-medium hover:underline desktop:min-h-dense"
+			{#if line === null}
+				<a
+					href={resolve('/(app)/parts/[id]', { id: part.id })}
+					class="flex min-h-touch items-center gap-1.5 self-start text-small font-medium hover:underline desktop:min-h-dense"
+				>
+					<ArrowSquareOutIcon size={18} aria-hidden="true" />Open part page
+				</a>
+			{/if}
+		{/if}
+		{#if !failed && form === null && line !== null && line.kind !== 'parts' && ondelete}
+			<Button
+				variant="tonal"
+				class="mt-auto w-full"
+				onclick={() => {
+					ondelete(line);
+				}}
 			>
-				<ArrowSquareOutIcon size={18} aria-hidden="true" />Open part page
-			</a>
+				<TrashIcon aria-hidden="true" />Delete entry
+			</Button>
 		{/if}
 	</div>
 

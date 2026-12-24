@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import LogList from '#lib/components/bike/log-list.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import WideLog from '#lib/components/bike/wide-log.svelte';
+	import { hiddenEntries } from '#lib/hidden.svelte.js';
 	import { byMonth, logEntry } from '#lib/part.js';
 	import type { PageProps } from './$types';
 
@@ -14,9 +17,17 @@
 	let loading = $state(false);
 	let failure = $state<string | null>(null);
 
+	// Wide screens: a table of the entries and a pane with the selected one.
+	const wide = new MediaQuery('min-width: 80rem');
+	const entries = $derived([...data.entries, ...more]);
+
 	const now = new Date();
 	const months = $derived(
-		byMonth([...data.entries, ...more].map((e) => logEntry(e, data.bike.id, now)))
+		byMonth(
+			entries
+				.filter((e) => !hiddenEntries.ids.includes(e.id))
+				.map((e) => logEntry(e, data.bike.id, now))
+		)
 	);
 
 	async function loadMore(): Promise<void> {
@@ -48,7 +59,21 @@
 	<title>{data.bike.name} · Log</title>
 </svelte:head>
 
-{#if months.length === 0}
+{#if wide.current}
+	<!-- Another bike starts over: its own filter and selection. -->
+	{#key data.bike.id}
+		<WideLog
+			bike={data.bike}
+			overview={data.overview}
+			units={data.user.unit_system}
+			{entries}
+			more={next === null ? null : () => void loadMore()}
+			{loading}
+			{failure}
+			source={data.entries}
+		/>
+	{/key}
+{:else if months.length === 0}
 	<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">Nothing logged on this bike yet.</p>
 {:else}
 	<LogList {months} />

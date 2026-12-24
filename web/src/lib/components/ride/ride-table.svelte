@@ -16,7 +16,8 @@
 		onselect
 	}: {
 		periods: RidePeriod[];
-		bikeName: (id: string | null | undefined) => string | null;
+		/** Without it there is no column for the bike. */
+		bikeName?: ((id: string | null | undefined) => string | null) | undefined;
 		units: UnitSystem;
 		selected: string | null;
 		onselect: (id: string) => void;
@@ -25,12 +26,12 @@
 	const now = new Date();
 
 	// Narrow tables drop what the pane says anyway; the last column shown ends the row.
-	const columns: {
+	interface Column {
 		label: string;
 		class?: string;
 		value: (ride: Activity) => string;
-	}[] = [
-		{ label: 'Bike', value: (ride) => bikeName(ride.bike_id) ?? 'No bike' },
+	}
+	const numbers: Column[] = [
 		{
 			label: 'Distance',
 			class: 'rounded-r-md text-right @3xl:rounded-none',
@@ -55,6 +56,12 @@
 			value: (ride) => sourceLabel(ride.source)
 		}
 	];
+	const columns = $derived.by((): Column[] => {
+		const nameOf = bikeName;
+		return nameOf === undefined
+			? numbers
+			: [{ label: 'Bike', value: (ride) => nameOf(ride.bike_id) ?? 'No bike' }, ...numbers];
+	});
 
 	const cell = 'px-2.5 whitespace-nowrap';
 	const head = 'h-touch px-2.5 text-left font-normal text-muted-foreground desktop:h-table-row';

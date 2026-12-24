@@ -38,6 +38,8 @@
 		units,
 		now,
 		panel = false,
+		titled = panel,
+		marked = null,
 		onselect,
 		onaction
 	}: {
@@ -46,6 +48,10 @@
 		now: Date;
 		/** Shown beside the bike drawing: denser, with its own title. */
 		panel?: boolean;
+		/** With a title of its own; without, it says that it is about the part as it is now. */
+		titled?: boolean;
+		/** Entry of the history to mark, by its id. */
+		marked?: string | null;
 		/** Clicking a mounted part selects it instead of opening its page. */
 		onselect?: (id: string) => void;
 		/** Opens the form in place instead of its sheet. */
@@ -100,11 +106,15 @@
 		'min-w-0 flex-1 gap-1.5 rounded-sm px-2 first:rounded-l-full last:rounded-r-full desktop:px-2';
 </script>
 
-{#if panel}
+{#if titled}
 	<header class="pr-12">
 		<h2 id="detail-title" class="text-title font-semibold wrap-anywhere">{part.name}</h2>
 		<p class="text-small text-muted-foreground">{partNote(part, view.bike, now)}</p>
 	</header>
+{/if}
+
+{#if panel && !titled}
+	<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
 {/if}
 
 {#if rules.length + wear.length > 0}
@@ -235,7 +245,14 @@
 	{:else}
 		<ol class="segments">
 			{#each view.history as entry (entry.id)}
-				<li class="flex min-h-12! items-center gap-3.5 px-4 py-2 desktop:min-h-table-row!">
+				{const current = $derived(entry.id === marked)}
+				<li
+					aria-current={current ? 'true' : undefined}
+					class={cn(
+						'flex min-h-12! items-center gap-3.5 px-4 py-2 desktop:min-h-table-row!',
+						current && 'bg-selected! font-medium'
+					)}
+				>
 					<time
 						datetime={entry.at.toISOString()}
 						class="min-w-14 flex-none text-small text-muted-foreground"
