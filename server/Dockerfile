@@ -14,11 +14,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 app \
-    && mkdir -p /var/lib/flint/spool \
-    && chown app /var/lib/flint/spool
+    && mkdir -p /var/lib/partcycle/spool \
+    && chown app /var/lib/partcycle/spool
 COPY --from=build /api /usr/local/bin/api
 USER app
 ENV LISTEN_ADDR=0.0.0.0:8080 \
-    SPOOL_DIR=/var/lib/flint/spool
+    SPOOL_DIR=/var/lib/partcycle/spool
 EXPOSE 8080
 CMD ["api"]

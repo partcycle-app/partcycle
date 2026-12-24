@@ -97,7 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - run: docker build -t flint-api server
+      - run: docker build -t partcycle-api server
 
   web:
     needs: changes
@@ -143,7 +143,7 @@ jobs:
         image: postgres:19
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: flint
+          POSTGRES_DB: partcycle
         ports:
           - 5432:5432
         options: >-

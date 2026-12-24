@@ -27,9 +27,8 @@ pub mod resurface;
 pub mod routes;
 pub mod strava_imports;
 
-/// Product name shown to users. This is a codename for now; keep every
-/// user-facing mention behind this constant so a rename touches one place.
-pub const PRODUCT_NAME: &str = "Flint";
+/// Product name shown to users.
+pub const PRODUCT_NAME: &str = "PartCycle";
 
 /// Oldest PostgreSQL major version we support (`server_version_num` / 10000).
 pub const MIN_POSTGRES_MAJOR: i32 = 19;

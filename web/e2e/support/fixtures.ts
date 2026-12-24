@@ -77,7 +77,7 @@ export const test = base.extend<{ user: User; noErrors: undefined }>({
 		const email = freshEmail();
 		const token = await signIn(email);
 		await context.addCookies([
-			{ name: 'flint_session', value: token, url: webUrl, httpOnly: true, sameSite: 'Lax' }
+			{ name: 'partcycle_session', value: token, url: webUrl, httpOnly: true, sameSite: 'Lax' }
 		]);
 		const api = createClient<paths>({
 			baseUrl: apiUrl,

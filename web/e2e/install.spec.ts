@@ -6,7 +6,7 @@ test('has a manifest for the home screen', async ({ page }) => {
 	const { url, errors, data } = await browser.send('Page.getAppManifest');
 	expect(new URL(url).pathname).toBe('/manifest.webmanifest');
 	expect(errors).toEqual([]);
-	expect(JSON.parse(data ?? '{}')).toMatchObject({ name: 'Flint', display: 'standalone' });
+	expect(JSON.parse(data ?? '{}')).toMatchObject({ name: 'PartCycle', display: 'standalone' });
 });
 
 test('colours the status bar like the theme', async ({ page, user }) => {

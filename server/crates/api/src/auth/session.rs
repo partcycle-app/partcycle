@@ -13,9 +13,9 @@ use crate::{AppState, error::ApiError};
 /// accept it only from this very host, not from another subdomain.
 pub fn cookie_name(secure: bool) -> &'static str {
     if secure {
-        "__Host-flint_session"
+        "__Host-partcycle_session"
     } else {
-        "flint_session"
+        "partcycle_session"
     }
 }
 

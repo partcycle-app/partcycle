@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Flint API",
+    "title": "PartCycle API",
     "description": "Track bike components, their usage and wear. Conventions: see docs/api.md in the repository.",
     "license": {
       "name": "AGPL-3.0-only",
@@ -12021,7 +12021,7 @@
       "cookie": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "__Host-flint_session"
+        "name": "__Host-partcycle_session"
       }
     }
   },

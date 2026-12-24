@@ -6,12 +6,12 @@
 #   scripts/demo.sh --reset   throw the demo data away and create it again
 #   scripts/demo.sh --lan     also reachable from phones in the same network
 #
-# The demo has a database of its own (flint_demo); `flint`, which you develop
-# with, is never touched.
+# The demo has a database of its own (partcycle_demo); `partcycle`, which you
+# develop with, is never touched.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-db=flint_demo
+db=partcycle_demo
 email=demo@example.com
 api_url=http://localhost:8080
 web_url=http://localhost:5173
@@ -102,7 +102,7 @@ fi
   cd server
   export DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD:-postgres}@localhost:5432/$db"
   export LISTEN_ADDR=127.0.0.1:8080
-  export SMTP_URL=smtp://localhost:1025 MAIL_FROM='Flint <noreply@localhost>'
+  export SMTP_URL=smtp://localhost:1025 MAIL_FROM='PartCycle <noreply@localhost>'
   export WEB_URL="$web_url" COOKIE_SECURE=false
   # Reminders arrive in Mailpit within a minute instead of an hour.
   export REMINDER_CHECK_SECS=60 RUST_LOG="${RUST_LOG:-warn}"
