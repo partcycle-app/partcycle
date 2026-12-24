@@ -14,7 +14,9 @@ axum = { version = "0.8", features = ["multipart"] }
 csv = "1"
 domain = { path = "crates/domain" }
 fitparser = "0.12"
-flate2 = "1"
+# zlib-rs instead of the default miniz_oxide: unpacks faster, also pure Rust.
+# `runtime_detection` picks its SIMD code for the CPU it runs on.
+flate2 = { version = "1", default-features = false, features = ["runtime_detection", "zlib-rs"] }
 hex = "0.4"
 import = { path = "crates/import" }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
