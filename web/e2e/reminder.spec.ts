@@ -49,11 +49,11 @@ test('the email link snoozes some parts without signing in', async ({ browser, u
 	const sheet = page.getByRole('dialog', { name: 'Remind me later' });
 	await expect(sheet.getByText('Which parts?')).toBeVisible();
 	await expect(
-		sheet.getByRole('checkbox', { name: new RegExp(`${chain.name} · Wax`) })
+		sheet.getByRole('checkbox', { name: new RegExp(`${chain.name}, wax`) })
 	).toBeChecked();
-	await sheet.getByRole('checkbox', { name: new RegExp(`${chain.name} · Clean`) }).uncheck();
+	await sheet.getByRole('checkbox', { name: new RegExp(`${chain.name}, clean`) }).uncheck();
 	await sheet.getByRole('radio', { name: 'In 3 days' }).click();
-	await expect(sheet).toContainText('08:00 · the parts stay due');
+	await expect(sheet).toContainText('08:00, the parts stay due');
 	await sheet.getByRole('button', { name: 'Remind me' }).click();
 
 	await expect(page.getByRole('heading', { name: /^Reminding you \w{3} 08:00$/ })).toBeVisible();

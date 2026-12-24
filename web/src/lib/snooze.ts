@@ -14,7 +14,7 @@ type DueItem = components['schemas']['DueItem'];
 export interface SnoozeItem {
 	/** What `items` of the snooze request takes for it. */
 	id: string;
-	/** "Chain B · Wax" */
+	/** "Chain B, wax" */
 	title: string;
 	/** "10 km over" */
 	detail: string;
@@ -44,20 +44,20 @@ export function snoozeItems(content: Notification, units: UnitSystem, now: Date)
 		case 'service_due':
 			return content.items.map((item) => ({
 				id: item.rule_id,
-				title: `${item.component} · ${ruleAction(item.kind)}`,
+				title: `${item.component}, ${ruleAction(item.kind).toLowerCase()}`,
 				detail: overdue(item, units)
 			}));
 		case 'part_worn':
 			return content.items.map((item) => ({
 				id: item.component_id,
-				title: `${item.component} · Replace`,
+				title: `${item.component}, replace`,
 				detail: `${measurementLabels[item.measurement]} ${formatMeasurement(item.measurement, item.value)}`
 			}));
 		case 'activity_conflicts':
 			return content.items.map((item) => ({
 				id: item.conflict_id,
 				title: item.name ?? 'Ride',
-				detail: `${formatShortDate(new Date(item.started_at), now)} · ${formatDistance(item.distance, units)}`
+				detail: `${formatShortDate(new Date(item.started_at), now)}, ${formatDistance(item.distance, units)}`
 			}));
 		case 'import_finished':
 			return [];
