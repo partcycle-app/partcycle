@@ -1,0 +1,100 @@
+import { expect, ok, test } from './support/fixtures.ts';
+import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
+
+test.beforeEach(({ isMobile }) => {
+	test.skip(isMobile, 'The table and the pane are for wide screens.');
+});
+
+test('services and swaps in the pane, with keys only', async ({ page, user }) => {
+	const { bike, chain, builtAt } = await bikeWithChain(user.api);
+	ok(await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } }));
+	ok(
+		await user.api.POST('/v1/components', {
+			body: {
+				name: 'Lower headset',
+				type: 'headset',
+				mount: { parent_id: bike.id, slot: 'headset', mounted_at: builtAt }
+			}
+		})
+	);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, kind: 'lube', interval_distance: 20_000, starts_at: builtAt }
+		})
+	);
+	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
+
+	await page.goto(`/bikes/${bike.id}`);
+	const pane = page.getByRole('complementary');
+	const row = (name: string) => page.getByRole('row', { name: new RegExp(name) });
+	await expect(pane.getByRole('heading', { name: 'Chain A' })).toBeVisible();
+	await expect(row('Chain A')).toContainText('over');
+
+	// Down to the headset and back up.
+	await page.keyboard.press('ArrowDown');
+	await expect(pane.getByRole('heading', { name: 'Lower headset' })).toBeVisible();
+	await page.keyboard.press('ArrowUp');
+	await expect(pane.getByRole('heading', { name: 'Chain A' })).toBeVisible();
+
+	// Escape leaves the form; the second time it is saved.
+	await page.keyboard.press('l');
+	await expect(pane.getByRole('button', { name: 'Log lube' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(pane.getByRole('button', { name: 'Unmount' })).toHaveCount(0);
+	await expect(pane.getByRole('link', { name: 'Unmount' })).toBeVisible();
+	await page.keyboard.press('l');
+	await expect(pane.getByRole('button', { name: 'Log lube' })).toBeVisible();
+	await page.keyboard.press('Control+Enter');
+	await expect(page.getByText('Logged lube')).toBeVisible();
+	await expect(row('Chain A')).toContainText('left');
+	await expect(pane.getByText('Lubed')).toBeVisible();
+
+	// The new part takes over the selection.
+	await page.keyboard.press('s');
+	await expect(pane.getByRole('heading', { name: 'Swap chain' })).toBeVisible();
+	await page.keyboard.press('Control+Enter');
+	await expect(pane.getByRole('heading', { name: 'Chain B' })).toBeVisible();
+	await expect(row('Chain A')).toHaveCount(0);
+	await expect(page).toHaveURL(new RegExp(`/bikes/${bike.id}`));
+
+	// Escape closes the pane, choosing a part opens it again.
+	await page.keyboard.press('Escape');
+	await expect(pane).toHaveCount(0);
+	await page.getByRole('table').getByRole('link', { name: 'Chain B' }).click();
+	await expect(pane.getByRole('heading', { name: 'Chain B' })).toBeVisible();
+});
+
+test('sorts and searches the parts', async ({ page, user }) => {
+	const { bike, builtAt } = await bikeWithChain(user.api);
+	ok(
+		await user.api.POST('/v1/components', {
+			body: {
+				name: 'Acros headset',
+				type: 'headset',
+				mount: { parent_id: bike.id, slot: 'headset', mounted_at: builtAt }
+			}
+		})
+	);
+
+	await page.goto(`/bikes/${bike.id}`);
+	const names = page.getByRole('table').locator('[data-row] a');
+	await expect(names).toHaveText(['Chain A', 'Acros headset']);
+	await expect(page.getByRole('rowheader', { name: 'Drivetrain 1' })).toBeVisible();
+
+	const part = page.getByRole('columnheader', { name: 'Part' });
+	await part.getByRole('button').click();
+	await expect(names).toHaveText(['Acros headset', 'Chain A']);
+	await expect(part).toHaveAttribute('aria-sort', 'ascending');
+	await part.getByRole('button').click();
+	await expect(names).toHaveText(['Chain A', 'Acros headset']);
+	await part.getByRole('button').click();
+	await expect(page.getByRole('rowheader', { name: 'Drivetrain 1' })).toBeVisible();
+
+	await page.keyboard.press('/');
+	await page.keyboard.type('head');
+	await expect(names).toHaveText(['Acros headset']);
+	await page.keyboard.type('x');
+	await expect(page.getByText('No part matches “headx”.')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(names).toHaveCount(2);
+});

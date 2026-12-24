@@ -3,7 +3,7 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { REGEXP_ONLY_DIGITS } from 'bits-ui';
-	import { ArrowClockwiseIcon, CaretLeftIcon, EnvelopeSimpleIcon } from 'phosphor-svelte';
+	import { EnvelopeSimpleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import { webInbox } from '#lib/auth/mail.js';
 	import {
@@ -13,6 +13,7 @@
 		type PendingLogin
 	} from '#lib/auth/pending.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { delayed, Ring } from '#lib/components/loading/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as InputOTP from '#lib/components/ui/input-otp/index.js';
@@ -123,70 +124,62 @@
 </svelte:head>
 
 {#if pending !== null}
-	<main class="mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-6 pt-18 pb-8">
-		<a
-			href={resolve('/sign-in')}
-			class="-ml-1 inline-flex min-h-11 items-center gap-0.5 self-start text-link"
+	<div class="pt-5 lg:pt-0">
+		<PageHeader
+			title="Check your email"
+			back={{ href: resolve('/sign-in'), label: 'the email address' }}
+		/>
+	</div>
+	<p class="text-muted-foreground">
+		We sent a 6-digit code to <b class="font-semibold wrap-anywhere text-foreground">
+			{pending.email}
+		</b>. It is valid for 10 minutes.
+	</p>
+
+	<div class="flex flex-col gap-2">
+		<InputOTP.Root
+			maxlength={6}
+			pattern={REGEXP_ONLY_DIGITS}
+			inputmode="numeric"
+			autocomplete="one-time-code"
+			aria-label="6-digit code"
+			aria-invalid={error === null ? undefined : true}
+			disabled={checking}
+			bind:value={code}
+			bind:inputRef={codeInput}
+			onComplete={(value: string) => void signIn(value)}
 		>
-			<CaretLeftIcon size={18} aria-hidden="true" />Change email
-		</a>
-		<h1 class="mt-2 text-heading leading-tight font-heading tracking-tight">Check your email</h1>
-		<p class="text-muted-foreground">
-			We sent a 6-digit code to <b class="font-semibold text-foreground">{pending.email}</b>. It is
-			valid for 10 minutes.
-		</p>
-
-		<div class="flex flex-col gap-2">
-			<InputOTP.Root
-				maxlength={6}
-				pattern={REGEXP_ONLY_DIGITS}
-				inputmode="numeric"
-				autocomplete="one-time-code"
-				aria-label="6-digit code"
-				aria-invalid={error === null ? undefined : true}
-				disabled={checking}
-				bind:value={code}
-				bind:inputRef={codeInput}
-				onComplete={(value: string) => void signIn(value)}
-			>
-				{#snippet children({ cells })}
-					<InputOTP.Group class="w-full justify-between">
-						{#each cells as cell, index (index)}
-							<InputOTP.Slot {cell} />
-						{/each}
-					</InputOTP.Group>
-				{/snippet}
-			</InputOTP.Root>
-			{#if signingIn.current}
-				<p role="status" class="flex items-center gap-2 text-small">
-					<Ring class="size-4" />Signing in
-				</p>
-			{:else if error === null}
-				<p class="text-small text-muted-foreground">
-					Paste works too. We sign you in as soon as all six digits are in.
-				</p>
-			{:else}
-				<FormError message={error} />
-			{/if}
-		</div>
-
-		{#if inbox !== null}
-			<Button href={inbox} target="_blank" rel="noopener noreferrer" size="lg">
-				<EnvelopeSimpleIcon data-icon="inline-start" aria-hidden="true" />Open inbox
-			</Button>
+			{#snippet children({ cells })}
+				<InputOTP.Group class="w-full justify-between">
+					{#each cells as cell, index (index)}
+						<InputOTP.Slot {cell} />
+					{/each}
+				</InputOTP.Group>
+			{/snippet}
+		</InputOTP.Root>
+		{#if signingIn.current}
+			<p role="status" class="flex items-center gap-2 text-small">
+				<Ring class="size-4" />Signing in
+			</p>
+		{:else if error === null}
+			<p class="text-small text-muted-foreground">
+				Pasting works too. You are signed in as soon as the code is complete.
+			</p>
+		{:else}
+			<FormError message={error} />
 		{/if}
-		<Button variant="ghost" disabled={resendIn > 0} onclick={() => void resend()}>
-			<ArrowClockwiseIcon size={16} weight="bold" data-icon="inline-start" aria-hidden="true" />
-			Resend code
-			{#if resendIn > 0}
-				<span class="font-mono text-muted-foreground tabular-nums">
-					in {formatCountdown(resendIn)}
-				</span>
-			{/if}
-		</Button>
+	</div>
 
-		<p class="mt-auto text-center text-small text-muted-foreground">
-			No email? Check spam, or the address above.
-		</p>
-	</main>
+	{#if inbox !== null}
+		<Button href={inbox} target="_blank" rel="noopener noreferrer" size="lg">
+			<EnvelopeSimpleIcon data-icon="inline-start" aria-hidden="true" />Open inbox
+		</Button>
+	{/if}
+	<Button variant="ghost" disabled={resendIn > 0} onclick={() => void resend()}>
+		{resendIn > 0 ? `Send again in ${formatCountdown(resendIn)}` : 'Send again'}
+	</Button>
+
+	<p class="mt-auto text-center text-small text-muted-foreground lg:mt-0">
+		No email? Check spam, or the address above.
+	</p>
 {/if}

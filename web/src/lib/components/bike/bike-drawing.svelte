@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
 	import type { Attachment } from 'svelte/attachments';
-	import type { DrawnPart, PartOnBike } from '#lib/bike.js';
+	import type { DrawnPart, PartOnBike } from '#lib/drawn.js';
 	import FullSuspension from './drawings/full-suspension.svelte';
 	import Gravel from './drawings/gravel.svelte';
 	import Hardtail from './drawings/hardtail.svelte';

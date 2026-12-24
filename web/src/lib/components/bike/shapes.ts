@@ -1,5 +1,5 @@
 import type { components } from '#lib/api/schema.js';
-import type { DrawnPart } from '#lib/bike.js';
+import type { DrawnPart } from '#lib/drawn.js';
 
 /** Side views the bike page can draw: one per bike type. */
 export type BikeDrawing = components['schemas']['BikeType'];

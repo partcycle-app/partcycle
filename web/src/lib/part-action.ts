@@ -1,0 +1,186 @@
+import { api, problemOf } from './api/client.js';
+import { allPages } from './api/pages.js';
+import type { components } from './api/schema';
+import { buildSubtree, partLabel, typeLabel } from './bike.js';
+import { mountPlaces } from './mounting.js';
+import { drawnAs, type WheelSide } from './drawn.js';
+import { formatDistance, type UnitSystem } from './format.js';
+import { ruleAction, ruleDetail, statusOf } from './garage.js';
+import { PartLoadError } from './part-page.js';
+import { stockFor } from './service.js';
+
+type ComponentType = components['schemas']['ComponentType'];
+
+/** What can be done to a part, in a sheet or in the pane of the wide bike page. */
+export type PartAction = 'service' | 'swap' | 'unmount' | 'mount';
+
+/** A form that is open in the pane. */
+export interface PaneForm {
+	id: string;
+	action: PartAction;
+	/** The service to preselect. */
+	kind: string | null;
+}
+
+/** The form for a new part, open in the pane. */
+export interface AddForm {
+	action: 'add';
+	type: ComponentType | null;
+	/** Key of the spot it goes to when that is settled (see `placeKey`). */
+	place: string | null;
+	/** Puts in a new part even if a spare is in stock. */
+	fresh?: boolean;
+}
+
+/** What a form for `action` needs to know. Throws `PartLoadError`. */
+export async function loadPartAction(
+	fetch: typeof globalThis.fetch,
+	id: string,
+	action: PartAction,
+	/** The service to preselect. */
+	kind: string | null,
+	units: UnitSystem
+) {
+	const path = { id };
+	const [component, rules, bikes, parts, types] = await Promise.all([
+		api.GET('/v1/components/{id}', { fetch, params: { path } }),
+		allPages(() => api.GET('/v1/service-rules', { fetch })),
+		allPages((cursor) =>
+			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
+		),
+		allPages((cursor) =>
+			api.GET('/v1/components', { fetch, params: { query: { limit: 200, cursor } } })
+		),
+		// Which service kinds fit which part, and what is measured on it.
+		allPages(() => api.GET('/v1/component-types', { fetch }))
+	]);
+	const typeOf = (key: ComponentType, subtype: string | null = null) => {
+		const type = types.find((t) => t.key === key);
+		// A subtype may differ from its type (a rigid fork: replace only).
+		const override = type?.subtype_overrides.find((o) => o.subtype === subtype);
+		return {
+			service_kinds: override?.service_kinds ?? type?.service_kinds ?? [],
+			measurement: type?.measurement ?? null,
+			measure_alone: type?.measure_alone ?? false
+		};
+	};
+
+	const own = rules.filter((r) => r.component_id === id);
+
+	if (component.data === undefined) {
+		// Rules on the bike itself (brake bleed) log their service here too.
+		const bike = bikes.find((b) => b.id === id);
+		if (bike !== undefined && action === 'service') {
+			return {
+				action,
+				subject: {
+					id: bike.id,
+					name: bike.name,
+					type: 'bike' as const,
+					isBike: true,
+					usage: bike.usage,
+					wear: [],
+					mount: null
+				},
+				bike: { id: bike.id, name: bike.name, type: bike.bike_type ?? 'gravel' },
+				drawn: [],
+				componentType: typeOf('bike'),
+				rules: own,
+				stock: [],
+				children: [],
+				places: [],
+				kind
+			};
+		}
+		const problem = problemOf(component);
+		throw new PartLoadError(problem.status, problem.detail ?? problem.title);
+	}
+
+	const part = component.data;
+	if (action === 'service' && !part.serviceable) {
+		// Nothing to service (a rigid fork); swapping and unmounting still work.
+		throw new PartLoadError(404, 'This part has nothing to service');
+	}
+	const bikeById = new Map(bikes.map((b) => [b.id, b]));
+	const partById = new Map(parts.map((p) => [p.id, p]));
+
+	// Walk up the mount tree to the bike (a tire hangs on a wheel on a bike).
+	let bike = null;
+	let side: WheelSide | null = null;
+	let current = part.mount?.parent_id;
+	for (let depth = 0; depth < 16 && current !== undefined; depth += 1) {
+		bike = bikeById.get(current) ?? null;
+		if (bike !== null) {
+			break;
+		}
+		const mount = partById.get(current)?.mount;
+		if (mount?.slot === 'front_wheel' || mount?.slot === 'rear_wheel') {
+			side = mount.slot === 'front_wheel' ? 'front' : 'rear';
+		}
+		current = mount?.parent_id;
+	}
+	const place = drawnAs(part.type, part.mount?.slot ?? null, side);
+
+	return {
+		action,
+		subject: {
+			id: part.id,
+			name: part.name,
+			type: part.type,
+			isBike: false,
+			usage: part.usage,
+			wear: part.wear,
+			mount: part.mount ?? null
+		},
+		bike: bike === null ? null : { id: bike.id, name: bike.name, type: bike.bike_type ?? 'gravel' },
+		// Lit in the drawing behind the sheet while it is due.
+		drawn:
+			place !== null && own.some((r) => r.status.due)
+				? [{ id: part.id, drawn: place, status: 'due' as const }]
+				: [],
+		componentType: typeOf(part.type, part.subtype ?? null),
+		rules: own,
+		stock: stockFor(part, parts),
+		children: buildSubtree(part.id, parts, rules, units, new Date()),
+		places: action === 'mount' ? mountPlaces(part.type, bikes, parts, types) : [],
+		kind
+	};
+}
+
+export type PartActionData = Awaited<ReturnType<typeof loadPartAction>>;
+
+const labels: Record<PartAction, string> = {
+	service: 'Log service for',
+	swap: 'Swap',
+	unmount: 'Unmount',
+	mount: 'Mount'
+};
+
+/** What a form is about on two lines: the most urgent rule, else the distance. */
+export function actionHeading(
+	{ action, subject, rules }: Pick<PartActionData, 'action' | 'subject' | 'rules'>,
+	units: UnitSystem,
+	now: Date
+): { title: string; subtitle: string; label: string } {
+	const urgent = rules
+		.filter((rule) => statusOf(rule) !== 'ok')
+		.sort((a, b) => b.status.progress - a.status.progress)[0];
+	const ridden = `${formatDistance(subject.usage.distance, units)} ridden`;
+	const left = urgent === undefined ? null : ruleDetail(urgent, units, now);
+	const place = partLabel(subject.type, subject.mount?.slot ?? null).toLowerCase();
+	const label = `${labels[action]} ${subject.name}`;
+	switch (action) {
+		case 'service':
+			return {
+				label,
+				title: subject.name,
+				subtitle: urgent === undefined ? ridden : `${ruleAction(urgent.kind)}: ${left ?? ''}`
+			};
+		case 'swap':
+			return { label, title: `Swap ${place}`, subtitle: `${subject.name}, ${left ?? ridden}` };
+		case 'mount':
+			return { label, title: label, subtitle: [typeLabel(subject.type), ridden].join(', ') };
+		case 'unmount':
+			return { label, title: `Unmount ${place}`, subtitle: `${subject.name}, ${ridden}` };
+	}
+}

@@ -8,6 +8,7 @@ export type PartIconName =
 	| 'brake-pads'
 	| 'cassette'
 	| 'chain'
+	| 'cockpit'
 	| 'fork'
 	| 'headset'
 	| 'hub'
@@ -16,7 +17,10 @@ export type PartIconName =
 	| 'tire'
 	| 'wheel';
 
-export const iconOf: Record<ComponentType, PartIconName | 'bike'> = {
+/** Groups of parts that no single part stands for. */
+export type IconFor = ComponentType | 'cockpit';
+
+export const iconOf: Record<IconFor, PartIconName | 'bike'> = {
 	chain: 'chain',
 	cassette: 'cassette',
 	tire: 'tire',
@@ -30,5 +34,6 @@ export const iconOf: Record<ComponentType, PartIconName | 'bike'> = {
 	headset: 'headset',
 	fork: 'fork',
 	rear_shock: 'shock',
-	bike: 'bike'
+	bike: 'bike',
+	cockpit: 'cockpit'
 };
