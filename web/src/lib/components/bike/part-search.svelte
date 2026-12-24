@@ -1,4 +1,4 @@
-<!-- Search field of the parts table; "/" jumps into it, Escape empties it. -->
+<!-- Search field of a table; "/" jumps into it, Escape empties it. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { MagnifyingGlassIcon } from 'phosphor-svelte';
@@ -7,9 +7,11 @@
 
 	let {
 		value = $bindable(),
+		label = 'Search parts',
 		autofocus = false
 	}: {
 		value: string;
+		label?: string;
 		/** It was just opened, to type right away. */
 		autofocus?: boolean;
 	} = $props();
@@ -52,8 +54,8 @@
 		bind:value
 		onkeydown={leave}
 		type="text"
-		aria-label="Search parts"
-		placeholder="Search parts"
+		aria-label={label}
+		placeholder={label}
 		autocomplete="off"
 		class="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
 	/>

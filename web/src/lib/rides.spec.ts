@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { byPeriod, formatElevation, rideWhen, sourceLabel, timeRange } from './rides';
+import { byPeriod, formatElevation, rideFigures, rideWhen, sourceLabel, timeRange } from './rides';
 
 type Activity = components['schemas']['Activity'];
 
@@ -81,5 +81,30 @@ describe('times and labels', () => {
 	it('formats elevation in the unit system', () => {
 		expect(formatElevation(1240, 'metric')).toBe('1,240 m');
 		expect(formatElevation(100, 'imperial')).toBe('328 ft');
+	});
+});
+
+describe('rideFigures', () => {
+	const now = new Date(2026, 11, 24, 12);
+
+	it('sums this month and the last one', () => {
+		const rides = [
+			ride('a', at(2026, 12, 21)),
+			ride('b', at(2026, 12, 1, 0, 5)),
+			ride('c', at(2026, 11, 30, 23))
+		];
+		expect(rideFigures(rides[0], rides, 'metric', now).map((f) => f.value)).toEqual([
+			'Dec 21, 10 km',
+			'2 rides, 20 km',
+			'1 ride, 10 km'
+		]);
+	});
+
+	it('says so without rides', () => {
+		expect(rideFigures(undefined, [], 'metric', now).map((f) => f.value)).toEqual([
+			'None yet',
+			'No rides',
+			'No rides'
+		]);
 	});
 });

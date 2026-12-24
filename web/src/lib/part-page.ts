@@ -45,6 +45,17 @@ export async function loadPartLists(fetch: Fetch): Promise<PartLists> {
 	return { rules, bikes, parts };
 }
 
+/** The lists of a page: loaded once for all its parts, and again with new page data. */
+export function sharedPartLists(): (source: object) => Promise<PartLists> {
+	let loaded: { source: object; lists: Promise<PartLists> } | null = null;
+	return (source) => {
+		if (loaded?.source !== source) {
+			loaded = { source, lists: loadPartLists(fetch) };
+		}
+		return loaded.lists;
+	};
+}
+
 /** Failed to load a part: `status` is 404 for a part that isn't there (or not the user's). */
 export class PartLoadError extends Error {
 	readonly status: number;

@@ -9,7 +9,7 @@
 	import type { BikeOverview } from '#lib/bike.js';
 	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { getPartSearch } from '#lib/part-search.js';
-	import BikeDrawing from './bike-drawing.svelte';
+	import BikeTop from './bike-top.svelte';
 	import PartsWithPane from './parts-with-pane.svelte';
 
 	let {
@@ -72,30 +72,16 @@
 	]);
 </script>
 
-<div class="flex items-center gap-8">
-	<div class="w-70 flex-none 2xl:w-100">
-		<!-- Bikes without a type yet get the gravel outline. -->
-		<BikeDrawing
-			drawing={bike.bike_type ?? 'gravel'}
-			parts={overview.drawn}
-			{lit}
-			onhover={(id: string | null) => {
-				hoveredPart = id;
-			}}
-			onselect={(id: string) => void table?.select(id)}
-		/>
-	</div>
-	<dl
-		class="grid flex-1 grid-cols-2 gap-segment overflow-hidden rounded-xl *:flex *:flex-col *:gap-0.5 *:rounded-xs *:bg-card *:px-4 *:py-2.5"
-	>
-		{#each figures as figure (figure.label)}
-			<div>
-				<dt class="text-muted-foreground">{figure.label}</dt>
-				<dd class="text-lead leading-snug font-semibold">{figure.value}</dd>
-			</div>
-		{/each}
-	</dl>
-</div>
+<BikeTop
+	type={bike.bike_type}
+	parts={overview.drawn}
+	{figures}
+	{lit}
+	onhover={(id: string | null) => {
+		hoveredPart = id;
+	}}
+	onselect={(id: string) => void table?.select(id)}
+/>
 
 <section aria-label="Parts">
 	{#if overview.groups.length === 0}

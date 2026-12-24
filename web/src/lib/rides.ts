@@ -1,4 +1,5 @@
 import type { components } from './api/schema';
+import { formatDistance, formatShortDate, type UnitSystem } from './format';
 
 type Activity = components['schemas']['Activity'];
 type Source = components['schemas']['Source'];
@@ -125,4 +126,46 @@ export function formatElevation(
 ): string {
 	const value = units === 'imperial' ? metres * 3.28084 : metres;
 	return `${Math.round(value).toLocaleString('en-US')} ${units === 'imperial' ? 'ft' : 'm'}`;
+}
+
+/** The first moment of last month: where the rides for `rideFigures` start. */
+export function startOfLastMonth(now: Date): Date {
+	return new Date(now.getFullYear(), now.getMonth() - 1, 1);
+}
+
+/** "6 rides, 245 km" */
+function sum(rides: Activity[], units: UnitSystem): string {
+	if (rides.length === 0) {
+		return 'No rides';
+	}
+	const distance = rides.reduce((total, ride) => total + ride.distance, 0);
+	return `${String(rides.length)} ${rides.length === 1 ? 'ride' : 'rides'}, ${formatDistance(distance, units)}`;
+}
+
+/** Figures above the rides of a bike. `recent` holds all rides since `startOfLastMonth`. */
+export function rideFigures(
+	last: Activity | undefined,
+	recent: Activity[],
+	units: UnitSystem,
+	now: Date
+): { label: string; value: string }[] {
+	const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+	const isNew = (ride: Activity): boolean => new Date(ride.started_at) >= thisMonth;
+	return [
+		{
+			label: 'Last ride',
+			value:
+				last === undefined
+					? 'None yet'
+					: `${formatShortDate(new Date(last.started_at), now)}, ${formatDistance(last.distance, units)}`
+		},
+		{ label: 'This month', value: sum(recent.filter(isNew), units) },
+		{
+			label: 'Last month',
+			value: sum(
+				recent.filter((ride) => !isNew(ride)),
+				units
+			)
+		}
+	];
 }

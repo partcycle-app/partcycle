@@ -1,0 +1,52 @@
+<!-- An entry of the bike's log in the pane: what happened, when, to which part, and the note. -->
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { CaretRightIcon } from 'phosphor-svelte';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import { logWhen, type LogLine } from '#lib/log.js';
+
+	let { line }: { line: LogLine } = $props();
+
+	const row = 'flex items-center gap-3.5 px-4 py-2.5 desktop:min-h-row-dense';
+</script>
+
+{#snippet part()}
+	<PartIcon type={line.part.type} class="flex-none" />
+	<span class="min-w-0 flex-1">
+		<span class="block truncate font-medium">{line.part.name}</span>
+		<span class="block truncate text-small text-muted-foreground">
+			{[line.type, line.elsewhere === null ? '' : `then ${line.elsewhere}`]
+				.filter(Boolean)
+				.join(', ')}
+		</span>
+	</span>
+{/snippet}
+
+<header class="pr-12">
+	<h2 id="detail-title" class="text-title leading-tight font-semibold wrap-anywhere">
+		{line.text}
+	</h2>
+	<p class="text-small text-muted-foreground">
+		<time datetime={line.at.toISOString()}>{logWhen(line.at, new Date())}</time>
+	</p>
+</header>
+
+<div class="segments">
+	{#if line.part.isBike}
+		<div class={row}>{@render part()}</div>
+	{:else}
+		<a
+			href={resolve('/(app)/parts/[id]', { id: line.part.id })}
+			class={[row, '-outline-offset-2 hover:bg-raised']}
+		>
+			{@render part()}
+			<CaretRightIcon size={16} weight="bold" aria-hidden="true" />
+		</a>
+	{/if}
+	{#if line.note !== null}
+		<div class="px-4 py-2.5 desktop:min-h-row-dense">
+			<p class="text-small text-muted-foreground">Note</p>
+			<p class="wrap-anywhere whitespace-pre-line">{line.note}</p>
+		</div>
+	{/if}
+</div>

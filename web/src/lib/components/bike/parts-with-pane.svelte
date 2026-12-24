@@ -11,7 +11,7 @@
 	import { hasModifier, isTaken } from '#lib/keys.js';
 	import { placeKey } from '#lib/mounting.js';
 	import type { AddForm, PaneForm, PartAction } from '#lib/part-action.js';
-	import { loadPartLists, type PartLists } from '#lib/part-page.js';
+	import { sharedPartLists } from '#lib/part-page.js';
 	import type { Done } from '#lib/service.js';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import { searchGroups, sortRows, type Sort, type SortKey } from '#lib/table.js';
@@ -73,14 +73,7 @@
 
 	let form = $state.raw<PaneForm | AddForm | null>(null);
 
-	// Loaded once for all parts, and again after a change.
-	let loaded: { source: object; lists: Promise<PartLists> } | null = null;
-	function lists(): Promise<PartLists> {
-		if (loaded?.source !== source) {
-			loaded = { source, lists: loadPartLists(fetch) };
-		}
-		return loaded.lists;
-	}
+	const lists = sharedPartLists();
 
 	/** Shows part `id` in the pane; `null` closes it. */
 	export async function select(id: string | null): Promise<void> {
@@ -225,7 +218,7 @@
 	<PartPane
 		{selected}
 		{form}
-		{lists}
+		lists={() => lists(source)}
 		{units}
 		onselect={(id: string) => void select(id)}
 		onaction={(next: PaneForm) => void open(next)}

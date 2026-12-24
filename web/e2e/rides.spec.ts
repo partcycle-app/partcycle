@@ -23,8 +23,8 @@ test('imported rides count for the bike and its parts', async ({ page, user }) =
 	await bikeLink.click();
 	await expect(page.getByRole('heading', { name: bike.name })).toBeVisible();
 	await page.getByRole('navigation', { name: 'Bike' }).getByRole('link', { name: 'Rides' }).click();
-	await expect(page.getByText('Morning loop')).toBeVisible();
-	await expect(page.getByText('Evening spin')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Morning loop' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Evening spin' })).toBeVisible();
 
 	await page.goto(`/parts/${chain.id}`);
 	await expect(page.getByRole('heading', { name: chain.name })).toBeVisible();
