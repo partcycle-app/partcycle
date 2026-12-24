@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 /** The headers for a page; `apiUrl` is empty if the API has the same address. */
 export function headersFile(html: string, apiUrl: string): string {
-	const scripts = [...html.matchAll(/<script>(.*?)<\/script>/gs)].map(([, code = '']) => {
+	const scripts = [...html.matchAll(/<script>(.*?)<\/script\b[^>]*>/gis)].map(([, code = '']) => {
 		const hash = createHash('sha256').update(code).digest('base64');
 		return `'sha256-${hash}'`;
 	});
