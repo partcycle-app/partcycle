@@ -50,7 +50,7 @@
 	<!-- Mobile: tab bar at the bottom. -->
 	<nav
 		aria-label="Main"
-		class="fixed inset-x-0 bottom-0 box-content grid h-nav-bar grid-cols-4 bg-panel px-3 pb-[env(safe-area-inset-bottom)] lg:hidden"
+		class="fixed inset-x-0 bottom-0 box-content grid h-nav-bar grid-cols-4 bg-panel px-3 pb-[env(safe-area-inset-bottom)] view-transition-still lg:hidden"
 	>
 		{#each navItems as item (item.route)}
 			{const active = $derived(isActive(item, page.url.pathname))}

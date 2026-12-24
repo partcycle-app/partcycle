@@ -20,6 +20,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import SidePane from '#lib/components/app/side-pane.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
@@ -513,10 +514,7 @@
 	{/if}
 
 	{#if wide.current}
-		<aside
-			aria-labelledby="add-rides"
-			class="fixed inset-y-0 right-0 flex w-86 flex-col gap-4 overflow-y-auto bg-panel p-6 text-small 2xl:w-98"
-		>
+		<SidePane aria-labelledby="add-rides" class="gap-4 p-6 text-small">
 			<h2 id="add-rides" class="text-title font-semibold">Add rides</h2>
 			<div
 				class={cn(
@@ -555,7 +553,7 @@
 				<h3 id="automatic" class="pb-2 font-medium">Automatic</h3>
 				<div class="segments">{@render intervals()}</div>
 			</section>
-		</aside>
+		</SidePane>
 	{:else}
 		<section aria-labelledby="add-rides">
 			<h2 id="add-rides" class="px-4 pt-1.5 pb-2 text-small font-medium text-muted-foreground">

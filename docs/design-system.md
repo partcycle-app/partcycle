@@ -149,7 +149,9 @@ Parts and More. Actions on a part open as a sheet from the bottom.
 
 - **Side menu**: 232 px with names, or 72 px with icons. It lists the bikes under
   Garage with their status; Import and Settings are entries of their own, so there
-  is no More.
+  is no More. A mouse on the closed menu opens it over the page after 0.12 s, and it
+  closes again once the mouse is gone; nothing moves. The button at the top opens or
+  closes it for good: then the page makes room, and the browser remembers it.
 - **Main column**: a sortable table with a heading per group. It answers "what is
   next" without a click.
 - **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
@@ -159,6 +161,11 @@ Parts and More. Actions on a part open as a sheet from the bottom.
 - **Keys**: arrows move the selection, `L` logs service, `S` swaps, `/` searches,
   `Esc` closes the pane. Buttons show their key as a cap.
 - Below 1280 px the menu starts closed.
+- **Scrollbars** take no room: with a mouse, a 4 px thumb in `border-strong` lies over
+  the edge of what scrolls and grows to 8 px in `muted` under the pointer. It can be
+  dragged, and a click next to it jumps there. The page's bar sits beside the detail
+  pane. Touch screens and forced colours keep the system's own. In the web app:
+  `Scrollbar` with `scroll-area` on the element that scrolls.
 
 ## Components
 
@@ -228,6 +235,24 @@ Loading is never amber. With reduced motion, everything that moves only fades
 slowly. In the web app: `PageProgress`, `LoadingBar` and `Ring` in
 `web/src/lib/components/loading/`, the `loading` prop of `Button`, and the start
 screen in `web/src/app.html`.
+
+## Motion
+
+Motion shows where something came from; it never makes anyone wait. The new screen can
+be used right away, and moving from row to row in a table has no motion at all.
+
+| What         | Motion                                                         | Time   |
+| ------------ | -------------------------------------------------------------- | ------ |
+| Another page | The old one fades out, then the new one in. The menu stays     | 0.24 s |
+| Detail pane  | Slides in from the right and out again, while the table adapts | 0.22 s |
+| Sheet        | From the bottom; centred on wide screens it rises a little     | 0.22 s |
+| Side menu    | Its width; names fade in                                       | 0.2 s  |
+| Toast        | Rises a little and fades in                                    | 0.2 s  |
+| Scrollbar    | Its width and colour                                           | 0.15 s |
+
+With reduced motion pages, pane, sheet and toast only fade, menu and scrollbar change
+at once. In the web app: view transitions, started in `web/src/lib/transition.ts` and
+styled in `web/src/routes/layout.css`. Browsers without them change at once.
 
 ## Words
 

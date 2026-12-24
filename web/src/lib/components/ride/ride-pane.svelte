@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { XIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
+	import SidePane from '#lib/components/app/side-pane.svelte';
 	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Kbd from '#lib/components/ui/kbd.svelte';
@@ -62,12 +63,7 @@
 	const slow = delayed(() => loading);
 </script>
 
-<aside
-	data-pane
-	aria-labelledby="ride-title"
-	aria-busy={loading}
-	class="fixed inset-y-0 right-0 flex w-86 flex-col overflow-y-auto bg-panel 2xl:w-98"
->
+<SidePane aria-labelledby="ride-title" aria-busy={loading}>
 	{#if slow.current}
 		<LoadingBar class="absolute inset-x-0 top-0" />
 	{/if}
@@ -104,4 +100,4 @@
 		<span class="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> Select</span>
 		<span class="flex items-center gap-1"><Kbd>Esc</Kbd> Close</span>
 	</p>
-</aside>
+</SidePane>

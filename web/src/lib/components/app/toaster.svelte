@@ -23,7 +23,7 @@
 >
 	{#if toasts.current !== null}
 		<div
-			class="pointer-events-auto flex min-h-action w-full max-w-md items-center gap-3 rounded-lg bg-foreground py-1 pr-1 pl-4.5 font-medium text-background"
+			class="pointer-events-auto flex min-h-action w-full max-w-md animate-in items-center gap-3 rounded-lg bg-foreground py-1 pr-1 pl-4.5 font-medium text-background duration-200 fade-in slide-in-from-bottom-3 motion-reduce:slide-in-from-bottom-0"
 		>
 			<p class="flex-1">{toasts.current.message}</p>
 			{#if toasts.current.action !== undefined}

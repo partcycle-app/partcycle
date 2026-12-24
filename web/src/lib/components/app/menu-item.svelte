@@ -41,7 +41,8 @@
 				aria-current={current ? 'page' : undefined}
 				class={cn(
 					'relative flex h-10 flex-none items-center gap-3 rounded-full pr-3 pl-3.5 text-small hover:bg-raised',
-					!open && 'justify-center px-0',
+					!open && 'pr-0',
+					!open && bike !== undefined && 'pl-2.5',
 					current && 'bg-selected font-semibold hover:bg-selected'
 				)}
 			>
@@ -85,7 +86,7 @@
 					</span>
 				{/if}
 				{#if open}
-					<span class="min-w-0 flex-1 truncate">{label}</span>
+					<span class="min-w-0 flex-1 animate-in truncate duration-200 fade-in">{label}</span>
 					{#if bike !== undefined}
 						<!-- The most urgent count; the label names both. -->
 						<StatusChip

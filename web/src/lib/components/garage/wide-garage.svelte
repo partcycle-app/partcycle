@@ -9,6 +9,7 @@
 	import { CaretRightIcon, PlusIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
 	import type { NextRow } from '#lib/bike.js';
+	import SidePane from '#lib/components/app/side-pane.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import PartSearch from '#lib/components/bike/part-search.svelte';
 	import PartsWithPane from '#lib/components/bike/parts-with-pane.svelte';
@@ -155,11 +156,7 @@
 </main>
 
 {#snippet idle()}
-	<aside
-		data-pane
-		aria-label="Rides and stock"
-		class="fixed inset-y-0 right-0 flex w-86 flex-col gap-6 overflow-y-auto bg-panel p-6 2xl:w-98"
-	>
+	<SidePane aria-label="Rides and stock" class="gap-6 p-6">
 		{#if toResolve[0] !== undefined}
 			{const conflict = $derived(toResolve[0])}
 			<div class="flex flex-col gap-1">
@@ -211,5 +208,5 @@
 				</ul>
 			</section>
 		{/if}
-	</aside>
+	</SidePane>
 {/snippet}
