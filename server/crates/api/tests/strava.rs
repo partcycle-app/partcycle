@@ -16,6 +16,7 @@ use axum::http::StatusCode;
 use common::{
     Client,
     fit::{self, Ride},
+    s3::FakeS3,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -661,4 +662,112 @@ async fn gives_up_on_exports_that_crashed_the_reader(db: PgPool) {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     panic!("import {id} still processing");
+}
+
+/// Waits until the export was read, and returns the import.
+async fn read(client: &Client, id: &str) -> Value {
+    client.start_jobs().await;
+    for _ in 0..400 {
+        let import = client.get(&format!("/v1/strava-imports/{id}")).await.body;
+        if import["status"] != "processing" {
+            return import;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("import {id} still processing");
+}
+
+/// Big enough to be uploaded in several parts and copied in several ranges.
+fn big_export() -> Vec<u8> {
+    let mut zip = ZipWriter::new_append(Cursor::new(standard_export())).unwrap();
+    let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    zip.start_file("export_123/media/photo.jpg", opts).unwrap();
+    zip.write_all(&vec![7; 20 * 1024 * 1024]).unwrap();
+    zip.finish().unwrap().into_inner()
+}
+
+/// One machine takes the upload, another one reads it.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn hands_exports_to_other_machines_through_a_bucket(db: PgPool) {
+    let s3 = FakeS3::start().await;
+    let mut old = Client::with_imports(db.clone(), |c| c.bucket = Some(s3.bucket()));
+    old.login("rider@example.com").await;
+    old.migrate_jobs().await;
+    let export = big_export();
+    let reply = old
+        .upload(
+            "/v1/strava-imports",
+            &[("file", Some("export.zip"), &export)],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{:?}", reply.body);
+    let id = reply.body["id"].as_str().unwrap();
+    assert_eq!(old.spooled_files(), 0);
+    let stored = s3.objects();
+    assert_eq!(stored.len(), 1);
+    assert!(stored[0].1 == export, "stored as uploaded");
+
+    let mut new = Client::with_imports(db, |c| c.bucket = Some(s3.bucket()));
+    new.login("rider@example.com").await;
+    let import = read(&new, id).await;
+    assert_eq!(import["status"], "ready", "{import}");
+    for _ in 0..40 {
+        if s3.objects().is_empty() && new.spooled_files() == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("export left behind");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn leaves_no_unfinished_uploads_in_the_bucket(db: PgPool) {
+    let s3 = FakeS3::start().await;
+    let mut client = Client::with_imports(db, |c| {
+        c.bucket = Some(s3.bucket());
+        c.max_export_bytes = 1000;
+        c.max_spool_bytes = 1500;
+    });
+    client.login("rider@example.com").await;
+    client.migrate_jobs().await;
+    let upload = async |size: usize| {
+        let zip = vec![0; size];
+        let parts = [("file", Some("export.zip"), zip.as_slice())];
+        client.upload("/v1/strava-imports", &parts).await
+    };
+
+    assert_eq!(upload(5000).await.code(), "payload_too_large");
+    for _ in 0..40 {
+        if s3.unfinished() == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!((s3.objects().len(), s3.unfinished()), (0, 0));
+
+    // Room for one export, not for two.
+    assert_eq!(upload(900).await.status, StatusCode::ACCEPTED);
+    let other = client.other_user("other@example.com").await;
+    let zip = [0; 900];
+    let parts = [("file", Some("export.zip"), zip.as_slice())];
+    let reply = other.upload("/v1/strava-imports", &parts).await;
+    assert_eq!(reply.code(), "import_storage_full");
+    assert_eq!((s3.objects().len(), s3.unfinished()), (1, 0));
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn notices_exports_missing_from_the_bucket(db: PgPool) {
+    let s3 = FakeS3::start().await;
+    let mut client = Client::with_imports(db, |c| c.bucket = Some(s3.bucket()));
+    client.login("rider@example.com").await;
+    client.migrate_jobs().await;
+    let reply = client
+        .upload(
+            "/v1/strava-imports",
+            &[("file", Some("export.zip"), &standard_export())],
+        )
+        .await;
+    s3.clear();
+    let import = read(&client, reply.body["id"].as_str().unwrap()).await;
+    assert_eq!(import["error"], "upload_lost");
 }

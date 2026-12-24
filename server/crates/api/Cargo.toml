@@ -13,6 +13,7 @@ domain.workspace = true
 hex.workspace = true
 import.workspace = true
 lettre.workspace = true
+object_store.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 riverqueue.workspace = true

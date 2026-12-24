@@ -75,7 +75,7 @@ pub(super) fn remove_spooled(path: &Path) {
 
 /// Removes spooled files older than a day: left over from crashes, their
 /// imports have expired anyway.
-pub fn clean_spool(dir: &Path) {
+pub(super) fn clean_spool(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

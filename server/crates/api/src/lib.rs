@@ -48,7 +48,13 @@ pub async fn check_postgres_version<'e>(db: impl sqlx::PgExecutor<'e>) -> anyhow
     Ok(())
 }
 
-pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
+/// The migrations. A deployment runs the old and the new version side by side
+/// for a moment, and a rollback runs an old one on a newer database, so
+/// migrations this version does not know are no error.
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate::Migrator {
+    ignore_missing: true,
+    ..sqlx::migrate!("../../migrations")
+};
 
 #[derive(Clone)]
 pub struct AppState {

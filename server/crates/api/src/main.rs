@@ -1,7 +1,7 @@
 use anyhow::Context;
 use api::{
     AppParts, AppState, MIGRATOR, check_postgres_version, config::Config, idle, jobs, mail::Mailer,
-    routes, strava_imports,
+    routes,
 };
 use axum::middleware::from_fn_with_state;
 use sqlx::postgres::PgPoolOptions;
@@ -38,7 +38,6 @@ async fn main() -> anyhow::Result<()> {
     let spool_dir = &config.imports.spool_dir;
     std::fs::create_dir_all(spool_dir)
         .with_context(|| format!("failed to create spool dir {}", spool_dir.display()))?;
-    strava_imports::clean_spool(spool_dir);
 
     let mailer = if let Some(url) = &config.smtp_url {
         Mailer::smtp(url, &config.mail_from)?

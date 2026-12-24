@@ -9,6 +9,7 @@ use crate::{
         Integrations,
         intervals::{self, Intervals, client::OAuthApp},
     },
+    strava_imports::Bucket,
 };
 
 // No `Debug`: it holds secrets (database and SMTP passwords, keys).
@@ -76,12 +77,15 @@ impl std::str::FromStr for WebUrl {
 /// Limits and storage for imports that run as background jobs.
 #[derive(Debug, Clone)]
 pub struct ImportConfig {
-    /// Where uploaded exports wait for their job. Must be on the machine
-    /// that runs the jobs; with several app machines, use one shared volume.
+    /// Where uploaded exports wait for their job. With several app machines,
+    /// use one shared volume or a bucket.
     pub spool_dir: PathBuf,
+    /// Where exports wait instead, if set. `spool_dir` then only holds the
+    /// one being read.
+    pub bucket: Option<Bucket>,
     /// Largest Strava export accepted, in bytes.
     pub max_export_bytes: u64,
-    /// How much may wait in `spool_dir` altogether, in bytes.
+    /// How much may wait in `spool_dir` or the bucket altogether, in bytes.
     pub max_spool_bytes: u64,
     /// How much memory uploads of single ride files may take altogether on
     /// this machine, in bytes.
@@ -101,6 +105,7 @@ impl ImportConfig {
     pub fn with_spool_dir(spool_dir: PathBuf) -> Self {
         Self {
             spool_dir,
+            bucket: None,
             max_export_bytes: Self::DEFAULT_MAX_EXPORT_BYTES,
             max_spool_bytes: Self::DEFAULT_MAX_SPOOL_BYTES,
             max_upload_memory_bytes: Self::DEFAULT_MAX_UPLOAD_MEMORY_BYTES,
@@ -113,6 +118,7 @@ impl ImportConfig {
             || std::env::temp_dir().join("partcycle-spool"),
             PathBuf::from,
         ));
+        config.bucket = bucket_from_env()?;
         if let Ok(v) = std::env::var("STRAVA_IMPORT_MAX_BYTES") {
             config.max_export_bytes = v
                 .parse()
@@ -233,6 +239,28 @@ impl Config {
 
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+/// Storage with an S3 API: `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and
+/// `S3_SECRET_ACCESS_KEY`, plus `S3_REGION` where the provider has regions.
+fn bucket_from_env() -> anyhow::Result<Option<Bucket>> {
+    match (
+        env("S3_BUCKET"),
+        env("S3_ENDPOINT"),
+        env("S3_ACCESS_KEY_ID"),
+        env("S3_SECRET_ACCESS_KEY"),
+    ) {
+        (Some(name), Some(endpoint), Some(key_id), Some(secret)) => {
+            let region = env("S3_REGION").unwrap_or_else(|| "auto".to_owned());
+            Bucket::new(&name, &endpoint, &region, &key_id, &secret)
+                .context("the S3_ settings are not valid")
+                .map(Some)
+        }
+        (None, None, None, None) => Ok(None),
+        _ => anyhow::bail!(
+            "set all of S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, or none"
+        ),
+    }
 }
 
 /// Linking accounts: `TOKEN_ENCRYPTION_KEY` (64 hex digits) is needed for
