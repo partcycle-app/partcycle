@@ -5,35 +5,22 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { CaretDownIcon, CaretUpIcon } from 'phosphor-svelte';
-	import type { GroupKey, PartGroup, TreeTarget } from '#lib/bike.js';
+	import type { GroupKey, PartGroup } from '#lib/bike.js';
 	import { PartIcon, type IconFor } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import PartRow from './part-row.svelte';
-	import { cn } from '#lib/utils.js';
 	import type { SvelteSet } from 'svelte/reactivity';
 
 	let {
 		groups,
 		first,
-		open,
-		selected = null,
-		hovered = null,
-		onselect,
-		onhover
+		open
 	}: {
 		groups: PartGroup[];
 		/** The first segment, e.g. the due card. */
 		first?: Snippet;
 		/** Keys of the groups that are open. */
 		open: SvelteSet<GroupKey>;
-		/** Part shown in the detail panel (wide screens). */
-		selected?: string | null;
-		/** Part under the pointer in the drawing; a closed group lights up for it. */
-		hovered?: TreeTarget | null;
-		/** Clicking a row selects it instead of opening its page. */
-		onselect?: (id: string) => void;
-		/** Pointer or focus on a group header or row, `null` when it leaves. */
-		onhover?: (target: TreeTarget | null) => void;
 	} = $props();
 
 	const groupIcons: Record<GroupKey, IconFor> = {
@@ -66,14 +53,7 @@
 			onclick={() => {
 				toggle(group.key);
 			}}
-			onmouseenter={() => onhover?.({ group: group.key })}
-			onmouseleave={() => onhover?.(null)}
-			onfocus={() => onhover?.({ group: group.key })}
-			onblur={() => onhover?.(null)}
-			class={cn(
-				'flex items-center gap-3.5 px-4 py-2.5 text-left hover:bg-raised',
-				!expanded && hovered?.group === group.key && 'bg-raised'
-			)}
+			class="flex items-center gap-3.5 px-4 py-2.5 text-left hover:bg-raised"
 		>
 			<PartIcon type={groupIcons[group.key]} />
 			<span class="min-w-0 flex-1">
@@ -99,17 +79,7 @@
 				class="grid grid-cols-[minmax(0,1fr)] gap-segment overflow-hidden bg-transparent!"
 			>
 				{#each group.rows as row (row.id)}
-					<PartRow
-						{row}
-						selected={selected === row.id}
-						hovered={hovered?.part === row.id}
-						{onselect}
-						onhover={onhover === undefined
-							? undefined
-							: (inside) => {
-									onhover(inside ? { part: row.id, group: group.key } : null);
-								}}
-					/>
+					<PartRow {row} />
 				{/each}
 			</ul>
 		{/if}

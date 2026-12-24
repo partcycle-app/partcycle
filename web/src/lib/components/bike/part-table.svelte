@@ -1,0 +1,237 @@
+<!--
+  Parts of a bike on a wide screen: one line each, in groups with the urgent
+  ones first. A click on a column sorts all parts by it, a third click brings
+  the groups back. A row selects its part; its actions show under the pointer.
+-->
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import {
+		ArrowDownIcon,
+		ArrowRightIcon,
+		ArrowsLeftRightIcon,
+		ArrowUpIcon,
+		DotsThreeIcon,
+		MinusCircleIcon,
+		WrenchIcon
+	} from 'phosphor-svelte';
+	import type { PartGroup, PartRow } from '#lib/bike.js';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import { RemainingValue } from '#lib/components/status/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
+	import type { PartAction } from '#lib/part-action.js';
+	import { nextSort, type Sort, type SortKey } from '#lib/table.js';
+	import { cn, onPlainClick } from '#lib/utils.js';
+
+	let {
+		groups,
+		sort = $bindable(),
+		units,
+		selected,
+		hovered,
+		onselect,
+		onhover,
+		onaction
+	}: {
+		/** One group without a label when sorted by a column. */
+		groups: (Pick<PartGroup, 'rows'> & { key: string; label: string | null })[];
+		sort: Sort | null;
+		units: UnitSystem;
+		selected: string | null;
+		/** Part under the pointer in the drawing. */
+		hovered: string | null;
+		onselect: (id: string) => void;
+		/** Part under the pointer in the table, `null` when it leaves. */
+		onhover: (id: string | null) => void;
+		onaction: (id: string, action: PartAction) => void;
+	} = $props();
+
+	const now = new Date();
+
+	// Narrow tables drop what the pane says anyway.
+	const columns: { key: SortKey; label: string; class?: string }[] = [
+		{ key: 'name', label: 'Part' },
+		{ key: 'type', label: 'Type', class: 'hidden @4xl:table-cell' },
+		{ key: 'next', label: 'Next service', class: 'hidden @2xl:table-cell' },
+		{ key: 'left', label: 'Left' },
+		{ key: 'ridden', label: 'Ridden', class: 'hidden text-right @xl:table-cell' },
+		{ key: 'last', label: 'Last service', class: 'hidden @5xl:table-cell' }
+	];
+	const hide = Object.fromEntries(columns.map((c) => [c.key, c.class])) as Record<
+		SortKey,
+		string | undefined
+	>;
+
+	const cell = 'px-2.5';
+	const action =
+		'flex size-touch items-center justify-center rounded-md hover:bg-background/50 data-[state=open]:bg-background/50 desktop:size-8';
+
+	function sheet(row: PartRow, name: PartAction): string {
+		return resolve('/(app)/parts/[id]/[action=action]', { id: row.id, action: name });
+	}
+</script>
+
+{#snippet line(row: PartRow)}
+	{const current = $derived(row.id === selected)}
+	<tr
+		data-row={row.id}
+		class={cn(
+			'group relative h-touch hover:bg-card desktop:h-table-row',
+			row.id === hovered && 'bg-card',
+			current && 'bg-selected hover:bg-selected'
+		)}
+		onmouseenter={() => {
+			onhover(row.id);
+		}}
+		onmouseleave={() => {
+			onhover(null);
+		}}
+	>
+		<td class={cn(cell, 'w-full max-w-0 min-w-40 rounded-l-md')}>
+			<!-- The link covers the row, so all of it can be clicked. -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- both paths are resolve()d -->
+			<a
+				href={row.isBike ? sheet(row, 'service') : resolve('/(app)/parts/[id]', { id: row.id })}
+				aria-current={current ? 'true' : undefined}
+				title={row.name}
+				onclick={onPlainClick(() => {
+					if (row.isBike) {
+						// The bike itself has no details, only services.
+						onaction(row.id, 'service');
+					} else {
+						onselect(row.id);
+					}
+				})}
+				class="flex items-center gap-3 outline-none after:absolute after:inset-0 after:rounded-md after:-outline-offset-2 after:outline-ring focus-visible:after:outline-2"
+			>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				<PartIcon type={row.type} class="size-5" />
+				<span class="truncate font-medium">{row.name}</span>
+			</a>
+		</td>
+		<td class={cn(cell, 'whitespace-nowrap text-muted-foreground', hide.type)}>{row.label}</td>
+		<td class={cn(cell, 'whitespace-nowrap', hide.next)}>{row.next}</td>
+		<td class={cell}>
+			{#if row.left !== null}
+				<RemainingValue
+					status={row.status}
+					value={row.value}
+					left={row.left}
+					class="flex-row-reverse items-center justify-end gap-3 *:font-medium"
+				/>
+			{/if}
+		</td>
+		<td class={cn(cell, 'whitespace-nowrap', hide.ridden)}>
+			{formatDistance(row.distance, units)}
+		</td>
+		<td class={cn(cell, 'whitespace-nowrap text-muted-foreground', hide.last)}>
+			{row.lastService === null ? '' : formatShortDate(row.lastService, now)}
+		</td>
+		<td class="rounded-r-md pr-1.5">
+			<div
+				class={cn(
+					'relative z-1 flex justify-end desktop:opacity-0 desktop:group-focus-within:opacity-100 desktop:group-hover:opacity-100 desktop:has-data-[state=open]:opacity-100',
+					current && 'desktop:opacity-100'
+				)}
+			>
+				{#if row.serviceable}
+					<button
+						type="button"
+						aria-label={`Log service for ${row.name}`}
+						title="Log service"
+						class={action}
+						onclick={() => {
+							onaction(row.id, 'service');
+						}}
+					>
+						<WrenchIcon size={18} aria-hidden="true" />
+					</button>
+				{/if}
+				{#if !row.isBike}
+					<button
+						type="button"
+						aria-label={`Swap ${row.name}`}
+						title="Swap"
+						class={action}
+						onclick={() => {
+							onaction(row.id, 'swap');
+						}}
+					>
+						<ArrowsLeftRightIcon size={18} aria-hidden="true" />
+					</button>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger aria-label={`More: ${row.name}`} title="More" class={action}>
+							<DotsThreeIcon size={18} weight="bold" aria-hidden="true" />
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end">
+							<DropdownMenu.Item
+								onSelect={() => {
+									onaction(row.id, 'unmount');
+								}}
+							>
+								<MinusCircleIcon aria-hidden="true" />Unmount
+							</DropdownMenu.Item>
+							<DropdownMenu.Item>
+								{#snippet child({ props })}
+									<a {...props} href={resolve('/(app)/parts/[id]', { id: row.id })}>
+										<ArrowRightIcon aria-hidden="true" />Open part page
+									</a>
+								{/snippet}
+							</DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				{/if}
+			</div>
+		</td>
+	</tr>
+{/snippet}
+
+<div class="@container">
+	<table class="w-full border-separate border-spacing-0">
+		<thead>
+			<tr>
+				{#each columns as column (column.key)}
+					{const active = $derived(sort?.key === column.key ? sort : null)}
+					<th
+						scope="col"
+						aria-sort={active === null ? undefined : active.descending ? 'descending' : 'ascending'}
+						class={cn('h-touch p-0 text-left font-normal desktop:h-table-row', column.class)}
+					>
+						<button
+							type="button"
+							onclick={() => {
+								sort = nextSort(sort, column.key);
+							}}
+							class={cn(
+								'inline-flex h-full items-center gap-1 rounded-md px-2.5 whitespace-nowrap text-muted-foreground hover:text-foreground',
+								active !== null && 'font-semibold text-foreground'
+							)}
+						>
+							{column.label}
+							{#if active !== null}
+								{const Arrow = $derived(active.descending ? ArrowDownIcon : ArrowUpIcon)}
+								<Arrow size={14} weight="bold" aria-hidden="true" />
+							{/if}
+						</button>
+					</th>
+				{/each}
+				<th scope="col"><span class="sr-only">Actions</span></th>
+			</tr>
+		</thead>
+		{#each groups as group (group.key)}
+			<tbody>
+				{#if group.label !== null}
+					<tr>
+						<th scope="rowgroup" colspan="7" class="px-2.5 pt-3 pb-1.5 text-left font-semibold">
+							{group.label}
+							<span class="font-normal text-muted-foreground">{group.rows.length}</span>
+						</th>
+					</tr>
+				{/if}
+				{#each group.rows as row (row.id)}
+					{@render line(row)}
+				{/each}
+			</tbody>
+		{/each}
+	</table>
+</div>

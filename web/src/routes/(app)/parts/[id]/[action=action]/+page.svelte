@@ -1,59 +1,20 @@
 <script lang="ts">
-	import { afterNavigate, goto, refreshAll } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { partLabel } from '#lib/bike.js';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import ActionForm from '#lib/components/sheet/action-form.svelte';
+	import { showDone } from '#lib/components/sheet/done.js';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
-	import ServiceSheet from '#lib/components/sheet/service-sheet.svelte';
-	import SwapSheet from '#lib/components/sheet/swap-sheet.svelte';
-	import UnmountSheet from '#lib/components/sheet/unmount-sheet.svelte';
-	import { formatDistance } from '#lib/format.js';
-	import { ruleAction, ruleDetail, statusOf } from '#lib/garage.js';
+	import { actionHeading } from '#lib/part-action.js';
 	import type { Done } from '#lib/service.js';
-	import { showToast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const subject = $derived(data.subject);
 	const units = $derived(data.user.unit_system);
-	const mounted = $derived(subject.mount !== null);
-
-	const labels = { service: 'Log service for', swap: 'Swap', unmount: 'Unmount' } as const;
-	const label = $derived(`${labels[data.action]} ${subject.name}`);
-
-	// What it is about on one line: the most urgent rule, else the distance.
-	const urgent = $derived(
-		data.rules
-			.filter((rule) => statusOf(rule) !== 'ok')
-			.sort((a, b) => b.status.progress - a.status.progress)[0]
-	);
-	const distance = $derived(formatDistance(subject.usage.distance, units));
-	const heading = $derived.by(() => {
-		const place = partLabel(subject.type, subject.mount?.slot ?? null).toLowerCase();
-		const left = urgent === undefined ? null : ruleDetail(urgent, units, new Date());
-		switch (data.action) {
-			case 'service':
-				return {
-					title: subject.name,
-					subtitle:
-						urgent === undefined
-							? `${distance} ridden`
-							: `${ruleAction(urgent.kind)}: ${left ?? ''}`
-				};
-			case 'swap':
-				return {
-					title: `Swap ${place}`,
-					subtitle: `${subject.name}, ${left ?? `${distance} ridden`}`
-				};
-			case 'unmount':
-				return {
-					title: `Unmount ${place}`,
-					subtitle: `${subject.name}, ${distance} ridden`
-				};
-		}
-	});
+	const heading = $derived(actionHeading(data, units, new Date()));
 
 	// Came here from another screen of the app: closing goes back there, so the
 	// bike page or the garage stays where it was. Opened directly: the part.
@@ -75,25 +36,14 @@
 		);
 	}
 
-	async function done({ message, undo }: Done): Promise<void> {
-		showToast(
-			message,
-			undo === undefined
-				? undefined
-				: {
-						label: 'Undo',
-						run: async () => {
-							await undo();
-							await refreshAll();
-						}
-					}
-		);
+	async function done(result: Done): Promise<void> {
+		showDone(result);
 		await close();
 	}
 </script>
 
 <svelte:head>
-	<title>{label}</title>
+	<title>{heading.label}</title>
 </svelte:head>
 
 <!-- What the sheet opens over, for orientation. -->
@@ -108,26 +58,7 @@
 	{/if}
 </div>
 
-<Sheet title={heading.title} subtitle={heading.subtitle} {label} onclose={close}>
+<Sheet title={heading.title} subtitle={heading.subtitle} label={heading.label} onclose={close}>
 	{#snippet icon()}<PartIcon type={subject.type} class="size-7" />{/snippet}
-	{#if data.action === 'service'}
-		<ServiceSheet
-			subject={{ ...subject, mounted }}
-			componentType={data.componentType}
-			rules={data.rules}
-			stock={data.stock}
-			requested={data.kind}
-			{units}
-			ondone={done}
-		/>
-	{:else if data.action === 'swap'}
-		<SwapSheet subject={{ ...subject, mounted }} stock={data.stock} {units} ondone={done} />
-	{:else}
-		<UnmountSheet
-			{subject}
-			bikeName={data.bike?.name ?? null}
-			children={data.children}
-			ondone={done}
-		/>
-	{/if}
+	<ActionForm {data} {units} ondone={(result: Done) => void done(result)} />
 </Sheet>

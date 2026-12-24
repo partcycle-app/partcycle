@@ -77,6 +77,7 @@
 			}
 			// Stays locked while the sheet closes and the page behind it loads.
 			ondone({
+				part: next.id,
 				message:
 					goesTo === 'retired'
 						? `Swapped to ${next.name}, ${subject.name} retired`
