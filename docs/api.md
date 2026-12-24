@@ -697,7 +697,7 @@ from files or other services. A second export later only adds what is new.
 
 1. `POST /v1/strava-imports` with `multipart/form-data`, part `file`: the
    export ZIP as is (up to 1 GiB by default, else `413 payload_too_large`).
-   It is spooled to the server's spool folder and read by a background job;
+   The server stores it until a background job has read it;
    the answer is `202` with `status: processing`. One import per user is
    uploaded and read at a time: another upload meanwhile gets
    `409 import_running`. Room is set aside when an upload

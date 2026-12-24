@@ -1,4 +1,4 @@
-//! Reading a spooled export in the background.
+//! Reading an uploaded export in the background.
 
 use std::sync::{Arc, atomic::Ordering};
 
@@ -10,11 +10,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::{
-    apply::to_activity,
-    spool::{remove_spooled, spool_path},
-    store,
-};
+use super::{apply::to_activity, storage, store};
 use crate::{
     config::ImportConfig,
     notifications::{
@@ -23,7 +19,7 @@ use crate::{
     },
 };
 
-/// Job: read the spooled export of a Strava import.
+/// Job: read the uploaded export of a Strava import.
 #[derive(Debug, Clone, Serialize, Deserialize, JobArgs)]
 #[river(kind = "read_strava_export", queue = "imports", max_attempts = 3)]
 pub struct ReadExport {
@@ -32,11 +28,15 @@ pub struct ReadExport {
 
 /// Works [`ReadExport`] jobs: parses the export on all cores, writes the
 /// progress to the import row about once a second, stores the result and
-/// deletes the spooled file.
+/// deletes the file.
 pub struct ReadExportWorker {
     pub db: PgPool,
     pub config: Arc<ImportConfig>,
 }
+
+/// How long getting one export from the bucket may take, as part of
+/// [`READ_TIMEOUT`].
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(10);
 
 /// How long reading one export may take. Generous: a big export on a small
 /// machine takes minutes.
@@ -71,7 +71,7 @@ impl Worker<ReadExport> for ReadExportWorker {
             // Likely the export itself (memory), so do not try a last time.
             tracing::error!(%id, crashes, "Strava export crashed the reader before; giving up");
             fail(&self.db, jobs, id, "internal").await?;
-            remove_spooled(&spool_path(&self.config.spool_dir, id));
+            storage::remove(&self.config, id).await;
             return Ok(WorkOutcome::Complete);
         }
         let result = self.read(id, jobs, &context).await;
@@ -81,7 +81,7 @@ impl Worker<ReadExport> for ReadExportWorker {
         if result.is_err() && last && !cancelled {
             // River discards the job now: settle the import first.
             fail(&self.db, jobs, id, "internal").await?;
-            remove_spooled(&spool_path(&self.config.spool_dir, id));
+            storage::remove(&self.config, id).await;
         }
         result
     }
@@ -95,23 +95,26 @@ impl ReadExportWorker {
         context: &WorkContext,
     ) -> Result<WorkOutcome, BoxError> {
         let started = tokio::time::Instant::now();
-        let path = spool_path(&self.config.spool_dir, id);
         let exists = store::is_processing(&self.db, id).await?;
         if !exists {
             // Discarded (or expired) meanwhile.
-            remove_spooled(&path);
+            storage::remove(&self.config, id).await;
             return Ok(WorkOutcome::Complete);
         }
-        if !path.exists() {
+        let file = tokio::select! {
+            file = tokio::time::timeout(FETCH_TIMEOUT, storage::fetch(&self.config, id)) => file??,
+            () = context.cancellation_token().cancelled() => return Err(WorkCancelled.into()),
+        };
+        let Some(file) = file else {
             fail(&self.db, jobs, id, "upload_lost").await?;
             return Ok(WorkOutcome::Complete);
-        }
+        };
 
         let progress = Arc::new(strava::Progress::default());
         // However this ends, the parse threads must not go on.
         let _stop = StopOnDrop(progress.clone());
         let mut read = tokio::task::spawn_blocking({
-            let (path, progress) = (path.clone(), progress.clone());
+            let (path, progress) = (file.path().to_owned(), progress.clone());
             move || strava::read_zip(&path, &progress).map(plausible)
         });
         let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
@@ -123,7 +126,7 @@ impl ReadExportWorker {
                         // Too big for this machine: another try ends the same.
                         tracing::error!(%id, "reading a Strava export timed out");
                         fail(&self.db, jobs, id, "internal").await?;
-                        remove_spooled(&path);
+                        storage::remove(&self.config, id).await;
                         return Ok(WorkOutcome::Complete);
                     }
                     // The app is stopping: River hands the job out again
@@ -159,7 +162,7 @@ impl ReadExportWorker {
                 fail(&self.db, jobs, id, "internal").await?;
             }
         }
-        remove_spooled(&path);
+        storage::remove(&self.config, id).await;
         Ok(WorkOutcome::Complete)
     }
 }

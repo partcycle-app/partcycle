@@ -99,9 +99,11 @@ Settings:
 | `ALLOWED_EMAILS` | unset | Only these email addresses, separated by commas, can sign in; e.g. for a closed test. Unset: everybody |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
 | `CLIENT_IP_HEADER` | unset | Behind a proxy: the header in which it passes the client's IP address, e.g. `X-Forwarded-For` (the last address counts). Limits how many login codes one client can request; use a header the proxy always sets itself, as clients could make it up otherwise |
-| `SPOOL_DIR` | `<temp dir>/partcycle-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
+| `SPOOL_DIR` | `<temp dir>/partcycle-spool` | Uploaded exports wait here for their background job. With several app machines, use a volume they share, or a bucket |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | unset | Exports wait in this bucket instead, on any storage with an S3 API. `SPOOL_DIR` then only holds the one being read. The endpoint is the address without the bucket, e.g. `https://<account>.r2.cloudflarestorage.com`. Let the bucket drop unfinished uploads after a few days, in case the app crashes during one |
+| `S3_REGION` | `auto` | Only for providers with regions |
 | `STRAVA_IMPORT_MAX_BYTES` | `1073741824` | Largest Strava export accepted (1 GiB) |
-| `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` altogether, uploads in progress included (10 GiB); beyond that, new exports are refused for the moment. Keep it below the size of the volume, and the volume apart from the database's |
+| `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` or the bucket altogether (10 GiB), in `SPOOL_DIR` with uploads in progress; beyond that, new exports are refused for the moment. For a folder, keep it below the size of the volume, and the volume apart from the database's |
 | `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |
 | `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |
 | `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
@@ -113,7 +115,7 @@ Settings:
 | `INTERVALS_WEBHOOK_SECRET` | unset | The webhook secret from your Intervals.icu app page; set the app's webhook URL to `https://<server>/v1/webhooks/intervals`. Without it, rides arrive with the six-hourly sync or when the user asks |
 | `INTERVALS_BASE_URL` | `https://intervals.icu` | Only for tests against a fake |
 
-All outgoing TLS (Postgres, SMTP, Intervals.icu) uses rustls with the
+All outgoing TLS (Postgres, SMTP, S3, Intervals.icu) uses rustls with the
 aws-lc-rs provider, which offers the post-quantum hybrid key exchange
 X25519MLKEM768 first; CI fails if `ring` comes back into the build.
 
@@ -142,6 +144,12 @@ addresses share a domain, so the session cookie works between them.
 `.github/workflows/deploy.yml` brings `main` online after its CI has passed. It
 needs the GitHub environment `production` with the secrets `FLY_API_TOKEN` and
 `CLOUDFLARE_API_TOKEN`; the API's own secrets are set in Fly.
+
+The API is deployed blue-green: the new version starts next to the old one and
+takes over once it is healthy. Both then use the same database for a moment, so
+a migration must leave the previous version working: add first, and remove or
+rename only once no running version uses the old form. Uploaded exports wait in
+a bucket at Cloudflare R2, where either version finds them.
 
 The API stops itself after five minutes without use, so that the database can
 sleep as well. The next request starts it again, and the Worker calls it once an

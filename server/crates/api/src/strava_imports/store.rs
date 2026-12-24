@@ -126,20 +126,22 @@ pub(crate) async fn delete_expired(db: &PgPool) -> sqlx::Result<u64> {
 
 /// Adds an import that waits to be read, and drops expired ones of the user.
 /// `409 import_running` if the user has one already.
-pub(super) async fn create(db: &mut PgConnection, user_id: Uuid) -> Result<Uuid, ApiError> {
+pub(super) async fn create(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<(), ApiError> {
     // An expired one would still count as the running one.
     sqlx::query("DELETE FROM strava_import WHERE user_id = $1 AND expires_at <= now()")
         .bind(user_id)
         .execute(&mut *db)
         .await?;
-    sqlx::query_scalar("INSERT INTO strava_import (user_id) VALUES ($1) RETURNING id")
+    sqlx::query("INSERT INTO strava_import (id, user_id) VALUES ($1, $2)")
+        .bind(id)
         .bind(user_id)
-        .fetch_one(db)
+        .execute(db)
         .await
         .map_err(|err| match &err {
             sqlx::Error::Database(e) if e.is_unique_violation() => import_running(),
             _ => err.into(),
-        })
+        })?;
+    Ok(())
 }
 
 /// Whether the import is still there and waits to be read.

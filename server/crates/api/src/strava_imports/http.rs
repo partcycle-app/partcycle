@@ -1,7 +1,5 @@
 //! The endpoints under `/v1/strava-imports`.
 
-use std::io::Write;
-
 use axum::{
     Json,
     extract::{DefaultBodyLimit, Multipart, State, multipart::MultipartRejection},
@@ -9,12 +7,13 @@ use axum::{
 };
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
 
 use super::{
     apply::{self, ApplyStravaImport, StravaImportResult},
     preview::{self, StravaImport},
     read::ReadExport,
-    spool,
+    storage,
     store::{self, StravaImportEntry},
 };
 use crate::{
@@ -27,7 +26,7 @@ use crate::{
 
 pub fn router() -> OpenApiRouter<AppState> {
     // Exports carry every original file, so they get big. The size limit
-    // (`ImportConfig::max_export_bytes`) is checked while spooling.
+    // (`ImportConfig::max_export_bytes`) is checked while storing.
     let upload = OpenApiRouter::new()
         .routes(routes!(create_import))
         .layer(DefaultBodyLimit::disable());
@@ -88,60 +87,53 @@ async fn create_import(
         return Err(store::import_running());
     }
 
-    // Spool to a temporary file in the spool folder: exports are far too
-    // big for memory. It is deleted on drop unless handed to the job.
+    // Exports are far too big for memory, so they are stored as they come in.
+    // An upload that ends early leaves nothing behind.
+    let id = Uuid::now_v7();
     let most = state.imports.max_export_bytes;
     let reserved = announced_size(&headers).map_or(most, |size| size.min(most));
-    let mut spooled = None;
+    let mut stored = None;
     while let Some(mut field) = multipart.next_field().await.map_err(ApiError::multipart)? {
-        if field.name() != Some("file") || spooled.is_some() {
+        if field.name() != Some("file") || stored.is_some() {
             continue;
         }
-        let imports = state.imports.clone();
-        let mut file = tokio::task::spawn_blocking(move || {
-            spool::reserve(&imports.spool_dir, reserved, imports.max_spool_bytes)
-        })
-        .await??;
+        let mut upload = storage::Upload::begin(&state.imports, id, reserved).await?;
         let mut size = 0u64;
         while let Some(chunk) = field.chunk().await.map_err(ApiError::multipart)? {
             size += chunk.len() as u64;
-            if size > state.imports.max_export_bytes {
+            if size > most {
                 return Err(ApiError::payload_too_large());
             }
-            file = tokio::task::spawn_blocking(move || {
-                file.write_all(&chunk).map_err(spool::write_error)?;
-                Ok::<_, ApiError>(file)
-            })
-            .await??;
+            upload = upload.write(chunk).await?;
         }
-        // The form around the file was reserved as well.
-        file.as_file().set_len(size)?;
-        spooled = Some(file);
+        stored = Some((upload, size));
     }
-    let file = spooled.ok_or(ApiError::invalid("no_files"))?;
-
-    let mut tx = state.db.begin().await?;
-    let id = store::create(&mut tx, auth.user_id).await?;
-    state
-        .jobs
-        .insert(ReadExport { import_id: id })
-        .tx(&mut tx)
-        .await
-        .map_err(|err| ApiError::Internal(anyhow::anyhow!(err)))?;
-    let path = spool::spool_path(&state.imports.spool_dir, id);
-    file.persist(&path).map_err(|err| err.error)?;
-    if let Err(err) = tx.commit().await {
-        // The job never sees the file; a leftover is only disk space.
-        if let Err(remove) = std::fs::remove_file(&path) {
-            tracing::warn!(error = %remove, path = %path.display(), "spooled export not removed");
-        }
-        return Err(err.into());
+    let (upload, size) = stored.ok_or(ApiError::invalid("no_files"))?;
+    // The job may start right after the commit, so the file comes first.
+    upload.finish(size).await?;
+    if let Err(err) = enqueue(&state, auth.user_id, id).await {
+        storage::remove(&state.imports, id).await;
+        return Err(err);
     }
 
     let mut db = state.db.acquire().await?;
     let row = store::load(&mut db, auth.user_id, id).await?;
     let import = preview::describe(&mut db, auth.user_id, row).await?;
     Ok((StatusCode::ACCEPTED, Json(import)))
+}
+
+/// Adds the import together with the job that reads it.
+async fn enqueue(state: &AppState, user_id: Uuid, id: Uuid) -> Result<(), ApiError> {
+    let mut tx = state.db.begin().await?;
+    store::create(&mut tx, user_id, id).await?;
+    state
+        .jobs
+        .insert(ReadExport { import_id: id })
+        .tx(&mut tx)
+        .await
+        .map_err(|err| ApiError::Internal(anyhow::anyhow!(err)))?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// List the imports that wait to be read or applied, newest first.

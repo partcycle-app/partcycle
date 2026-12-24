@@ -18,6 +18,7 @@ flate2 = "1"
 hex = "0.4"
 import = { path = "crates/import" }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+object_store = { version = "0.14", default-features = false, features = ["aws"] }
 quick-xml = "0.42"
 rayon = "1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "form", "query", "rustls-no-provider", "http2"] }
