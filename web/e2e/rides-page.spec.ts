@@ -12,12 +12,16 @@ async function conflict(api: Parameters<typeof bikeWithChain>[0]) {
 	return bike;
 }
 
-test('resolves an overlap by tapping the ride to keep', async ({ page, user }) => {
+test('resolves an overlap by tapping the ride to keep', async ({ page, user, isMobile }) => {
 	await conflict(user.api);
 
-	// The garage banner leads here.
-	await page.goto('/');
-	await page.getByRole('link', { name: 'Same ride twice, pick one' }).click();
+	if (isMobile) {
+		// The garage banner leads here; wide screens settle it in the garage.
+		await page.goto('/');
+		await page.getByRole('link', { name: 'Same ride twice, pick one' }).click();
+	} else {
+		await page.goto('/rides');
+	}
 	const toResolve = page.getByRole('region', { name: /To resolve/ });
 	await expect(toResolve).toContainText('These rides overlap in time.');
 

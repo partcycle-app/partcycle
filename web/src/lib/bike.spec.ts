@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { buildOverview, buildSubtree, partLabel } from './bike';
+import { buildNextUp, buildOverview, buildSubtree, partLabel } from './bike';
 import { shapesOf, type BikeDrawing } from './components/bike/shapes';
 
 type BikeDetail = components['schemas']['BikeDetail'];
@@ -235,5 +235,42 @@ describe('buildSubtree', () => {
 			['Hub bearing', 0, 'ok']
 		]);
 		expect(buildSubtree('chain', parts, rules, 'metric', now)).toEqual([]);
+	});
+});
+
+describe('buildNextUp', () => {
+	const part = (id: string, type: ComponentType, parent: string | null) => ({
+		...node(id, type, id, type),
+		mount:
+			parent === null
+				? null
+				: { id: `m-${id}`, parent_id: parent, slot: type, mounted_at: '2026-01-01T00:00:00Z' }
+	});
+	const parts = [
+		part('chain', 'chain', 'bike'),
+		part('wheel', 'rear_wheel', 'bike'),
+		part('tire', 'tire', 'wheel'),
+		part('spare tire', 'tire', null),
+		part('spare chain', 'chain', null)
+	];
+
+	it('lists parts of all bikes by what comes up first, with spares for those to replace', () => {
+		const rows = buildNextUp(
+			[bike],
+			parts,
+			[
+				rule('1', 'chain', 'wax', 0.4),
+				rule('2', 'tire', 'replace', 0.9),
+				rule('3', 'bike', 'brake_bleed', 1.1),
+				rule('4', 'spare chain', 'wax', 0.2)
+			],
+			'metric',
+			now
+		);
+		expect(rows.map((r) => [r.name, r.bike, r.next, r.spares])).toEqual([
+			['Frame', 'Gravel', 'Bleed brakes', null],
+			['tire', 'Gravel', 'Replace', 1],
+			['chain', 'Gravel', 'Wax', null]
+		]);
 	});
 });

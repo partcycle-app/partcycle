@@ -179,24 +179,14 @@ export function ruleDetail(rule: ServiceRule, units: UnitSystem, now: Date): str
 	return '';
 }
 
-/**
- * Joins bikes, components and service rules into what the garage shows: the
- * rules that need attention (most urgent first) and per bike its task count
- * and worst status. Components are attributed to the bike at the top of their
- * mount tree.
- */
-export function buildGarage(
+/** Looks up the bike a part is on, and the wheel it hangs on. */
+export function placesOf(
 	bikes: Bike[],
-	parts: Component[],
-	rules: ServiceRule[],
-	units: UnitSystem,
-	now: Date
-): Garage {
+	parts: Component[]
+): (id: string) => { bike: Bike | null; side: WheelSide | null } {
 	const bikeById = new Map(bikes.map((bike) => [bike.id, bike]));
 	const partById = new Map(parts.map((part) => [part.id, part]));
-
-	/** The bike a part is on, and the wheel it hangs on. */
-	function placeOf(id: string): { bike: Bike | null; side: WheelSide | null } {
+	return (id) => {
 		let current = id;
 		let side: WheelSide | null = null;
 		// Mount trees are shallow; the bound only guards against bad data.
@@ -217,7 +207,26 @@ export function buildGarage(
 			current = mount.parent_id;
 		}
 		return { bike: null, side: null };
-	}
+	};
+}
+
+/**
+ * Joins bikes, components and service rules into what the garage shows: the
+ * rules that need attention (most urgent first) and per bike its task count
+ * and worst status. Components are attributed to the bike at the top of their
+ * mount tree.
+ */
+export function buildGarage(
+	bikes: Bike[],
+	parts: Component[],
+	rules: ServiceRule[],
+	units: UnitSystem,
+	now: Date
+): Garage {
+	const bikeById = new Map(bikes.map((bike) => [bike.id, bike]));
+	const partById = new Map(parts.map((part) => [part.id, part]));
+
+	const placeOf = placesOf(bikes, parts);
 
 	const tasks: Task[] = [];
 	const perBike = new Map<string, { due: number; soon: number; drawn: Map<string, PartOnBike> }>(
