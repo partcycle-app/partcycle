@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import {
+		ArchiveIcon,
 		ArrowsLeftRightIcon,
 		BellIcon,
 		MinusCircleIcon,
@@ -14,6 +15,7 @@
 	} from 'phosphor-svelte';
 	import DueCard from '#lib/components/bike/due-card.svelte';
 	import PartRow from '#lib/components/bike/part-row.svelte';
+	import { ComingSoonButton } from '#lib/components/coming-soon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
@@ -166,7 +168,7 @@
 	</Button>
 {/if}
 
-{#if serviceable || mount !== null}
+{#if serviceable || (part.retired_at ?? null) === null}
 	<!-- The panel is too narrow for icons next to the labels. -->
 	<div class={cn('flex gap-segment', panel && '[&_svg]:hidden')}>
 		{#if serviceable}
@@ -181,6 +183,8 @@
 			<Button href={sheet('unmount')} onclick={open('unmount')} variant="tonal" class={grouped}>
 				<MinusCircleIcon aria-hidden="true" />Unmount
 			</Button>
+		{:else}
+			<ComingSoonButton icon={ArchiveIcon} label="Retire" class={grouped} />
 		{/if}
 	</div>
 {/if}

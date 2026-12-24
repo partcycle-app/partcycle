@@ -7,8 +7,9 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { UploadSimpleIcon } from 'phosphor-svelte';
+	import { ArrowsClockwiseIcon, UploadSimpleIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
+	import { ComingSoonButton, ComingSoonSearch } from '#lib/components/coming-soon/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -115,8 +116,10 @@
 <main
 	class="flex flex-col gap-5 px-7 pt-5 pb-6 has-data-pane:pr-93 2xl:has-data-pane:pr-105 desktop:text-small"
 >
-	<header class="flex min-h-12 items-center justify-between gap-5">
+	<header class="flex min-h-12 items-center gap-5">
 		<h1 class="text-heading leading-tight font-semibold tracking-tight">Rides</h1>
+		<div class="ml-auto w-64"><ComingSoonSearch label="Search rides" /></div>
+		<ComingSoonButton icon={ArrowsClockwiseIcon} label="Sync" />
 		<Button href={resolve('/(app)/rides/import')} variant="tonal">
 			<UploadSimpleIcon aria-hidden="true" />Import
 		</Button>

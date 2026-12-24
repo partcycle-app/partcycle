@@ -6,10 +6,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { CheckIcon } from 'phosphor-svelte';
+	import { CheckIcon, PlusCircleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -193,6 +194,13 @@
 					{/each}
 				</div>
 			</fieldset>
+			<div class="segments">
+				<ComingSoonRow
+					icon={PlusCircleIcon}
+					title="Start without parts"
+					note="Build it up piece by piece"
+				/>
+			</div>
 		{:else if step === 'parts'}
 			<div>
 				<div class="segments">

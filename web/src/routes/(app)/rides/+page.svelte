@@ -3,9 +3,10 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { UploadSimpleIcon } from 'phosphor-svelte';
+	import { ArrowsClockwiseIcon, PlugsIcon, UploadSimpleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import { ComingSoonButton, ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RideList from '#lib/components/ride/ride-list.svelte';
@@ -140,6 +141,7 @@
 		<PageHeader title="Rides">
 			{#snippet actions()}
 				{#if data.rides.length > 0 || conflicts.length > 0}
+					<ComingSoonButton icon={ArrowsClockwiseIcon} label="Sync" variant="ghost" size="icon" />
 					<Button
 						variant="ghost"
 						size="icon"
@@ -202,6 +204,18 @@
 				<Button href={resolve('/(app)/rides/import')} size="lg" class="mt-4 sm:self-start">
 					<UploadSimpleIcon aria-hidden="true" />Import rides
 				</Button>
+			</section>
+			<section aria-labelledby="automatic" class="pt-3">
+				<h2 id="automatic" class="px-4 pb-2 text-small font-medium text-muted-foreground">
+					Or let them arrive on their own
+				</h2>
+				<div class="segments">
+					<ComingSoonRow
+						icon={PlugsIcon}
+						title="Connect Intervals.icu"
+						note="Garmin, Wahoo or COROS"
+					/>
+				</div>
 			</section>
 		{/if}
 		{#if failure !== null}

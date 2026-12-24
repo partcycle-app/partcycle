@@ -2,13 +2,21 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
+		BookOpenIcon,
+		CaretRightIcon,
+		ChatTextIcon,
+		CodeIcon,
 		DevicesIcon,
+		DeviceMobileIcon,
+		DownloadSimpleIcon,
 		EnvelopeSimpleIcon,
 		PathIcon,
 		MonitorIcon,
 		MoonIcon,
+		PlugsIcon,
 		SignOutIcon,
 		SunIcon,
+		TrashIcon,
 		UploadSimpleIcon,
 		WarningIcon,
 		WrenchIcon
@@ -17,6 +25,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import { delayed, Ring } from '#lib/components/loading/index.js';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import Switch from '#lib/components/ui/switch.svelte';
@@ -145,37 +154,64 @@
 	{/if}
 
 	<div class="flex flex-col gap-4.5 xl:grid xl:grid-cols-2 xl:items-start xl:gap-7">
-		<section aria-labelledby="notifications">
-			<h2 id="notifications" class={heading}>Notifications</h2>
-			<div class="segments">
-				<label class={[row, 'cursor-pointer']}>
-					<EnvelopeSimpleIcon size={24} class="flex-none" aria-hidden="true" />
-					<span class="min-w-0 flex-1">
-						<span id="notify-email" class="block font-medium">Email</span>
-						<span class="block truncate text-small text-muted-foreground">{data.user.email}</span>
-					</span>
-					<Switch
-						aria-labelledby="notify-email"
-						checked={notifications.channels.email.enabled}
-						onchange={setEmail}
-					/>
-				</label>
-				{#each kinds as { kind, label, icon: KindIcon } (kind)}
+		<div class="flex flex-col gap-4.5">
+			<section aria-labelledby="notifications">
+				<h2 id="notifications" class={heading}>Notifications</h2>
+				<div class="segments">
 					<label class={[row, 'cursor-pointer']}>
-						<KindIcon size={24} class="flex-none" aria-hidden="true" />
-						<span id={`notify-${kind}`} class="min-w-0 flex-1 font-medium">{label}</span>
+						<EnvelopeSimpleIcon size={24} class="flex-none" aria-hidden="true" />
+						<span class="min-w-0 flex-1">
+							<span id="notify-email" class="block font-medium">Email</span>
+							<span class="block truncate text-small text-muted-foreground">{data.user.email}</span>
+						</span>
 						<Switch
-							aria-labelledby={`notify-${kind}`}
-							checked={notifications.channels.email.enabled && notifications.kinds[kind].email}
-							disabled={!notifications.channels.email.enabled}
-							onchange={(on: boolean) => {
-								setKind(kind, on);
-							}}
+							aria-labelledby="notify-email"
+							checked={notifications.channels.email.enabled}
+							onchange={setEmail}
 						/>
 					</label>
-				{/each}
-			</div>
-		</section>
+					{#each kinds as { kind, label, icon: KindIcon } (kind)}
+						<label class={[row, 'cursor-pointer']}>
+							<KindIcon size={24} class="flex-none" aria-hidden="true" />
+							<span id={`notify-${kind}`} class="min-w-0 flex-1 font-medium">{label}</span>
+							<Switch
+								aria-labelledby={`notify-${kind}`}
+								checked={notifications.channels.email.enabled && notifications.kinds[kind].email}
+								disabled={!notifications.channels.email.enabled}
+								onchange={(on: boolean) => {
+									setKind(kind, on);
+								}}
+							/>
+						</label>
+					{/each}
+					<ComingSoonRow icon={DeviceMobileIcon} title="Push" note="On your phone" />
+				</div>
+			</section>
+
+			<section aria-labelledby="sources">
+				<h2 id="sources" class={heading}>Data sources</h2>
+				<div class="segments">
+					<ComingSoonRow
+						icon={PlugsIcon}
+						title="Intervals.icu"
+						note="New rides arrive on their own"
+					/>
+					<a
+						href={resolve('/(app)/rides/import')}
+						class={[row, '-outline-offset-2 hover:bg-raised']}
+					>
+						<UploadSimpleIcon size={24} aria-hidden="true" class="flex-none" />
+						<span class="flex-1 font-medium">Import rides</span>
+						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+					</a>
+					<ComingSoonRow
+						icon={BookOpenIcon}
+						title="Parts catalog"
+						note="Chains, tires, bearings and more"
+					/>
+				</div>
+			</section>
+		</div>
 
 		<div class="flex flex-col gap-4.5">
 			<section aria-labelledby="units">
@@ -206,12 +242,35 @@
 			<section aria-labelledby="account">
 				<h2 id="account" class={heading}>Account</h2>
 				<div class="segments">
+					<ComingSoonRow icon={EnvelopeSimpleIcon} title="Change email address" />
+					<ComingSoonRow icon={DownloadSimpleIcon} title="Export my data" note="JSON or CSV" />
 					{@render leave('/v1/sessions/current', 'Sign out', SignOutIcon)}
 					{@render leave('/v1/sessions', 'Sign out on all devices', DevicesIcon)}
+					<ComingSoonRow icon={TrashIcon} title="Delete account" note="Everything, for good" />
 				</div>
 				{#if error !== null}
 					<div class="px-4 pt-2"><FormError message={error} /></div>
 				{/if}
+			</section>
+
+			<section aria-labelledby="about">
+				<h2 id="about" class={heading}>About</h2>
+				<div class="segments">
+					<ComingSoonRow icon={ChatTextIcon} title="Send feedback" />
+					<a
+						href="https://github.com/project-flint/flint"
+						rel="external noopener noreferrer"
+						target="_blank"
+						class={[row, '-outline-offset-2 hover:bg-raised']}
+					>
+						<CodeIcon size={24} aria-hidden="true" class="flex-none" />
+						<span class="flex-1">
+							<span class="block font-medium">Open source</span>
+							<span class="block text-small text-muted-foreground">The code on GitHub</span>
+						</span>
+						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+					</a>
+				</div>
 			</section>
 		</div>
 	</div>

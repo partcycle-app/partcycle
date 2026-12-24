@@ -1,11 +1,19 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { CaretRightIcon, PathIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
+	import {
+		ArrowsClockwiseIcon,
+		CaretRightIcon,
+		PathIcon,
+		PlugsIcon,
+		PlusIcon,
+		UploadSimpleIcon
+	} from 'phosphor-svelte';
 	import WideGarage from '#lib/components/garage/wide-garage.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import DueCard from '#lib/components/bike/due-card.svelte';
+	import { ComingSoonButton, ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -34,6 +42,7 @@
 		<PageHeader title="Garage">
 			{#snippet actions()}
 				{#if bikes.length > 0}
+					<ComingSoonButton icon={ArrowsClockwiseIcon} label="Sync" variant="ghost" size="icon" />
 					<Button
 						href={resolve('/(app)/bikes/new')}
 						variant="ghost"
@@ -132,6 +141,11 @@
 						</span>
 						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
 					</a>
+					<ComingSoonRow
+						icon={PlugsIcon}
+						title="Connect Intervals.icu"
+						note="New rides arrive on their own"
+					/>
 				</div>
 			</section>
 		{:else}
