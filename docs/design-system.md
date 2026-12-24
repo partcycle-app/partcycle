@@ -14,8 +14,7 @@ Flutter are generated from them; never hard-code a colour or size in a component
 | `../icons/*.svg`    | Our own part icons                                      |
 
 The app follows the device setting (`prefers-color-scheme`); both modes are
-first-class. The web app is still moving to this design, see
-[Moving the web app over](#moving-the-web-app-over).
+first-class.
 
 ## Character
 
@@ -256,13 +255,7 @@ is 4.73:1 (`status.soon.fg` on `selected`, light). `border-strong` and `gauge`
 reach at least 3:1. `border`, and an amber bar on `track` in light mode, do not:
 neither may be the only sign of anything.
 
-## Moving the web app over
-
-`web/src/routes/layout.css` has a block marked _Legacy_ that keeps the previous
-names working (`brand`, `link`, `status-ok`, `font-mono`, …), so screens can move
-one at a time. New code must not use them. The last screen to move deletes the block.
-
-### Ideas, not decided
+## Ideas, not decided
 
 The design boards show a few things the app can't do yet. They are ideas, not
 requirements; build them only once they are agreed:

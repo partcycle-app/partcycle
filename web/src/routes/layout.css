@@ -38,18 +38,6 @@
 	--destructive: var(--token-color-danger);
 	--destructive-foreground: var(--token-color-background);
 	--radius: var(--token-radius-lg);
-
-	/*
-	 * Legacy: names of the previous design that screens still use. Each screen
-	 * drops them when it moves to the new components (docs/design-system.md,
-	 * "Moving the web app over"); the block goes with the last one.
-	 */
-	--token-color-status-ok-fg: var(--token-color-muted);
-	--token-color-status-ok-bg: var(--token-color-surface);
-	--token-color-status-ok-border: var(--token-color-border-strong);
-	--token-color-status-soon-bg: transparent;
-	--token-color-status-soon-border: var(--token-color-status-soon-fg);
-	--token-color-status-due-border: var(--token-color-status-due-bg);
 }
 
 :root[data-theme='light'] {
@@ -100,19 +88,7 @@
 	--color-illustration-component: var(--token-color-illustration-component);
 	--color-illustration-rim: var(--token-color-illustration-rim);
 
-	/* Legacy roles, see above */
-	--color-brand: var(--token-color-foreground);
-	--color-link: var(--token-color-foreground);
-	--color-status-ok: var(--token-color-status-ok-fg);
-	--color-status-ok-bg: var(--token-color-status-ok-bg);
-	--color-status-ok-border: var(--token-color-status-ok-border);
-	--color-status-soon-bg: var(--token-color-status-soon-bg);
-	--color-status-soon-border: var(--token-color-status-soon-border);
-	--color-status-due-border: var(--token-color-status-due-border);
-
 	--font-sans: 'Google Sans Flex Variable', var(--token-font-family-sans);
-	/* Legacy: numbers no longer have their own font. */
-	--font-mono: 'Google Sans Flex Variable', var(--token-font-family-sans);
 
 	--text-label: var(--token-font-size-label);
 	--text-caption: var(--token-font-size-caption);
@@ -123,9 +99,6 @@
 	--text-title: var(--token-font-size-title);
 	--text-figure: var(--token-font-size-figure);
 	--text-heading: var(--token-font-size-heading);
-	/* Legacy: headings are semibold. */
-	--font-weight-heading: var(--token-font-weight-semibold);
-	--font-weight-bold: var(--token-font-weight-semibold);
 
 	/* Same names as the tokens; `rounded-full` is radius.pill. */
 	--radius-xs: var(--token-radius-xs);
