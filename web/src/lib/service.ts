@@ -13,6 +13,8 @@ type Wear = components['schemas']['Wear'];
 export interface Done {
 	message: string;
 	undo?: () => Promise<unknown>;
+	/** The part that took the place of the old one. */
+	part?: string;
 }
 
 /** A chip on the service sheet: a service kind, or a measurement on its own. */
@@ -154,12 +156,12 @@ export function stockFor(part: Pick<Component, 'id' | 'type'>, parts: Component[
 		.sort((a, b) => a.usage.distance - b.usage.distance);
 }
 
-// Pushing a rule back ("Checked, still ok").
+// Pushing a rule back.
 
 type Interval = components['schemas']['Interval'];
 
 export interface Preset {
-	/** "+250 km", "+2 weeks" */
+	/** "250 km", "2 weeks" */
 	label: string;
 	/** In the rule's push-back unit: metres, seconds or days. */
 	amount: number;
@@ -226,18 +228,18 @@ export function deferralPresets(rule: ServiceRule, units: UnitSystem): Preset[] 
 			const unit = units === 'imperial' ? 'mi' : 'km';
 			const factor = units === 'imperial' ? metresPerMile : 1000;
 			for (const n of [100, 250, 500]) {
-				presets.push({ label: `+${String(n)} ${unit}`, amount: Math.round(n * factor) });
+				presets.push({ label: `${String(n)} ${unit}`, amount: Math.round(n * factor) });
 			}
 			break;
 		}
 		case 'moving_time':
 			for (const n of [5, 10, 20]) {
-				presets.push({ label: `+${String(n)} h`, amount: n * 3600 });
+				presets.push({ label: `${String(n)} h`, amount: n * 3600 });
 			}
 			break;
 		case 'days':
 			for (const days of rule.kind === 'brake_bleed' ? [14, 30, 90] : [7, 14, 30]) {
-				presets.push({ label: `+${formatDays(days)}`, amount: days });
+				presets.push({ label: formatDays(days), amount: days });
 			}
 			break;
 	}
@@ -262,7 +264,7 @@ export function deferralBody(
 /**
  * When the rule falls due again after pushing it back by `amount`: an
  * overdue rule first catches up to now, like the API does.
- * `{ value: "Jan 1", detail: "in 14 days" }` or `{ value: "~250 km", detail: "from now" }`.
+ * `{ value: "Jan 1", detail: "in 14 days" }` or `{ value: "250 km", detail: "left" }`.
  */
 export function nextDue(
 	rule: ServiceRule,
@@ -274,11 +276,11 @@ export function nextDue(
 	switch (rule.push_back_unit) {
 		case 'distance': {
 			const left = Math.max(status.remaining_distance ?? 0, 0) + amount;
-			return { value: `~${formatDistance(left, units)}`, detail: 'left' };
+			return { value: formatDistance(left, units), detail: 'left' };
 		}
 		case 'moving_time': {
 			const left = Math.max(status.remaining_moving_time ?? 0, 0) + amount;
-			return { value: `~${String(Math.round(left / 3600))} h`, detail: 'left' };
+			return { value: `${String(Math.round(left / 3600))} h`, detail: 'left' };
 		}
 		case 'days': {
 			const dueBy =
@@ -294,7 +296,7 @@ export function nextDue(
 	}
 }
 
-/** Whether the "Checked, still ok" tab applies to a rule. */
+/** Whether the "Push back" tab applies to a rule. */
 export function canPushBack(rule: ServiceRule | undefined): rule is ServiceRule {
 	return rule !== undefined && rule.deferral !== 'measure_instead';
 }

@@ -15,7 +15,7 @@
 	bind:ref
 	data-slot="input-otp-slot"
 	class={cn(
-		'relative flex h-action flex-1 items-center justify-center rounded-lg border border-input text-title font-semibold outline-none aria-invalid:border-destructive data-[active=true]:outline-2 data-[active=true]:-outline-offset-1 data-[active=true]:outline-ring',
+		'relative flex h-action flex-1 items-center justify-center rounded-lg border border-transparent bg-card text-title font-semibold outline-none aria-invalid:border-destructive data-[active=true]:outline-2 data-[active=true]:-outline-offset-1 data-[active=true]:outline-ring',
 		className
 	)}
 	{...restProps}

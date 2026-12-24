@@ -22,7 +22,7 @@ test('the menu counts what is due, follows a service and stays closed', async ({
 
 	// The count goes as soon as the service is logged, without a reload.
 	await page.goto(`/parts/${chain.id}/service`);
-	await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Log lube' }).click();
 	await expect(page.getByText('Logged lube')).toBeVisible();
 	await expect(menu.getByRole('link', { name: bike.name, exact: true })).toBeVisible();
 

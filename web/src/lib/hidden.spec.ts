@@ -11,6 +11,7 @@ const answer = (status: number) => () =>
 describe('settle', () => {
 	beforeEach(() => {
 		toasts.current = null;
+		hiddenRides.ids = [];
 		refreshAll.mockClear();
 		hide(hiddenRides, 'a');
 	});
@@ -18,7 +19,8 @@ describe('settle', () => {
 	it.each([204, 404])('is quiet when the ride is gone (%i)', async (status) => {
 		await settle(hiddenRides, 'a', answer(status), 'Not deleted');
 		expect(toasts.current).toBeNull();
-		expect(hiddenRides.ids).toEqual([]);
+		// Pages of a list that are already here still have it.
+		expect(hiddenRides.ids).toEqual(['a']);
 		expect(refreshAll).toHaveBeenCalledOnce();
 	});
 

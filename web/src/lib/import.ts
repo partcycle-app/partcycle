@@ -12,22 +12,47 @@ function count(n: number, one: string, many: string): string {
 	return `${String(n)} ${n === 1 ? one : many}`;
 }
 
-/** "3 rides added · 1 duplicate skipped · 1 to resolve · 1 file failed" */
-export function reportLine(report: ImportReport | StravaImportResult): string {
-	const parts = [count(report.created, 'ride added', 'rides added')];
+/** One row of "Last import": what happened to a number of rides. */
+export interface ReportRow {
+	kind: 'added' | 'there' | 'other' | 'failed';
+	title: string;
+	note: string;
+}
+
+/**
+ * What an import did, only what happened; `from` names what was imported
+ * ("5 files"). Rides to resolve are not in it, they need a link.
+ */
+export function reportRows(report: ImportReport | StravaImportResult, from: string): ReportRow[] {
+	const rows: ReportRow[] = [
+		{
+			kind: 'added',
+			title: count(report.created, 'ride added', 'rides added'),
+			note: `From ${from}`
+		}
+	];
 	if (report.duplicates > 0) {
-		parts.push(count(report.duplicates, 'duplicate skipped', 'duplicates skipped'));
-	}
-	if (report.conflicts > 0) {
-		parts.push(`${String(report.conflicts)} to resolve`);
+		rows.push({
+			kind: 'there',
+			title: count(report.duplicates, 'ride already there', 'rides already there'),
+			note: 'Skipped'
+		});
 	}
 	if ('skipped' in report && report.skipped > 0) {
-		parts.push(count(report.skipped, 'not a ride', 'not rides'));
+		rows.push({
+			kind: 'other',
+			title: count(report.skipped, 'other activity', 'other activities'),
+			note: 'Not a ride, left out'
+		});
 	}
 	if ('failed' in report && report.failed > 0) {
-		parts.push(count(report.failed, 'file failed', 'files failed'));
+		rows.push({
+			kind: 'failed',
+			title: count(report.failed, 'file not imported', 'files not imported'),
+			note: failedFiles(report).join('\n')
+		});
 	}
-	return parts.join(' · ');
+	return rows;
 }
 
 const fileErrors: Record<components['schemas']['FileCode'], string> = {
@@ -40,7 +65,7 @@ const fileErrors: Record<components['schemas']['FileCode'], string> = {
 };
 
 /** "morning.fit: could not be read", one per file that failed. */
-export function failedFiles(report: ImportReport): string[] {
+function failedFiles(report: ImportReport): string[] {
 	return report.results
 		.filter((r) => r.outcome === 'failed')
 		.map(

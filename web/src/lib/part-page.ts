@@ -114,7 +114,9 @@ export async function loadPartView(
 		part: part.data,
 		children: buildSubtree(part.data.id, parts, rules, units, now),
 		bike: bike === null ? null : { id: bike.id, name: bike.name },
-		rules: rules.filter((r) => r.component_id === id),
+		// Nothing comes up on a retired part any more.
+		rules:
+			(part.data.retired_at ?? null) === null ? rules.filter((r) => r.component_id === id) : [],
 		history: buildHistory(services, measurements, mounts, nameOf, now)
 	};
 }

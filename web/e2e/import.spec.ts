@@ -15,17 +15,18 @@ test('imports ride files and skips them the second time', async ({ page, user })
 	}));
 
 	await page.goto('/rides');
-	await page.getByRole('main').getByRole('link', { name: 'Import' }).click();
-	await expect(page.getByRole('heading', { name: 'Import' })).toBeVisible();
+	await page.getByRole('main').getByRole('link', { name: 'Import rides' }).click();
+	await expect(page.getByRole('heading', { name: 'Import', exact: true })).toBeVisible();
 	await expect(page.getByLabel('Rides go to')).toHaveValue('default');
 
 	await page.locator('#ride-files').setInputFiles(files);
 	const last = page.getByRole('region', { name: 'Last import' });
-	await expect(last).toContainText('File upload · 2 files');
+	await expect(last).toContainText('From 2 files');
 	await expect(last).toContainText('2 rides added');
 
 	await page.locator('#ride-files').setInputFiles(files);
-	await expect(last).toContainText('0 rides added · 2 duplicates skipped');
+	await expect(last).toContainText('0 rides added');
+	await expect(last).toContainText('2 rides already there');
 
 	const rides = ok(await user.api.GET('/v1/activities')).items;
 	expect(rides).toHaveLength(2);
@@ -63,7 +64,7 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 
 	// The import is used up: coming back shows no pending export.
 	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Import' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Import', exact: true })).toBeVisible();
 	await expect(page.getByRole('region', { name: /Strava export: / })).toHaveCount(0);
 
 	const bikes = ok(await user.api.GET('/v1/bikes', { params: { query: { status: 'all' } } })).items;
@@ -73,4 +74,19 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 			['Old MTB', false]
 		])
 	);
+});
+
+test('takes files dropped anywhere on the page', async ({ page, user }) => {
+	await bikeWithChain(user.api);
+	const gpx = gpxRide({ name: 'Morning loop', start: hoursAgo(6), minutes: 60, kmh: 24 });
+	await page.goto('/rides/import');
+	await expect(page.getByRole('heading', { name: 'Import', exact: true })).toBeVisible();
+
+	const files = await page.evaluateHandle((content) => {
+		const transfer = new DataTransfer();
+		transfer.items.add(new File([content], 'morning.gpx', { type: 'application/gpx+xml' }));
+		return transfer;
+	}, gpx);
+	await page.getByRole('main').dispatchEvent('drop', { dataTransfer: files });
+	await expect(page.getByRole('region', { name: 'Last import' })).toContainText('1 ride added');
 });

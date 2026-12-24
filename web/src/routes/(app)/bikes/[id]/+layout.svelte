@@ -2,8 +2,13 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { CaretLeftIcon } from 'phosphor-svelte';
+	import { ArchiveIcon, PencilSimpleIcon, PlusIcon } from 'phosphor-svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
+	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
+	import PartSearch from '#lib/components/bike/part-search.svelte';
+	import { ComingSoonButton, ComingSoonMenu } from '#lib/components/coming-soon/index.js';
 	import { formatDistance, formatHours } from '#lib/format.js';
+	import { setPartSearch } from '#lib/part-search.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 
@@ -11,84 +16,104 @@
 
 	const bike = $derived(data.bike);
 	const units = $derived(data.user.unit_system);
-	const model = $derived(
-		[[bike.brand, bike.model].filter(Boolean).join(' '), bike.is_default ? 'default bike' : '']
-			.filter(Boolean)
-			.join(' · ')
-	);
-	const [distance, distanceUnit] = $derived(formatDistance(bike.usage.distance, units).split(' '));
-
-	const [hours, hoursUnit] = $derived(formatHours(bike.usage.moving_time).split(' '));
-	const figure = 'font-mono font-semibold text-foreground tabular-nums';
-
-	// Wide screens show the whole log on the overview, so they need no Log tab.
-	const wide = new MediaQuery('min-width: 80rem');
-	const logHref = $derived(resolve('/(app)/bikes/[id]/log', { id: bike.id }));
-	const tabs = $derived(
+	const note = $derived(
 		[
-			{ label: 'Overview', href: resolve('/(app)/bikes/[id]', { id: bike.id }) },
-			{ label: 'Log', href: logHref },
-			{ label: 'Rides', href: resolve('/(app)/bikes/[id]/rides', { id: bike.id }) }
-		].filter((tab) => !wide.current || tab.href !== logHref || page.url.pathname === logHref)
+			[bike.brand, bike.model].filter(Boolean).join(' '),
+			formatDistance(bike.usage.distance, units),
+			`${formatHours(bike.usage.moving_time)} moving`,
+			bike.is_default ? 'default bike' : ''
+		]
+			.filter(Boolean)
+			.join(', ')
 	);
+
+	// Below the menu's width the drawing stays above all three tabs.
+	const menu = new MediaQuery('min-width: 64rem');
+	// Wide screens have it all in one row, and a table of parts to search.
+	const wide = new MediaQuery('min-width: 80rem');
+	const inParts = $derived(page.route.id === '/(app)/bikes/[id]');
+	const search = $state({ query: '' });
+	setPartSearch(search);
+
+	const tabs = $derived([
+		{ label: 'Parts', href: resolve('/(app)/bikes/[id]', { id: bike.id }) },
+		{ label: 'Log', href: resolve('/(app)/bikes/[id]/log', { id: bike.id }) },
+		{ label: 'Rides', href: resolve('/(app)/bikes/[id]/rides', { id: bike.id }) }
+	]);
 </script>
 
-<!-- The overview spreads out on wide screens: tree, drawing and part side by side. -->
-<main
-	class={cn(
-		'mx-auto flex max-w-3xl flex-col gap-3.5 px-5 pt-11 pb-6 lg:max-w-6xl lg:pt-6',
-		page.route.id === '/(app)/bikes/[id]' && 'xl:max-w-[100rem] xl:px-8'
-	)}
->
-	<!-- From lg the menu shows the bikes under Garage, so it needs no way back. -->
-	<a
-		href={resolve('/(app)')}
-		class="-ml-1 flex min-h-8 items-center gap-0.5 self-start text-link hover:underline lg:hidden"
+{#snippet nav()}
+	<nav
+		aria-label="Bike"
+		class="flex gap-segment lg:self-start xl:self-center"
+		data-sveltekit-noscroll
 	>
-		<CaretLeftIcon size={18} aria-hidden="true" />Garage
-	</a>
-	<header class="flex items-start justify-between gap-4">
-		<div class="min-w-0">
-			<h1 class="truncate text-heading font-heading tracking-tight">{bike.name}</h1>
-			{#if model}
-				<p class="truncate text-muted-foreground lg:hidden">{model}</p>
-			{/if}
-			<!-- Wide screens: the corner is far from the name and sits above the selected part. -->
-			<p class="hidden text-muted-foreground lg:block">
-				{model ? `${model} · ` : ''}<b class={figure}>{distance}</b>
-				{distanceUnit} · <b class={figure}>{hours}</b>
-				{hoursUnit} moving
-			</p>
-		</div>
-		<dl class="flex flex-none gap-4 text-right lg:hidden">
-			<div class="flex flex-col-reverse">
-				<dt class="text-small text-muted-foreground">{distanceUnit}</dt>
-				<dd class="font-mono text-lead font-bold tabular-nums">{distance}</dd>
-			</div>
-			<div class="flex flex-col-reverse">
-				<dt class="text-small text-muted-foreground">moving</dt>
-				<dd class="font-mono text-lead font-bold tabular-nums">
-					{formatHours(bike.usage.moving_time)}
-				</dd>
-			</div>
-		</dl>
-	</header>
-
-	<nav aria-label="Bike" class="flex border-b-[1.5px]">
 		{#each tabs as tab (tab.href)}
-			{@const active = page.url.pathname === tab.href}
+			{const active = $derived(page.url.pathname === tab.href)}
 			<a
 				href={tab.href}
 				aria-current={active ? 'page' : undefined}
 				class={cn(
-					'-mb-[1.5px] flex min-h-11 flex-1 items-center justify-center border-b-[3px] border-transparent text-muted-foreground hover:text-foreground lg:flex-none lg:px-6',
-					active && 'border-brand font-bold text-foreground'
+					'flex h-touch flex-1 items-center justify-center rounded-sm bg-raised font-medium first:rounded-l-full last:rounded-r-full hover:bg-selected lg:px-7 xl:px-5 desktop:h-dense desktop:text-small',
+					active && 'rounded-full bg-foreground font-semibold text-background hover:bg-foreground'
 				)}
 			>
 				{tab.label}
 			</a>
 		{/each}
 	</nav>
+{/snippet}
+
+<!--
+	Wide screens use the whole width for the parts; the pane at the right edge
+	keeps its own room as long as it is open.
+-->
+<main
+	class={cn(
+		'mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 lg:max-w-6xl lg:px-7 lg:pt-5 desktop:text-small',
+		wide.current &&
+			inParts &&
+			'gap-4 has-data-pane:pr-93 lg:mx-0 lg:max-w-440 2xl:has-data-pane:pr-105'
+	)}
+>
+	{#if wide.current}
+		<header class="flex min-h-12 flex-wrap items-center gap-x-5 gap-y-2">
+			<h1 class="text-heading leading-tight font-semibold tracking-tight wrap-anywhere">
+				{bike.name}
+			</h1>
+			<p class="text-muted-foreground" title={note}>{formatDistance(bike.usage.distance, units)}</p>
+			{@render nav()}
+			{#if inParts}
+				<div class="ml-auto max-w-60 min-w-40 flex-1"><PartSearch bind:value={search.query} /></div>
+				<ComingSoonButton icon={PlusIcon} label="Add part" />
+			{/if}
+		</header>
+	{:else}
+		<PageHeader
+			title={bike.name}
+			back={{ href: resolve('/(app)'), label: 'Garage', phone: true }}
+			{note}
+		>
+			{#snippet actions()}
+				<ComingSoonMenu
+					label={bike.name}
+					items={[
+						{ icon: PencilSimpleIcon, label: 'Edit bike' },
+						{ icon: ArchiveIcon, label: 'Retire bike' }
+					]}
+				/>
+			{/snippet}
+		</PageHeader>
+	{/if}
+
+	{#if !menu.current}
+		<div class="mx-auto w-full max-w-67.5">
+			<!-- Bikes without a type yet get the gravel outline. -->
+			<BikeDrawing drawing={bike.bike_type ?? 'gravel'} parts={data.overview.drawn} />
+		</div>
+	{/if}
+
+	{#if !wide.current}{@render nav()}{/if}
 
 	{@render children()}
 </main>

@@ -1,35 +1,47 @@
 <!--
-  Part tree of the bike overview: groups (Drivetrain, Rear wheel, …) that open
-  and close, part rows that open the part page, and a row menu as shortcut.
+  Parts of a bike in groups (Drivetrain, Rear wheel, …) that open and close. A
+  closed group shows the part that comes up first; a row opens the part page.
 -->
 <script lang="ts">
-	import { CaretDownIcon, CaretRightIcon } from 'phosphor-svelte';
-	import type { GroupKey, PartGroup, TreeTarget } from '#lib/bike.js';
-	import { StatusChip } from '#lib/components/status/index.js';
+	import type { Snippet } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { CaretDownIcon, CaretUpIcon, PlusIcon } from 'phosphor-svelte';
+	import type { FreeSlot, GroupKey, PartGroup } from '#lib/bike.js';
+	import { PartIcon, type IconFor } from '#lib/components/part-icon/index.js';
+	import { RemainingValue } from '#lib/components/status/index.js';
 	import PartRow from './part-row.svelte';
-	import { cn } from '#lib/utils.js';
 	import type { SvelteSet } from 'svelte/reactivity';
 
 	let {
 		groups,
-		open,
-		selected = null,
-		hovered = null,
-		onselect,
-		onhover
+		first,
+		open
 	}: {
 		groups: PartGroup[];
+		/** The first segment, e.g. the due card. */
+		first?: Snippet;
 		/** Keys of the groups that are open. */
 		open: SvelteSet<GroupKey>;
-		/** Part shown in the detail panel (wide screens). */
-		selected?: string | null;
-		/** Part under the pointer in the drawing; a closed group lights up for it. */
-		hovered?: TreeTarget | null;
-		/** Clicking a row selects it instead of opening its page. */
-		onselect?: (id: string) => void;
-		/** Pointer or focus on a group header or row, `null` when it leaves. */
-		onhover?: (target: TreeTarget | null) => void;
 	} = $props();
+
+	const groupIcons: Record<GroupKey, IconFor> = {
+		drivetrain: 'cassette',
+		rear_wheel: 'rear_wheel',
+		front_wheel: 'front_wheel',
+		brakes: 'pads',
+		suspension: 'fork',
+		cockpit: 'cockpit',
+		frame: 'bike'
+	};
+
+	function add(free: FreeSlot): string {
+		const search = new URLSearchParams({
+			type: free.type,
+			parent: free.parent,
+			slot: free.slot
+		});
+		return `${resolve('/(app)/parts/new')}?${search.toString()}`;
+	}
 
 	function toggle(key: GroupKey): void {
 		if (open.has(key)) {
@@ -40,59 +52,65 @@
 	}
 </script>
 
-<div class="flex flex-col">
+<div class="segments">
+	{@render first?.()}
 	{#each groups as group (group.key)}
-		{@const expanded = open.has(group.key)}
-		<div
-			id={`group-${group.key}`}
-			class={cn(
-				'flex scroll-mt-4 items-center gap-1 rounded-lg border-b border-b-border',
-				!expanded && hovered?.group === group.key && 'bg-accent'
-			)}
+		{const expanded = $derived(open.has(group.key))}
+		<button
+			type="button"
+			aria-expanded={expanded}
+			aria-controls={`parts-${group.key}`}
+			onclick={() => {
+				toggle(group.key);
+			}}
+			class="flex items-center gap-3.5 px-4 py-2.5 text-left hover:bg-raised"
 		>
-			<button
-				type="button"
-				aria-expanded={expanded}
-				aria-controls={`parts-${group.key}`}
-				onclick={() => {
-					toggle(group.key);
-				}}
-				onmouseenter={() => onhover?.({ group: group.key })}
-				onmouseleave={() => onhover?.(null)}
-				onfocus={() => onhover?.({ group: group.key })}
-				onblur={() => onhover?.(null)}
-				class="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 pl-1 text-left"
-			>
-				{#if expanded}
-					<CaretDownIcon size={20} aria-hidden="true" />
-				{:else}
-					<CaretRightIcon size={20} aria-hidden="true" />
+			<PartIcon type={groupIcons[group.key]} />
+			<span class="min-w-0 flex-1">
+				<span class="block font-medium">{group.label}</span>
+				{#if !expanded}
+					<span class="line-clamp-2 text-small text-muted-foreground">{group.summary}</span>
 				{/if}
-				<span class="min-w-0 flex-1 truncate">
-					<b class="font-semibold">{group.label}</b>
-					<span class="text-muted-foreground">· {group.summary}</span>
-				</span>
-				<StatusChip
-					status={group.status}
-					label={group.status === 'due' ? `${String(group.due)} due` : `${String(group.soon)} soon`}
-					class="mr-3"
-				/>
-			</button>
-		</div>
+			</span>
+			{#if expanded}
+				<span class="flex-none text-small text-muted-foreground">{group.count}</span>
+				<CaretUpIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+			{:else}
+				{#if group.value !== null}
+					<RemainingValue status={group.status} value={group.value} left={group.left} />
+				{/if}
+				<CaretDownIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+			{/if}
+		</button>
 		{#if expanded}
-			<ul id={`parts-${group.key}`} class="ml-3.25 border-l-2 pl-3">
+			<!-- One segment of its own, so the last row gets the round corners of the list. -->
+			<ul
+				id={`parts-${group.key}`}
+				class="grid grid-cols-[minmax(0,1fr)] gap-segment overflow-hidden bg-transparent!"
+			>
 				{#each group.rows as row (row.id)}
-					<PartRow
-						{row}
-						selected={selected === row.id}
-						hovered={hovered?.part === row.id}
-						{onselect}
-						onhover={onhover === undefined
-							? undefined
-							: (inside) => {
-									onhover(inside ? { part: row.id, group: group.key } : null);
-								}}
-					/>
+					<PartRow {row} />
+				{/each}
+				{#each group.free as free (`${free.parent}:${free.slot}`)}
+					<li class="flex min-h-row-dense items-center rounded-xs bg-panel">
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- add() resolve()s the path -->
+						<a
+							href={add(free)}
+							class="flex min-w-0 flex-1 items-center gap-3 self-stretch py-1.5 pr-4 pl-13.5 -outline-offset-2 hover:bg-raised"
+						>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							<span class="min-w-0 flex-1">
+								<span class="block leading-snug font-medium">{free.label}</span>
+								<span class="block text-small text-muted-foreground">
+									{free.slot === 'fork'
+										? 'Nothing mounted, holds the front wheel'
+										: 'Nothing mounted'}
+								</span>
+							</span>
+							<PlusIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+							<span class="text-small font-semibold">Add</span>
+						</a>
+					</li>
 				{/each}
 			</ul>
 		{/if}

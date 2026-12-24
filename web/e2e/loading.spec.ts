@@ -65,7 +65,7 @@ test('a button that saves cannot be pressed twice', async ({ page, user }) => {
 		}
 	});
 	const release = await hold(page, '**/v1/services', 'POST');
-	const save = page.getByRole('dialog').getByRole('button', { name: 'Save' });
+	const save = page.getByRole('dialog').getByRole('button', { name: /^Log / });
 	await save.click();
 	await expect(save).toHaveAttribute('aria-busy', 'true');
 	await expect(save.locator('[data-ring]')).toBeVisible();

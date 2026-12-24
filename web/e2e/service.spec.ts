@@ -3,7 +3,8 @@ import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('a due service shows up in the garage and is logged from the sheet', async ({
 	page,
-	user
+	user,
+	isMobile
 }) => {
 	const { bike, chain, builtAt } = await bikeWithChain(user.api);
 	const rule = ok(
@@ -19,19 +20,24 @@ test('a due service shows up in the garage and is logged from the sheet', async 
 	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
 
 	await page.goto('/');
-	const attention = page.getByRole('region', { name: /Needs attention/ });
-	await expect(attention).toContainText('Lube Chain A');
-	await expect(attention).toContainText(bike.name);
+	if (isMobile) {
+		const attention = page.getByRole('region', { name: /Needs attention/ });
+		await expect(attention).toContainText('Lube Chain A');
+		await expect(attention).toContainText(bike.name);
+		await attention.getByRole('link', { name: /Lube Chain A/ }).click();
+	} else {
+		const row = page.getByRole('table').getByRole('row', { name: /Chain A/ });
+		await expect(row).toContainText(bike.name);
+		await row.getByRole('button', { name: 'Log service for Chain A' }).click();
+	}
 
-	await attention.getByRole('link', { name: /Lube Chain A/ }).click();
-	await expect(page.getByRole('heading', { name: chain.name })).toBeVisible();
-	await page.getByRole('link', { name: 'Service', exact: true }).click();
-
-	const sheet = page.getByRole('dialog');
+	// A sheet on phones, the pane next to the table on wide screens.
+	const sheet = page.getByRole(isMobile ? 'dialog' : 'complementary');
 	await expect(sheet).toBeVisible();
 	// The due kind is preselected.
 	await expect(sheet.getByRole('radio', { name: 'Lube' })).toBeChecked();
-	await sheet.getByRole('button', { name: 'Save' }).click();
+	await sheet.getByLabel('Note').fill('Dripping wet');
+	await sheet.getByRole('button', { name: 'Log lube' }).click();
 	await expect(page.getByText('Logged lube')).toBeVisible();
 
 	const state = ok(
@@ -39,10 +45,16 @@ test('a due service shows up in the garage and is logged from the sheet', async 
 	);
 	expect(state.status.due).toBe(false);
 	expect(state.status.last_service_id).not.toBeNull();
+	const service = ok(
+		await user.api.GET('/v1/services/{id}', {
+			params: { path: { id: state.status.last_service_id ?? '' } }
+		})
+	);
+	expect(service.notes).toBe('Dripping wet');
 
 	await page.goto('/');
 	await expect(
-		page.getByRole('main').getByRole('link', { name: new RegExp(bike.name) })
+		page.getByRole('main').getByRole('link', { name: new RegExp(`^${bike.name}`) })
 	).toBeVisible();
 	await expect(page.getByRole('region', { name: /Needs attention/ })).toHaveCount(0);
 });

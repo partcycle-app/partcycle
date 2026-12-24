@@ -14,8 +14,7 @@ Flutter are generated from them; never hard-code a colour or size in a component
 | `../icons/*.svg`    | Our own part icons                                      |
 
 The app follows the device setting (`prefers-color-scheme`); both modes are
-first-class. The web app is still moving to this design, see
-[Moving the web app over](#moving-the-web-app-over).
+first-class.
 
 ## Character
 
@@ -153,7 +152,7 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   is no More.
 - **Main column**: a sortable table with a heading per group. It answers "what is
   next" without a click.
-- **Detail pane**: 392 px, resizable. Clicking a row fills it. Log service, swap
+- **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
   and unmount happen in the pane, so the table stays visible; no dialogs.
 - **Hover** shows row actions (log service, swap, more). The same actions are in
   the row menu and the pane, so they never depend on hover.
@@ -246,6 +245,16 @@ screen in `web/src/app.html`.
 - **Push back**: presets in the unit of the rule, with the new due point.
 - **Choosing between rides** that overlap: pick the one to keep, then a toast with
   Undo.
+- **Ride**: its numbers, its bike, and what it did to the parts, as things stood
+  right after it. A row says the job, what was left before ("Wax, was 28 km") and
+  what was left after; a job done since is named ("Waxed Nov 20"). What was due or
+  soon shows, at least three parts; the rest and the parts that do not count the
+  ride are folded. Wide screens show rides as a table with the ride in the pane.
+- **Not available yet**: a function that is designed but does not work yet stays in
+  its place, in `muted` with a neutral "Coming soon" badge. A button without room for
+  the badge is dimmed; pressing it says so in a toast, and a mouse gets a tooltip.
+  Never amber, and never the short "soon", which is a status. In the web app:
+  `web/src/lib/components/coming-soon/`.
 - **Bike page**: Parts, Log and Rides. Groups with something due or soon come first
   and start open.
 
@@ -256,16 +265,11 @@ is 4.73:1 (`status.soon.fg` on `selected`, light). `border-strong` and `gauge`
 reach at least 3:1. `border`, and an amber bar on `track` in light mode, do not:
 neither may be the only sign of anything.
 
-## Moving the web app over
-
-`web/src/routes/layout.css` has a block marked _Legacy_ that keeps the previous
-names working (`brand`, `link`, `status-ok`, `font-mono`, …), so screens can move
-one at a time. New code must not use them. The last screen to move deletes the block.
-
-### Ideas, not decided
+## Ideas, not decided
 
 The design boards show a few things the app can't do yet. They are ideas, not
-requirements; build them only once they are agreed:
+requirements; build them only once they are agreed. "Decide per ride" and the
+comparison are already in the app, marked "Coming soon":
 
 - matching the bikes of a Strava export while the import is still running
 - "Decide per ride" for imported rides without a bike

@@ -1,147 +1,56 @@
-<!--
-  One part in a tree: status, name and what needs doing, the row menu as shortcut.
-  With `onselect` (the wide bike page) a click selects the part instead of
-  opening its page; the link stays for a new tab.
--->
+<!-- One part in a list: name, what it is or needs, what is left. It opens the part page. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import {
-		ArrowRightIcon,
-		ArrowsLeftRightIcon,
-		DotsThreeIcon,
-		MinusCircleIcon,
-		WrenchIcon
-	} from 'phosphor-svelte';
+	import { CaretRightIcon } from 'phosphor-svelte';
 	import type { PartRow } from '#lib/bike.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
-	import { StatusChip } from '#lib/components/status/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { cn } from '#lib/utils.js';
+	import { RemainingValue } from '#lib/components/status/index.js';
+	import { cn, onPlainClick } from '#lib/utils.js';
 
 	let {
 		row,
-		class: className,
-		selected = false,
-		hovered = false,
-		onselect,
-		onhover
+		icon = false,
+		depth = 0,
+		onselect
 	}: {
 		row: PartRow;
-		class?: string;
-		/** Shown in the detail panel. */
-		selected?: boolean;
-		/** Its marker on the drawing is under the pointer. */
-		hovered?: boolean;
+		/** With its icon, where no group header above has one. */
+		icon?: boolean;
+		/** Mounted on the part above it: one step further in. */
+		depth?: number;
+		/** Selects the part in place instead of opening its page. */
 		onselect?: (id: string) => void;
-		/** Pointer or focus entered (`true`) or left (`false`) the row. */
-		onhover?: (inside: boolean) => void;
 	} = $props();
 
-	function choose(event: MouseEvent): void {
-		// Ctrl, Cmd and middle clicks still open the page in a new tab.
-		if (onselect === undefined || event.metaKey || event.ctrlKey || event.shiftKey) {
-			return;
-		}
-		event.preventDefault();
-		onselect(row.id);
-	}
+	// The bike itself has no part page; its row logs the service right away.
+	const href = $derived(
+		row.isBike
+			? resolve('/(app)/parts/[id]/[action=action]', { id: row.id, action: 'service' })
+			: resolve('/(app)/parts/[id]', { id: row.id })
+	);
 </script>
 
-<li
-	class={cn(
-		'relative flex items-center gap-3 border-b py-1',
-		hovered && 'bg-accent ring-1 ring-border-strong ring-inset',
-		selected && 'bg-selected',
-		className
-	)}
-	onmouseenter={() => onhover?.(true)}
-	onmouseleave={() => onhover?.(false)}
-	onfocusin={() => onhover?.(true)}
-	onfocusout={() => onhover?.(false)}
->
-	{#if selected}
-		<span aria-hidden="true" class="absolute inset-y-1 -left-px w-[3px] rounded-full bg-brand"
-		></span>
-	{/if}
-	<PartIcon type={row.type} class="mx-1.5" />
-	{#if row.isBike}
-		<div class="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
-			<p class="truncate font-semibold">{row.name}</p>
-			<p class="truncate text-small text-muted-foreground">{row.detail}</p>
-		</div>
-	{:else}
-		<a
-			href={resolve('/(app)/parts/[id]', { id: row.id })}
-			aria-current={selected ? 'true' : undefined}
-			onclick={choose}
-			class={cn(
-				'flex min-h-11 min-w-0 flex-1 flex-col justify-center',
-				onselect === undefined && 'hover:underline'
-			)}
-		>
-			<span class="truncate font-semibold">{row.name}</span>
-			<span class="truncate text-small text-muted-foreground">{row.detail}</span>
-		</a>
-	{/if}
-	<StatusChip status={row.status} />
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger
-			aria-label={`Actions: ${row.name}`}
-			class="flex size-touch flex-none items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-selected data-[state=open]:text-foreground desktop:size-dense desktop:rounded-md"
-		>
-			<DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end">
-			{#if row.serviceable}
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a
-							{...props}
-							href={resolve('/(app)/parts/[id]/[action=action]', {
-								id: row.id,
-								action: 'service'
-							})}
-						>
-							<WrenchIcon aria-hidden="true" />Log service
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-			{/if}
-			{#if !row.isBike}
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a
-							{...props}
-							href={resolve('/(app)/parts/[id]/[action=action]', {
-								id: row.id,
-								action: 'swap'
-							})}
-						>
-							<ArrowsLeftRightIcon aria-hidden="true" />Swap part
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a
-							{...props}
-							href={resolve('/(app)/parts/[id]/[action=action]', {
-								id: row.id,
-								action: 'unmount'
-							})}
-						>
-							<MinusCircleIcon aria-hidden="true" />Unmount
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a {...props} href={resolve('/(app)/parts/[id]', { id: row.id })}>
-							<ArrowRightIcon aria-hidden="true" />Open part
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-			{/if}
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+<li class="flex min-h-row-dense items-center rounded-xs bg-panel">
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- both paths are resolve()d above -->
+	<a
+		{href}
+		onclick={onselect &&
+			onPlainClick(() => {
+				onselect(row.id);
+			})}
+		class={cn(
+			'flex min-w-0 flex-1 items-center gap-3 self-stretch py-1.5 pr-4 pl-13.5 -outline-offset-2 hover:bg-raised',
+			icon && 'gap-3.5 pl-4',
+			depth > 0 && 'pl-13.5'
+		)}
+	>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{#if icon}<PartIcon type={row.type} />{/if}
+		<span class="min-w-0 flex-1">
+			<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">{row.name}</span>
+			<span class="block text-small text-muted-foreground">{row.note}</span>
+		</span>
+		<RemainingValue status={row.status} value={row.value} left={row.left} />
+		<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+	</a>
 </li>

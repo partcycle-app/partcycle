@@ -1,25 +1,24 @@
 import { api } from '#lib/api/client.js';
-import { allPages } from '#lib/api/pages.js';
-import { buildOverview, logPageSize } from '#lib/bike.js';
 import { logEntry } from '#lib/part.js';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params, parent }) => {
-	const [{ bike, user }, rules, log] = await Promise.all([
-		parent(),
-		// All of the user's rules: a handful per part, and one request instead of one per part.
-		allPages(() => api.GET('/v1/service-rules', { fetch })),
-		// The first page of the log, shown under the drawing on wide screens.
+export const load: PageLoad = async ({ fetch, params }) => {
+	// Next to the drawing where there is room. Both are a bonus here: without
+	// them the page still works.
+	const [log, rides] = await Promise.all([
 		api.GET('/v1/bikes/{id}/log', {
 			fetch,
-			params: { path: { id: params.id }, query: { limit: logPageSize } }
-		})
+			params: { path: { id: params.id }, query: { limit: 20 } }
+		}),
+		api.GET('/v1/activities', { fetch, params: { query: { bike_id: params.id, limit: 1 } } })
 	]);
 	const now = new Date();
+	const entries = log.data?.items ?? [];
+	const service = entries.find((entry) => entry.kind === 'service');
+	const ride = rides.data?.items[0];
 	return {
-		overview: buildOverview(bike, rules, user.unit_system, now),
-		// The log is a bonus here: without it the overview still works.
-		latest: (log.data?.items ?? []).map((entry) => logEntry(entry, params.id, now)),
-		logNext: log.data?.next_cursor ?? null
+		latest: entries.slice(0, 5).map((entry) => logEntry(entry, params.id, now)),
+		lastService: service === undefined ? null : new Date(service.at),
+		lastRide: ride === undefined ? null : { at: new Date(ride.started_at), distance: ride.distance }
 	};
 };

@@ -1,0 +1,111 @@
+import { expect, ok, test } from './support/fixtures.ts';
+import { bikeWithChain } from './support/seed.ts';
+
+const allParts = { params: { query: { limit: 200 } } };
+
+test('adds a chain to stock and mounts it from there', async ({ page, user, isMobile }) => {
+	const { bike, chain } = await bikeWithChain(user.api);
+	await page.goto('/parts');
+	const main = page.getByRole('main');
+	const form = isMobile ? main : page.getByRole('complementary');
+
+	if (isMobile) {
+		await main.getByRole('link', { name: 'Add part' }).click();
+		// The catalog knows what kind of part a model is.
+		await page.getByRole('searchbox', { name: 'Search brand or model' }).fill('kmc x12');
+		await main.getByRole('link', { name: /^KMC X12 Chain/ }).click();
+		await expect(form.getByLabel('Brand and model')).toHaveValue('KMC X12');
+	} else {
+		await main.getByRole('button', { name: 'Add part' }).click();
+		await expect(form.getByLabel('Kind of part')).toHaveValue('Chain');
+		await form.getByLabel('Brand and model').fill('kmc x12');
+	}
+	await form.getByLabel('Name', { exact: true }).fill('Chain C');
+	await form.getByLabel('Already ridden').fill('12');
+	await expect(form.getByRole('radio', { name: /Stock/ })).toBeChecked();
+	await expect(form.getByRole('radio', { name: /Grinder/ })).toBeVisible();
+	await form.getByRole('switch').first().click();
+	await form.getByRole('button', { name: 'Add to stock' }).click();
+	await expect(page.getByText('Chain C is in stock')).toBeVisible();
+
+	const added = ok(await user.api.GET('/v1/components', allParts)).items.find(
+		(part) => part.name === 'Chain C'
+	);
+	expect(added).toMatchObject({ brand: 'KMC', model: 'X12', initial_distance: 12_000 });
+	expect(added?.catalog_item_id).toBeTruthy();
+	const templates = ok(
+		await user.api.GET('/v1/service-rule-templates', {
+			params: { query: { component_type: 'chain' } }
+		})
+	).items;
+	const rules = ok(await user.api.GET('/v1/service-rules')).items;
+	expect(rules.length).toBe(templates.length - 1);
+
+	if (isMobile) {
+		await main.getByRole('link', { name: /Chain C/ }).click();
+		await main.getByRole('link', { name: 'Mount on a bike' }).click();
+	} else {
+		// The new part is selected; M mounts it.
+		await expect(form.getByRole('heading', { name: 'Chain C' })).toBeVisible();
+		await page.keyboard.press('m');
+	}
+	const sheet = page.getByRole(isMobile ? 'dialog' : 'complementary');
+	await expect(sheet.getByRole('radio', { name: /Grinder/ })).toBeChecked();
+	await sheet.getByRole('radio', { name: 'Retired' }).click();
+	await sheet.getByRole('button', { name: 'Mount on Grinder' }).click();
+	await expect(page.getByText('Chain C mounted on Grinder')).toBeVisible();
+
+	const mounted = ok(await user.api.GET('/v1/bikes/{id}', { params: { path: { id: bike.id } } }));
+	expect(mounted.components.map((part) => part.name)).toEqual(['Chain C']);
+	const old = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } }));
+	expect(old.retired_at).toBeTruthy();
+});
+
+test('fills a free spot and swaps in a new part without asking for the bike', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	const { bike } = await bikeWithChain(user.api);
+	ok(await user.api.POST('/v1/bikes', { body: { name: 'Other bike', bike_type: 'road' } }));
+	ok(await user.api.POST('/v1/components', { body: { name: 'Spare pads', type: 'pads' } }));
+	await page.goto(`/bikes/${bike.id}`);
+	const main = page.getByRole('main');
+	const form = isMobile ? main : page.getByRole('complementary');
+
+	if (isMobile) {
+		await main.getByRole('button', { name: /Brakes/ }).click();
+		await main.getByRole('link', { name: /Brake pads, front/ }).click();
+	} else {
+		await main.getByRole('button', { name: 'Add Brake pads, front' }).click();
+	}
+	// A spare from stock comes first; the bike is settled.
+	await expect(form.getByText('Grinder, front')).toBeVisible();
+	await expect(form.getByRole('radio', { name: /Spare pads/ })).toBeChecked();
+	await expect(form.getByRole('radio', { name: /Other bike|Grinder|Stock Mount/ })).toHaveCount(0);
+	await form.getByRole('button', { name: 'Mount on Grinder' }).click();
+	await expect(page.getByText('Spare pads mounted on Grinder')).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/bikes/${bike.id}`));
+
+	// Nothing in stock for the chain: the swap leads to a new one in its place.
+	if (isMobile) {
+		await main.getByRole('button', { name: /Drivetrain/ }).click();
+		await main.getByRole('link', { name: /Chain A/ }).click();
+		await main.getByRole('link', { name: 'Swap' }).click();
+		await page.getByRole('dialog').getByRole('link', { name: 'Add a new chain' }).click();
+	} else {
+		await main.getByRole('link', { name: 'Chain A' }).click();
+		await page.keyboard.press('s');
+		await form.getByRole('link', { name: 'Add a new chain' }).click();
+	}
+	await expect(form.getByText('Where does it go?')).toHaveCount(0);
+	await form.getByLabel('Name', { exact: true }).fill('Chain B');
+	await expect(form.getByText('Chain A goes to')).toBeVisible();
+	await form.getByRole('button', { name: 'Add to Grinder' }).click();
+	await expect(page.getByText('Chain B mounted on Grinder')).toBeVisible();
+
+	const now = ok(await user.api.GET('/v1/bikes/{id}', { params: { path: { id: bike.id } } }));
+	expect(now.components.map((part) => part.name).sort()).toEqual(['Chain B', 'Spare pads']);
+	const parts = ok(await user.api.GET('/v1/components', allParts)).items;
+	expect(parts.find((part) => part.name === 'Chain A')?.mount ?? null).toBeNull();
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { buildOverview, buildSubtree, findPart, partLabel, partsOf } from './bike';
+import { buildNextUp, buildOverview, buildSubtree, partLabel } from './bike';
 import { shapesOf, type BikeDrawing } from './components/bike/shapes';
 
 type BikeDetail = components['schemas']['BikeDetail'];
@@ -114,7 +114,7 @@ describe('buildOverview', () => {
 
 	it('sorts urgent rows first and describes them by their task', () => {
 		const rear = overview.groups.find((g) => g.key === 'rear_wheel');
-		expect(rear?.summary).toBe('DT 1800');
+		expect(rear?.count).toBe('4 parts');
 		expect(rear?.soon).toBe(2);
 		expect(rear?.rows.map((r) => r.name)).toEqual([
 			'Race King 45',
@@ -122,8 +122,27 @@ describe('buildOverview', () => {
 			'DT 1800',
 			'Hub bearing'
 		]);
-		expect(rear?.rows[0]?.detail).toBe('Replace · ~75 km left');
-		expect(rear?.rows[3]?.detail).toBe('Bearing, left · 7,310 km');
+		expect(rear?.rows[0]).toMatchObject({ note: 'Tire: replace', value: '75 km left' });
+		expect(rear?.rows[3]).toMatchObject({
+			note: 'Bearing, left',
+			value: '7,310 km ridden',
+			left: null
+		});
+	});
+
+	it('sums up a group by the part that comes up first', () => {
+		const [drivetrain, rear, front, brakes] = overview.groups;
+		expect(drivetrain).toMatchObject({ summary: 'Chain B, 2 parts', value: 'Due', left: 0 });
+		expect(rear).toMatchObject({ summary: 'Race King 45, 4 parts', value: '75 km left' });
+		expect(front).toMatchObject({ summary: 'DT 1800, 1 part', value: '400 km left' });
+		expect(brakes).toMatchObject({ summary: '1 part', value: null });
+	});
+
+	it('puts the most urgent due part on the due card', () => {
+		expect(overview.next?.task).toEqual({
+			title: 'Wax Chain B',
+			action: { label: 'Log wax', sheet: 'service', kind: 'wax' }
+		});
 	});
 
 	it('knows where the drawing shows each part', () => {
@@ -144,7 +163,7 @@ describe('buildOverview', () => {
 		const frame = overview.groups.find((g) => g.key === 'frame');
 		expect(frame?.rows).toMatchObject([{ name: 'Grail fork', serviceable: false }]);
 		const front = overview.groups.find((g) => g.key === 'front_wheel');
-		expect(front?.summary).toBe('DT 1800');
+		expect(front?.count).toBe('1 part');
 	});
 
 	it('shows rules on the bike itself in the frame group', () => {
@@ -157,6 +176,47 @@ describe('buildOverview', () => {
 		const frame = withBikeRule.groups[0];
 		expect(frame?.key).toBe('frame');
 		expect(frame?.rows[0]).toMatchObject({ name: 'Frame', isBike: true, status: 'due' });
+	});
+
+	it('offers the slots without a part, except wheel bearings', () => {
+		const slot = (
+			key: string,
+			type: ComponentType,
+			bikes: ('hardtail' | 'full_suspension')[] | null = null
+		) => ({
+			key,
+			component_type: type,
+			interface_kinds: [],
+			bike_types: bikes
+		});
+		const type = (key: ComponentType, slots: ReturnType<typeof slot>[]) => ({
+			key,
+			slots,
+			counted_activity_types: [],
+			service_kinds: [],
+			measure_alone: false,
+			serviceable: true,
+			subtype_overrides: []
+		});
+		const types = [
+			type('bike', [
+				slot('chain', 'chain'),
+				slot('pads_front', 'pads'),
+				slot('pads_rear', 'pads'),
+				slot('rear_shock', 'rear_shock', ['full_suspension'])
+			]),
+			type('rear_wheel', [
+				slot('tire', 'tire'),
+				slot('rotor', 'rotor'),
+				slot('bearing_right', 'bearing')
+			])
+		];
+		const { groups } = buildOverview({ ...bike, bike_type: 'gravel' }, [], 'metric', now, types);
+		expect(groups.flatMap((g) => g.free)).toEqual([
+			{ parent: 'rear', slot: 'rotor', type: 'rotor', label: 'Rotor' },
+			{ parent: 'bike', slot: 'pads_rear', type: 'pads', label: 'Brake pads, rear' }
+		]);
+		expect(groups.find((g) => g.key === 'rear_wheel')?.count).toBe('4 parts, 1 free');
 	});
 
 	it('groups fork and rear shock as suspension', () => {
@@ -219,17 +279,39 @@ describe('buildSubtree', () => {
 	});
 });
 
-describe('hover coupling between tree and drawing', () => {
-	const { groups } = buildOverview(bike, rules, 'metric', now);
-
-	it('finds where a part sits in the tree', () => {
-		expect(findPart(groups, 'tire')).toEqual({ group: 'rear_wheel', part: 'tire' });
-		expect(findPart(groups, 'nowhere')).toBeNull();
+describe('buildNextUp', () => {
+	const part = (id: string, type: ComponentType, parent: string | null) => ({
+		...node(id, type, id, type),
+		mount:
+			parent === null
+				? null
+				: { id: `m-${id}`, parent_id: parent, slot: type, mounted_at: '2026-01-01T00:00:00Z' }
 	});
+	const parts = [
+		part('chain', 'chain', 'bike'),
+		part('wheel', 'rear_wheel', 'bike'),
+		part('tire', 'tire', 'wheel'),
+		part('spare tire', 'tire', null),
+		part('spare chain', 'chain', null)
+	];
 
-	it('lights one part from its row and all of a group from its header', () => {
-		expect([...partsOf(groups, { group: 'rear_wheel', part: 'tire' })]).toEqual(['tire']);
-		expect([...partsOf(groups, { group: 'drivetrain' })].sort()).toEqual(['bb', 'chain']);
-		expect([...partsOf(groups, null)]).toEqual([]);
+	it('lists parts of all bikes by what comes up first, with spares for those to replace', () => {
+		const rows = buildNextUp(
+			[bike],
+			parts,
+			[
+				rule('1', 'chain', 'wax', 0.4),
+				rule('2', 'tire', 'replace', 0.9),
+				rule('3', 'bike', 'brake_bleed', 1.1),
+				rule('4', 'spare chain', 'wax', 0.2)
+			],
+			'metric',
+			now
+		);
+		expect(rows.map((r) => [r.name, r.bike, r.next, r.spares])).toEqual([
+			['Frame', 'Gravel', 'Bleed brakes', null],
+			['tire', 'Gravel', 'Replace', 1],
+			['chain', 'Gravel', 'Wax', null]
+		]);
 	});
 });

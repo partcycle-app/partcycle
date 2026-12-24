@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ArrowRightIcon, BicycleIcon } from 'phosphor-svelte';
+	import { EnvelopeSimpleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import { readPendingLogin, savePendingLogin } from '#lib/auth/pending.js';
 	import FormError from '#lib/components/app/form-error.svelte';
@@ -54,38 +54,38 @@
 	<title>Sign in</title>
 </svelte:head>
 
-<main class="mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-6 pt-30 pb-8">
-	<div
-		class="flex size-14 items-center justify-center rounded-xl border bg-background text-muted-foreground"
-	>
-		<BicycleIcon size={36} aria-hidden="true" />
-	</div>
-	<h1 class="text-heading leading-tight font-heading tracking-tight">
-		Track every part.<br />Know when it’s done.
-	</h1>
+<div>
+	<h1 class="sr-only text-title font-semibold lg:not-sr-only">Sign in</h1>
 	<p class="text-muted-foreground">Sign in with a code. No password.</p>
+</div>
 
-	<form class="flex flex-col gap-5" onsubmit={sendCode} novalidate>
-		<div class="flex flex-col gap-2">
-			<Label for="email">Email</Label>
-			<Input
-				id="email"
-				type="email"
-				autocomplete="email"
-				inputmode="email"
-				required
-				bind:value={email}
-				aria-invalid={error === null ? undefined : true}
-				aria-describedby={error === null ? undefined : 'email-error'}
-			/>
-			{#if error !== null}
-				<FormError id="email-error" message={error} />
-			{/if}
-		</div>
-		<Button type="submit" size="lg" loading={sending}>
-			Send code<ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
-		</Button>
-	</form>
+<form class="flex flex-col gap-3" onsubmit={sendCode} novalidate>
+	<Label for="email">Email</Label>
+	<div class="relative">
+		<EnvelopeSimpleIcon
+			size={20}
+			aria-hidden="true"
+			class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2"
+		/>
+		<Input
+			id="email"
+			type="email"
+			autocomplete="email"
+			inputmode="email"
+			required
+			placeholder="you@example.com"
+			class="pl-12"
+			bind:value={email}
+			aria-invalid={error === null ? undefined : true}
+			aria-describedby={error === null ? undefined : 'email-error'}
+		/>
+	</div>
+	{#if error !== null}
+		<FormError id="email-error" message={error} />
+	{/if}
+	<Button type="submit" size="lg" loading={sending}>Send code</Button>
+</form>
 
-	<p class="mt-auto text-center text-small text-muted-foreground">Open source · self-hostable</p>
-</main>
+<p class="mt-auto text-center text-small text-muted-foreground lg:mt-6 lg:text-left">
+	Open source. Host it yourself if you like.
+</p>
