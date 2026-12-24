@@ -1,0 +1,110 @@
+{#- The layout of every email. Mail apps know little CSS, so:
+    - tables for the layout, and all styles in the elements themselves,
+    - the style sheet only swaps the colours in dark mode, through classes,
+    - no images, no web fonts and nothing else to load.
+    The font is quoted nowhere, so it can go into style attributes. -#}
+{%- let font = "font-family:Google Sans Flex,Google Sans,Roboto,system-ui,-apple-system,Segoe UI,Arial,sans-serif;" -%}
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no">
+<meta name="x-apple-disable-message-reformatting">
+<title>{{ message.subject }}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (prefers-color-scheme: dark) {
+  .background { background-color: {{ dark.background }} !important; }
+  .surface { background-color: {{ dark.surface }} !important; }
+  .raised { background-color: {{ dark.raised }} !important; }
+  .foreground { color: {{ dark.foreground }} !important; }
+  .muted { color: {{ dark.muted }} !important; }
+  .primary { background-color: {{ dark.primary }} !important; }
+  .on-primary { color: {{ dark.on_primary }} !important; }
+}
+</style>
+</head>
+<body class="background" style="margin:0;padding:0;background-color:{{ light.background }};-webkit-text-size-adjust:100%;">
+{#- The line next to the subject. The invisible characters keep the mail app
+    from filling it up with the text below. #}
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ message.preheader }}{% for _ in 0..80 %}&#847;&zwnj;&nbsp;{% endfor %}</div>
+<table role="presentation" class="background" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{ light.background }};">
+<tr>
+<td align="center" style="padding:32px 16px;">
+<!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+<tr>
+<td class="foreground" align="left" style="padding:0 4px 24px;{{ font }}font-size:18px;line-height:24px;font-weight:600;color:{{ light.foreground }};">{{ product }}</td>
+</tr>
+<tr>
+<td align="left" style="padding:0 4px 20px;"><h1 class="foreground" style="margin:0;{{ font }}font-size:28px;line-height:34px;font-weight:600;color:{{ light.foreground }};">{{ message.heading }}</h1></td>
+</tr>
+{%- for block in message.blocks %}
+{%- match block %}
+{%- when Block::Text with (text) %}
+<tr>
+<td class="foreground" align="left" style="padding:0 4px 16px;{{ font }}font-size:16px;line-height:24px;color:{{ light.foreground }};">{{ text }}</td>
+</tr>
+{%- when Block::Note with (text) %}
+<tr>
+<td class="muted" align="left" style="padding:0 4px 12px;{{ font }}font-size:14px;line-height:20px;color:{{ light.muted }};">{{ text }}</td>
+</tr>
+{%- when Block::Code with (code) %}
+<tr>
+<td class="surface foreground" align="center" style="padding:24px 10px 24px 16px;background-color:{{ light.surface }};border-radius:20px;{{ font }}font-size:36px;line-height:44px;font-weight:600;letter-spacing:6px;font-variant-numeric:tabular-nums;color:{{ light.foreground }};">{{ code }}</td>
+</tr>
+<tr><td height="20" style="height:20px;font-size:0;line-height:0;">&nbsp;</td></tr>
+{%- when Block::Items with (items) %}
+{%- let (items, more) = self::shown(items) %}
+{%- for item in items %}
+<tr>
+<td class="surface" align="left" style="padding:14px 16px;background-color:{{ light.surface }};border-radius:{{ self::corners(*loop.first, loop.last && more == 0) }};{{ font }}font-size:14px;line-height:20px;">
+<div class="foreground" style="font-size:16px;line-height:24px;font-weight:600;color:{{ light.foreground }};">
+{%- if let Some(link) = item.link %}<a class="foreground" href="{{ link }}" style="color:{{ light.foreground }};text-decoration:none;">{{ item.title }}</a>{% else %}{{ item.title }}{% endif -%}
+</div>
+{%- if let Some(what) = item.what %}
+<div class="foreground" style="color:{{ light.foreground }};">{{ self::capitalized(what) }}</div>
+{%- endif %}
+<div class="muted" style="color:{{ light.muted }};">{{ item.detail }}</div>
+</td>
+</tr>
+{%- if !loop.last || more > 0 %}
+<tr><td height="2" style="height:2px;font-size:0;line-height:0;">&nbsp;</td></tr>
+{%- endif %}
+{%- endfor %}
+{%- if more > 0 %}
+<tr>
+<td class="surface muted" align="left" style="padding:14px 16px;background-color:{{ light.surface }};border-radius:{{ self::corners(false, true) }};{{ font }}font-size:14px;line-height:20px;color:{{ light.muted }};">and {{ more }} more</td>
+</tr>
+{%- endif %}
+<tr><td height="20" style="height:20px;font-size:0;line-height:0;">&nbsp;</td></tr>
+{%- when Block::Buttons with (buttons) %}
+{%- if !buttons.is_empty() %}
+<tr>
+<td align="left" style="padding:0 0 12px;">
+{#- Tables side by side, which wrap on a narrow screen. #}
+{%- for button in buttons %}
+{%- let look = light.button(*loop.first) %}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display:inline-block;vertical-align:top;margin:0 8px 8px 0;"><tr><td class="{{ look.fill_class }}" align="center" style="background-color:{{ look.fill }};border-radius:999px;mso-padding-alt:14px 24px;"><a class="{{ look.text_class }}" href="{{ button.url }}" style="display:inline-block;padding:14px 24px;{{ font }}font-size:16px;line-height:20px;font-weight:600;color:{{ look.text }};text-decoration:none;">{{ button.label }}</a></td></tr></table>
+{%- endfor %}
+</td>
+</tr>
+{%- endif %}
+{%- endmatch %}
+{%- endfor %}
+{%- if let Some(footer) = message.footer %}
+<tr>
+<td class="muted" align="left" style="padding:20px 4px 0;{{ font }}font-size:13px;line-height:20px;color:{{ light.muted }};">{{ footer.reason }}
+{%- if let Some(settings) = footer.settings %} <a class="muted" href="{{ settings }}" style="color:{{ light.muted }};text-decoration:underline;">Notification settings</a>{% endif %}</td>
+</tr>
+{%- endif %}
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td>
+</tr>
+</table>
+</body>
+</html>

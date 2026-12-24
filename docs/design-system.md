@@ -167,6 +167,20 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   pane. Touch screens and forced colours keep the system's own. In the web app:
   `Scrollbar` with `scroll-area` on the element that scrolls.
 
+## Emails
+
+One layout for every email (`server/crates/api/templates/email.html`); a
+sender only says what is in it. It is the phone layout without the app around
+it: the page title, a segmented list, the amber main action, other actions
+tonal.
+
+- Mail apps know little CSS: tables, inline styles, no images, no web fonts
+  (Google Sans Flex only where it is installed). Light is the base; dark mode
+  is swapped in where the mail app follows the device.
+- The colours are copied into `server/crates/api/src/mail/theme.rs`; a test
+  fails when they differ from the tokens.
+- What each email looks like: `server/crates/api/tests/snapshots/*.html`.
+
 ## Components
 
 | Component           | Rules                                                                                                                                                                                                                                         |

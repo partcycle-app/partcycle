@@ -132,6 +132,11 @@ cd server
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 ```
 
+Emails have snapshots in `crates/api/tests/snapshots`, the HTML versions as
+files to open in a browser. After changing one on purpose, accept the new
+snapshots with `cargo insta review` or by running
+`INSTA_UPDATE=always cargo test --test emails`.
+
 ## Hosting
 
 The hosted version runs in two parts: the web app as static files on Cloudflare

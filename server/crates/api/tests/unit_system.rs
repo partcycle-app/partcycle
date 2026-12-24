@@ -31,7 +31,7 @@ async fn sign_up(client: &Client, email: &str, unit_system: Value) -> Value {
         .sent()
         .last()
         .unwrap()
-        .body
+        .text
         .split_whitespace()
         .find(|w| w.len() == 6 && w.chars().all(|c| c.is_ascii_digit()))
         .unwrap()
@@ -148,8 +148,8 @@ async fn reminders_use_the_unit_system(db: PgPool) {
         .unwrap();
     let sent = outbox.lock().unwrap();
     assert!(
-        sent[0].body.contains("323 of 311 mi since 1 Mar 2027"),
+        sent[0].text.contains("323 of 311 mi since 1 Mar 2027"),
         "{}",
-        sent[0].body
+        sent[0].text
     );
 }

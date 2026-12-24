@@ -41,6 +41,7 @@ jobs:
           filters: |
             server:
               - 'server/**'
+              - 'design/tokens/**'
               - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
             web:

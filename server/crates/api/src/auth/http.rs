@@ -23,7 +23,7 @@ use super::{
 use crate::{
     AppState, PRODUCT_NAME,
     error::{ApiError, JsonBody, Problem},
-    mail::Email,
+    mail::{Block, Email, Message},
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -106,16 +106,7 @@ async fn create_login_code(
 
     state
         .mailer
-        .send(Email {
-            to: email,
-            subject: format!("{PRODUCT_NAME} login code: {code}"),
-            body: format!(
-                "Your login code is {code}\n\n\
-                 It is valid for {CODE_TTL_MINUTES} minutes. If you did not try to log in, \
-                 you can ignore this email.\n"
-            ),
-            id: None,
-        })
+        .send(Email::new(email, None, &code_message(&code))?)
         .await?;
 
     Ok((
@@ -125,6 +116,22 @@ async fn create_login_code(
             expires_at,
         }),
     ))
+}
+
+/// The email with a login code.
+fn code_message(code: &str) -> Message {
+    Message {
+        // The code comes in the subject too, so a notification shows it.
+        subject: format!("{PRODUCT_NAME} login code: {code}"),
+        preheader: format!("It is valid for {CODE_TTL_MINUTES} minutes."),
+        heading: "Your login code".to_owned(),
+        blocks: vec![
+            Block::Code(code.to_owned()),
+            Block::Text(format!("It is valid for {CODE_TTL_MINUTES} minutes.")),
+            Block::Note("If you did not try to log in, you can ignore this email.".to_owned()),
+        ],
+        footer: None,
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
