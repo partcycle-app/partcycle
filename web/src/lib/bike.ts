@@ -117,6 +117,8 @@ export interface PartRow {
 	lastService: Date | null;
 	/** The most urgent rule as a task: "Wax Chain B". */
 	task: { title: string; action: TaskAction } | null;
+	/** On a bike or wheel, so it can be swapped and unmounted; unset: yes. */
+	mounted?: boolean;
 	/** The bike itself (rules on the frame) has no part page of its own. */
 	isBike: boolean;
 	/** Gets maintenance; a rigid fork only has swap and unmount. */
@@ -173,7 +175,7 @@ type RowOf = (
 ) => PartRow;
 
 /** Makes part rows: status and detail from the part's most urgent rule. */
-function rowBuilder(
+export function rowBuilder(
 	rules: ServiceRule[],
 	units: UnitSystem,
 	now: Date
@@ -421,6 +423,7 @@ export function buildNextUp(
 			...own,
 			bike: bike?.name ?? null,
 			bikeId: bike?.id ?? null,
+			mounted: (part.mount ?? null) !== null,
 			spares: replace ? stockFor(part, parts).length : null
 		});
 	}

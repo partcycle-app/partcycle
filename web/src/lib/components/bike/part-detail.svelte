@@ -46,6 +46,7 @@
 
 	const part = $derived(view.part);
 	const mount = $derived(part.mount ?? null);
+	const serviceable = $derived(part.serviceable && (part.retired_at ?? null) === null);
 	const idPrefix = $derived(panel ? 'detail-' : '');
 
 	const rank = { due: 0, soon: 1, ok: 2 } as const;
@@ -147,10 +148,10 @@
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {/if}
 
-{#if part.serviceable || mount !== null}
+{#if serviceable || mount !== null}
 	<!-- The panel is too narrow for icons next to the labels. -->
 	<div class={cn('flex gap-segment', panel && '[&_svg]:hidden')}>
-		{#if part.serviceable}
+		{#if serviceable}
 			<Button href={sheet('service')} onclick={open('service')} variant="tonal" class={grouped}>
 				<WrenchIcon aria-hidden="true" />Service
 			</Button>

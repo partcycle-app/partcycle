@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import type { components } from './api/schema';
+import { buildStock } from './stock';
+
+type Schemas = components['schemas'];
+
+const now = new Date('2026-12-19T12:00:00Z');
+const usage = { distance: 2_210_000, moving_time: 0 };
+
+function part(
+	id: string,
+	type: Schemas['ComponentType'],
+	parent: { id: string; slot: string } | null,
+	more: Partial<Schemas['Component']> = {}
+): Schemas['Component'] {
+	return {
+		id,
+		type,
+		name: id,
+		serviceable: true,
+		initial_distance: 0,
+		initial_moving_time: 0,
+		created_at: '2026-01-01T00:00:00Z',
+		usage,
+		mount:
+			parent === null
+				? null
+				: {
+						id: `m-${id}`,
+						parent_id: parent.id,
+						slot: parent.slot,
+						mounted_at: '2026-01-01T00:00:00Z'
+					},
+		...more
+	};
+}
+
+const bike: Schemas['Bike'] = {
+	id: 'b1',
+	name: 'Grinder',
+	is_default: true,
+	initial_distance: 0,
+	initial_moving_time: 0,
+	created_at: '2026-01-01T00:00:00Z',
+	usage
+};
+
+const waxDue: Schemas['ServiceRule'] = {
+	id: 'r1',
+	component_id: 'Old chain',
+	kind: 'wax',
+	interval_distance: 500_000,
+	notify: true,
+	deferral: 'allowed',
+	push_back_unit: 'distance',
+	starts_at: '2026-01-01T00:00:00Z',
+	created_at: '2026-01-01T00:00:00Z',
+	status: {
+		counted_from: '2026-01-01T00:00:00Z',
+		distance: 0,
+		moving_time: 0,
+		deferred: { count: 0, distance: 0, moving_time: 0, days: 0 },
+		remaining_distance: -10_000,
+		limiting: 'distance',
+		progress: 1.02,
+		due: true
+	}
+};
+
+const stock = buildStock(
+	[bike],
+	[
+		part('Chain 10', 'chain', null, { brand: 'KMC', model: 'X12' }),
+		part('Chain 9', 'chain', null, { usage: { distance: 0, moving_time: 0 } }),
+		part('Spare wheel', 'rear_wheel', null),
+		part('Spare tire', 'tire', { id: 'Spare wheel', slot: 'tire' }),
+		part('Wheel', 'rear_wheel', { id: 'b1', slot: 'rear_wheel' }),
+		part('Tire', 'tire', { id: 'Wheel', slot: 'tire' }),
+		part('Old chain', 'chain', null, { retired_at: '2026-11-02T10:00:00Z' })
+	],
+	[waxDue],
+	'metric',
+	now
+);
+
+describe('buildStock', () => {
+	it('splits parts by where they are and groups them by what they are', () => {
+		const names = (place: keyof typeof stock): [string, string[]][] =>
+			stock[place].map((group) => [group.label, group.rows.map((row) => row.name)]);
+		expect(names('stock')).toEqual([
+			['Chains', ['Chain 9', 'Chain 10']],
+			['Tires', ['Spare tire']],
+			['Wheels', ['Spare wheel']]
+		]);
+		expect(names('mounted')).toEqual([
+			['Tires', ['Tire']],
+			['Wheels', ['Wheel']]
+		]);
+		expect(names('retired')).toEqual([['Chains', ['Old chain']]]);
+	});
+
+	it('says what a part is, where it sits and how far it went', () => {
+		const lines = Object.values(stock)
+			.flat()
+			.flatMap((group) => group.rows.map((row) => [row.about, row.ridden]));
+		expect(lines).toEqual([
+			['Chain', 'New'],
+			['KMC X12', '2,210 km ridden'],
+			['On Spare wheel, tire', '2,210 km ridden'],
+			['Rear wheel', '2,210 km ridden'],
+			['On Grinder, tire', '2,210 km ridden'],
+			['On Grinder, rear wheel', '2,210 km ridden'],
+			['Chain, retired Nov 2', '2,210 km ridden']
+		]);
+	});
+
+	it('asks nothing of a retired part', () => {
+		const row = stock.retired[0]?.rows[0];
+		expect(row).toMatchObject({ status: 'ok', next: null, left: null, serviceable: false });
+	});
+});

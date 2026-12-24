@@ -159,7 +159,7 @@
 						<WrenchIcon size={18} aria-hidden="true" />
 					</button>
 				{/if}
-				{#if !row.isBike}
+				{#if !row.isBike && row.mounted !== false}
 					<button
 						type="button"
 						aria-label={`Swap ${row.name}`}
