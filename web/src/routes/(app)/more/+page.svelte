@@ -13,7 +13,6 @@
 		PathIcon,
 		MonitorIcon,
 		MoonIcon,
-		PlugsIcon,
 		SignOutIcon,
 		SunIcon,
 		TrashIcon,
@@ -26,6 +25,7 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
+	import { IntervalsRow } from '#lib/components/intervals/index.js';
 	import { delayed, Ring } from '#lib/components/loading/index.js';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import Switch from '#lib/components/ui/switch.svelte';
@@ -191,11 +191,7 @@
 			<section aria-labelledby="sources">
 				<h2 id="sources" class={heading}>Data sources</h2>
 				<div class="segments">
-					<ComingSoonRow
-						icon={PlugsIcon}
-						title="Intervals.icu"
-						note="New rides arrive on their own"
-					/>
+					<IntervalsRow integration={data.intervals} />
 					<a
 						href={resolve('/(app)/rides/import')}
 						class={[row, '-outline-offset-2 hover:bg-raised']}

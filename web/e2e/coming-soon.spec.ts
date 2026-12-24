@@ -1,4 +1,4 @@
-import { expect, test } from './support/fixtures.ts';
+import { expect, ok, test } from './support/fixtures.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('marks what does not work yet and says so when pressed', async ({ page, user, isMobile }) => {
@@ -10,16 +10,21 @@ test('marks what does not work yet and says so when pressed', async ({ page, use
 	if (!isMobile) {
 		await expect(main.getByRole('textbox', { name: 'Search rides' })).toBeDisabled();
 	}
-	// Focusable, so that touch and keyboard learn why nothing happens.
-	const sync = main.getByRole('button', { name: 'Sync, coming soon' });
-	await sync.focus();
-	await page.keyboard.press('Enter');
-	await expect(page.getByText('Sync is coming soon')).toBeVisible();
 
 	// Nothing to press in a marked row.
 	await page.goto('/more');
 	await expect(main.getByText('Export my data')).toBeVisible();
 	await expect(main.getByRole('button', { name: /Export|Delete account/ })).toHaveCount(0);
+
+	const spare = ok(
+		await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } })
+	);
+	await page.goto(`/parts/${spare.id}`);
+	// Focusable, so that touch and keyboard learn why nothing happens.
+	const retire = main.getByRole('button', { name: 'Retire, coming soon' });
+	await retire.focus();
+	await page.keyboard.press('Enter');
+	await expect(page.getByText('Retire is coming soon')).toBeVisible();
 
 	await page.goto(`/parts/${chain.id}`);
 	await main.getByRole('button', { name: /^More/ }).click();

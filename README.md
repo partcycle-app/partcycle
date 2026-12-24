@@ -65,7 +65,7 @@ Settings:
 | `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |
 | `TOKEN_ENCRYPTION_KEY` | unset | 32 random bytes as hex (`openssl rand -hex 32`); seals linked accounts' tokens. Needed for Intervals.icu linking |
-| `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`, `INTERVALS_REDIRECT_URI` | unset | Your OAuth app at Intervals.icu (apply at `intervals.icu/oauth/apply`); the redirect URI is the web app page that finishes linking |
+| `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`, `INTERVALS_REDIRECT_URI` | unset | Your OAuth app at Intervals.icu (apply at `intervals.icu/oauth/apply`); the redirect URI is `https://<web app>/integrations/intervals/callback` |
 | `INTERVALS_ALLOW_API_KEY` | `false` | Let users link with their personal Intervals.icu API key. Intervals' API terms allow that for personal use only, so enable it on a self-hosted server, not a shared one |
 | `INTERVALS_WEBHOOK_SECRET` | unset | The webhook secret from your Intervals.icu app page; set the app's webhook URL to `https://<server>/v1/webhooks/intervals`. Without it, rides arrive with the six-hourly sync or when the user asks |
 | `INTERVALS_BASE_URL` | `https://intervals.icu` | Only for tests against a fake |

@@ -33,7 +33,7 @@ CI runs all of these and fails when the API types are out of date, so run
 ## End-to-end tests
 
 `e2e/` drives the built app in Chromium (phone and desktop size) against the
-real API: sign-in with an emailed code, imported rides, logging a service,
+real API: sign-in with an emailed code, imported rides, Intervals.icu, logging a service,
 swap, unmount, push back, and the reminder email. Postgres and
 [Mailpit](https://mailpit.axllent.org) (catches the API's email) must run:
 
@@ -43,9 +43,11 @@ pnpm exec playwright install chromium           # once
 pnpm test:e2e
 ```
 
-Playwright starts the API with `cargo run` (checking service rules every 2
+Playwright starts a stand-in for Intervals.icu
+(`e2e/support/fake-intervals.ts`) and the API with `cargo run` (checking service rules every 2
 seconds instead of hourly) and serves the build with `vite preview`. An API
-or preview already running on :8080 / :4173 is reused outside CI. Each test
+or preview already running on :8080 / :4173 is reused outside CI; such an API
+needs the environment from `playwright.config.ts`. Each test
 signs up with its own address, so tests run in parallel on one database
 and never need a reset. Steps without a screen yet (adding bikes and parts,
 importing rides) go through the API in `e2e/support/seed.ts`. A test fails
