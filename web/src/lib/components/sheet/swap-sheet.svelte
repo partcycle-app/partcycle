@@ -3,10 +3,11 @@
 	the old part goes to stock or is retired. Keeps km and history either way.
 -->
 <script lang="ts">
-	import { ArrowsLeftRightIcon, PlusIcon } from 'phosphor-svelte';
+	import { ArrowsLeftRightIcon, MagnifyingGlassIcon, PlusIcon, ScalesIcon } from 'phosphor-svelte';
 	import { resolve } from '$app/paths';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { typeLabel } from '#lib/bike.js';
 	import { formatDistance, formatMonthYear, type UnitSystem } from '#lib/format.js';
@@ -17,6 +18,7 @@
 	import { onPlainClick } from '#lib/utils.js';
 	import RadioRow from './radio-row.svelte';
 	import Segmented from './segmented.svelte';
+	import DistanceRow from './distance-row.svelte';
 	import WhenField from './when-field.svelte';
 
 	type Component = components['schemas']['Component'];
@@ -147,6 +149,10 @@
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					<PlusIcon size={22} aria-hidden="true" class="flex-none" />Add a new {name}
 				</a>
+				<ComingSoonRow icon={MagnifyingGlassIcon} title="Find in the catalog" />
+				{#if stock.length > 0}
+					<ComingSoonRow icon={ScalesIcon} title="Compare old and new" />
+				{/if}
 			</div>
 		</fieldset>
 
@@ -163,7 +169,7 @@
 				/>
 			</div>
 
-			<div class="segments"><WhenField bind:value={when} /></div>
+			<div class="segments"><WhenField bind:value={when} /><DistanceRow /></div>
 		{/if}
 
 		{#if failure !== null}

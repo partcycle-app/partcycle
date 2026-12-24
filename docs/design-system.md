@@ -250,6 +250,11 @@ screen in `web/src/app.html`.
   what was left after; a job done since is named ("Waxed Nov 20"). What was due or
   soon shows, at least three parts; the rest and the parts that do not count the
   ride are folded. Wide screens show rides as a table with the ride in the pane.
+- **Not available yet**: a function that is designed but does not work yet stays in
+  its place, in `muted` with a neutral "Coming soon" badge. A button without room for
+  the badge is dimmed; pressing it says so in a toast, and a mouse gets a tooltip.
+  Never amber, and never the short "soon", which is a status. In the web app:
+  `web/src/lib/components/coming-soon/`.
 - **Bike page**: Parts, Log and Rides. Groups with something due or soon come first
   and start open.
 
@@ -263,7 +268,8 @@ neither may be the only sign of anything.
 ## Ideas, not decided
 
 The design boards show a few things the app can't do yet. They are ideas, not
-requirements; build them only once they are agreed:
+requirements; build them only once they are agreed. "Decide per ride" and the
+comparison are already in the app, marked "Coming soon":
 
 - matching the bikes of a Strava export while the import is still running
 - "Decide per ride" for imported rides without a bike

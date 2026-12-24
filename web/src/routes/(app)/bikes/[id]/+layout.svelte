@@ -2,9 +2,11 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { ArchiveIcon, PencilSimpleIcon, PlusIcon } from 'phosphor-svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import PartSearch from '#lib/components/bike/part-search.svelte';
+	import { ComingSoonButton, ComingSoonMenu } from '#lib/components/coming-soon/index.js';
 	import { formatDistance, formatHours } from '#lib/format.js';
 	import { setPartSearch } from '#lib/part-search.js';
 	import { cn } from '#lib/utils.js';
@@ -83,6 +85,7 @@
 			{@render nav()}
 			{#if inParts}
 				<div class="ml-auto max-w-60 min-w-40 flex-1"><PartSearch bind:value={search.query} /></div>
+				<ComingSoonButton icon={PlusIcon} label="Add part" />
 			{/if}
 		</header>
 	{:else}
@@ -90,7 +93,17 @@
 			title={bike.name}
 			back={{ href: resolve('/(app)'), label: 'Garage', phone: true }}
 			{note}
-		/>
+		>
+			{#snippet actions()}
+				<ComingSoonMenu
+					label={bike.name}
+					items={[
+						{ icon: PencilSimpleIcon, label: 'Edit bike' },
+						{ icon: ArchiveIcon, label: 'Retire bike' }
+					]}
+				/>
+			{/snippet}
+		</PageHeader>
 	{/if}
 
 	{#if !menu.current}

@@ -16,7 +16,7 @@ test('imports ride files and skips them the second time', async ({ page, user })
 
 	await page.goto('/rides');
 	await page.getByRole('main').getByRole('link', { name: 'Import rides' }).click();
-	await expect(page.getByRole('heading', { name: 'Import' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Import', exact: true })).toBeVisible();
 	await expect(page.getByLabel('Rides go to')).toHaveValue('default');
 
 	await page.locator('#ride-files').setInputFiles(files);
@@ -64,7 +64,7 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 
 	// The import is used up: coming back shows no pending export.
 	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Import' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Import', exact: true })).toBeVisible();
 	await expect(page.getByRole('region', { name: /Strava export: / })).toHaveCount(0);
 
 	const bikes = ok(await user.api.GET('/v1/bikes', { params: { query: { status: 'all' } } })).items;
@@ -80,7 +80,7 @@ test('takes files dropped anywhere on the page', async ({ page, user }) => {
 	await bikeWithChain(user.api);
 	const gpx = gpxRide({ name: 'Morning loop', start: hoursAgo(6), minutes: 60, kmh: 24 });
 	await page.goto('/rides/import');
-	await expect(page.getByRole('heading', { name: 'Import' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Import', exact: true })).toBeVisible();
 
 	const files = await page.evaluateHandle((content) => {
 		const transfer = new DataTransfer();

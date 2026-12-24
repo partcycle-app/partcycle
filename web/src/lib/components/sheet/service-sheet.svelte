@@ -32,6 +32,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Chips from './chips.svelte';
+	import DistanceRow from './distance-row.svelte';
 	import NoteField from './note-field.svelte';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
@@ -392,6 +393,7 @@
 	{#if !checking}
 		<div class="segments">
 			<WhenField bind:value={when} />
+			{#if subject.mounted}<DistanceRow />{/if}
 			{#if spare !== undefined && kind !== 'measure'}
 				<label class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 hover:bg-raised">
 					<ArrowsLeftRightIcon size={24} aria-hidden="true" class="flex-none" />

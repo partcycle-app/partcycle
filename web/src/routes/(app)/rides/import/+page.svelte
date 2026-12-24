@@ -10,7 +10,9 @@
 		BicycleIcon,
 		CaretRightIcon,
 		CheckIcon,
+		ClockCounterClockwiseIcon,
 		PathIcon,
+		PlugsIcon,
 		StackIcon,
 		UploadSimpleIcon,
 		WarningIcon
@@ -21,6 +23,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Select from '#lib/components/ui/select.svelte';
 	import { formatDistance, formatShortDate } from '#lib/format.js';
@@ -386,6 +389,10 @@
 	</Select>
 {/snippet}
 
+{#snippet intervals()}
+	<ComingSoonRow icon={PlugsIcon} title="Intervals.icu" note="New rides arrive on their own" />
+{/snippet}
+
 <!-- The file dialogs; the buttons that open them are below. -->
 <input
 	bind:this={stravaInput}
@@ -483,6 +490,7 @@
 							{#each bikes as own (own.id)}
 								<option value={own.id}>{own.name}</option>
 							{/each}
+							<option disabled>Decide per ride (coming soon)</option>
 						</Select>
 					{/snippet}
 					{@render match(
@@ -565,6 +573,11 @@
 			<p class="text-muted-foreground">
 				Rides that are already here are skipped. We keep the numbers of each ride, not the track.
 			</p>
+
+			<section aria-labelledby="automatic">
+				<h3 id="automatic" class="pb-2 font-medium">Automatic</h3>
+				<div class="segments">{@render intervals()}</div>
+			</section>
 		</aside>
 	{:else}
 		<section aria-labelledby="add-rides">
@@ -611,6 +624,7 @@
 						{@render destination()}
 					</div>
 				{/if}
+				{@render intervals()}
 			</div>
 			{#if fileError !== null}
 				<div class="px-4 pt-2"><FormError message={fileError} /></div>
@@ -688,6 +702,19 @@
 						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
 					</a>
 				{/if}
+			</div>
+		</section>
+	{/if}
+
+	{#if wide.current}
+		<section aria-labelledby="earlier-imports">
+			<h2 id="earlier-imports" class="px-4 pt-1.5 pb-2 text-lead font-semibold">Earlier imports</h2>
+			<div class="segments text-small">
+				<ComingSoonRow
+					icon={ClockCounterClockwiseIcon}
+					title="What each import brought"
+					note="Files, added and skipped rides"
+				/>
 			</div>
 		</section>
 	{/if}

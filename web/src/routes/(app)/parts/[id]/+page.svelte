@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { BellIcon, PencilSimpleIcon } from 'phosphor-svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
+	import { ComingSoonMenu } from '#lib/components/coming-soon/index.js';
 	import { partNote } from '#lib/part.js';
 	import type { PageProps } from './$types';
 
@@ -22,6 +24,16 @@
 </svelte:head>
 
 <main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 lg:pt-5">
-	<PageHeader title={part.name} {back} note={partNote(part, data.bike, now)} />
+	<PageHeader title={part.name} {back} note={partNote(part, data.bike, now)}>
+		{#snippet actions()}
+			<ComingSoonMenu
+				label={part.name}
+				items={[
+					{ icon: PencilSimpleIcon, label: 'Edit part' },
+					{ icon: BellIcon, label: 'Edit reminders' }
+				]}
+			/>
+		{/snippet}
+	</PageHeader>
 	<PartDetail view={data} {units} {now} />
 </main>
