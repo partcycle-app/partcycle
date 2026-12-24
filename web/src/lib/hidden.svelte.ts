@@ -37,9 +37,10 @@ export async function settle(
 	} catch {
 		// No connection.
 	}
-	unhide(list, id);
 	if (!done) {
+		unhide(list, id);
 		showToast(failure);
 	}
+	// Else it stays hidden: a list may hold pages that do not load again.
 	await refreshAll();
 }

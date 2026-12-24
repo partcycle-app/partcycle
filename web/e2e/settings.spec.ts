@@ -26,7 +26,8 @@ test('turns emails off and changes the units', async ({ page, user }) => {
 		.poll(async () => ok(await user.api.GET('/v1/users/me')).unit_system)
 		.toBe('imperial');
 	await page.goto('/rides');
-	await expect(page.getByRole('link', { name: /Morning loop/ })).toContainText('14.9 mi');
+	await expect(page.getByRole('link', { name: /Morning loop/ })).toBeVisible();
+	await expect(page.getByRole('main')).toContainText('14.9 mi');
 });
 
 test('shows the old setting again when saving fails', async ({ page, user }) => {

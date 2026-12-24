@@ -44,14 +44,24 @@ test('resolves an overlap by tapping the ride to keep', async ({ page, user, isM
 	await expect(page.getByRole('link', { name: /Morning loop/ })).toHaveCount(0);
 });
 
-test('moves a ride to another bike and deletes it', async ({ page, user }) => {
+test('moves a ride to another bike and deletes it', async ({ page, user, isMobile }) => {
 	const { bike } = await bikeWithChain(user.api);
 	const other = ok(await user.api.POST('/v1/bikes', { body: { name: 'Commuter' } }));
 	await importRides(user.api, [{ name: 'Evening spin', start: hoursAgo(3), minutes: 30, kmh: 24 }]);
 
 	await page.goto('/rides');
-	await expect(page.getByRole('link', { name: /Evening spin/ })).toContainText(bike.name);
-	await page.getByRole('link', { name: /Evening spin/ }).click();
+	await expect(
+		isMobile
+			? page.getByRole('link', { name: /Evening spin/ })
+			: page.getByRole('row', { name: /Evening spin/ })
+	).toContainText(bike.name);
+	if (isMobile) {
+		await page.getByRole('link', { name: /Evening spin/ }).click();
+	} else {
+		// Wide screens show the ride in the pane; its page still works.
+		const [ride] = ok(await user.api.GET('/v1/activities')).items;
+		await page.goto(`/rides/${ride?.id ?? ''}`);
+	}
 	await expect(page.getByRole('heading', { name: 'Evening spin' })).toBeVisible();
 	await expect(page.getByText('From GPX upload')).toBeVisible();
 

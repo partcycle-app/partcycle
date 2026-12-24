@@ -15,11 +15,14 @@
 	let {
 		conflict,
 		bikeName,
-		units
+		units,
+		wide = false
 	}: {
 		conflict: Schemas['ActivityConflict'];
 		bikeName: string | null;
 		units: UnitSystem;
+		/** Across a wide page: the choices beside the words. */
+		wide?: boolean;
 	} = $props();
 
 	const id = $props.id();
@@ -57,8 +60,13 @@
 	</button>
 {/snippet}
 
-<section aria-labelledby={`${id}-title`} class="flex flex-col gap-3">
-	<div class="px-4">
+<section
+	aria-labelledby={`${id}-title`}
+	class={wide
+		? 'grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-4 rounded-xl bg-panel p-4'
+		: 'flex flex-col gap-3'}
+>
+	<div class={wide ? 'px-2' : 'px-4'}>
 		<h2 id={`${id}-title`} class="text-lead font-semibold">Same ride twice</h2>
 		<p class="text-small text-muted-foreground">
 			{[formatShortDate(new Date(incoming.started_at)), bikeName].filter(Boolean).join(', ')}.
