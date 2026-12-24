@@ -106,7 +106,8 @@ export function formatMeasurement(kind: MeasurementKind, value: number): string 
 	return `${unit === '%' ? twoDecimals.format(value) : oneDecimal.format(value)} ${unit}`;
 }
 
-const pastTense: Record<ServiceKind, string> = {
+/** What a finished service is called: "Waxed". */
+export const pastTense: Record<ServiceKind, string> = {
 	wax: 'Waxed',
 	lube: 'Lubed',
 	clean: 'Cleaned',

@@ -11,7 +11,8 @@ import {
 	taskTitle,
 	worst,
 	type Status,
-	type TaskAction
+	type TaskAction,
+	type WithStatus
 } from './garage';
 import { stockFor } from './service';
 
@@ -174,7 +175,8 @@ export interface BikeOverview {
 
 const rank: Record<Status, number> = { ok: 0, soon: 1, due: 2 };
 
-function byUrgency(a: ServiceRule, b: ServiceRule): number {
+/** Orders rules: due, soon, the rest, and the most used up first within each. */
+export function byUrgency(a: WithStatus, b: WithStatus): number {
 	return rank[statusOf(b)] - rank[statusOf(a)] || b.status.progress - a.status.progress;
 }
 

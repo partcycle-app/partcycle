@@ -6,6 +6,7 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import RideEffects from '#lib/components/ride/ride-effects.svelte';
 	import Select from '#lib/components/ui/select.svelte';
 	import { formatDuration, formatRideDistance } from '#lib/format.js';
 	import { hiddenRides, hide, settle, unhide } from '#lib/hidden.svelte.js';
@@ -145,16 +146,30 @@
 				</Select>
 			</div>
 		</div>
-		<p class="px-4 pt-2 text-small text-muted-foreground">
-			Change the bike and the distance moves to its parts.
-		</p>
+		{#if (ride.bike_id ?? null) === null}
+			<p class="px-4 pt-2 text-small text-muted-foreground">
+				Choose a bike and the ride counts for its parts.
+			</p>
+		{/if}
 		{#if error !== null}
 			<div class="px-4 pt-2"><FormError message={error} /></div>
 		{/if}
 	</section>
 
+	{#if data.effects === null}
+		<FormError message="Couldn't load what the ride did to the parts. Reload to try again." />
+	{:else if (ride.bike_id ?? null) !== null}
+		<!-- Another ride or bike starts with everything folded. -->
+		{#key `${ride.id} ${ride.bike_id ?? ''}`}
+			<RideEffects {ride} effects={data.effects} {units} />
+		{/key}
+	{/if}
+
 	<p class="px-4 text-small text-muted-foreground">
-		From {sourceLabel(ride.source, ride.origin)}{ride.device_name ? `, ${ride.device_name}` : ''}
+		{ride.source === 'manual' ? '' : 'From '}{sourceLabel(
+			ride.source,
+			ride.origin
+		)}{ride.device_name ? `, ${ride.device_name}` : ''}
 	</p>
 
 	<Button variant="tonal" onclick={() => void remove()} class="mt-2 w-fit">

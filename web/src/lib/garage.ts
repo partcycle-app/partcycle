@@ -11,6 +11,9 @@ type ServiceRule = components['schemas']['ServiceRule'];
 
 export type Status = 'ok' | 'soon' | 'due';
 
+/** Anything with a rule's status: the rule now, or as it was at a ride. */
+export type WithStatus = Pick<ServiceRule, 'status'>;
+
 /** Share of an interval from which a rule shows as "Soon" (docs/design-system.md). */
 export const soonFrom = 0.8;
 
@@ -94,7 +97,7 @@ export function taskTitle(kind: ServiceKind, part: string | null): string {
 	return template.replace('{part}', part);
 }
 
-export function statusOf(rule: ServiceRule): Status {
+export function statusOf(rule: WithStatus): Status {
 	if (rule.status.due) {
 		return 'due';
 	}
@@ -148,7 +151,7 @@ export function taskAction(
 }
 
 /** Share of the rule's interval that is left, 0 to 1. */
-export function shareLeft(rule: ServiceRule): number {
+export function shareLeft(rule: WithStatus): number {
 	return Math.min(Math.max(1 - rule.status.progress, 0), 1);
 }
 
@@ -157,7 +160,7 @@ function days(count: number): string {
 }
 
 /** What is left or over on the interval that comes due first. */
-export function ruleDetail(rule: ServiceRule, units: UnitSystem, now: Date): string {
+export function ruleDetail(rule: WithStatus, units: UnitSystem, now: Date): string {
 	const {
 		remaining_distance: distance,
 		remaining_moving_time: time,
