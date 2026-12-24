@@ -3689,6 +3689,15 @@ export interface operations {
 					'application/json': components['schemas']['LoginCode'];
 				};
 			};
+			/** @description `not_invited`: this server only lets in certain addresses, and this is none of them */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
 			/** @description `invalid_email` */
 			422: {
 				headers: {

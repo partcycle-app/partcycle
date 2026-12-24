@@ -40,6 +40,8 @@
 
 	function messageFor(status: number, title: string): string {
 		switch (status) {
+			case 403:
+				return 'PartCycle is in a closed test. This address is not on the list yet.';
 			case 422:
 				return 'That doesn’t look like an email address.';
 			case 429:

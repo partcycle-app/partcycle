@@ -117,12 +117,18 @@ A running server also serves it at `GET /v1/openapi.json`.
 - `POST /v1/login-codes {email}` mails a one-time code → `201 {id, expires_at}`.
   Per hour there are 5 codes for an address and client, 15 for an address,
   30 for a client (an IPv4 address or IPv6 /64) and 500 altogether; beyond
-  that `429` with `Retry-After`. Codes already sent keep working.
+  that `429` with `Retry-After`. Codes already sent keep working. A server
+  for a closed group (`ALLOWED_EMAILS`) answers other addresses with `403`
+  `not_invited`.
 - `POST /v1/sessions {login_code_id, code, unit_system?, token_in?}` →
   `201 {id, user, token, expires_at}`. With `token_in: cookie` (web pages)
   the token comes in an HttpOnly cookie instead and `token` is `null`, so
   scripts never see it.
 - Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).
+- Web pages at another address cannot call the API, except the web app's
+  (`WEB_URL`), whose requests carry the cookie (CORS). The cookie is
+  `SameSite=Lax`, so both must share a domain, like `app.example.com` and
+  `api.example.com`.
 - `DELETE /v1/sessions/current` logs out → `204`; `DELETE /v1/sessions` does
   so on all devices.
 - `GET /v1/users/me` returns the logged-in user.

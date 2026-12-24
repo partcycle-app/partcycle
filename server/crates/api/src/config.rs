@@ -3,6 +3,7 @@ use std::{net::SocketAddr, path::PathBuf};
 use anyhow::Context;
 
 use crate::{
+    auth::AllowedEmails,
     crypto::Cipher,
     integrations::{
         Integrations,
@@ -21,8 +22,16 @@ pub struct Config {
     pub smtp_url: Option<String>,
     pub mail_from: String,
     /// Where the web app runs (`WEB_URL`, e.g. `https://app.example.com`),
-    /// for links in emails. Unset: emails carry no links.
-    pub web_url: Option<String>,
+    /// for links in emails, and the only other address whose pages may call
+    /// the API. Unset: emails carry no links, and the web app must share the
+    /// API's address.
+    pub web_url: Option<WebUrl>,
+    /// Who can log in (`ALLOWED_EMAILS`, separated by commas). Unset:
+    /// everybody.
+    pub allowed_emails: Option<AllowedEmails>,
+    /// Ends the app after this time without requests and jobs
+    /// (`IDLE_EXIT_SECS`). Unset: never.
+    pub idle_exit: Option<std::time::Duration>,
     pub cookie_secure: bool,
     /// Header in which the proxy in front passes the client's IP address
     /// (`CLIENT_IP_HEADER`), for rate limits. Unset: no proxy.
@@ -36,6 +45,32 @@ pub struct Config {
     pub reminder_check_every: std::time::Duration,
     pub imports: ImportConfig,
     pub integrations: Integrations,
+}
+
+/// The web app's address.
+#[derive(Debug, Clone)]
+pub struct WebUrl {
+    /// Without a slash at the end.
+    pub url: String,
+    /// Its scheme, host and port, as browsers send them in `Origin`.
+    pub origin: axum::http::HeaderValue,
+}
+
+impl std::str::FromStr for WebUrl {
+    type Err = anyhow::Error;
+
+    fn from_str(url: &str) -> anyhow::Result<Self> {
+        let url = url.trim().trim_end_matches('/');
+        let parsed: reqwest::Url = url.parse()?;
+        anyhow::ensure!(
+            matches!(parsed.scheme(), "http" | "https"),
+            "not an http(s) URL"
+        );
+        Ok(Self {
+            url: url.to_owned(),
+            origin: parsed.origin().ascii_serialization().parse()?,
+        })
+    }
 }
 
 /// Limits and storage for imports that run as background jobs.
@@ -127,13 +162,16 @@ impl Config {
         }
         let mail_from = std::env::var("MAIL_FROM")
             .unwrap_or_else(|_| "PartCycle <noreply@localhost>".to_owned());
-        let web_url = match env("WEB_URL") {
-            None => None,
-            Some(url) if url.starts_with("https://") || url.starts_with("http://") => {
-                Some(url.trim().trim_end_matches('/').to_owned())
-            }
-            Some(other) => anyhow::bail!("WEB_URL must be an http(s) URL, got {other:?}"),
-        };
+        let web_url = env("WEB_URL")
+            .map(|url| {
+                url.parse()
+                    .with_context(|| format!("WEB_URL must be an http(s) URL, got {url:?}"))
+            })
+            .transpose()?;
+        let allowed_emails = env("ALLOWED_EMAILS")
+            .map(|list| list.parse())
+            .transpose()
+            .context("ALLOWED_EMAILS must be email addresses, separated by commas")?;
         let cookie_secure = match std::env::var("COOKIE_SECURE").as_deref() {
             Err(_) | Ok("true" | "1") => true,
             Ok("false" | "0") => false,
@@ -164,12 +202,25 @@ impl Config {
             }
         };
 
+        let idle_exit = env("IDLE_EXIT_SECS")
+            .map(|v| {
+                v.trim()
+                    .parse()
+                    .ok()
+                    .filter(|secs| *secs > 0)
+                    .map(std::time::Duration::from_secs)
+                    .context("IDLE_EXIT_SECS must be a positive whole number")
+            })
+            .transpose()?;
+
         Ok(Self {
             database_url,
             listen_addr,
             smtp_url,
             mail_from,
             web_url,
+            allowed_emails,
+            idle_exit,
             cookie_secure,
             client_ip_header,
             job_stop_timeout,
@@ -236,4 +287,34 @@ fn intervals_from_env() -> anyhow::Result<Intervals> {
         allow_api_key,
         webhook_secret: env("INTERVALS_WEBHOOK_SECRET"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn web_url_knows_its_origin() {
+        let web = |url: &str| {
+            let web: WebUrl = url.parse().unwrap();
+            (web.url, web.origin.to_str().unwrap().to_owned())
+        };
+        let pair = |url: &str, origin: &str| (url.to_owned(), origin.to_owned());
+        assert_eq!(
+            web("https://app.example.com/"),
+            pair("https://app.example.com", "https://app.example.com")
+        );
+        // Browsers leave out the usual port and never send a path.
+        assert_eq!(
+            web("https://Example.com:443/bikes"),
+            pair("https://Example.com:443/bikes", "https://example.com")
+        );
+        assert_eq!(
+            web("http://localhost:5173"),
+            pair("http://localhost:5173", "http://localhost:5173")
+        );
+        for url in ["app.example.com", "ftp://example.com", "*"] {
+            assert!(url.parse::<WebUrl>().is_err(), "{url}");
+        }
+    }
 }

@@ -69,6 +69,7 @@ struct LoginCode {
     request_body = CreateLoginCode,
     responses(
         (status = 201, description = "Code sent", body = LoginCode),
+        (status = 403, description = "`not_invited`: this server only lets in certain addresses, and this is none of them", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`invalid_email`", body = Problem, content_type = "application/problem+json"),
         (status = 429, description = "Too many codes for this address or from this client, or on the server altogether; see `Retry-After`", body = Problem, content_type = "application/problem+json",
             headers(("Retry-After" = u64, description = "Seconds until a new code can be requested"))),
@@ -83,6 +84,12 @@ async fn create_login_code(
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_email",
     ))?;
+
+    if let Some(allowed) = &state.allowed_emails
+        && !allowed.contains(&email)
+    {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "not_invited"));
+    }
 
     let mut tx = state.db.begin().await?;
     if let Err(retry_after) = store::check_limits(&mut tx, &email, client).await? {

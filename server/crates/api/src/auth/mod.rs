@@ -14,6 +14,7 @@
 //! Requests carry the token as `Authorization: Bearer <token>` or in the cookie.
 //! The database only stores SHA-256 hashes of codes and tokens.
 
+mod allowed;
 mod client;
 mod hash;
 mod http;
@@ -21,6 +22,7 @@ mod session;
 mod store;
 mod user;
 
+pub use allowed::AllowedEmails;
 pub use hash::token_hash;
 pub use http::router;
 pub use session::{CurrentUser, cookie_name};

@@ -87,9 +87,10 @@ impl Client {
             mailer,
             cookie_secure: true,
             client_ip_header: None,
+            allowed_emails: None,
             imports,
             integrations,
-            web_url: Some(WEB_URL.to_owned()),
+            web_url: Some(WEB_URL.parse().unwrap()),
             reminder_check_every: api::maintenance::reminders::DEFAULT_CHECK_EVERY,
         })
         .unwrap();

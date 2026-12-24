@@ -1,5 +1,5 @@
 import type { components } from './api/schema';
-import { offline } from './api/client';
+import { apiUrl, offline } from './api/client';
 import { toProblem, type Problem } from './api/problem';
 
 type Bike = components['schemas']['Bike'];
@@ -124,17 +124,18 @@ export function mapping(key: string, choice: Choice): BikeMapping {
 
 /**
  * POSTs a form with upload progress (0..1), which fetch cannot report. An
- * export can be gigabytes, so the bar matters. Resolves with the parsed
+ * export can be gigabytes, so the bar matters. `path` is one of the API's,
+ * starting with `/v1`. Resolves with the parsed
  * body (typed by the caller, as the API documents it), or a problem.
  */
 export function uploadForm(
-	url: string,
+	path: string,
 	form: FormData,
 	onProgress: (share: number) => void
 ): Promise<{ data: unknown } | { problem: Problem }> {
 	return new Promise((resolve) => {
 		const xhr = new XMLHttpRequest();
-		xhr.open('POST', url);
+		xhr.open('POST', `${apiUrl}${path}`);
 		xhr.withCredentials = true;
 		xhr.responseType = 'json';
 		xhr.upload.onprogress = (event) => {
