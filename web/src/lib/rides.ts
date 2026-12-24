@@ -104,14 +104,18 @@ const dayLongYear = new Intl.DateTimeFormat('en-US', {
 	year: 'numeric'
 });
 
+/** "Sun, Dec 14", with the year for past years */
+export function rideDay(ride: Pick<Activity, 'started_at'>, now = new Date()): string {
+	const start = new Date(ride.started_at);
+	return (start.getFullYear() === now.getFullYear() ? dayLong : dayLongYear).format(start);
+}
+
 /** "Sun, Dec 14, 07:12–10:48" */
 export function rideWhen(
 	ride: Pick<Activity, 'started_at' | 'elapsed_time'>,
 	now = new Date()
 ): string {
-	const start = new Date(ride.started_at);
-	const day = start.getFullYear() === now.getFullYear() ? dayLong : dayLongYear;
-	return `${day.format(start)}, ${timeRange(ride.started_at, ride.elapsed_time)}`;
+	return `${rideDay(ride, now)}, ${timeRange(ride.started_at, ride.elapsed_time)}`;
 }
 
 /** "1,240 m" */

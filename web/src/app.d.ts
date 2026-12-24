@@ -5,6 +5,8 @@ declare global {
 		interface PageState {
 			/** Part shown in the detail panel of the wide bike page. */
 			part?: string;
+			/** Ride shown in the detail pane of the wide rides page; empty once it is closed. */
+			ride?: string;
 		}
 	}
 }

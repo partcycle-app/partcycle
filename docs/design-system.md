@@ -249,7 +249,7 @@ screen in `web/src/app.html`.
   right after it. A row says the job, what was left before ("Wax, was 28 km") and
   what was left after; a job done since is named ("Waxed Nov 20"). What was due or
   soon shows, at least three parts; the rest and the parts that do not count the
-  ride are folded.
+  ride are folded. Wide screens show rides as a table with the ride in the pane.
 - **Bike page**: Parts, Log and Rides. Groups with something due or soon come first
   and start open.
 
