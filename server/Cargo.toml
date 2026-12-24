@@ -74,5 +74,10 @@ unimplemented = "warn"
 unwrap_used = "warn"
 
 [profile.release]
+# Speed over build time: one optimization unit across all crates.
+lto = "fat"
+codegen-units = 1
+# `panic` stays at "unwind": a panic must fail one request (CatchPanicLayer)
+# or one job, not stop the server.
 # Overflow panics instead of wrapping silently; the cost is negligible here.
 overflow-checks = true
