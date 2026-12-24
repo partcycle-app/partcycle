@@ -61,6 +61,20 @@ phone must be in the same network. Read the login code in Mailpit on the
 computer: only the web app is open to the network. Anyone in that network can
 open it, so use this at home only.
 
+Phones install the app on the home screen only over HTTPS. For that, run
+`make demo` and, in a second terminal, a
+[Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+(cloudflared 2026.9.2 or later, no account needed):
+
+```sh
+cloudflared tunnel --url http://localhost:5173 --http-host-header localhost --allowed-mail you@example.com
+```
+
+Open the address it prints on the phone; only the given email address gets in,
+with a code. Every start has a new address, so remove the old app from the home
+screen and add it again. Links in the demo's emails point to `localhost` and do
+not work on the phone.
+
 ### API
 
 The HTTP API follows the conventions in [docs/api.md](docs/api.md): resources
