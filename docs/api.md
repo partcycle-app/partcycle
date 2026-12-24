@@ -752,7 +752,8 @@ A user links one account per provider, and an account links to one user
    state, expires_at}`. The client opens `authorize_url`; the flow is valid
    for ten minutes.
 2. The provider redirects to the server's configured redirect URI (a page
-   of the web app) with `code` and `state`. The page passes both on:
+   of the web app, `/integrations/intervals/callback`) with `code` and
+   `state`. The page passes both on:
    `PUT /v1/integrations/{provider} {"method": "oauth", "state", "code"}` →
    `200` with the connection. `state` is single use and belongs to the user
    and provider that started the flow (`422 invalid_state` otherwise); a

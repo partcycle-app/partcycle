@@ -55,7 +55,7 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 	// Rides from 2024: both bikes default to "retired"; keep the Synapse.
 	await expect(ready.getByLabel('Old MTB')).toHaveValue('create_retired');
 	await ready.getByLabel('Synapse').selectOption('create');
-	await expect(ready.getByLabel('Rides without a bike')).toHaveValue('');
+	await expect(ready.getByLabel('Rides without a bike')).toHaveValue('unassigned');
 	await ready.getByRole('button', { name: 'Import rides' }).click();
 
 	const last = page.getByRole('region', { name: 'Last import' });
