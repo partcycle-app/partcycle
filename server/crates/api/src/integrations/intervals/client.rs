@@ -155,7 +155,7 @@ impl Client {
     pub fn new(base: Url) -> anyhow::Result<Self> {
         let http = reqwest::Client::builder()
             .tls_backend_preconfigured(tls_config()?)
-            .user_agent(concat!("flint/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("partcycle/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_mins(1))
             .build()?;

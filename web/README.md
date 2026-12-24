@@ -1,4 +1,4 @@
-# flint web
+# PartCycle web
 
 The web app: SvelteKit (Svelte 5) as a single-page app, Tailwind CSS 4 and
 [shadcn-svelte](https://shadcn-svelte.com) components. It talks to the API in

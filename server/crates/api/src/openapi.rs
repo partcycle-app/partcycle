@@ -19,7 +19,7 @@ use crate::{auth::cookie_name, error::Problem};
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "Flint API",
+        title = "PartCycle API",
         description = "Track bike components, their usage and wear. \
                        Conventions: see docs/api.md in the repository.",
         license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only"),

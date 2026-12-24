@@ -3,7 +3,7 @@ import { toProblem, type Problem } from './problem.js';
 import type { paths } from './schema';
 
 /**
- * Typed client for the flint API. Paths, parameters and bodies come from
+ * Typed client for the PartCycle API. Paths, parameters and bodies come from
  * docs/openapi.json (`pnpm api:types` regenerates them).
  *
  * The app is served from the same origin as the API (the dev server proxies

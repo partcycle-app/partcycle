@@ -254,7 +254,7 @@
 				<div class="segments">
 					<ComingSoonRow icon={ChatTextIcon} title="Send feedback" />
 					<a
-						href="https://github.com/project-flint/flint"
+						href="https://github.com/partcycle-app/partcycle"
 						rel="external noopener noreferrer"
 						target="_blank"
 						class={[row, '-outline-offset-2 hover:bg-raised']}

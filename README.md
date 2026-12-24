@@ -1,6 +1,9 @@
-# flint
+# PartCycle
 
-> *flint* is a codename. The final product name is not settled yet.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/partcycle-logo-dark-bg.svg">
+  <img src="docs/images/partcycle-logo-light-bg.svg" alt="" height="64">
+</picture>
 
 An open-source tracker for bicycle components: mounting, distance, hours,
 maintenance and wear. Built for people who wrench on their own bikes and care
@@ -53,8 +56,8 @@ and the reminders arrive in Mailpit on http://localhost:8025.
 The account has a gravel bike, a road bike, a hardtail and a trail bike with
 14 months of rides, services and swapped parts, some of it due or worn out.
 Dates count back from the day the data was created, so reset it when it gets
-old. It lives in a database of its own (`flint_demo`), apart from the `flint`
-one above. The data is in `web/scripts/demo/`.
+old. It lives in a database of its own (`partcycle_demo`), apart from the
+`partcycle` one above. The data is in `web/scripts/demo/`.
 
 To try it on a phone, run `make demo-lan` and open the address it prints. The
 phone must be in the same network. Read the login code in Mailpit on the
@@ -91,11 +94,11 @@ Settings:
 | --- | --- | --- |
 | `SMTP_URL` | required | e.g. `smtps://user:pass@smtp.example.com:465` |
 | `LOG_EMAILS` | `false` | Development only, instead of `SMTP_URL`: `true` writes emails, login codes included, to the log |
-| `MAIL_FROM` | `Flint <noreply@localhost>` | Sender of outgoing email |
+| `MAIL_FROM` | `PartCycle <noreply@localhost>` | Sender of outgoing email |
 | `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. Unset: emails carry no links |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
 | `CLIENT_IP_HEADER` | unset | Behind a proxy: the header in which it passes the client's IP address, e.g. `X-Forwarded-For` (the last address counts). Limits how many login codes one client can request; use a header the proxy always sets itself, as clients could make it up otherwise |
-| `SPOOL_DIR` | `<temp dir>/flint-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
+| `SPOOL_DIR` | `<temp dir>/partcycle-spool` | Uploaded exports wait here for their background job. With several app machines, a volume they share |
 | `STRAVA_IMPORT_MAX_BYTES` | `1073741824` | Largest Strava export accepted (1 GiB) |
 | `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` altogether, uploads in progress included (10 GiB); beyond that, new exports are refused for the moment. Keep it below the size of the volume, and the volume apart from the database's |
 | `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |

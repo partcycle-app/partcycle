@@ -212,7 +212,7 @@ async fn web_login_keeps_the_token_in_the_cookie(db: PgPool) {
     let cookie = session.set_cookie.unwrap();
     let (pair, attrs) = cookie.split_once("; ").unwrap();
     let (name, token) = pair.split_once('=').unwrap();
-    assert_eq!(name, "__Host-flint_session");
+    assert_eq!(name, "__Host-partcycle_session");
     assert_eq!(
         attrs,
         "Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure"

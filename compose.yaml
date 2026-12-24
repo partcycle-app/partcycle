@@ -11,7 +11,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: flint
+      POSTGRES_DB: partcycle
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -24,18 +24,18 @@ services:
   api:
     build: ./server
     environment:
-      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/flint
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/partcycle
       RUST_LOG: info
       # Emails, login codes included, go to the log. Only for development:
       # remove it and configure SMTP to send them.
       LOG_EMAILS: "true"
       # SMTP_URL: smtps://user:pass@smtp.example.com:465
-      # MAIL_FROM: Flint <noreply@example.com>
+      # MAIL_FROM: PartCycle <noreply@example.com>
       # Plain HTTP on localhost; remove behind HTTPS.
       COOKIE_SECURE: "false"
     volumes:
       # Uploaded Strava exports until their import job has read them.
-      - spool:/var/lib/flint/spool
+      - spool:/var/lib/partcycle/spool
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

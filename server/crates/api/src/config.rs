@@ -74,10 +74,10 @@ impl ImportConfig {
     }
 
     fn from_env() -> anyhow::Result<Self> {
-        let mut config = Self::with_spool_dir(
-            std::env::var_os("SPOOL_DIR")
-                .map_or_else(|| std::env::temp_dir().join("flint-spool"), PathBuf::from),
-        );
+        let mut config = Self::with_spool_dir(std::env::var_os("SPOOL_DIR").map_or_else(
+            || std::env::temp_dir().join("partcycle-spool"),
+            PathBuf::from,
+        ));
         if let Ok(v) = std::env::var("STRAVA_IMPORT_MAX_BYTES") {
             config.max_export_bytes = v
                 .parse()
@@ -125,8 +125,8 @@ impl Config {
             (Some(_), true) => anyhow::bail!("set either SMTP_URL or LOG_EMAILS=true, not both"),
             _ => {}
         }
-        let mail_from =
-            std::env::var("MAIL_FROM").unwrap_or_else(|_| "Flint <noreply@localhost>".to_owned());
+        let mail_from = std::env::var("MAIL_FROM")
+            .unwrap_or_else(|_| "PartCycle <noreply@localhost>".to_owned());
         let web_url = match env("WEB_URL") {
             None => None,
             Some(url) if url.starts_with("https://") || url.starts_with("http://") => {

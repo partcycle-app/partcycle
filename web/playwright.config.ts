@@ -42,9 +42,9 @@ export default defineConfig({
 			timeout: 10 * 60_000,
 			env: {
 				DATABASE_URL:
-					process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/flint',
+					process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/partcycle',
 				SMTP_URL: process.env.SMTP_URL ?? 'smtp://localhost:1025',
-				MAIL_FROM: 'Flint <noreply@flint.test>',
+				MAIL_FROM: 'PartCycle <noreply@partcycle.test>',
 				WEB_URL: webUrl,
 				COOKIE_SECURE: 'false',
 				// Reminders within seconds instead of the hourly check.
@@ -52,7 +52,7 @@ export default defineConfig({
 				// Only for this database: seals the made-up accounts below.
 				TOKEN_ENCRYPTION_KEY: 'e2'.repeat(32),
 				INTERVALS_BASE_URL: intervalsUrl,
-				INTERVALS_CLIENT_ID: 'flint-e2e',
+				INTERVALS_CLIENT_ID: 'partcycle-e2e',
 				INTERVALS_CLIENT_SECRET: 'e2e',
 				INTERVALS_REDIRECT_URI: `${webUrl}/integrations/intervals/callback`,
 				INTERVALS_ALLOW_API_KEY: 'true',

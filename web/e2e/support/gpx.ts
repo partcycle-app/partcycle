@@ -23,7 +23,7 @@ export function gpxRide(options: {
 		);
 	}
 	return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="flint-e2e" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="partcycle-e2e" xmlns="http://www.topografix.com/GPX/1/1">
 <trk><name>${name}</name><type>cycling</type><trkseg>
 ${points.join('\n')}
 </trkseg></trk>
