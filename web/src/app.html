@@ -7,7 +7,18 @@
 		<meta name="color-scheme" content="light dark" />
 		<!-- In the static HTML, not svelte:head: the SPA adds head tags only after it
 		     starts, so browsers asked for /favicon.ico first and got a 404. -->
+		<link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="32x32" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+		<!-- Browsers fetch the manifest without cookies unless told otherwise, and
+		     then a sign-in page in front of the app (e.g. a tunnel) answers instead. -->
+		<link
+			rel="manifest"
+			href="%sveltekit.assets%/manifest.webmanifest"
+			crossorigin="use-credentials"
+		/>
+		<!-- Status bar of the phone: the page background of the current theme. -->
+		<meta name="theme-color" content="#edf1f4" data-light="#edf1f4" data-dark="#0d1115" />
 		<!-- Resolve the theme before the first paint; src/lib/theme.ts keeps it current. -->
 		<script>
 			(() => {
@@ -15,7 +26,10 @@
 				const dark =
 					choice === 'dark' ||
 					(choice !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-				document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+				const theme = dark ? 'dark' : 'light';
+				document.documentElement.dataset.theme = theme;
+				const bar = document.querySelector('meta[name="theme-color"]');
+				bar.content = bar.dataset[theme];
 			})();
 		</script>
 		<!-- Start screen while the app and its first data load: it is plain HTML, so

@@ -219,6 +219,13 @@ They use `currentColor` and are decoration next to the part's name.
 Sizes: 16 in status and small hints, 20 in buttons and tables, 24 in lists and the
 navigation bar.
 
+## Installed app
+
+The app can be added to the home screen (`web/static/manifest.webmanifest`). Its
+icon is a chain link on the dark `background`, and it starts on that same colour in
+both modes. The status bar takes the `background` of the current theme
+(`theme-color` in `web/src/app.html`, kept current by `web/src/lib/theme.ts`).
+
 ## Loading
 
 A quick answer needs no indicator, so nothing shows for the first 0.3 seconds.
