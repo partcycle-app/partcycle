@@ -4,6 +4,7 @@
 #
 #   scripts/demo.sh           start; creates the demo data on the first run
 #   scripts/demo.sh --reset   throw the demo data away and create it again
+#   scripts/demo.sh --lan     also reachable from phones in the same network
 #
 # The demo has a database of its own (flint_demo); `flint`, which you develop
 # with, is never touched.
@@ -17,11 +18,14 @@ web_url=http://localhost:5173
 mail_url=http://localhost:8025
 
 reset=false
-case "${1:-}" in
-  "") ;;
-  --reset) reset=true ;;
-  *) echo "usage: $0 [--reset]" >&2; exit 2 ;;
-esac
+lan=false
+for arg in "$@"; do
+  case "$arg" in
+    --reset) reset=true ;;
+    --lan) lan=true ;;
+    *) echo "usage: $0 [--reset] [--lan]" >&2; exit 2 ;;
+  esac
+done
 
 say() { printf '\n==> %s\n' "$*"; }
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -36,6 +40,23 @@ for port in 8080 5173; do
     fail "port $port is in use; stop the API or web app running there first"
   fi
 done
+
+# Only the web app opens up to the network. It passes API calls on, so the API,
+# Postgres and Mailpit stay on this machine.
+web_host=localhost
+if $lan; then
+  web_host=0.0.0.0
+  # This machine's address on the way out; connecting UDP sends nothing.
+  ip=$(node -e '
+    const socket = require("node:dgram").createSocket("udp4");
+    socket.on("error", () => process.exit(1));
+    socket.connect(9, "192.0.2.1", () => {
+      console.log(socket.address().address);
+      socket.close();
+    });
+  ') || fail "found no network to share the app in"
+  web_url="http://$ip:5173"
+fi
 
 say "Postgres and Mailpit"
 docker compose --profile e2e up -d --wait db mailpit
@@ -102,6 +123,13 @@ if $seeding; then
   seeding=false
 fi
 
+if $lan; then
+  cat <<EOF
+
+  Open the app on a phone in the same network. Anyone in it can, so use this
+  at home only. If the page does not load, check the firewall for port 5173.
+EOF
+fi
 cat <<EOF
 
   App      $web_url
@@ -110,4 +138,4 @@ cat <<EOF
   Stop     Ctrl+C (the data stays; make demo-reset starts over)
 
 EOF
-(cd web && API_URL="$api_url" pnpm dev --port 5173 --strictPort)
+(cd web && API_URL="$api_url" pnpm dev --host "$web_host" --port 5173 --strictPort)

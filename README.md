@@ -41,6 +41,7 @@ curl localhost:8080/readyz
 
 ```sh
 make demo         # Ctrl+C stops it, the data stays
+make demo-lan     # also open to phones in your network
 make demo-reset   # start over with fresh data
 ```
 
@@ -54,6 +55,11 @@ The account has a gravel bike, a road bike, a hardtail and a trail bike with
 Dates count back from the day the data was created, so reset it when it gets
 old. It lives in a database of its own (`flint_demo`), apart from the `flint`
 one above. The data is in `web/scripts/demo/`.
+
+To try it on a phone, run `make demo-lan` and open the address it prints. The
+phone must be in the same network. Read the login code in Mailpit on the
+computer: only the web app is open to the network. Anyone in that network can
+open it, so use this at home only.
 
 ### API
 
