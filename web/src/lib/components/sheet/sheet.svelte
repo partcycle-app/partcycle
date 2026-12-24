@@ -7,6 +7,7 @@
 	import { XIcon } from 'phosphor-svelte';
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
+	import Scrollbar from '#lib/components/app/scrollbar.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 
 	let {
@@ -55,8 +56,12 @@
 	tabindex="-1"
 	oncancel={cancel}
 	onclick={backdrop}
-	class="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-panel p-0 text-foreground outline-none backdrop:bg-scrim focus-visible:outline-none sm:m-auto sm:max-w-md sm:rounded-2xl"
+	class="m-0 mt-auto max-h-[92dvh] w-full max-w-none scroll-area overflow-y-auto rounded-t-2xl bg-panel p-0 text-foreground outline-none view-transition-sheet backdrop:bg-scrim focus-visible:outline-none sm:m-auto sm:max-w-md sm:rounded-2xl"
 >
+	<!-- Inside, as the rest of the page is out of reach; it stays while the sheet scrolls. -->
+	<div class="sticky top-0 z-10 h-0">
+		<Scrollbar target={dialog} class="absolute top-0 right-0" />
+	</div>
 	<div class="flex flex-col gap-5 px-4 pt-3 pb-6 sm:px-6 sm:pt-5">
 		<div
 			aria-hidden="true"

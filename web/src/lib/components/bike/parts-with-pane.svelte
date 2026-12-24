@@ -15,6 +15,7 @@
 	import type { Done } from '#lib/service.js';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import { searchGroups, sortRows, type Sort, type SortKey } from '#lib/table.js';
+	import { withTransition } from '#lib/transition.js';
 	import PartPane from './part-pane.svelte';
 	import PartTable from './part-table.svelte';
 
@@ -83,6 +84,12 @@
 
 	/** Shows part `id` in the pane; `null` closes it. */
 	export async function select(id: string | null): Promise<void> {
+		// Opening and closing moves; from part to part it is quick, also with the keys.
+		const isOpen = selected !== null || form !== null;
+		await (isOpen === (id !== null) ? show(id) : withTransition(() => show(id)));
+	}
+
+	async function show(id: string | null): Promise<void> {
 		form = null;
 		// In the URL, so reload and a shared link keep the part.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page resolve()s it

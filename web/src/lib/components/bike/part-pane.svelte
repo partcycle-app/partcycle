@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ArrowSquareOutIcon, CaretLeftIcon, XIcon } from 'phosphor-svelte';
+	import SidePane from '#lib/components/app/side-pane.svelte';
 	import AddPartForm from '#lib/components/add-part/add-part-form.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
 	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
@@ -150,13 +151,12 @@
 
 <svelte:window onkeydown={form === null ? undefined : submit} />
 
-<aside
-	bind:this={pane}
-	data-pane
-	tabindex="-1"
+<SidePane
+	bind:element={pane}
+	tabindex={-1}
 	aria-labelledby="detail-title"
 	aria-busy={loading}
-	class="fixed inset-y-0 right-0 flex w-86 flex-col overflow-y-auto bg-panel outline-none 2xl:w-98"
+	class="outline-none"
 >
 	{#if slow.current}
 		<LoadingBar class="absolute inset-x-0 top-0" />
@@ -277,4 +277,4 @@
 			<span class="flex items-center gap-1"><Kbd>Ctrl ↵</Kbd> Save</span>
 		{/if}
 	</p>
-</aside>
+</SidePane>

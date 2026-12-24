@@ -16,6 +16,7 @@
 	import type { UnitSystem } from '#lib/format.js';
 	import { hasModifier, isTaken } from '#lib/keys.js';
 	import { byPeriod } from '#lib/rides.js';
+	import { withTransition } from '#lib/transition.js';
 	import RidePane from './ride-pane.svelte';
 	import RideTable from './ride-table.svelte';
 	import SameRide from './same-ride.svelte';
@@ -65,6 +66,12 @@
 
 	/** Shows ride `id` in the pane; `null` closes it. */
 	async function select(id: string | null): Promise<void> {
+		// Opening and closing moves; from ride to ride it is quick, also with the keys.
+		const isOpen = selected !== null;
+		await (isOpen === (id !== null) ? show(id) : withTransition(() => show(id)));
+	}
+
+	async function show(id: string | null): Promise<void> {
 		const href = resolve('/(app)/rides');
 		// In the URL, so reload and a shared link keep the ride.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()d above

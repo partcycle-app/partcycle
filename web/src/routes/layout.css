@@ -11,6 +11,9 @@
 /* Wide screen and a mouse: the dense sizes. Tablets keep the touch sizes. */
 @custom-variant desktop (@media (min-width: 64rem) and (pointer: fine));
 
+/* A mouse, and colours are ours to choose: our own scrollbars. */
+@custom-variant mouse (@media (pointer: fine) and (forced-colors: none));
+
 /* `dark:` follows the resolved theme on <html> (see app.html), not only the device. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
@@ -108,6 +111,9 @@
 	--radius-xl: var(--token-radius-xl);
 	--radius-2xl: var(--token-radius-2xl);
 
+	/* A menu that lies over the page. */
+	--shadow-overlay: 8px 0 32px rgb(0 0 0 / 0.25);
+
 	--spacing-segment: var(--token-space-segment);
 	--spacing-dense: var(--token-size-control-dense);
 	--spacing-action: var(--token-size-action);
@@ -162,6 +168,20 @@
 		@apply border-border;
 	}
 
+	/* What has no bar of ours, e.g. a long note, gets the browser's thin one. */
+	* {
+		@variant mouse {
+			scrollbar-width: thin;
+			scrollbar-color: var(--token-color-border-strong) transparent;
+		}
+	}
+
+	html {
+		@variant mouse {
+			scrollbar-width: none;
+		}
+	}
+
 	:focus-visible {
 		@apply outline-2 outline-offset-2 outline-ring;
 	}
@@ -194,5 +214,135 @@
 	& > :last-child {
 		border-bottom-right-radius: var(--token-radius-xl);
 		border-bottom-left-radius: var(--token-radius-xl);
+	}
+}
+
+/* Scrolls with our own bar next to it, see components/app/scrollbar.svelte. */
+@utility scroll-area {
+	@variant mouse {
+		scrollbar-width: none;
+	}
+}
+
+/*
+ * Transitions, see lib/transition.ts. A new page fades in once the old one is
+ * gone, so no two texts lie on top of each other. The menus stay as they are;
+ * the pane and the sheet come in from their edge. With reduced motion
+ * everything only fades.
+ */
+@utility view-transition-still {
+	view-transition-name: still;
+}
+
+@utility view-transition-sheet {
+	view-transition-name: sheet;
+}
+
+[data-pane] {
+	view-transition-name: pane;
+}
+
+/* Under a sheet the tab bar belongs to the dimmed page. */
+:root:has(dialog[open]) .view-transition-still {
+	view-transition-name: none;
+}
+
+/* The new screen can be used right away. */
+::view-transition {
+	background: var(--background);
+	pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+	animation-duration: 0.22s;
+	animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-transition='page']::view-transition-old(root) {
+	animation: fade-out 0.08s ease-in both;
+}
+
+:root[data-transition='page']::view-transition-new(root) {
+	animation: fade-in 0.18s 0.06s ease-out both;
+}
+
+::view-transition-old(still) {
+	display: none;
+}
+
+::view-transition-new(still) {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	::view-transition-new(pane):only-child {
+		animation-name: from-right;
+	}
+
+	::view-transition-old(pane):only-child {
+		animation-name: to-right;
+	}
+
+	::view-transition-new(sheet):only-child {
+		animation-name: from-bottom;
+	}
+
+	::view-transition-old(sheet):only-child {
+		animation-name: to-bottom;
+	}
+}
+
+@keyframes fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes from-right {
+	from {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes to-right {
+	to {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes from-bottom {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes to-bottom {
+	to {
+		transform: translateY(100%);
+	}
+}
+
+/* A centred sheet has no edge to come from. */
+@media (min-width: 40rem) {
+	@keyframes from-bottom {
+		from {
+			opacity: 0;
+			transform: translateY(2rem);
+		}
+	}
+
+	@keyframes to-bottom {
+		to {
+			opacity: 0;
+			transform: translateY(2rem);
+		}
 	}
 }

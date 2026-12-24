@@ -31,3 +31,33 @@ test('the menu counts what is due, follows a service and stays closed', async ({
 	await expect(menu.getByRole('button', { name: 'Open menu' })).toBeVisible();
 	await expect(menu.getByRole('link', { name: bike.name, exact: true })).toBeVisible();
 });
+
+test('the closed menu opens over the page under the mouse', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'Phones have the tab bar.');
+	const { bike } = await bikeWithChain(user.api);
+	await page.goto('/');
+	const menu = page.getByRole('navigation', { name: 'Main' });
+	const name = menu.getByText(bike.name, { exact: true });
+	const left = async (): Promise<number> => (await page.getByRole('main').boundingBox())?.x ?? -1;
+	await expect(name).toBeVisible();
+	const wide = await left();
+
+	// Closed with the mouse still on it: it stays closed.
+	await menu.getByRole('button', { name: 'Close menu' }).click();
+	await expect(name).toBeHidden();
+	const narrow = 72;
+	await expect.poll(left).toBe(narrow);
+
+	await page.mouse.move(900, 400);
+	await menu.getByRole('link', { name: 'Parts' }).hover();
+	await expect(name).toBeVisible();
+	expect(await left()).toBe(narrow);
+	await page.mouse.move(900, 400);
+	await expect(name).toBeHidden();
+
+	// A click keeps it open, and the page makes room.
+	await menu.getByRole('button', { name: 'Open menu' }).click();
+	await page.mouse.move(900, 400);
+	await expect.poll(left).toBe(wide);
+	await expect(name).toBeVisible();
+});
