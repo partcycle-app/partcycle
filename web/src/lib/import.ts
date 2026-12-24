@@ -73,7 +73,7 @@ function failedFiles(report: ImportReport): string[] {
 		);
 }
 
-/** What happens to the rides of one Strava bike, as the select shows it. */
+/** What happens to the rides of one bike of another service, as the select shows it. */
 export type Choice = 'create' | 'create_retired' | 'unassigned' | `bike:${string}`;
 
 const yearMs = 365 * 86_400_000;
@@ -108,16 +108,18 @@ export function defaultChoices(
 export function mappings(summary: StravaSummary, choices: Record<string, Choice>): BikeMapping[] {
 	return summary.bikes
 		.filter((bike) => bike.rides > 0)
-		.map((bike): BikeMapping => {
-			const choice = choices[bike.key] ?? 'create';
-			if (choice.startsWith('bike:')) {
-				return { key: bike.key, action: 'assign', bike_id: choice.slice('bike:'.length) };
-			}
-			if (choice === 'unassigned') {
-				return { key: bike.key, action: 'unassigned' };
-			}
-			return { key: bike.key, action: 'create', retired: choice === 'create_retired' };
-		});
+		.map((bike) => mapping(bike.key, choices[bike.key] ?? 'create'));
+}
+
+/** What was chosen for one bike of another service, as the API takes it. */
+export function mapping(key: string, choice: Choice): BikeMapping {
+	if (choice.startsWith('bike:')) {
+		return { key, action: 'assign', bike_id: choice.slice('bike:'.length) };
+	}
+	if (choice === 'unassigned') {
+		return { key, action: 'unassigned' };
+	}
+	return { key, action: 'create', retired: choice === 'create_retired' };
 }
 
 /**

@@ -7,9 +7,10 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { ArrowsClockwiseIcon, UploadSimpleIcon } from 'phosphor-svelte';
+	import { UploadSimpleIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
-	import { ComingSoonButton, ComingSoonSearch } from '#lib/components/coming-soon/index.js';
+	import { ComingSoonSearch } from '#lib/components/coming-soon/index.js';
+	import { SyncButton } from '#lib/components/intervals/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -33,6 +34,7 @@
 		loading,
 		failure,
 		units,
+		intervals,
 		source,
 		onchanged
 	}: {
@@ -48,6 +50,7 @@
 		loading: boolean;
 		failure: string | null;
 		units: UnitSystem;
+		intervals: Schemas['Integration'] | null;
 		/** The loaded page data; the pane loads again once it changes. */
 		source: object;
 		onchanged: (ride: Schemas['Activity']) => Promise<void>;
@@ -126,7 +129,7 @@
 	<header class="flex min-h-12 items-center gap-5">
 		<h1 class="text-heading leading-tight font-semibold tracking-tight">Rides</h1>
 		<div class="ml-auto w-64"><ComingSoonSearch label="Search rides" /></div>
-		<ComingSoonButton icon={ArrowsClockwiseIcon} label="Sync" />
+		<SyncButton integration={intervals} />
 		<Button href={resolve('/(app)/rides/import')} variant="tonal">
 			<UploadSimpleIcon aria-hidden="true" />Import
 		</Button>

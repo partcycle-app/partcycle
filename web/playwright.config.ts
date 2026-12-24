@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { apiUrl, webUrl } from './e2e/support/env.ts';
+import { apiUrl, intervalsUrl, webUrl } from './e2e/support/env.ts';
 
 // End-to-end tests: the built web app against the real API.
 //
@@ -30,6 +30,11 @@ export default defineConfig({
 	],
 	webServer: [
 		{
+			command: 'node e2e/support/fake-intervals.ts',
+			url: intervalsUrl,
+			reuseExistingServer: !ci
+		},
+		{
 			command: 'cargo run --quiet --manifest-path ../server/Cargo.toml -p api',
 			url: `${apiUrl}/readyz`,
 			reuseExistingServer: !ci,
@@ -44,6 +49,13 @@ export default defineConfig({
 				COOKIE_SECURE: 'false',
 				// Reminders within seconds instead of the hourly check.
 				REMINDER_CHECK_SECS: '2',
+				// Only for this database: seals the made-up accounts below.
+				TOKEN_ENCRYPTION_KEY: 'e2'.repeat(32),
+				INTERVALS_BASE_URL: intervalsUrl,
+				INTERVALS_CLIENT_ID: 'flint-e2e',
+				INTERVALS_CLIENT_SECRET: 'e2e',
+				INTERVALS_REDIRECT_URI: `${webUrl}/integrations/intervals/callback`,
+				INTERVALS_ALLOW_API_KEY: 'true',
 				RUST_LOG: 'warn'
 			}
 		},
