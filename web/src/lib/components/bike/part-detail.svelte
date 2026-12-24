@@ -5,7 +5,13 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowsLeftRightIcon, BellIcon, MinusCircleIcon, WrenchIcon } from 'phosphor-svelte';
+	import {
+		ArrowsLeftRightIcon,
+		BellIcon,
+		MinusCircleIcon,
+		PlusCircleIcon,
+		WrenchIcon
+	} from 'phosphor-svelte';
 	import DueCard from '#lib/components/bike/due-card.svelte';
 	import PartRow from '#lib/components/bike/part-row.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
@@ -146,6 +152,18 @@
 		{/each}
 	</div>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{/if}
+
+{#if mount === null && (part.retired_at ?? null) === null}
+	<!-- One amber thing at a time: a due service comes first. -->
+	<Button
+		href={sheet('mount')}
+		onclick={open('mount')}
+		size={panel ? 'default' : 'lg'}
+		variant={due === undefined ? 'default' : 'tonal'}
+	>
+		<PlusCircleIcon aria-hidden="true" />Mount on a bike
+	</Button>
 {/if}
 
 {#if serviceable || mount !== null}

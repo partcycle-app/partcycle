@@ -1,7 +1,8 @@
 import { api, problemOf } from './api/client.js';
 import { allPages } from './api/pages.js';
 import type { components } from './api/schema';
-import { buildSubtree, partLabel } from './bike.js';
+import { buildSubtree, partLabel, typeLabel } from './bike.js';
+import { mountPlaces } from './mounting.js';
 import { drawnAs, type WheelSide } from './drawn.js';
 import { formatDistance, type UnitSystem } from './format.js';
 import { ruleAction, ruleDetail, statusOf } from './garage.js';
@@ -11,7 +12,7 @@ import { stockFor } from './service.js';
 type ComponentType = components['schemas']['ComponentType'];
 
 /** What can be done to a part, in a sheet or in the pane of the wide bike page. */
-export type PartAction = 'service' | 'swap' | 'unmount';
+export type PartAction = 'service' | 'swap' | 'unmount' | 'mount';
 
 /** A form that is open in the pane. */
 export interface PaneForm {
@@ -19,6 +20,16 @@ export interface PaneForm {
 	action: PartAction;
 	/** The service to preselect. */
 	kind: string | null;
+}
+
+/** The form for a new part, open in the pane. */
+export interface AddForm {
+	action: 'add';
+	type: ComponentType | null;
+	/** Key of the spot it goes to when that is settled (see `placeKey`). */
+	place: string | null;
+	/** Puts in a new part even if a spare is in stock. */
+	fresh?: boolean;
 }
 
 /** What a form for `action` needs to know. Throws `PartLoadError`. */
@@ -77,6 +88,7 @@ export async function loadPartAction(
 				rules: own,
 				stock: [],
 				children: [],
+				places: [],
 				kind
 			};
 		}
@@ -130,6 +142,7 @@ export async function loadPartAction(
 		rules: own,
 		stock: stockFor(part, parts),
 		children: buildSubtree(part.id, parts, rules, units, new Date()),
+		places: action === 'mount' ? mountPlaces(part.type, bikes, parts, types) : [],
 		kind
 	};
 }
@@ -139,7 +152,8 @@ export type PartActionData = Awaited<ReturnType<typeof loadPartAction>>;
 const labels: Record<PartAction, string> = {
 	service: 'Log service for',
 	swap: 'Swap',
-	unmount: 'Unmount'
+	unmount: 'Unmount',
+	mount: 'Mount'
 };
 
 /** What a form is about on two lines: the most urgent rule, else the distance. */
@@ -164,6 +178,8 @@ export function actionHeading(
 			};
 		case 'swap':
 			return { label, title: `Swap ${place}`, subtitle: `${subject.name}, ${left ?? ridden}` };
+		case 'mount':
+			return { label, title: label, subtitle: [typeLabel(subject.type), ridden].join(', ') };
 		case 'unmount':
 			return { label, title: `Unmount ${place}`, subtitle: `${subject.name}, ${ridden}` };
 	}

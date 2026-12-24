@@ -86,6 +86,7 @@ describe('searchGroups', () => {
 		value: null,
 		left: null,
 		rows,
+		free: [],
 		status: 'ok',
 		due: 0,
 		soon: 0,

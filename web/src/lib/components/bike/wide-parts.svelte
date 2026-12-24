@@ -98,7 +98,7 @@
 </div>
 
 <section aria-label="Parts">
-	{#if all.length === 0}
+	{#if overview.groups.length === 0}
 		<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No parts on this bike yet.</p>
 	{:else}
 		<PartsWithPane

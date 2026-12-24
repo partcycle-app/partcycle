@@ -1,24 +1,34 @@
 <!--
   Right side of the wide bike page: the selected part, or in its place the
-  form for logging a service, swapping or unmounting. Only the pane loads; the
+  form for logging a service, swapping, mounting or adding. Only the pane loads; the
   table and the drawing stay as they are.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ArrowSquareOutIcon, CaretLeftIcon, XIcon } from 'phosphor-svelte';
+	import AddPartForm from '#lib/components/add-part/add-part-form.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
 	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
 	import ActionForm from '#lib/components/sheet/action-form.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Kbd from '#lib/components/ui/kbd.svelte';
+	import Select from '#lib/components/ui/select.svelte';
 	import type { UnitSystem } from '#lib/format.js';
 	import {
 		actionHeading,
 		loadPartAction,
+		type AddForm,
 		type PartAction,
 		type PartActionData,
 		type PaneForm
 	} from '#lib/part-action.js';
+	import {
+		findKind,
+		kindGroups,
+		loadAddPart,
+		mountPlaces,
+		type AddPartData
+	} from '#lib/mounting.js';
 	import { loadPartView, type PartLists, type PartView } from '#lib/part-page.js';
 	import type { Done } from '#lib/service.js';
 
@@ -29,18 +39,20 @@
 		units,
 		onselect,
 		onaction,
+		onadd,
 		oncancel,
 		onclose,
 		ondone
 	}: {
 		selected: string | null;
 		/** Shown instead of the part. */
-		form: PaneForm | null;
+		form: PaneForm | AddForm | null;
 		/** The same for every part, so they load once; new after a change. */
 		lists: () => Promise<PartLists>;
 		units: UnitSystem;
 		onselect: (id: string) => void;
 		onaction: (form: PaneForm) => void;
+		onadd: (form: AddForm) => void;
 		/** Back from the form to the part. */
 		oncancel: () => void;
 		onclose: () => void;
@@ -51,6 +63,9 @@
 
 	let view = $state.raw<PartView | null>(null);
 	let filled = $state.raw<{ form: PaneForm; data: PartActionData } | null>(null);
+	let adding = $state.raw<{ form: AddForm; data: AddPartData } | null>(null);
+	/** Label of the kind to add, where the form does not come with one. */
+	let kindLabel = $state('Chain');
 	let failed = $state(false);
 
 	/** Runs `load` for what is shown now; a later choice wins over a slow answer. */
@@ -90,14 +105,37 @@
 		}
 		// The keyboard goes on in the form, not in the row that opened it.
 		pane?.focus();
+		if (wanted.action === 'add') {
+			return latest(loadAddPart(fetch), (data) => {
+				adding = { form: wanted, data };
+			});
+		}
 		return latest(loadPartAction(fetch, wanted.id, wanted.action, wanted.kind, units), (data) => {
 			filled = { form: wanted, data };
 		});
 	});
 
 	const ready = $derived(form !== null && filled?.form === form ? filled.data : null);
+	const add = $derived.by(() => {
+		if (form?.action !== 'add' || adding?.form !== form) {
+			return null;
+		}
+		const { data } = adding;
+		const { type, place, fresh = false } = form;
+		const kind =
+			type === null
+				? kindGroups.flatMap((group) => group.kinds).find((k) => k.label === kindLabel)
+				: findKind(type, null);
+		if (kind === undefined || kind === null) {
+			return null;
+		}
+		const spot = mountPlaces(kind.type, data.bikes, data.parts, data.types).find(
+			(p) => p.key === place
+		);
+		return { data, kind, fresh, choose: type === null, place: spot ?? null };
+	});
 	const loading = $derived(
-		!failed && (form === null ? view?.part.id !== selected : ready === null)
+		!failed && (form === null ? view?.part.id !== selected : ready === null && add === null)
 	);
 	const slow = delayed(() => loading);
 	const heading = $derived(ready === null ? null : actionHeading(ready, units, new Date()));
@@ -128,7 +166,7 @@
 		size="icon"
 		aria-label="Close"
 		class="absolute top-4 right-4"
-		onclick={onclose}
+		onclick={form?.action === 'add' ? oncancel : onclose}
 	>
 		<XIcon class="size-5" aria-hidden="true" />
 	</Button>
@@ -142,7 +180,37 @@
 				<Button variant="tonal" onclick={oncancel}>Back</Button>
 			{/if}
 		{:else if form !== null}
-			{#if ready !== null && heading !== null}
+			{#if add !== null}
+				<header class="pr-12">
+					<h2 id="detail-title" class="text-title leading-tight font-semibold">
+						{add.choose ? 'Add part' : `Add ${add.kind.label.toLowerCase()}`}
+					</h2>
+					<p class="truncate text-small text-muted-foreground">
+						{add.place?.label ?? 'Into stock or straight onto a bike'}
+					</p>
+				</header>
+				{#if add.choose}
+					<Select bind:value={kindLabel} aria-label="Kind of part">
+						{#each kindGroups as group (group.label)}
+							<optgroup label={group.label}>
+								{#each group.kinds as kind (kind.label)}
+									<option value={kind.label}>{kind.label}</option>
+								{/each}
+							</optgroup>
+						{/each}
+					</Select>
+				{/if}
+				{#key add.kind}
+					<AddPartForm
+						data={add.data}
+						kind={add.kind}
+						place={add.place}
+						fresh={add.fresh}
+						{units}
+						{ondone}
+					/>
+				{/key}
+			{:else if ready !== null && heading !== null}
 				<header class="flex items-center gap-1.5 pr-12">
 					<Button
 						variant="ghost"
@@ -167,6 +235,7 @@
 					onswap={() => {
 						onaction({ id: ready.subject.id, action: 'swap', kind: null });
 					}}
+					{onadd}
 				/>
 			{/if}
 		{:else if view !== null}
@@ -200,6 +269,8 @@
 			{/if}
 			{#if (view?.part.mount ?? null) !== null}
 				<span class="flex items-center gap-1"><Kbd>S</Kbd> Swap</span>
+			{:else if view !== null && (view.part.retired_at ?? null) === null}
+				<span class="flex items-center gap-1"><Kbd>M</Kbd> Mount</span>
 			{/if}
 		{:else}
 			<span class="flex items-center gap-1"><Kbd>Esc</Kbd> Back</span>

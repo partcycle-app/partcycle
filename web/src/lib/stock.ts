@@ -72,6 +72,7 @@ export function buildStock(
 				: { status: 'ok' as const, left: null, next: null, remaining: null, task: null }),
 			bike: bike?.name ?? null,
 			mounted: mount !== null,
+			mountable: mount === null && retiredAt === null,
 			about: [
 				on ? `On ${on}` : '',
 				on && label === own.label ? label.toLowerCase() : label,
