@@ -99,6 +99,14 @@ test('shows the rides of the bike with what they did to it', async ({ page, user
 	const row = (name: string) => page.getByRole('row', { name: new RegExp(name) });
 	await expect(pane.getByRole('heading', { name: 'Lunch lap' })).toBeVisible();
 	await expect(page.getByRole('columnheader', { name: 'Bike' })).toHaveCount(0);
+	// The pane stands beside the table, not over it.
+	await expect
+		.poll(async () => {
+			const table = await page.getByRole('table').boundingBox();
+			const side = await pane.boundingBox();
+			return table !== null && side !== null && table.x + table.width <= side.x;
+		})
+		.toBe(true);
 	await page.keyboard.press('ArrowDown');
 	await expect(pane.getByRole('heading', { name: 'Morning loop' })).toBeVisible();
 
