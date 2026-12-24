@@ -3,10 +3,10 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ArrowsClockwiseIcon, PlugsIcon, UploadSimpleIcon } from 'phosphor-svelte';
+	import { UploadSimpleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
-	import { ComingSoonButton, ComingSoonRow } from '#lib/components/coming-soon/index.js';
+	import { IntervalsRow, SyncButton } from '#lib/components/intervals/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RideList from '#lib/components/ride/ride-list.svelte';
@@ -133,6 +133,7 @@
 		{loading}
 		{failure}
 		{units}
+		intervals={data.intervals}
 		source={data.rides}
 		onchanged={changed}
 	/>
@@ -141,7 +142,7 @@
 		<PageHeader title="Rides">
 			{#snippet actions()}
 				{#if data.rides.length > 0 || conflicts.length > 0}
-					<ComingSoonButton icon={ArrowsClockwiseIcon} label="Sync" variant="ghost" size="icon" />
+					<SyncButton integration={data.intervals} icon />
 					<Button
 						variant="ghost"
 						size="icon"
@@ -210,8 +211,8 @@
 					Or let them arrive on their own
 				</h2>
 				<div class="segments">
-					<ComingSoonRow
-						icon={PlugsIcon}
+					<IntervalsRow
+						integration={data.intervals}
 						title="Connect Intervals.icu"
 						note="Garmin, Wahoo or COROS"
 					/>

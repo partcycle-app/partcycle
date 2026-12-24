@@ -12,22 +12,30 @@
 		CheckIcon,
 		ClockCounterClockwiseIcon,
 		PathIcon,
-		PlugsIcon,
 		StackIcon,
 		UploadSimpleIcon,
 		WarningIcon
 	} from 'phosphor-svelte';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
+	import { IntervalsRow } from '#lib/components/intervals/index.js';
+	import BikeMatch from '#lib/components/ride/bike-match.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Select from '#lib/components/ui/select.svelte';
 	import { formatDistance, formatShortDate } from '#lib/format.js';
-	import { defaultChoices, mappings, reportRows, uploadForm, type Choice } from '#lib/import.js';
+	import {
+		defaultChoices,
+		mapping,
+		mappings,
+		reportRows,
+		uploadForm,
+		type Choice
+	} from '#lib/import.js';
 	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 
@@ -99,7 +107,7 @@
 	let stravaShare = $state<number | null>(null);
 	let stravaError = $state<string | null>(null);
 	let choices = $state<Record<string, Choice>>({});
-	let withoutGear = $state('');
+	let withoutGear = $state<Choice | undefined>('unassigned');
 	let applying = $state(false);
 	let applied = $state<StravaImportResult | null>(null);
 
@@ -140,7 +148,7 @@
 			strava = result.data;
 			if (result.data.status === 'ready' && was !== 'ready' && result.data.summary) {
 				choices = defaultChoices(result.data.summary, bikes, new Date());
-				withoutGear = defaultBike?.id ?? '';
+				withoutGear = defaultBike === undefined ? 'unassigned' : `bike:${defaultBike.id}`;
 			}
 		} catch {
 			stalled = importId === id;
@@ -211,7 +219,7 @@
 				params: { path: { id: current.id } },
 				body: {
 					bikes: mappings(current.summary, choices),
-					without_gear: withoutGear === '' ? null : withoutGear
+					without_gear: mapping('', withoutGear ?? 'unassigned').bike_id ?? null
 				}
 			});
 			if (result.data === undefined) {
@@ -365,16 +373,6 @@
 	</section>
 {/snippet}
 
-{#snippet match(id: string, name: string, note: string, choice: Snippet)}
-	<div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
-		<div class="min-w-0 flex-1">
-			<label for={id} class="block font-medium wrap-anywhere">{name}</label>
-			<p class="text-small text-muted-foreground">{note}</p>
-		</div>
-		{@render choice()}
-	</div>
-{/snippet}
-
 {#snippet destination()}
 	<Select id="ride-bike" class="min-w-0 flex-1" bind:value={target}>
 		<option value="default">
@@ -390,7 +388,7 @@
 {/snippet}
 
 {#snippet intervals()}
-	<ComingSoonRow icon={PlugsIcon} title="Intervals.icu" note="New rides arrive on their own" />
+	<IntervalsRow integration={data.intervals} />
 {/snippet}
 
 <!-- The file dialogs; the buttons that open them are below. -->
@@ -454,53 +452,32 @@
 			</div>
 			<div class="segments">
 				{#each summary.bikes.filter((b) => b.rides > 0) as bike (bike.key)}
-					{#snippet choice()}
-						<Select
-							id={`map-${bike.key}`}
-							class="sm:w-64"
-							value={choices[bike.key]}
-							onchange={(e: Event & { currentTarget: HTMLSelectElement }) =>
-								(choices[bike.key] = e.currentTarget.value as Choice)}
-						>
-							<option value="create">New bike</option>
-							<option value="create_retired">New bike, retired</option>
-							{#each bikes as own (own.id)}
-								<option value={`bike:${own.id}`}>{own.name}</option>
-							{/each}
-							<option value="unassigned">No bike</option>
-						</Select>
-					{/snippet}
-					{@render match(
-						`map-${bike.key}`,
-						bike.key,
-						[
+					<BikeMatch
+						id={`map-${bike.key}`}
+						name={bike.key}
+						note={[
 							bike.rides === 1 ? '1 ride' : `${bike.rides.toLocaleString('en-US')} rides`,
 							formatDistance(bike.distance, units),
 							bike.last_ride_at ? `last ${formatShortDate(new Date(bike.last_ride_at))}` : ''
 						]
 							.filter(Boolean)
-							.join(', '),
-						choice
-					)}
+							.join(', ')}
+						{bikes}
+						create
+						bind:value={choices[bike.key]}
+					/>
 				{/each}
 				{#if summary.without_gear > 0}
-					{#snippet withoutBike()}
-						<Select id="map-without-gear" class="sm:w-64" bind:value={withoutGear}>
-							<option value="">No bike</option>
-							{#each bikes as own (own.id)}
-								<option value={own.id}>{own.name}</option>
-							{/each}
-							<option disabled>Decide per ride (coming soon)</option>
-						</Select>
-					{/snippet}
-					{@render match(
-						'map-without-gear',
-						'Rides without a bike',
-						summary.without_gear === 1
+					<BikeMatch
+						id="map-without-gear"
+						name="Rides without a bike"
+						note={summary.without_gear === 1
 							? '1 ride had no bike in Strava'
-							: `${summary.without_gear.toLocaleString('en-US')} rides had no bike in Strava`,
-						withoutBike
-					)}
+							: `${summary.without_gear.toLocaleString('en-US')} rides had no bike in Strava`}
+						{bikes}
+						perRide
+						bind:value={withoutGear}
+					/>
 				{/if}
 			</div>
 			<p class="px-4 text-small text-muted-foreground">New bikes come without parts.</p>
