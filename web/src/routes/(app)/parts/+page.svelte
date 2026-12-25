@@ -85,8 +85,8 @@
 	>
 		<header class="flex min-h-12 items-center gap-5">
 			<h1 class="text-heading leading-tight font-semibold tracking-tight">Parts</h1>
-			{@render filter()}
-			<div class="ml-auto w-60"><PartSearch bind:value={query} /></div>
+			<div class="shrink-0">{@render filter()}</div>
+			<div class="ml-auto w-60 min-w-0"><PartSearch bind:value={query} /></div>
 			<Button variant="tonal" onclick={() => table?.add()}>
 				<PlusIcon aria-hidden="true" />Add part
 			</Button>
