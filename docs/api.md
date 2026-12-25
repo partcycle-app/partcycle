@@ -478,7 +478,9 @@ in `options`, each with its `source`:
   the product of the latest service of the kind, e.g. the drip wax used last,
   wins over the component's own model, which wins over general guidance).
   `product_subtype` says for which form of the product it is, e.g. `drip_wax`:
-  who does not name the wax can log the generic hot or drip wax.
+  who does not name the wax can log the generic hot or drip wax. A named wax
+  whose maker gives no interval has no `manufacturer` option; a new rule from
+  the template then starts with ours or else another maker's for that form.
 - `partcycle`: our recommendation, `source_url` says what it is based on.
   `credit` names whose work that is, to be shown with it ("Based on ZFC").
   Like the maker's it can belong to the very product (`based_on`).
