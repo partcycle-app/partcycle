@@ -135,6 +135,22 @@ export interface SetupRule {
 	/** The part's name, `null` for the bike itself. */
 	subject: string | null;
 	selected: boolean;
+	/** The day it was last done, from a date input; empty: counts from now. */
+	lastService: string;
+}
+
+/** Fresh suggestions with what the rider changed on the ones before. */
+export function keepRules(fresh: SetupRule[], before: SetupRule[]): SetupRule[] {
+	const known = new Map(before.map((rule) => [rule.key, rule]));
+	return fresh.map((rule) => {
+		const { selected, lastService } = known.get(rule.key) ?? rule;
+		return { ...rule, selected, lastService };
+	});
+}
+
+/** Why the day of the last service cannot be right, `null` if it can. */
+export function lastServiceProblem(rule: SetupRule, now: Date): string | null {
+	return rule.selected && rule.lastService !== '' ? dayProblem(rule.lastService, now) : null;
 }
 
 /** Whether a part of this type and subtype takes this kind of service. */
@@ -208,7 +224,8 @@ export function setupRules(
 				template: template.key,
 				title: interval === '' ? action : `${action} ${interval}`,
 				subject: target.name,
-				selected: true
+				selected: true,
+				lastService: ''
 			});
 		}
 	}
@@ -228,7 +245,11 @@ export function buildRequest(
 		include: parts.filter((p) => p.optional && p.selected).map((p) => p.path),
 		rules: rules
 			.filter((rule) => rule.selected)
-			.map((rule) => ({ part: rule.part, template: rule.template })),
+			.map((rule) => ({
+				part: rule.part,
+				template: rule.template,
+				last_service_at: rule.lastService === '' ? null : startOfDay(rule.lastService).toISOString()
+			})),
 		starts: parts
 			.filter((p) => isAdded(p, parts) && (p.mountedOn !== '' || p.riddenBefore.trim() !== ''))
 			.map((p) => ({

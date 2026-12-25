@@ -87,6 +87,7 @@ test('retires a spare part, takes it back and deletes it', async ({ page, user }
 
 	await main.getByRole('link', { name: 'Delete part' }).click();
 	const sheet = page.getByRole('dialog', { name: 'Delete Chain B' });
+	await expect(sheet.getByRole('button', { name: 'Delete part' })).toBeVisible();
 	// Never used, so nothing speaks against it.
 	await expect(sheet.getByText('Retire instead')).toHaveCount(0);
 	await sheet.getByRole('button', { name: 'Delete part' }).click();

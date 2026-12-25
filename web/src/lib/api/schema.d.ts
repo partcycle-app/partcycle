@@ -1454,6 +1454,7 @@ export interface components {
 			 * @example chain_wax
 			 */
 			template: string;
+			last_service_at?: components['schemas']['Timestamp'] | null;
 		};
 		/** @description A bike as it comes: its type and parts. */
 		CatalogBuild: {

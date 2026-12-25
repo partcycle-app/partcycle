@@ -66,8 +66,16 @@ test('gives parts a day of their own', async ({ page, user }) => {
 	await expect(page.getByText(/^The rear wheel came on/)).toBeVisible();
 
 	await page.getByRole('button', { name: 'Continue' }).click();
+	// Waxed before last week's ride, which counts for the reminder then.
+	await page.getByRole('button', { name: /^Wax every 400 km, Chain, counts from/ }).click();
+	await page.getByLabel('Last service').fill(dayInput(hoursAgo(24 * 14)));
 	await page.getByRole('button', { name: /^Add \d+ parts$/ }).click();
 	await expect(page.getByText(/^\d+ parts added$/)).toBeVisible();
+
+	const rules = ok(await user.api.GET('/v1/service-rules')).items;
+	const wax = rules.find((r) => r.kind === 'wax');
+	expect(wax?.status.last_service_id).toBeTruthy();
+	expect(Math.round((wax?.status.distance ?? 0) / 1000)).toBe(20);
 
 	const parts = ok(await user.api.GET('/v1/components')).items;
 	const km = (name: string) =>

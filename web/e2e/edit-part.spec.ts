@@ -64,3 +64,29 @@ test('moves a swap, but not before the old part went on', async ({ page, user })
 	const now = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: fresh.id } } }));
 	expect(mounts[0]?.unmounted_at).toBe(now.mount?.mounted_at);
 });
+
+test('sets when a part was last serviced, for its reminders', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	const rule = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, template: 'chain_wax' }
+		})
+	);
+	const status = async () =>
+		ok(await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } })).status;
+
+	// The second time corrects that service instead of adding one.
+	for (const days of [10, 20]) {
+		const day = dayInput(hoursAgo(24 * days));
+		await page.goto(`/parts/${chain.id}/edit`);
+		const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+		await sheet.getByLabel('Wax', { exact: true }).fill(day);
+		await sheet.getByRole('button', { name: 'Save' }).click();
+		await expect(page.getByText('Chain A saved')).toBeVisible();
+		expect(dayInput(new Date((await status()).counted_from))).toBe(day);
+	}
+	const services = ok(
+		await user.api.GET('/v1/components/{id}/services', { params: { path: { id: chain.id } } })
+	).items;
+	expect(services).toHaveLength(1);
+});

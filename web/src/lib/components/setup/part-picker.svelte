@@ -65,7 +65,7 @@
 				<li class="grid grid-cols-1 overflow-hidden desktop:min-h-row-dense">
 					<div
 						class={cn(
-							'flex min-h-(--token-size-row) items-center hover:bg-raised desktop:min-h-row-dense',
+							'flex min-h-row items-center hover:bg-raised desktop:min-h-row-dense',
 							blocked && 'hover:bg-transparent'
 						)}
 					>
@@ -94,7 +94,6 @@
 							</Button>
 						{/if}
 						<label for={id} class="flex cursor-pointer items-center self-stretch pr-4 pl-1">
-							<span class="sr-only">{part.name}</span>
 							<input
 								{id}
 								type="checkbox"

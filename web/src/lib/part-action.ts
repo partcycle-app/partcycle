@@ -219,7 +219,8 @@ export async function loadPartAction(
 		// Something would be lost with it.
 		used:
 			part.usage.distance > 0 ||
-			part.wear.length > 0 ||
+			// Listed for its limit alone, too: only a measurement counts.
+			part.wear.some((wear) => (wear.latest ?? null) !== null) ||
 			own.some((r) => (r.status.last_service_id ?? null) !== null),
 		retired: (part.retired_at ?? null) !== null,
 		edit:

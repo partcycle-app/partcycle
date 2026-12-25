@@ -20,6 +20,8 @@
 	import {
 		buildRequest,
 		isAdded,
+		keepRules,
+		lastServiceProblem,
 		setupParts,
 		setupRules,
 		startProblem,
@@ -85,12 +87,10 @@
 				error = 'Check the marked part.';
 				return;
 			}
-			const before = new Map(rules.map((r) => [r.key, r.selected]));
-			rules = setupRules(parts, data.templates, data.types, units).map((r) => ({
-				...r,
-				selected: before.get(r.key) ?? true
-			}));
+			rules = keepRules(setupRules(parts, data.templates, data.types, units), rules);
 			go('reminders');
+		} else if (rules.some((rule) => lastServiceProblem(rule, new Date()) !== null)) {
+			error = 'Check the marked reminder.';
 		} else {
 			void add(build.id);
 		}
@@ -190,7 +190,8 @@
 			/>
 		{:else}
 			<p class="px-4 text-muted-foreground">
-				Intervals from the makers’ service guides, counted from today. We email you when one is due.
+				Intervals from the makers’ service guides, counted from today, or from the last service if
+				you set it. We email you when one is due.
 			</p>
 			<RulePicker bind:rules bike={bike.name} />
 		{/if}

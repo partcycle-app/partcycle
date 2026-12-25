@@ -5,13 +5,16 @@ import {
 	buildRequest,
 	groupParts,
 	isAdded,
+	keepRules,
+	lastServiceProblem,
 	laterParent,
 	mountedDay,
 	parseDistance,
 	setupParts,
 	setupRules,
 	startProblem,
-	type SetupPart
+	type SetupPart,
+	type SetupRule
 } from './setup';
 
 // /v1/catalog/builds, /v1/component-types and /v1/service-rule-templates as
@@ -113,6 +116,34 @@ describe('buildRequest', () => {
 		expect(request.include).toEqual(['fork/front_wheel/bearing_left']);
 		expect(request.rules?.some((r) => r.template === 'chain_wax')).toBe(false);
 		expect(request.rules?.some((r) => r.part?.startsWith('rear_wheel') === true)).toBe(false);
+	});
+});
+
+describe('last services', () => {
+	const chainWax = (change: Partial<SetupRule> = {}) =>
+		setupRules(setupParts(build('gravel')), templates, types, 'metric')
+			.filter((r) => r.key === 'chain:chain_wax')
+			.map((r) => ({ ...r, ...change }));
+
+	it('sends the day, and nothing without one', () => {
+		const last = (lastService: string) =>
+			buildRequest('b1', [], chainWax({ lastService }), 'metric').rules?.[0]?.last_service_at;
+		expect(last('')).toBeNull();
+		expect(last('2026-11-02')).toBe(new Date(2026, 10, 2).toISOString());
+	});
+
+	it('keeps what was changed when the parts change', () => {
+		const changed = chainWax({ selected: false, lastService: '2026-11-02' });
+		expect(keepRules(chainWax(), changed)).toEqual(changed);
+		expect(keepRules(chainWax(), [])).toEqual(chainWax());
+	});
+
+	it('checks the day of ticked reminders only', () => {
+		const now = new Date(2026, 11, 25);
+		const problems = (change: Partial<SetupRule>) =>
+			chainWax({ lastService: '2027-01-01', ...change }).map((r) => lastServiceProblem(r, now));
+		expect(problems({})).toEqual(['That day is still to come.']);
+		expect(problems({ selected: false })).toEqual([null]);
 	});
 });
 

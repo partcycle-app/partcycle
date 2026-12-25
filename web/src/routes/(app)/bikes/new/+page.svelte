@@ -19,6 +19,8 @@
 	import {
 		buildRequest,
 		isAdded,
+		keepRules,
+		lastServiceProblem,
 		parseDistance,
 		setupParts,
 		setupRules,
@@ -26,6 +28,7 @@
 		type SetupPart,
 		type SetupRule
 	} from '#lib/setup.js';
+	import { cn } from '#lib/utils.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -84,9 +87,10 @@
 				return;
 			}
 			const fresh = setupRules(parts, data.templates, data.types, units);
-			const before = new Map(rules.map((r) => [r.key, r.selected]));
-			rules = fresh.map((r) => ({ ...r, selected: before.get(r.key) ?? true }));
+			rules = keepRules(fresh, rules);
 			go('reminders');
+		} else if (rules.some((rule) => lastServiceProblem(rule, new Date()) !== null)) {
+			error = 'Check the marked reminder.';
 		} else {
 			void create();
 		}
@@ -197,7 +201,7 @@
 						<span>
 							<span class="block font-medium">Already ridden</span>
 							<span class="block text-small text-muted-foreground">
-								Counts for every part without a day of its own
+								For parts without their own day
 							</span>
 						</span>
 						<input
@@ -207,7 +211,7 @@
 							bind:value={ridden}
 							aria-invalid={riddenError === null ? undefined : true}
 							aria-describedby="ridden-hint"
-							class={field}
+							class={cn(field, 'min-w-20')}
 						/>
 						<span class="-ml-2 text-muted-foreground">{unit}</span>
 					</label>
@@ -232,7 +236,8 @@
 			<PartPicker bind:parts usual="Today" {units} />
 		{:else}
 			<p class="px-4 text-muted-foreground">
-				Intervals from the makers’ service guides. We email you when one is due.
+				Intervals from the makers’ service guides. They count from today, or from the last service
+				if you set it. We email you when one is due.
 			</p>
 			<RulePicker bind:rules bike={name.trim()} />
 		{/if}

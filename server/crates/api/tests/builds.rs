@@ -512,3 +512,41 @@ async fn parts_can_be_older_or_newer_than_the_others(db: PgPool) {
         assert_eq!(rule["status"]["distance"], 0, "{rule}");
     }
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rules_count_from_the_last_service(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let id = imported_bike(&client).await;
+    let june = "2026-06-01T00:00:00Z";
+    let reply = client
+        .post(
+            &format!("/v1/bikes/{id}/build"),
+            json!({ "id": gravel["id"], "since": "first_ride", "rules": [
+                { "part": "chain", "template": "chain_wax", "last_service_at": june },
+                { "part": null, "template": "bike_brake_bleed", "last_service_at": june },
+                { "part": "rear_wheel/tire", "template": "tire_sealant" },
+            ] }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+
+    let rules = client.get("/v1/service-rules").await.body;
+    assert_eq!(items(&rules).len(), 3);
+    for rule in items(&rules) {
+        let served = rule["kind"] != "sealant_refresh";
+        assert_eq!(rule["status"]["last_service_id"].is_string(), served);
+        // One of the two rides came after it.
+        let ridden = if served { 30_000 } else { 0 };
+        assert_eq!(rule["status"]["distance"], ridden, "{rule}");
+        if served {
+            assert_eq!(rule["status"]["counted_from"], june);
+            let part = rule["component_id"].as_str().unwrap();
+            let services = client
+                .get(&format!("/v1/components/{part}/services"))
+                .await
+                .body;
+            assert_eq!(services["items"][0]["kind"], rule["kind"]);
+        }
+    }
+}

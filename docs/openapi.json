@@ -6773,6 +6773,17 @@
             "type": "string",
             "description": "A template from `/v1/service-rule-templates` that fits the part.",
             "example": "chain_wax"
+          },
+          "last_service_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When this was last done. Recorded as a service, so the rule counts\nfrom then. Absent: it counts from now."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

@@ -389,8 +389,9 @@ services point to (`catalog_item_id`, `product_id`).
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with
   `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
   those parts mounted and the service rules from the templates that fit
-  them (or only `rules`, a list of `{part, template}` with `part` a path or
-  `null` for the bike), all or nothing. Leaving out a part leaves out what
+  them (or only `rules`, a list of `{part, template, last_service_at}` with `part` a
+  path or `null` for the bike), all or nothing. A rule counts from now, or with
+  `last_service_at` from then: that service is recorded, too. Leaving out a part leaves out what
   is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
   differs from the build's), `unknown_part`, and those of creating a rule.
   What the bike had ridden before (`initial_distance`,
@@ -403,7 +404,8 @@ services point to (`catalog_item_id`, `product_id`).
   for a bike that has no parts, e.g. one from an import, and sets its
   `bike_type`. `since` says what the parts have been through: `first_ride`
   (everything the bike has ridden, or since the last part before them came
-  off) or `now`. The rules count from now on either way. A bike with parts is
+  off) or `now`. The rules count from now on either way,
+  unless they have a `last_service_at`. A bike with parts is
   `409 has_parts`.
 
 ## Maintenance

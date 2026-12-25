@@ -64,6 +64,7 @@
 	<EditSheet
 		subject={data.subject}
 		edit={data.edit}
+		rules={data.rules}
 		bikeName={data.bike?.name ?? null}
 		{units}
 		{ondone}

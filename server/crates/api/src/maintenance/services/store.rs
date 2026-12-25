@@ -162,6 +162,24 @@ pub struct NewService {
     pub measurements: Vec<NewMeasurement>,
 }
 
+/// Records that what a rule asks for was done at `at`, before the rule was
+/// there. It counts from then.
+pub(crate) async fn insert_for_rule(
+    db: &mut PgConnection,
+    rule_id: Uuid,
+    at: OffsetDateTime,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO service_event (component_id, performed_at, kind)
+         SELECT component_id, $2, kind FROM service_rule WHERE id = $1",
+    )
+    .bind(rule_id)
+    .bind(at)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Records a service with its measurements, and tells the user if one shows
 /// the part worn out.
 pub async fn create(

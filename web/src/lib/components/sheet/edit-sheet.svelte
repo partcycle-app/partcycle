@@ -1,6 +1,7 @@
 <!--
 	Corrects a part: its name and model, the day it was mounted where it hangs
-	now, and what it had ridden before. If it replaced another part, that one
+	now, what it had ridden before, and when it was last
+	serviced, which its reminders count from. If it replaced another part, that one
 	comes off on the new day too.
 -->
 <script lang="ts">
@@ -12,6 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { dayProblem, startOfDay, toDayInput } from '#lib/day.js';
 	import { formatShortDate, type UnitSystem } from '#lib/format.js';
+	import { ruleAction } from '#lib/garage.js';
 	import { findItem, itemName } from '#lib/mounting.js';
 	import type { PartEdit } from '#lib/part-action.js';
 	import type { Done } from '#lib/service.js';
@@ -20,6 +22,7 @@
 	let {
 		subject,
 		edit,
+		rules,
 		bikeName,
 		units,
 		ondone
@@ -31,6 +34,8 @@
 			mount: components['schemas']['CurrentMount'] | null;
 		};
 		edit: PartEdit;
+		/** The part's reminders. */
+		rules: components['schemas']['ServiceRule'][];
 		bikeName: string | null;
 		units: UnitSystem;
 		ondone: (done: Done) => void;
@@ -58,7 +63,24 @@
 		edit.parent !== null && toDayInput(new Date(edit.parent.at)) > day ? edit.parent : null
 	);
 
-	let wrong = $state<{ field: 'name' | 'day' | 'ridden'; message: string } | null>(null);
+	// When each reminder's service was last done. `replace` has none: the
+	// mounting day says it.
+	const lastDays = untrack(() =>
+		rules
+			.filter((rule) => rule.kind !== 'replace')
+			.map((rule) => {
+				const service = rule.status.last_service_id ?? null;
+				return {
+					kind: rule.kind,
+					service,
+					before: service === null ? '' : toDayInput(new Date(rule.status.counted_from))
+				};
+			})
+	);
+	const last = $state(lastDays.map((entry) => entry.before));
+
+	type Field = 'name' | 'day' | 'ridden' | 'last';
+	let wrong = $state<{ field: Field; message: string; index?: number } | null>(null);
 	let saving = $state(false);
 	let failure = $state<string | null>(null);
 
@@ -70,9 +92,45 @@
 		if (dayError !== null) {
 			return { field: 'day', message: dayError };
 		}
-		return parseDistance(ridden, units) === null
-			? { field: 'ridden', message: `Enter a distance in ${unit}, or leave it empty.` }
-			: null;
+		if (parseDistance(ridden, units) === null) {
+			return { field: 'ridden', message: `Enter a distance in ${unit}, or leave it empty.` };
+		}
+		for (const [index, entry] of lastDays.entries()) {
+			const value = last[index] ?? '';
+			const lastError = value === entry.before ? null : dayProblem(value, now);
+			if (lastError !== null) {
+				return { field: 'last', message: lastError, index };
+			}
+		}
+		return null;
+	}
+
+	/** Corrects the latest service of each reminder, or records the first one. */
+	async function saveServices(): Promise<string | null> {
+		for (const [index, entry] of lastDays.entries()) {
+			const value = last[index] ?? '';
+			if (value === entry.before) {
+				continue;
+			}
+			const performed_at = startOfDay(value).toISOString();
+			const result =
+				entry.service === null
+					? await api.POST('/v1/services', {
+							body: { component_id: subject.id, kind: entry.kind, performed_at }
+						})
+					: await api.PATCH('/v1/services/{id}', {
+							params: { path: { id: entry.service } },
+							body: { performed_at }
+						});
+			if (result.data === undefined) {
+				const problem = problemOf(result);
+				return problem.detail ?? problem.title;
+			}
+			// So that trying again adds nothing twice.
+			entry.service = result.data.id;
+			entry.before = value;
+		}
+		return null;
 	}
 
 	function changes(): components['schemas']['UpdateComponent'] {
@@ -118,6 +176,11 @@
 					return;
 				}
 			}
+			failure = await saveServices();
+			if (failure !== null) {
+				saving = false;
+				return;
+			}
 			const result = await api.PATCH('/v1/components/{id}', {
 				params: { path: { id: subject.id } },
 				body: changes()
@@ -140,7 +203,7 @@
 		'min-w-0 flex-1 self-stretch bg-transparent text-right font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground';
 </script>
 
-{#snippet problem(field: 'name' | 'day' | 'ridden')}
+{#snippet problem(field: Field)}
 	{#if wrong?.field === field}
 		<div class="px-4"><FormError id={`${uid}-${field}`} message={wrong.message} /></div>
 	{/if}
@@ -219,10 +282,35 @@
 				before that, change the day there, or add them as ridden before.
 			{:else}
 				Rides{bikeName === null ? '' : ` on ${bikeName}`} from that day on count, plus what it had ridden
-				before. Reminders keep counting from where they are.
+				before.
 			{/if}
 		</p>
 	</div>
+
+	{#if lastDays.length > 0}
+		<fieldset class="flex flex-col gap-2">
+			<legend class="px-4 pb-2 text-small font-medium text-muted-foreground">Last service</legend>
+			<div class="segments">
+				{#each lastDays as entry, index (entry.kind)}
+					<label class={row}>
+						<span class="font-medium">{ruleAction(entry.kind)}</span>
+						<input
+							type="date"
+							max={toDayInput(now)}
+							bind:value={last[index]}
+							aria-invalid={wrong?.index === index ? true : undefined}
+							aria-describedby={`${uid}-last ${uid}-last-hint`}
+							class="ml-auto self-stretch bg-transparent font-semibold outline-none"
+						/>
+					</label>
+				{/each}
+			</div>
+			{@render problem('last')}
+			<p id={`${uid}-last-hint`} class="px-4 text-small text-muted-foreground">
+				Reminders count from here. Without a day, they count from when they were set up.
+			</p>
+		</fieldset>
+	{/if}
 
 	{#if failure !== null}
 		<FormError message={failure} />

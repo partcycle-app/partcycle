@@ -20,7 +20,10 @@ use crate::{
     components::{mounts, usage::Usage},
     error::ApiError,
     fields,
-    maintenance::rules::{store::create_from_template, templates},
+    maintenance::{
+        rules::{store::create_from_template, templates},
+        services,
+    },
 };
 
 /// What to take from a build.
@@ -136,6 +139,10 @@ pub struct BuildRule {
     /// A template from `/v1/service-rule-templates` that fits the part.
     #[schema(example = "chain_wax")]
     pub template: String,
+    /// When this was last done. Recorded as a service, so the rule counts
+    /// from then. Absent: it counts from now.
+    #[serde(default)]
+    pub last_service_at: Option<Timestamp>,
 }
 
 /// The parts to add: not omitted, optional ones only when included, and
@@ -343,7 +350,11 @@ async fn mount_all(
                 None => bike_id,
                 Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
             };
-            create_from_template(&mut *db, user_id, target, rule.template, starts_at).await?;
+            let id =
+                create_from_template(&mut *db, user_id, target, rule.template, starts_at).await?;
+            if let Some(at) = rule.last_service_at {
+                services::store::insert_for_rule(&mut *db, id, at.0).await?;
+            }
         }
     } else {
         // The bike itself may have rules already.
