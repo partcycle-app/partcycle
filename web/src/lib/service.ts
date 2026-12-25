@@ -166,14 +166,22 @@ export function waxFormOf(item: Pick<CatalogItem, 'subtype'> | undefined): WaxFo
 	return form === 'hot_wax' || form === 'drip_wax' ? form : null;
 }
 
+/** A choice in a list of products. */
+export interface Product {
+	id: string;
+	label: string;
+	/** Stands for any product that is not listed. */
+	other: boolean;
+}
+
 /** The waxes of one form: the catalog's stand-in for any other first, then by name. */
-export function waxesOf(catalog: CatalogItem[], form: WaxForm): { id: string; label: string }[] {
+export function waxesOf(catalog: CatalogItem[], form: WaxForm): Product[] {
 	const other = form === 'hot_wax' ? 'Other hot wax' : 'Other drip wax';
 	return catalog
 		.filter((item) => item.subtype === form)
 		.map((item) => ({
 			id: item.id,
-			generic: item.generic,
+			other: item.generic,
 			// Molten Speed Wax is brand and product in one.
 			label: item.generic
 				? other
@@ -181,8 +189,19 @@ export function waxesOf(catalog: CatalogItem[], form: WaxForm): { id: string; la
 					? item.brand
 					: `${item.brand} ${item.model}`
 		}))
-		.sort((a, b) => Number(b.generic) - Number(a.generic) || a.label.localeCompare(b.label))
-		.map(({ id, label }) => ({ id, label }));
+		.sort((a, b) => Number(b.other) - Number(a.other) || a.label.localeCompare(b.label));
+}
+
+/** Products with every word of `query`, then the one for all that are not listed. */
+export function findProducts(products: Product[], query: string): Product[] {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	if (words.length === 0) {
+		return products;
+	}
+	const matches = products.filter(
+		({ label, other }) => !other && words.every((word) => label.toLowerCase().includes(word))
+	);
+	return [...matches, ...products.filter((p) => p.other)];
 }
 
 // Pushing a rule back.

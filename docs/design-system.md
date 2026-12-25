@@ -297,6 +297,8 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 
 - **Log service**: types as a button group with the due one selected, optional
   measurement, date, main action. Afterwards a toast with Undo.
+- **Picking a product** from a long list: a field with the chosen one opens a search
+  with the list below, in the flow of the form. "Other ..." is always among the results.
 - **Swap**: pick the new part (own stock or catalog), say where the old one goes,
   date and distance prefilled.
 - **Push back**: presets in the unit of the rule, with the new due point.

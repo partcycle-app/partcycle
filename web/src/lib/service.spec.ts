@@ -11,6 +11,7 @@ import {
 	sheetKinds,
 	stepValue,
 	stockFor,
+	findProducts,
 	waxesOf,
 	waxFormOf
 } from './service';
@@ -214,11 +215,19 @@ describe('waxesOf', () => {
 
 	it('lists one form, any other wax first', () => {
 		expect(waxesOf(catalog, 'hot_wax')).toEqual([
-			{ id: 'any', label: 'Other hot wax' },
-			{ id: 'msw', label: 'Molten Speed Wax' },
-			{ id: 'silca', label: 'Silca Secret Chain Blend' }
+			{ id: 'any', label: 'Other hot wax', other: true },
+			{ id: 'msw', label: 'Molten Speed Wax', other: false },
+			{ id: 'silca', label: 'Silca Secret Chain Blend', other: false }
 		]);
 		expect(waxFormOf(catalog[1])).toBe('drip_wax');
 		expect(waxFormOf(catalog[4])).toBeNull();
+	});
+
+	it('finds products by any of their words and always offers the other one', () => {
+		const ids = (query: string) =>
+			findProducts(waxesOf(catalog, 'hot_wax'), query).map((p) => p.id);
+		expect(ids(' ')).toEqual(['any', 'msw', 'silca']);
+		expect(ids('chain sil')).toEqual(['silca', 'any']);
+		expect(ids('hot wax')).toEqual(['any']);
 	});
 });

@@ -35,11 +35,11 @@
 	} from '#lib/service.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import Select from '#lib/components/ui/select.svelte';
 	import type { Waxes } from '#lib/part-action.js';
 	import Chips from './chips.svelte';
 	import DistanceRow from './distance-row.svelte';
 	import NoteField from './note-field.svelte';
+	import ProductPicker from './product-picker.svelte';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
 
@@ -386,11 +386,7 @@
 				bind:value={() => wax, chooseWax}
 			/>
 			{#if products.length > 0}
-				<Select bind:value={product} aria-label="Product">
-					{#each products as { id, label } (id)}
-						<option value={id}>{label}</option>
-					{/each}
-				</Select>
+				{#key wax}<ProductPicker {products} bind:value={product} />{/key}
 			{/if}
 		</div>
 	{/if}

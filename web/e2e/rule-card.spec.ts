@@ -75,15 +75,35 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	// The same wax is preselected next time; a product brings its own maker's interval.
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
 	await expect(sheet.getByRole('radio', { name: 'Drip wax' })).toBeChecked();
-	const product = sheet.getByRole('combobox', { name: 'Product' });
-	await expect(product.locator('option:checked')).toHaveText('Other drip wax');
+	await expect(sheet.getByRole('button', { name: 'Product: Other drip wax' })).toBeVisible();
 	await sheet.getByRole('radio', { name: 'Hot wax' }).click();
-	await product.selectOption('CeramicSpeed UFO Wax Ultra Endurance');
+	const product = sheet.getByRole('button', { name: /^Product:/ });
+	await product.click();
+	const search = sheet.getByRole('searchbox', { name: 'Search brand or product' });
+	await expect(search).toBeFocused();
+	// Escape closes the list only.
+	await search.press('Escape');
+	await expect(search).toHaveCount(0);
+	await expect(product).toBeFocused();
+	await product.click();
+	await search.fill('ultra ceramic');
+	await expect(sheet.getByRole('list', { name: 'Products' }).getByRole('listitem')).toHaveText([
+		'CeramicSpeed UFO Wax Ultra Endurance',
+		'Other hot wax'
+	]);
+	await search.press('Enter');
+	await expect(product).toHaveAccessibleName('Product: CeramicSpeed UFO Wax Ultra Endurance');
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
 	await expect(page.getByText('CeramicSpeed recommends every 500 km for hot wax.')).toBeVisible();
 
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
-	await expect(product.locator('option:checked')).toHaveText(
-		'CeramicSpeed UFO Wax Ultra Endurance'
-	);
+	await expect(product).toHaveAccessibleName('Product: CeramicSpeed UFO Wax Ultra Endurance');
+	// No figure from its maker, so no one else's either.
+	await sheet.getByRole('radio', { name: 'Drip wax' }).click();
+	await product.click();
+	await sheet.getByRole('button', { name: 'Optimize Graphene Chain Wax' }).click();
+	await sheet.getByRole('button', { name: 'Log wax' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Wax Every 160 km, manufacturer/ })).toBeVisible();
+	await expect(page.getByText(/recommends every/)).toHaveCount(0);
 });
