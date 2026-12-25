@@ -1,18 +1,23 @@
 //! What the user sees of an import before applying it: the bikes in the
 //! export, how many rides are new, and which bikes of ours fit.
 
-use std::collections::HashSet;
-
-use domain::{activity::Source, ride::RideSpan, timestamp::Timestamp};
+use domain::{activity::Source, timestamp::Timestamp};
 use import::strava::{ExportBike, ExportRide};
 use serde::Serialize;
 use sqlx::{PgConnection, types::Json as SqlJson};
-use time::Duration;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::store::{ImportRow, ImportStatus};
-use crate::{bikes::mapping, error::ApiError, fields::saturating_i64};
+use super::{
+    apply::to_activity,
+    store::{ImportRow, ImportStatus},
+};
+use crate::{
+    activities::timeline::{Placement, Timeline},
+    bikes::mapping,
+    error::ApiError,
+    fields::saturating_i64,
+};
 
 /// A bike as it appears in the export.
 #[derive(Debug, Serialize, ToSchema)]
@@ -87,65 +92,20 @@ pub struct StravaImport {
     pub summary: Option<StravaSummary>,
 }
 
-/// A stored activity, as [`classify`] compares it with the export.
-#[derive(sqlx::FromRow)]
-struct Existing {
-    #[sqlx(flatten)]
-    span: RideSpan,
-    source: Source,
-    external_id: Option<String>,
-}
-
 /// How many rides of the export are already in the app (`.0`) and how many
-/// overlap other activities without being the same ride (`.1`), by the rule
-/// of `activities::store::find_clash`. Computed in memory: an export has
-/// thousands of rides, so one query per ride is too slow for a preview.
+/// overlap other activities without being the same ride (`.1`).
 async fn classify(
     db: &mut PgConnection,
     user_id: Uuid,
     rides: &[ExportRide],
 ) -> Result<(usize, usize), ApiError> {
-    let existing: Vec<Existing> = sqlx::query_as(
-        "SELECT started_at, ended_at, distance, source, external_id FROM activity
-             WHERE user_id = $1 ORDER BY started_at",
-    )
-    .bind(user_id)
-    .fetch_all(db)
-    .await?;
-    let strava_ids: HashSet<&str> = existing
-        .iter()
-        .filter(|e| e.source == Source::Strava)
-        .filter_map(|e| e.external_id.as_deref())
-        .collect();
+    let timeline = Timeline::load(db, user_id, Source::Strava).await?;
     let (mut duplicates, mut conflicts) = (0, 0);
     for ride in rides {
-        if strava_ids.contains(ride.external_id.as_str()) {
-            duplicates += 1;
-            continue;
-        }
-        let start = ride.started_at;
-        let end = start.saturating_add(Duration::seconds(saturating_i64(
-            ride.elapsed_time.max(ride.moving_time).round(),
-        )));
-        let span = RideSpan {
-            started_at: start,
-            ended_at: end,
-            distance: saturating_i64(ride.distance.round()),
-        };
-        // Sorted by start: everything after `end` cannot overlap.
-        let upto = existing.partition_point(|e| {
-            e.span.started_at < end || (e.span.started_at == end && start == end)
-        });
-        let overlapping: Vec<_> = existing[..upto]
-            .iter()
-            .filter(|e| e.span.ended_at > start && e.span.started_at < e.span.ended_at)
-            .collect();
-        match overlapping.as_slice() {
-            [] => {}
-            [e] if e.span.same_ride(span) => {
-                duplicates += 1;
-            }
-            _ => conflicts += 1,
+        match timeline.place(&to_activity(ride, None)) {
+            Placement::Free => {}
+            Placement::Duplicate => duplicates += 1,
+            Placement::Overlap => conflicts += 1,
         }
     }
     Ok((duplicates, conflicts))

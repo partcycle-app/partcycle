@@ -1,17 +1,21 @@
 //! Parking, listing and resolving conflicts in the database.
 
+use std::slice;
+
 use domain::{
     activity::{ActivityType, Source},
     timestamp::Timestamp,
 };
 use serde::Serialize;
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{AssertSqlSafe, PgConnection, Postgres, Transaction, postgres::PgBindIterExt};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    activities::store::{self as activities, Activity, NewActivity, Point},
+    activities::store::{
+        self as activities, Activity, NEW_COLUMNS, NewActivity, Point, SELECT_NEW, column_values,
+    },
     error::ApiError,
     notifications::activity_conflicts::{ActivityConflicts, ConflictItem},
 };
@@ -24,12 +28,35 @@ pub async fn park(
     user_id: Uuid,
     new: &NewActivity,
 ) -> Result<(Uuid, bool), ApiError> {
-    let parked = sqlx::query_as(
-        "INSERT INTO activity_conflict (user_id, bike_id, type, name, started_at, ended_at,
-                                        moving_time, distance, elevation_gain, elevation_loss,
-                                        start_lat, start_lon, source, external_id,
-                                        source_gear_id, origin, device_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $17, $10, $11, $12, $13, $14, $15, $16)
+    let values = column_values(user_id, slice::from_ref(new))?;
+    let parked = sqlx::query_as_with(
+        AssertSqlSafe(format!("{} RETURNING id, xmax = 0", park_sql())),
+        values,
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(parked)
+}
+
+/// Parks many rides at once, like [`park`]. Each ride (source and external
+/// id) may be among them only once.
+pub async fn park_all(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    new: &[NewActivity],
+) -> Result<(), ApiError> {
+    if new.is_empty() {
+        return Ok(());
+    }
+    sqlx::query_with(AssertSqlSafe(park_sql()), column_values(user_id, new)?)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+fn park_sql() -> String {
+    format!(
+        "INSERT INTO activity_conflict (user_id, {NEW_COLUMNS}) {SELECT_NEW}
          ON CONFLICT (user_id, source, external_id) DO UPDATE
          SET bike_id = EXCLUDED.bike_id, type = EXCLUDED.type, name = EXCLUDED.name,
              started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at,
@@ -37,43 +64,26 @@ pub async fn park(
              elevation_gain = EXCLUDED.elevation_gain,
              elevation_loss = EXCLUDED.elevation_loss, start_lat = EXCLUDED.start_lat,
              start_lon = EXCLUDED.start_lon, source_gear_id = EXCLUDED.source_gear_id,
-             origin = EXCLUDED.origin, device_name = EXCLUDED.device_name
-         RETURNING id, xmax = 0",
+             origin = EXCLUDED.origin, device_name = EXCLUDED.device_name"
     )
-    .bind(user_id)
-    .bind(new.bike_id)
-    .bind(new.r#type)
-    .bind(&new.name)
-    .bind(new.started_at)
-    .bind(new.ended_at())
-    .bind(new.moving_time)
-    .bind(new.distance)
-    .bind(new.elevation_gain)
-    .bind(new.start.map(|p| p.lat))
-    .bind(new.start.map(|p| p.lon))
-    .bind(new.source)
-    .bind(new.external_id.as_deref().unwrap_or_default())
-    .bind(&new.source_gear_id)
-    .bind(&new.origin)
-    .bind(&new.device_name)
-    .bind(new.elevation_loss)
-    .fetch_one(db)
-    .await?;
-    Ok(parked)
 }
 
-/// Drops a parked entry of the same ride, e.g. once it was stored after all.
+/// Drops the parked entries of these rides, e.g. once they were stored after
+/// all.
 pub async fn forget(
     db: &mut PgConnection,
     user_id: Uuid,
-    new: &NewActivity,
+    stored: &[NewActivity],
 ) -> Result<(), ApiError> {
     sqlx::query(
-        "DELETE FROM activity_conflict WHERE user_id = $1 AND source = $2 AND external_id = $3",
+        "DELETE FROM activity_conflict c
+         USING unnest($2::text[], $3::text[]) AS stored (source, external_id)
+         WHERE c.user_id = $1 AND c.source = stored.source
+           AND c.external_id = stored.external_id",
     )
     .bind(user_id)
-    .bind(new.source)
-    .bind(new.external_id.as_deref().unwrap_or_default())
+    .bind(stored.iter().map(|a| a.source.as_str()).bind_iter())
+    .bind(stored.iter().map(|a| a.external_id.as_deref()).bind_iter())
     .execute(db)
     .await?;
     Ok(())
@@ -163,7 +173,7 @@ const CONFLICT_COLUMNS: &str = "id, bike_id, type, name, started_at, ended_at, m
      source_gear_id, origin, device_name, created_at";
 
 async fn load_row(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<ConflictRow, ApiError> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {CONFLICT_COLUMNS} FROM activity_conflict WHERE id = $1 AND user_id = $2"
     )))
     .bind(id)
@@ -213,7 +223,7 @@ pub async fn list(
     after: Option<Uuid>,
     limit: i64,
 ) -> Result<Vec<ActivityConflict>, ApiError> {
-    let rows: Vec<ConflictRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let rows: Vec<ConflictRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {CONFLICT_COLUMNS} FROM activity_conflict
          WHERE user_id = $1 AND ($2::uuid IS NULL OR id > $2)
          ORDER BY id LIMIT $3"
