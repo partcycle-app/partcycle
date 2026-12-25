@@ -51,16 +51,16 @@ jobs:
           filters: |
             server:
               - 'server/**'
-              - '!**/*.md'
-              - '!server/.env.example'
               - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
+              - '!**/*.md'
+              - '!server/.env.example'
             web:
               - 'web/**'
-              - '!**/*.md'
               - 'design/tokens/**'
               - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
+              - '!**/*.md'
             web-docs:
               - 'web/**/*.md'
 
