@@ -10,6 +10,7 @@ const byCode: Record<string, string> = {
 	already_mounted: 'The part is mounted already. Reload the page to see where.',
 	already_retired: 'The bike is retired already. Reload the page.',
 	component_retired: 'The part or the bike was retired before that date.',
+	has_parts: 'The bike has parts already. Reload the page.',
 	invalid_interval: 'The part was mounted after that date. Pick a later one.',
 	invalid_slot: 'The part does not fit there.',
 	mount_overlap: 'The part was mounted somewhere else at that time. Pick a later date.',

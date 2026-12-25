@@ -238,6 +238,30 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/bikes/{id}/build': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Add the usual parts to a bike without any.
+		 * @description For bikes that came with an import. The bike gets the build's parts in
+		 *     their slots, the service rules from the templates that fit them and that
+		 *     it doesn't have yet (or those listed in `rules`), and the build's
+		 *     `bike_type`. The rules count from now on, whatever `since` says.
+		 *     Everything is added or nothing.
+		 */
+		post: operations['add_build'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/bikes/{id}/log': {
 		parameters: {
 			query?: never;
@@ -1300,6 +1324,13 @@ export interface components {
 		 */
 		ActivityType:
 			'ride' | 'gravel_ride' | 'mtb_ride' | 'e_bike_ride' | 'e_mtb_ride' | 'virtual_ride';
+		/**
+		 * @description Add the parts of a build to a bike without any
+		 *     (`POST /v1/bikes/{id}/build`).
+		 */
+		AddBuild: components['schemas']['Selection'] & {
+			since: components['schemas']['PartsSince'];
+		};
 		ApplyStravaImport: {
 			/**
 			 * @description One entry per Strava bike that has rides; bikes without rides may be
@@ -2040,21 +2071,7 @@ export interface components {
 			code?: components['schemas']['FileCode'] | null;
 		};
 		/** @description Create the bike from a build (`POST /v1/bikes`). */
-		FromBuild: {
-			/**
-			 * Format: uuid
-			 * @description A build from `/v1/catalog/builds`.
-			 */
-			id: string;
-			/** @description Paths of parts to leave out; parts mounted on them go too. */
-			omit?: string[];
-			/** @description Paths of optional parts to add (they are left out otherwise). */
-			include?: string[];
-			/**
-			 * @description Service rules to start, from templates. Absent: every template that
-			 *     fits an added part or the bike.
-			 */
-			rules?: components['schemas']['BuildRule'][] | null;
+		FromBuild: components['schemas']['Selection'] & {
 			mounted_at?: components['schemas']['Timestamp'] | null;
 		};
 		/** @description Multipart form of an upload. */
@@ -3122,6 +3139,11 @@ export interface components {
 		 * @enum {string}
 		 */
 		PartsGoTo: 'stock' | 'retired';
+		/**
+		 * @description What the added parts have been through.
+		 * @enum {string}
+		 */
+		PartsSince: 'first_ride' | 'now';
 		/** @description A position in WGS 84 degrees. */
 		Point: {
 			/**
@@ -3342,6 +3364,23 @@ export interface components {
 			based_on?: string | null;
 			/** @description All intervals on offer, manufacturer first. */
 			options: components['schemas']['IntervalOption'][];
+		};
+		/** @description What to take from a build. */
+		Selection: {
+			/**
+			 * Format: uuid
+			 * @description A build from `/v1/catalog/builds`.
+			 */
+			id: string;
+			/** @description Paths of parts to leave out; parts mounted on them go too. */
+			omit?: string[];
+			/** @description Paths of optional parts to add (they are left out otherwise). */
+			include?: string[];
+			/**
+			 * @description Service rules to start, from templates. Absent: every template that
+			 *     fits an added part or the bike.
+			 */
+			rules?: components['schemas']['BuildRule'][] | null;
 		};
 		/** @description Maintenance done on a component. */
 		Service: {
@@ -4861,6 +4900,78 @@ export interface operations {
 			};
 			/** @description `not_retired` */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	add_build: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Bike id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['AddBuild'];
+			};
+		};
+		responses: {
+			/** @description Added */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['BikeDetail'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `has_parts`: a part is mounted on the bike; `component_retired`; `rule_exists` (a listed rule that the bike has already) */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch` */
+			422: {
 				headers: {
 					[name: string]: unknown;
 				};

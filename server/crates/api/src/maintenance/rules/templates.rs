@@ -164,9 +164,10 @@ pub(crate) async fn find(
         .ok_or(ApiError::invalid("template_mismatch"))
 }
 
-/// Keys of the templates that fit a bike or part: its type, and a kind its
-/// subtype takes (none for a rigid fork).
-pub(crate) async fn keys_for(
+/// Keys of the templates that fit a bike or part and that it has no rule of
+/// that kind for yet: its type, and a kind its subtype takes (none for a
+/// rigid fork).
+pub(crate) async fn new_keys_for(
     db: &mut PgConnection,
     user_id: Uuid,
     component_id: Uuid,
@@ -174,10 +175,15 @@ pub(crate) async fn keys_for(
     let Some(part) = part_kind(db, user_id, component_id).await? else {
         return Ok(Vec::new());
     };
+    let existing: Vec<ServiceKind> =
+        sqlx::query_scalar("SELECT kind FROM service_rule WHERE component_id = $1")
+            .bind(component_id)
+            .fetch_all(&mut *db)
+            .await?;
     Ok(for_component(db, component_id)
         .await?
         .into_iter()
-        .filter(|t| t.kind.check_allowed(&part).is_ok())
+        .filter(|t| t.kind.check_allowed(&part).is_ok() && !existing.contains(&t.kind))
         .map(|t| t.key)
         .collect())
 }

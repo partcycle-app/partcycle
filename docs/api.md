@@ -390,6 +390,14 @@ services point to (`catalog_item_id`, `product_id`).
   `null` for the bike), all or nothing. Leaving out a part leaves out what
   is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
   differs from the build's), `unknown_part`, and those of creating a rule.
+  What the bike had ridden before (`initial_distance`,
+  `initial_moving_time`) counts for its parts too.
+- `POST /v1/bikes/{id}/build {id, omit, include, rules, since}` does the same
+  for a bike that has no parts, e.g. one from an import, and sets its
+  `bike_type`. `since` says what the parts have been through: `first_ride`
+  (everything the bike has ridden, or since the last part before them came
+  off) or `now`. The rules count from now on either way. A bike with parts is
+  `409 has_parts`.
 
 ## Maintenance
 

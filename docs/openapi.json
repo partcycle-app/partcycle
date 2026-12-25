@@ -1271,6 +1271,100 @@
         }
       }
     },
+    "/v1/bikes/{id}/build": {
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Add the usual parts to a bike without any.",
+        "description": "For bikes that came with an import. The bike gets the build's parts in\ntheir slots, the service rules from the templates that fit them and that\nit doesn't have yet (or those listed in `rules`), and the build's\n`bike_type`. The rules count from now on, whatever `since` says.\nEverything is added or nothing.",
+        "operationId": "add_build",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddBuild"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`has_parts`: a part is mounted on the bike; `component_retired`; `rule_exists` (a listed rule that the bike has already)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/bikes/{id}/log": {
       "get": {
         "tags": [
@@ -6380,6 +6474,25 @@
           "virtual_ride"
         ]
       },
+      "AddBuild": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Selection"
+          },
+          {
+            "type": "object",
+            "required": [
+              "since"
+            ],
+            "properties": {
+              "since": {
+                "$ref": "#/components/schemas/PartsSince"
+              }
+            }
+          }
+        ],
+        "description": "Add the parts of a build to a bike without any\n(`POST /v1/bikes/{id}/build`)."
+      },
       "ApplyStravaImport": {
         "type": "object",
         "required": [
@@ -8090,53 +8203,28 @@
         }
       },
       "FromBuild": {
-        "type": "object",
-        "description": "Create the bike from a build (`POST /v1/bikes`).",
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "A build from `/v1/catalog/builds`."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Selection"
           },
-          "omit": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Paths of parts to leave out; parts mounted on them go too."
-          },
-          "include": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Paths of optional parts to add (they are left out otherwise)."
-          },
-          "rules": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/BuildRule"
-            },
-            "description": "Service rules to start, from templates. Absent: every template that\nfits an added part or the bike."
-          },
-          "mounted_at": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp",
-                "description": "When the parts were mounted. Default: now."
-              },
-              {
-                "type": "null"
+          {
+            "type": "object",
+            "properties": {
+              "mounted_at": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Timestamp",
+                    "description": "When the parts were mounted. Default: now."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
-            ]
+            }
           }
-        }
+        ],
+        "description": "Create the bike from a build (`POST /v1/bikes`)."
       },
       "ImportFiles": {
         "type": "object",
@@ -10866,6 +10954,14 @@
           "retired"
         ]
       },
+      "PartsSince": {
+        "type": "string",
+        "description": "What the added parts have been through.",
+        "enum": [
+          "first_ride",
+          "now"
+        ]
+      },
       "Point": {
         "type": "object",
         "description": "A position in WGS 84 degrees.",
@@ -11281,6 +11377,44 @@
               "$ref": "#/components/schemas/IntervalOption"
             },
             "description": "All intervals on offer, manufacturer first."
+          }
+        }
+      },
+      "Selection": {
+        "type": "object",
+        "description": "What to take from a build.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A build from `/v1/catalog/builds`."
+          },
+          "omit": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of parts to leave out; parts mounted on them go too."
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of optional parts to add (they are left out otherwise)."
+          },
+          "rules": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BuildRule"
+            },
+            "description": "Service rules to start, from templates. Absent: every template that\nfits an added part or the bike."
           }
         }
       },

@@ -166,6 +166,9 @@ async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
 
     let mut parts = HashMap::new();
     tree(&bike["components"], "", &mut parts);
+    for part in parts.values() {
+        assert_eq!(part["usage"]["distance"], 4_200_000, "ridden with the bike");
+    }
     let mut mounted: Vec<&str> = parts.keys().map(String::as_str).collect();
     mounted.sort_unstable();
     assert_eq!(
@@ -304,4 +307,135 @@ async fn refuses_bad_builds_and_leaves_nothing_behind(db: PgPool) {
     }
     assert_eq!(items(&client.get("/v1/bikes").await.body).len(), 0);
     assert_eq!(items(&client.get("/v1/components").await.body).len(), 0);
+}
+
+/// A bike as it comes from an import: rides, but no parts and no type.
+async fn imported_bike(client: &Client) -> String {
+    let bike = client.create("/v1/bikes", json!({ "name": "Old" })).await;
+    let id = bike["id"].as_str().unwrap().to_owned();
+    for start in ["2026-03-01T08:00:00Z", "2026-08-01T08:00:00Z"] {
+        client
+            .create(
+                "/v1/activities",
+                json!({ "bike_id": id, "type": "ride", "started_at": start,
+                        "moving_time": 3600, "distance": 30_000 }),
+            )
+            .await;
+    }
+    id
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn adds_the_usual_parts_to_an_imported_bike(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let id = imported_bike(&client).await;
+    // A rule the bike has already is no reason to refuse the parts.
+    client
+        .create(
+            "/v1/service-rules",
+            json!({ "component_id": id, "template": "bike_brake_bleed" }),
+        )
+        .await;
+
+    let path = format!("/v1/bikes/{id}/build");
+    let body = json!({ "id": gravel["id"], "omit": ["headset"], "since": "first_ride" });
+    let reply = client.post(&path, body.clone()).await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    assert_eq!(reply.body["bike_type"], "gravel");
+    let mut parts = HashMap::new();
+    tree(&reply.body["components"], "", &mut parts);
+    assert_eq!(parts.len(), 13);
+    for part in parts.values() {
+        assert_eq!(part["usage"]["distance"], 60_000);
+    }
+
+    // The rides so far make nothing due: the rules start now.
+    let rules = client.get("/v1/service-rules").await.body;
+    assert_eq!(items(&rules).len(), 11);
+    for rule in items(&rules) {
+        assert_eq!(rule["status"]["distance"], 0, "{rule}");
+    }
+
+    let again = client.post(&path, body).await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.code(), "has_parts");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn added_parts_start_at_zero_or_after_the_parts_before(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let distance = |bike: &Value| {
+        let mut parts = HashMap::new();
+        tree(&bike["components"], "", &mut parts);
+        parts["chain"]["usage"]["distance"].clone()
+    };
+
+    let fresh = imported_bike(&client).await;
+    let reply = client
+        .post(
+            &format!("/v1/bikes/{fresh}/build"),
+            json!({ "id": gravel["id"], "since": "now" }),
+        )
+        .await;
+    assert_eq!(distance(&reply.body), 0);
+
+    // A chain hung there until June: the new one counts from then on.
+    client.delete(&format!("/v1/bikes/{fresh}")).await;
+    let rides = client.get("/v1/activities").await.body;
+    for ride in items(&rides) {
+        let ride = ride["id"].as_str().unwrap();
+        client.delete(&format!("/v1/activities/{ride}")).await;
+    }
+    let used = imported_bike(&client).await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({ "name": "Old chain", "type": "chain",
+                    "mount": { "parent_id": used, "slot": "chain",
+                               "mounted_at": "2026-01-01T08:00:00Z" } }),
+        )
+        .await;
+    let reply = client
+        .post(
+            &format!("/v1/components/{}/unmount", chain["id"].as_str().unwrap()),
+            json!({ "at": "2026-06-01T08:00:00Z" }),
+        )
+        .await;
+    assert!(reply.status.is_success(), "{:?}", reply.body);
+    let reply = client
+        .post(
+            &format!("/v1/bikes/{used}/build"),
+            json!({ "id": gravel["id"], "since": "first_ride" }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    assert_eq!(distance(&reply.body), 30_000);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn refuses_parts_for_other_and_retired_bikes(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let road = build(&client, "road").await;
+    let id = imported_bike(&client).await;
+    let path = format!("/v1/bikes/{id}/build");
+    let body = json!({ "id": road["id"], "since": "now" });
+
+    let other = client.other_user("other@example.com").await;
+    let reply = other.post(&path, body.clone()).await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+
+    let bad = json!({ "id": road["id"], "omit": ["saddle"], "since": "now" });
+    assert_eq!(client.post(&path, bad).await.code(), "unknown_part");
+    let bike = client.get(&format!("/v1/bikes/{id}")).await.body;
+    assert_eq!(bike["bike_type"], Value::Null, "nothing changed");
+
+    client
+        .post(
+            &format!("/v1/bikes/{id}/retire"),
+            json!({ "at": "2026-09-01T08:00:00Z", "parts": "stock" }),
+        )
+        .await;
+    assert_eq!(client.post(&path, body).await.code(), "component_retired");
 }
