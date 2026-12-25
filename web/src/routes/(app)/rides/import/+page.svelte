@@ -262,7 +262,8 @@
 				forget();
 				return;
 			}
-			stravaError = problemOf(result).title;
+			const problem = problemOf(result);
+			stravaError = problem.detail ?? problem.title;
 		} catch {
 			stravaError = offline.detail ?? offline.title;
 		}

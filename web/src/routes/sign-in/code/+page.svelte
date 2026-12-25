@@ -75,7 +75,7 @@
 					? problem.code === 'code_expired'
 						? 'This code has expired. Send a new one.'
 						: 'That code doesn’t match. Check the email and try again.'
-					: problem.title;
+					: (problem.detail ?? problem.title);
 			code = '';
 		} catch {
 			error = offline.detail ?? offline.title;

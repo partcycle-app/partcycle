@@ -23,6 +23,19 @@ test('swaps the chain for a spare from stock', async ({ page, user }) => {
 	expect(old.retired_at ?? null).toBeNull();
 });
 
+test('says why a part cannot come off before it was mounted', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+
+	await page.goto(`/parts/${chain.id}/unmount`);
+	const sheet = page.getByRole('dialog');
+	await sheet.getByRole('button', { name: /^Date/ }).click();
+	await sheet.getByLabel('Date').fill('2020-01-01T10:00');
+	await sheet.getByRole('button', { name: 'Unmount', exact: true }).click();
+	await expect(sheet.getByRole('alert')).toHaveText(
+		'The part was mounted after that date. Pick a later one.'
+	);
+});
+
 test('unmounts a wheel together with its tire', async ({ page, user }) => {
 	const { bike, builtAt } = await bikeWithChain(user.api);
 	const wheel = ok(
