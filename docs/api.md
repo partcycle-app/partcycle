@@ -117,6 +117,13 @@ UPDATE_OPENAPI=1 cargo test --test openapi
 
 A running server also serves it at `GET /v1/openapi.json`.
 
+## Errors in clients
+
+`POST /v1/client-errors {name, message, stack?, page?, version}` reports an error that
+happened in the web app → `204`. It goes to the server's log and is not stored, so there
+is nothing to return. It works without a session, holds up to 16 KB, and is limited to 30
+reports an hour for a client (as for login codes) and 300 altogether; beyond that `429`.
+
 ## Authentication
 
 - `POST /v1/login-codes {email}` mails a one-time code → `201 {id, expires_at}`.

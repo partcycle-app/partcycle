@@ -11,6 +11,7 @@ pub mod auth;
 pub mod bikes;
 pub mod catalog;
 pub mod cleanup;
+pub mod client_errors;
 pub mod components;
 pub mod config;
 pub mod crypto;
@@ -81,6 +82,8 @@ pub struct AppState {
     pub upload_memory: activities::upload::UploadMemory,
     /// One upload per user, too, for Strava exports.
     pub exports: activities::upload::UploadSlots,
+    /// How many errors the web app has reported lately.
+    pub client_errors: client_errors::ReportLimits,
     /// Linking accounts at providers (Intervals.icu) and reading rides from there.
     pub integrations: std::sync::Arc<integrations::Integrations>,
 }
@@ -149,6 +152,7 @@ impl AppState {
             uploads: activities::upload::UploadSlots::default(),
             upload_memory,
             exports: activities::upload::UploadSlots::default(),
+            client_errors: client_errors::ReportLimits::default(),
             integrations,
         })
     }
