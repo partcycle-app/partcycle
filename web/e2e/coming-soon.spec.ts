@@ -26,5 +26,5 @@ test('marks what does not work yet and says so when pressed', async ({ page, use
 
 	await page.goto(`/parts/${chain.id}`);
 	await main.getByRole('button', { name: /^More/ }).click();
-	await expect(page.getByRole('menuitem', { name: /Edit part/ })).toBeDisabled();
+	await expect(page.getByRole('menuitem', { name: /Edit reminders/ })).toBeDisabled();
 });

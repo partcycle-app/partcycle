@@ -3130,6 +3130,29 @@ export interface components {
 			 */
 			rules: components['schemas']['RuleEffect'][];
 		};
+		/**
+		 * @description Since when one part of the build is on the bike. Parts mounted on it
+		 *     start with it unless they have a start of their own.
+		 */
+		PartStart: {
+			/**
+			 * @description Path of the part.
+			 * @example rear_wheel/cassette
+			 */
+			path: string;
+			mounted_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * Format: int64
+			 * @description Metres it had ridden before, on top of the rides that count. Absent:
+			 *     none with `mounted_at`, else like the other parts.
+			 */
+			initial_distance?: number | null;
+			/**
+			 * Format: int64
+			 * @description Seconds, the same way; none with only `initial_distance`.
+			 */
+			initial_moving_time?: number | null;
+		};
 		/** @description One or more parts of a user that reached their wear limit. */
 		PartWorn: {
 			items: components['schemas']['WornItem'][];
@@ -3381,6 +3404,8 @@ export interface components {
 			 *     fits an added part or the bike.
 			 */
 			rules?: components['schemas']['BuildRule'][] | null;
+			/** @description Parts that are older or newer than the others. */
+			starts?: components['schemas']['PartStart'][];
 		};
 		/** @description Maintenance done on a component. */
 		Service: {
@@ -3790,6 +3815,11 @@ export interface components {
 			slot?: string | null;
 			mounted_at?: components['schemas']['Timestamp'] | null;
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description For a corrected `mounted_at`: the part this one replaced (same place,
+			 *     off at the moment this one went on) also comes off at the new time.
+			 */
+			move_replaced?: boolean;
 		};
 		/**
 		 * @description Changes to the notification settings (JSON merge patch). `null` resets a

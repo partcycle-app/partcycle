@@ -22,6 +22,7 @@
 		parseDistance,
 		setupParts,
 		setupRules,
+		startProblem,
 		type SetupPart,
 		type SetupRule
 	} from '#lib/setup.js';
@@ -78,6 +79,10 @@
 				window.scrollTo({ top: 0 });
 				return;
 			}
+			if (parts.some((p) => isAdded(p, parts) && startProblem(p, units, new Date()) !== null)) {
+				error = 'Check the marked part.';
+				return;
+			}
 			const fresh = setupRules(parts, data.templates, data.types, units);
 			const before = new Map(rules.map((r) => [r.key, r.selected]));
 			rules = fresh.map((r) => ({ ...r, selected: before.get(r.key) ?? true }));
@@ -112,7 +117,7 @@
 					name: name.trim(),
 					is_default: data.firstBike,
 					initial_distance: parseDistance(ridden, units) ?? 0,
-					build: buildRequest(buildId, parts, rules)
+					build: buildRequest(buildId, parts, rules, units)
 				}
 			});
 			if (result.data === undefined) {
@@ -191,7 +196,9 @@
 					>
 						<span>
 							<span class="block font-medium">Already ridden</span>
-							<span class="block text-small text-muted-foreground">Counts for every part</span>
+							<span class="block text-small text-muted-foreground">
+								Counts for every part without a day of its own
+							</span>
 						</span>
 						<input
 							inputmode="numeric"
@@ -219,10 +226,10 @@
 				</div>
 			</div>
 			<p class="px-4 text-small text-muted-foreground">
-				Untick what your bike doesn’t have; parts on an unticked wheel go with it. You can name the
-				exact models later.
+				Untick what your bike doesn’t have; parts on an unticked wheel go with it. Set the day for
+				parts that are older or newer than the others. You can name the exact models later.
 			</p>
-			<PartPicker bind:parts />
+			<PartPicker bind:parts usual="Today" {units} />
 		{:else}
 			<p class="px-4 text-muted-foreground">
 				Intervals from the makers’ service guides. We email you when one is due.

@@ -313,7 +313,10 @@ same `at`: mount intervals are half-open, so a ride starting at exactly that
 time counts once, for the new place.
 
 `/v1/mounts` (`POST`, `GET`, `PATCH`, `DELETE`) records and corrects history;
-`GET /v1/components/{id}/mounts` lists it, newest first.
+`GET /v1/components/{id}/mounts` lists it, newest first. Correcting the
+`mounted_at` of a part that replaced another one with `move_replaced: true`
+moves the end of the replaced part's mount along (and its retirement, if it was
+retired in that swap), so the two neither overlap nor leave a gap.
 
 Every mount names a slot of the parent. Slots are defined per parent type
 (table `slot`, listed by `GET /v1/component-types`): a bike has
@@ -384,7 +387,7 @@ services point to (`catalog_item_id`, `product_id`).
   `catalog_item_id`, a `name` and `optional` (offered, but only added on
   request, e.g. wheel bearings). Generic builds, one per bike type, back the
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with
-  `build: {id, omit, include, rules, mounted_at}` creates the bike with
+  `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
   those parts mounted and the service rules from the templates that fit
   them (or only `rules`, a list of `{part, template}` with `part` a path or
   `null` for the bike), all or nothing. Leaving out a part leaves out what
@@ -392,7 +395,11 @@ services point to (`catalog_item_id`, `product_id`).
   differs from the build's), `unknown_part`, and those of creating a rule.
   What the bike had ridden before (`initial_distance`,
   `initial_moving_time`) counts for its parts too.
-- `POST /v1/bikes/{id}/build {id, omit, include, rules, since}` does the same
+  Parts that are older or newer than the others go into `starts`, a list of
+  `{path, mounted_at, initial_distance, initial_moving_time}`: a part counts
+  the rides from its own `mounted_at` on, plus what it had ridden before.
+  Parts mounted on it start with it unless they are listed themselves.
+- `POST /v1/bikes/{id}/build {id, omit, include, rules, starts, since}` does the same
   for a bike that has no parts, e.g. one from an import, and sets its
   `bike_type`. `since` says what the parts have been through: `first_ride`
   (everything the bike has ridden, or since the last part before them came

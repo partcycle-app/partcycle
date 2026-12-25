@@ -12,6 +12,7 @@
 		ArrowsLeftRightIcon,
 		CaretLeftIcon,
 		MinusCircleIcon,
+		PencilSimpleIcon,
 		PlusCircleIcon,
 		TrashIcon,
 		WrenchIcon
@@ -338,12 +339,12 @@
 		{/if}
 	</section>
 
-	<Button
-		href={sheet('delete')}
-		onclick={open('delete')}
-		variant="tonal"
-		class={panel ? undefined : 'mt-2 w-fit'}
-	>
-		<TrashIcon aria-hidden="true" />Delete part
-	</Button>
+	<div class={cn('grid gap-2', panel ? 'grid-cols-2' : 'mt-2 grid-flow-col justify-start')}>
+		<Button href={sheet('edit')} onclick={open('edit')} variant="tonal">
+			<PencilSimpleIcon aria-hidden="true" />Edit part
+		</Button>
+		<Button href={sheet('delete')} onclick={open('delete')} variant="tonal">
+			<TrashIcon aria-hidden="true" />Delete part
+		</Button>
+	</div>
 {/snippet}

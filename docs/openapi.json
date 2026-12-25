@@ -10931,6 +10931,49 @@
           }
         }
       },
+      "PartStart": {
+        "type": "object",
+        "description": "Since when one part of the build is on the bike. Parts mounted on it\nstart with it unless they have a start of their own.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the part.",
+            "example": "rear_wheel/cassette"
+          },
+          "mounted_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it was mounted. Absent: like the part it hangs on, else like\nthe other parts. Rides before that don't count for it, nor what the\nbike had ridden before its first ride here."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "initial_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres it had ridden before, on top of the rides that count. Absent:\nnone with `mounted_at`, else like the other parts.",
+            "minimum": 0
+          },
+          "initial_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds, the same way; none with only `initial_distance`.",
+            "minimum": 0
+          }
+        }
+      },
       "PartWorn": {
         "type": "object",
         "description": "One or more parts of a user that reached their wear limit.",
@@ -11415,6 +11458,13 @@
               "$ref": "#/components/schemas/BuildRule"
             },
             "description": "Service rules to start, from templates. Absent: every template that\nfits an added part or the bike."
+          },
+          "starts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartStart"
+            },
+            "description": "Parts that are older or newer than the others."
           }
         }
       },
@@ -12466,6 +12516,10 @@
                 "type": "null"
               }
             ]
+          },
+          "move_replaced": {
+            "type": "boolean",
+            "description": "For a corrected `mounted_at`: the part this one replaced (same place,\noff at the moment this one went on) also comes off at the new time."
           }
         }
       },

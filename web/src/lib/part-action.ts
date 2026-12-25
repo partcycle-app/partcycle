@@ -12,7 +12,7 @@ import { stockFor } from './service.js';
 type ComponentType = components['schemas']['ComponentType'];
 
 /** What can be done to a part, in a sheet or in the pane of the wide bike page. */
-export type PartAction = 'service' | 'swap' | 'unmount' | 'mount' | 'retire' | 'delete';
+export type PartAction = 'service' | 'swap' | 'unmount' | 'mount' | 'retire' | 'delete' | 'edit';
 
 /** A form that is open in the pane. */
 export interface PaneForm {
@@ -60,6 +60,18 @@ async function loadWaxes(fetch: typeof globalThis.fetch, id: string): Promise<Wa
 	// Newest first; a waxing without a product says nothing about the wax.
 	const last = services.find((s) => typeof s.product_id === 'string');
 	return { catalog, last: last?.product_id ?? null };
+}
+
+/** What the form for editing a part starts from. */
+export interface PartEdit {
+	brand: string | null;
+	model: string | null;
+	/** Metres and seconds ridden before the first ride here. */
+	initial: { distance: number; movingTime: number };
+	/** Models to suggest. */
+	catalog: CatalogItem[];
+	/** Of the parts it hangs on, the one mounted last: rides before that don't count. */
+	parent: { name: string; at: string } | null;
 }
 
 /** What a form for `action` needs to know. Throws `PartLoadError`. */
@@ -122,6 +134,7 @@ export async function loadPartAction(
 				children: [],
 				used: true,
 				retired: false,
+				edit: null,
 				places: [],
 				waxes: null,
 				kind,
@@ -144,12 +157,22 @@ export async function loadPartAction(
 	let bike = null;
 	let side: WheelSide | null = null;
 	let current = part.mount?.parent_id;
+	let latest: PartEdit['parent'] = null;
 	for (let depth = 0; depth < 16 && current !== undefined; depth += 1) {
 		bike = bikeById.get(current) ?? null;
 		if (bike !== null) {
 			break;
 		}
-		const mount = partById.get(current)?.mount;
+		const parent = partById.get(current);
+		const mount = parent?.mount;
+		if (
+			parent !== undefined &&
+			mount !== null &&
+			mount !== undefined &&
+			(latest === null || Date.parse(mount.mounted_at) > Date.parse(latest.at))
+		) {
+			latest = { name: typeLabel(parent.type).toLowerCase(), at: mount.mounted_at };
+		}
 		if (mount?.slot === 'front_wheel' || mount?.slot === 'rear_wheel') {
 			side = mount.slot === 'front_wheel' ? 'front' : 'rear';
 		}
@@ -160,6 +183,15 @@ export async function loadPartAction(
 		action === 'service' && componentType.service_kinds.includes('wax')
 			? await loadWaxes(fetch, part.id)
 			: null;
+	const catalog =
+		action === 'edit'
+			? await allPages((cursor) =>
+					api.GET('/v1/catalog/items', {
+						fetch,
+						params: { query: { type: part.type, limit: 200, cursor } }
+					})
+				)
+			: [];
 	const place = drawnAs(part.type, part.mount?.slot ?? null, side);
 
 	return {
@@ -190,6 +222,16 @@ export async function loadPartAction(
 			part.wear.length > 0 ||
 			own.some((r) => (r.status.last_service_id ?? null) !== null),
 		retired: (part.retired_at ?? null) !== null,
+		edit:
+			action === 'edit'
+				? {
+						brand: part.brand ?? null,
+						model: part.model ?? null,
+						initial: { distance: part.initial_distance, movingTime: part.initial_moving_time },
+						catalog,
+						parent: latest
+					}
+				: null,
 		places: action === 'mount' ? mountPlaces(part.type, bikes, parts, types) : [],
 		kind,
 		pushBack
@@ -204,7 +246,8 @@ const labels: Record<PartAction, string> = {
 	unmount: 'Unmount',
 	mount: 'Mount',
 	retire: 'Retire',
-	delete: 'Delete'
+	delete: 'Delete',
+	edit: 'Edit'
 };
 
 /** What a form is about on two lines: the most urgent rule, else the distance. */
@@ -235,6 +278,8 @@ export function actionHeading(
 			return { label, title: `Retire ${place}`, subtitle: `${subject.name}, ${ridden}` };
 		case 'delete':
 			return { label, title: `Delete ${place}`, subtitle: `${subject.name}, ${ridden}` };
+		case 'edit':
+			return { label, title: `Edit ${place}`, subtitle: `${subject.name}, ${ridden}` };
 		case 'unmount':
 			return { label, title: `Unmount ${place}`, subtitle: `${subject.name}, ${ridden}` };
 	}

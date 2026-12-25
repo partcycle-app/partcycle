@@ -4,7 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use domain::timestamp::Timestamp;
+use domain::{
+    rule::{MAX_DISTANCE, MAX_MOVING_TIME},
+    timestamp::Timestamp,
+};
 use serde::Deserialize;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -16,6 +19,7 @@ use crate::{
     catalog::builds::{self, BuildPart},
     components::{mounts, usage::Usage},
     error::ApiError,
+    fields,
     maintenance::rules::{store::create_from_template, templates},
 };
 
@@ -34,6 +38,53 @@ pub struct Selection {
     /// fits an added part or the bike.
     #[serde(default)]
     pub rules: Option<Vec<BuildRule>>,
+    /// Parts that are older or newer than the others.
+    #[serde(default)]
+    pub starts: Vec<PartStart>,
+}
+
+/// Since when one part of the build is on the bike. Parts mounted on it
+/// start with it unless they have a start of their own.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct PartStart {
+    /// Path of the part.
+    #[schema(example = "rear_wheel/cassette")]
+    pub path: String,
+    /// When it was mounted. Absent: like the part it hangs on, else like
+    /// the other parts. Rides before that don't count for it, nor what the
+    /// bike had ridden before its first ride here.
+    #[serde(default)]
+    pub mounted_at: Option<Timestamp>,
+    /// Metres it had ridden before, on top of the rides that count. Absent:
+    /// none with `mounted_at`, else like the other parts.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    pub initial_distance: Option<i64>,
+    /// Seconds, the same way; none with only `initial_distance`.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    pub initial_moving_time: Option<i64>,
+}
+
+impl PartStart {
+    /// What the part had ridden before, if this says so.
+    fn initial(&self) -> Result<Option<Usage>, ApiError> {
+        if self.initial_distance.is_none() && self.initial_moving_time.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(Usage {
+            distance: fields::initial_usage(
+                self.initial_distance.unwrap_or_default(),
+                MAX_DISTANCE,
+                "invalid_initial_distance",
+            )?,
+            moving_time: fields::initial_usage(
+                self.initial_moving_time.unwrap_or_default(),
+                i64::from(MAX_MOVING_TIME),
+                "invalid_initial_moving_time",
+            )?,
+        }))
+    }
 }
 
 /// Create the bike from a build (`POST /v1/bikes`).
@@ -222,13 +273,42 @@ async fn mount_all(
         .await?
         .remove(&build.id)
         .unwrap_or_default();
+    if build
+        .starts
+        .iter()
+        .any(|s| parts.iter().all(|p| p.path != s.path))
+    {
+        return Err(ApiError::invalid("unknown_part"));
+    }
+    let starts: HashMap<&str, &PartStart> =
+        build.starts.iter().map(|s| (s.path.as_str(), s)).collect();
     let parts = chosen(parts, &build.omit, &build.include)?;
 
     let mut ids: HashMap<String, Uuid> = HashMap::new();
+    // What parts mounted on each one start with, see `PartStart`.
+    let mut passed_on: HashMap<&str, Start> = HashMap::new();
     for part in &parts {
-        let parent = match part.parent() {
-            None => bike_id,
-            Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
+        let (parent, inherited) = match part.parent() {
+            None => (bike_id, start),
+            Some(path) => ids
+                .get(path)
+                .copied()
+                .zip(passed_on.get(path).copied())
+                .ok_or(ApiError::invalid("unknown_part"))?,
+        };
+        let own = starts.get(part.path.as_str());
+        let begins = match own.and_then(|s| s.mounted_at) {
+            None => inherited,
+            Some(at) => Start {
+                mounted_at: at.0,
+                initial: Usage::default(),
+                ..inherited
+            },
+        };
+        passed_on.insert(&part.path, begins);
+        let initial = match own {
+            None => begins.initial,
+            Some(own) => own.initial()?.unwrap_or(begins.initial),
         };
         let id: Uuid = sqlx::query_scalar(
             "INSERT INTO component (user_id, type, name, catalog_item_id, subtype,
@@ -240,8 +320,8 @@ async fn mount_all(
         .bind(&part.name)
         .bind(part.catalog_item_id)
         .bind(&part.subtype)
-        .bind(start.initial.distance)
-        .bind(start.initial.moving_time)
+        .bind(initial.distance)
+        .bind(initial.moving_time)
         .fetch_one(&mut *db)
         .await?;
         mounts::mount(
@@ -250,7 +330,7 @@ async fn mount_all(
             id,
             parent,
             part.slot().to_owned(),
-            start.mounted_at,
+            begins.mounted_at,
         )
         .await?;
         ids.insert(part.path.clone(), id);

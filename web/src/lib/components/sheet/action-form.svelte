@@ -1,9 +1,10 @@
-<!-- The form for logging a service, swapping, unmounting, mounting, retiring or deleting, in a sheet or a pane. -->
+<!-- The form for logging a service, swapping, unmounting, mounting, retiring, deleting or editing, in a sheet or a pane. -->
 <script lang="ts">
 	import type { UnitSystem } from '#lib/format.js';
 	import type { AddForm, PartActionData } from '#lib/part-action.js';
 	import type { Done } from '#lib/service.js';
 	import DeleteSheet from './delete-sheet.svelte';
+	import EditSheet from './edit-sheet.svelte';
 	import MountSheet from './mount-sheet.svelte';
 	import RetireSheet from './retire-sheet.svelte';
 	import ServiceSheet from './service-sheet.svelte';
@@ -58,6 +59,14 @@
 		retired={data.retired}
 		{ondone}
 		{onretire}
+	/>
+{:else if data.edit !== null}
+	<EditSheet
+		subject={data.subject}
+		edit={data.edit}
+		bikeName={data.bike?.name ?? null}
+		{units}
+		{ondone}
 	/>
 {:else}
 	<UnmountSheet

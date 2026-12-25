@@ -1,0 +1,233 @@
+<!--
+	Corrects a part: its name and model, the day it was mounted where it hangs
+	now, and what it had ridden before. If it replaced another part, that one
+	comes off on the new day too.
+-->
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { CheckIcon } from 'phosphor-svelte';
+	import { api, offline, problemOf } from '#lib/api/client.js';
+	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { dayProblem, startOfDay, toDayInput } from '#lib/day.js';
+	import { formatShortDate, type UnitSystem } from '#lib/format.js';
+	import { findItem, itemName } from '#lib/mounting.js';
+	import type { PartEdit } from '#lib/part-action.js';
+	import type { Done } from '#lib/service.js';
+	import { parseDistance } from '#lib/setup.js';
+
+	let {
+		subject,
+		edit,
+		bikeName,
+		units,
+		ondone
+	}: {
+		subject: {
+			id: string;
+			name: string;
+			type: components['schemas']['ComponentType'];
+			mount: components['schemas']['CurrentMount'] | null;
+		};
+		edit: PartEdit;
+		bikeName: string | null;
+		units: UnitSystem;
+		ondone: (done: Done) => void;
+	} = $props();
+
+	const uid = $props.id();
+	const now = new Date();
+	const unit = $derived(units === 'imperial' ? 'mi' : 'km');
+
+	// What the form shows at first; only what differs from it is saved.
+	const before = untrack(() => ({
+		model: [edit.brand, edit.model].filter(Boolean).join(' '),
+		day: subject.mount === null ? '' : toDayInput(new Date(subject.mount.mounted_at)),
+		ridden:
+			edit.initial.distance === 0
+				? ''
+				: String(Math.round(edit.initial.distance / (units === 'imperial' ? 1609.344 : 1000)))
+	}));
+	let name = $state(untrack(() => subject.name));
+	let model = $state(before.model);
+	let day = $state(before.day);
+	let ridden = $state(before.ridden);
+	/** The wheel or fork it is on, if that was mounted after the day. */
+	const later = $derived(
+		edit.parent !== null && toDayInput(new Date(edit.parent.at)) > day ? edit.parent : null
+	);
+
+	let wrong = $state<{ field: 'name' | 'day' | 'ridden'; message: string } | null>(null);
+	let saving = $state(false);
+	let failure = $state<string | null>(null);
+
+	function check(): typeof wrong {
+		if (name.trim() === '') {
+			return { field: 'name', message: 'Give the part a name.' };
+		}
+		const dayError = day === before.day ? null : dayProblem(day, now);
+		if (dayError !== null) {
+			return { field: 'day', message: dayError };
+		}
+		return parseDistance(ridden, units) === null
+			? { field: 'ridden', message: `Enter a distance in ${unit}, or leave it empty.` }
+			: null;
+	}
+
+	function changes(): components['schemas']['UpdateComponent'] {
+		const body: components['schemas']['UpdateComponent'] = { name: name.trim() };
+		if (model.trim() !== before.model) {
+			const item = findItem(edit.catalog, subject.type, model);
+			body.brand = item === null || item.generic ? null : item.brand;
+			body.model = item?.model ?? (model.trim() === '' ? null : model.trim());
+			body.catalog_item_id = item?.id ?? null;
+		}
+		if (ridden !== before.ridden) {
+			const distance = parseDistance(ridden, units) ?? 0;
+			const { distance: was, movingTime } = edit.initial;
+			body.initial_distance = distance;
+			// The hours before go with the distance; there is no field for them.
+			body.initial_moving_time = was === 0 ? 0 : Math.round((movingTime * distance) / was);
+		}
+		return body;
+	}
+
+	async function save(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		failure = null;
+		wrong = check();
+		if (wrong !== null) {
+			return;
+		}
+		saving = true;
+		try {
+			// First, as only this can be refused for what else hung there.
+			if (subject.mount !== null && day !== before.day) {
+				const moved = await api.PATCH('/v1/mounts/{id}', {
+					params: { path: { id: subject.mount.id } },
+					body: { mounted_at: startOfDay(day).toISOString(), move_replaced: true }
+				});
+				if (moved.data === undefined) {
+					const problem = problemOf(moved);
+					failure =
+						problem.code === 'invalid_interval'
+							? 'The part it replaced was mounted after that day. Pick a later one.'
+							: (problem.detail ?? problem.title);
+					saving = false;
+					return;
+				}
+			}
+			const result = await api.PATCH('/v1/components/{id}', {
+				params: { path: { id: subject.id } },
+				body: changes()
+			});
+			if (result.data !== undefined) {
+				// Stays locked while the form closes and the page behind it loads.
+				ondone({ message: `${result.data.name} saved` });
+				return;
+			}
+			const problem = problemOf(result);
+			failure = problem.detail ?? problem.title;
+		} catch {
+			failure = offline.detail ?? offline.title;
+		}
+		saving = false;
+	}
+
+	const row = 'flex items-center gap-4 px-4 -outline-offset-2 outline-ring focus-within:outline-2';
+	const input =
+		'min-w-0 flex-1 self-stretch bg-transparent text-right font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground';
+</script>
+
+{#snippet problem(field: 'name' | 'day' | 'ridden')}
+	{#if wrong?.field === field}
+		<div class="px-4"><FormError id={`${uid}-${field}`} message={wrong.message} /></div>
+	{/if}
+{/snippet}
+
+<form onsubmit={save} class="flex flex-col gap-5" novalidate>
+	<div class="flex flex-col gap-2">
+		<div class="segments">
+			<label class={[row, 'cursor-text']}>
+				<span class="font-medium">Name</span>
+				<input
+					autocomplete="off"
+					maxlength={200}
+					bind:value={name}
+					aria-invalid={wrong?.field === 'name' ? true : undefined}
+					aria-describedby={`${uid}-name`}
+					class={input}
+				/>
+			</label>
+			<label class={[row, 'cursor-text']}>
+				<span class="font-medium">Brand and model</span>
+				<input
+					autocomplete="off"
+					maxlength={200}
+					list={`${uid}-models`}
+					placeholder="Optional"
+					bind:value={model}
+					class={input}
+				/>
+			</label>
+		</div>
+		{@render problem('name')}
+		<datalist id={`${uid}-models`}>
+			{#each edit.catalog as entry (entry.id)}
+				<option value={itemName(entry)}></option>
+			{/each}
+		</datalist>
+	</div>
+
+	<div class="flex flex-col gap-2">
+		<div class="segments">
+			{#if subject.mount !== null}
+				<label class={row}>
+					<span class="font-medium">Mounted on</span>
+					<input
+						type="date"
+						max={toDayInput(now)}
+						bind:value={day}
+						aria-invalid={wrong?.field === 'day' ? true : undefined}
+						aria-describedby={`${uid}-day ${uid}-hint`}
+						class="ml-auto self-stretch bg-transparent font-semibold outline-none"
+					/>
+				</label>
+			{/if}
+			<label class={[row, 'cursor-text']}>
+				<span class="font-medium">Ridden before</span>
+				<input
+					inputmode="numeric"
+					autocomplete="off"
+					placeholder="0"
+					bind:value={ridden}
+					aria-invalid={wrong?.field === 'ridden' ? true : undefined}
+					aria-describedby={`${uid}-ridden ${uid}-hint`}
+					class={input}
+				/>
+				<span class="-ml-2 text-muted-foreground">{unit}</span>
+			</label>
+		</div>
+		{@render problem('day')}
+		{@render problem('ridden')}
+		<p id={`${uid}-hint`} class="px-4 text-small text-muted-foreground">
+			{#if subject.mount === null}
+				What it had ridden before its first ride here. It is added to the rides.
+			{:else if later !== null}
+				The {later.name} it is on was mounted {formatShortDate(new Date(later.at), now)}. For rides
+				before that, change the day there, or add them as ridden before.
+			{:else}
+				Rides{bikeName === null ? '' : ` on ${bikeName}`} from that day on count, plus what it had ridden
+				before. Reminders keep counting from where they are.
+			{/if}
+		</p>
+	</div>
+
+	{#if failure !== null}
+		<FormError message={failure} />
+	{/if}
+	<Button type="submit" size="lg" loading={saving}>
+		<CheckIcon aria-hidden="true" />Save
+	</Button>
+</form>

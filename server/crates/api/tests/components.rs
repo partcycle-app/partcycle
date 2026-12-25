@@ -884,3 +884,83 @@ async fn component_types_in_code_match_the_database(db: PgPool) {
     in_code.sort_unstable();
     assert_eq!(in_db, in_code);
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn correcting_a_swap_moves_the_replaced_part_along(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let mounted = |name: &str, kind: &str, parent: &str, slot: &str| {
+        json!({ "type": kind, "name": name, "mount": { "parent_id": parent, "slot": slot,
+                "mounted_at": "2027-03-01T00:00:00Z" } })
+    };
+    let old = id(&client
+        .create(
+            "/v1/components",
+            mounted("Old", "rear_wheel", &bike, "rear_wheel"),
+        )
+        .await);
+    let tire = id(&client
+        .create("/v1/components", mounted("Tire", "tire", &old, "tire"))
+        .await);
+    let new = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "rear_wheel", "name": "New" }),
+        )
+        .await);
+    let done = client
+        .post(
+            &format!("/v1/components/{old}/replace"),
+            json!({ "replacement_id": new, "at": "2027-05-01T00:00:00Z", "retire": true }),
+        )
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{:?}", done.body);
+    let mount = format!(
+        "/v1/mounts/{}",
+        done.body["replacement"]["mount"]["id"].as_str().unwrap()
+    );
+
+    // On its own it would overlap with the old wheel.
+    let alone = client
+        .patch(&mount, json!({ "mounted_at": "2027-04-01T00:00:00Z" }))
+        .await;
+    assert_eq!(alone.code(), "slot_occupied");
+    // Not before the old wheel went on.
+    let too_early = client
+        .patch(
+            &mount,
+            json!({ "mounted_at": "2027-02-01T00:00:00Z", "move_replaced": true }),
+        )
+        .await;
+    assert_eq!(too_early.code(), "invalid_interval");
+
+    for at in ["2027-04-01T00:00:00Z", "2027-06-01T00:00:00Z"] {
+        let moved = client
+            .patch(&mount, json!({ "mounted_at": at, "move_replaced": true }))
+            .await;
+        assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+        assert_eq!(moved.body["mounted_at"], at);
+        for part in [&old, &tire] {
+            let mounts = client
+                .get(&format!("/v1/components/{part}/mounts"))
+                .await
+                .body;
+            assert_eq!(mounts["items"][0]["unmounted_at"], at);
+        }
+        let old = client.get(&format!("/v1/components/{old}")).await.body;
+        assert_eq!(old["retired_at"], at);
+    }
+
+    // Retired earlier on its own: it cannot have hung there longer.
+    sqlx::query("UPDATE component SET retired_at = '2027-06-02T00:00:00Z' WHERE name = 'Old'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let after = client
+        .patch(
+            &mount,
+            json!({ "mounted_at": "2027-07-01T00:00:00Z", "move_replaced": true }),
+        )
+        .await;
+    assert_eq!(after.code(), "component_retired");
+}

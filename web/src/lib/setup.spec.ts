@@ -5,9 +5,12 @@ import {
 	buildRequest,
 	groupParts,
 	isAdded,
+	laterParent,
+	mountedDay,
 	parseDistance,
 	setupParts,
 	setupRules,
+	startProblem,
 	type SetupPart
 } from './setup';
 
@@ -105,11 +108,56 @@ describe('buildRequest', () => {
 		const rules = setupRules(parts, templates, types, 'metric').map((r) =>
 			r.key === 'chain:chain_wax' ? { ...r, selected: false } : r
 		);
-		const request = buildRequest('b1', parts, rules);
+		const request = buildRequest('b1', parts, rules, 'metric');
 		expect(request.omit).toEqual(['rear_wheel']);
 		expect(request.include).toEqual(['fork/front_wheel/bearing_left']);
 		expect(request.rules?.some((r) => r.template === 'chain_wax')).toBe(false);
 		expect(request.rules?.some((r) => r.part?.startsWith('rear_wheel') === true)).toBe(false);
+	});
+});
+
+describe('when parts were mounted', () => {
+	function withStarts(starts: Record<string, Partial<SetupPart>>): SetupPart[] {
+		return setupParts(build('gravel')).map((p) => ({ ...p, ...starts[p.path] }));
+	}
+
+	it('starts parts with the wheel they are on unless they have their own day', () => {
+		const parts = withStarts({
+			rear_wheel: { mountedOn: '2026-06-01' },
+			'rear_wheel/cassette': { mountedOn: '2025-01-10' },
+			'rear_wheel/rotor': { mountedOn: '2026-08-01' }
+		});
+		expect(mountedDay(find(parts, 'chain'), parts)).toBe('');
+		expect(mountedDay(find(parts, 'rear_wheel/tire'), parts)).toBe('2026-06-01');
+		expect(laterParent(find(parts, 'rear_wheel/tire'), parts)).toBeNull();
+		expect(mountedDay(find(parts, 'rear_wheel/cassette'), parts)).toBe('2025-01-10');
+		expect(laterParent(find(parts, 'rear_wheel/cassette'), parts)?.path).toBe('rear_wheel');
+		expect(laterParent(find(parts, 'rear_wheel/rotor'), parts)).toBeNull();
+	});
+
+	it('sends only parts that differ and are added', () => {
+		const parts = withStarts({
+			chain: { mountedOn: '2026-06-01', riddenBefore: '1.200' },
+			pads_front: { riddenBefore: '0' },
+			pads_rear: { riddenBefore: ' ' },
+			headset: { mountedOn: '2026-06-01', selected: false }
+		});
+		expect(buildRequest('b1', parts, [], 'metric').starts).toEqual([
+			{
+				path: 'chain',
+				mounted_at: new Date(2026, 5, 1).toISOString(),
+				initial_distance: 1_200_000
+			},
+			{ path: 'pads_front', mounted_at: null, initial_distance: 0 }
+		]);
+	});
+
+	it('says what is wrong', () => {
+		const now = new Date(2026, 11, 25);
+		const chain = (start: Partial<SetupPart>) => find(withStarts({ chain: start }), 'chain');
+		expect(startProblem(chain({}), 'metric', now)).toBeNull();
+		expect(startProblem(chain({ mountedOn: '2027-01-01' }), 'metric', now)?.field).toBe('day');
+		expect(startProblem(chain({ riddenBefore: 'lots' }), 'metric', now)?.field).toBe('ridden');
 	});
 });
 
