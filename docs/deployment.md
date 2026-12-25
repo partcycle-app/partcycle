@@ -53,8 +53,20 @@ The address is the secret `ALERT_EMAIL` of the Worker `partcycle-web`; it must b
 verified destination address of Cloudflare's Email Routing. Without it, failures
 only show up in the Worker's log.
 
-Errors of single requests and jobs only appear in the API's log: `fly logs`, or the
-app's page at Fly.
+## Logs and traces
+
+The API's logs, failed requests and jobs included, are in `fly logs`. It can also send
+them, and how long each request and job took, to any backend that takes
+[OpenTelemetry](https://opentelemetry.io) data over HTTP (OTLP). Alerts on errors are
+set up there. Two Fly secrets turn it on; without them nothing is sent:
+
+- `OTEL_EXPORTER_OTLP_ENDPOINT`: the backend's address for OTLP over HTTP.
+- `OTEL_EXPORTER_OTLP_HEADERS`: its credentials, usually
+  `Authorization=Bearer <token>`, with a token that may only send data.
+
+Personal data stays out (`server/crates/api/src/telemetry.rs`): requests are named by
+their route, and events that need an email or IP address have the target `PRIVATE`,
+which only goes to `fly logs`.
 
 ## Going back to an earlier version
 

@@ -28,6 +28,8 @@ pub mod pagination;
 pub mod resurface;
 pub mod routes;
 pub mod strava_imports;
+pub mod telemetry;
+pub mod tls;
 
 /// Product name shown to users.
 pub const PRODUCT_NAME: &str = "PartCycle";

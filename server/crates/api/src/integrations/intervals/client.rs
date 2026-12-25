@@ -10,6 +10,8 @@ use std::{sync::Arc, time::Duration};
 use reqwest::{StatusCode, Url, header};
 use serde::{Deserialize, Serialize};
 
+use crate::tls;
+
 pub use crate::integrations::provider::{Credentials, UpstreamError as Error};
 
 /// The athlete behind a token or key.
@@ -154,7 +156,7 @@ impl Client {
     /// server in tests).
     pub fn new(base: Url) -> anyhow::Result<Self> {
         let http = reqwest::Client::builder()
-            .tls_backend_preconfigured(tls_config()?)
+            .tls_backend_preconfigured(tls::client_config()?)
             .user_agent(concat!("partcycle/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_mins(1))
@@ -272,20 +274,6 @@ impl Client {
     }
 }
 
-/// TLS for outgoing connections: aws-lc-rs, which offers the post-quantum
-/// hybrid key exchange X25519MLKEM768 first, and the webpki root store.
-fn tls_config() -> anyhow::Result<rustls::ClientConfig> {
-    let roots = rustls::RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    };
-    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::aws_lc_rs::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()?
-    .with_root_certificates(roots)
-    .with_no_client_auth())
-}
-
 /// Athlete ids are short alphanumerics (`i12345`); anything else must not
 /// change the path.
 fn seg(id: &str) -> String {
@@ -332,13 +320,6 @@ mod tests {
         .unwrap();
         assert!(!full.is_withheld());
         assert_eq!(full.gear.unwrap().id, "b1");
-    }
-
-    #[test]
-    fn tls_prefers_post_quantum_key_exchange() {
-        let config = tls_config().unwrap();
-        let first = config.crypto_provider().kx_groups[0].name();
-        assert_eq!(first, rustls::NamedGroup::X25519MLKEM768);
     }
 
     #[test]

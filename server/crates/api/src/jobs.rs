@@ -6,7 +6,8 @@
 use std::sync::Arc;
 
 use riverqueue::{
-    Client, MaintenanceConfig, QueueConfig, Workers,
+    BoxError, Client, ErrorHandler, ErrorHandlerDecision, JobRow, MaintenanceConfig, QueueConfig,
+    WorkContext, WorkResult, Workers,
     migrate::PostgresMigrator,
     periodic::{IntervalSchedule, PeriodicJob, PeriodicJobOpts},
 };
@@ -90,6 +91,7 @@ pub fn client(parts: JobParts) -> Result<Client, riverqueue::Error> {
     })?;
     Client::builder(db)
         .workers(workers)
+        .error_handler(LogFailures)
         // Jobs running when the app died stay `running` until rescued and
         // retried. Shortly above the longest job timeout (Strava export:
         // 30 min), so a crashed import does not wait an hour.
@@ -121,4 +123,25 @@ pub fn client(parts: JobParts) -> Result<Client, riverqueue::Error> {
                 .with_run_on_start(true),
         ))
         .build()
+}
+
+/// Failed jobs are only stored with the job otherwise, where nobody looks.
+struct LogFailures;
+
+impl ErrorHandler for LogFailures {
+    fn handle_error(
+        &self,
+        _: &WorkContext,
+        job: &JobRow,
+        result: &WorkResult,
+    ) -> impl Future<Output = Result<ErrorHandlerDecision, BoxError>> + Send {
+        let error = match result {
+            WorkResult::Failed(err) => err.to_string(),
+            WorkResult::Panicked(err) => err.to_string(),
+            _ => "aborted".to_owned(),
+        };
+        let (attempt, max_attempts) = (job.attempt, job.max_attempts);
+        tracing::error!(kind = %job.kind, attempt, max_attempts, error, "job failed");
+        std::future::ready(Ok(ErrorHandlerDecision::Continue))
+    }
 }

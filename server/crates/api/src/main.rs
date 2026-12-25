@@ -1,7 +1,7 @@
 use anyhow::Context;
 use api::{
     AppParts, AppState, MIGRATOR, check_postgres_version, config::Config, idle, jobs, mail::Mailer,
-    routes,
+    routes, telemetry,
 };
 use axum::middleware::from_fn_with_state;
 use riverqueue::RunHandle;
@@ -9,15 +9,20 @@ use sqlx::postgres::PgPoolOptions;
 use std::{net::SocketAddr, time::Duration};
 use tokio::sync::oneshot;
 use tower_http::trace::TraceLayer;
-use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
+
+fn main() -> anyhow::Result<()> {
+    // Outlives the runtime, so that the last logs are sent as well.
+    let telemetry = telemetry::init()?;
+    let result = run();
+    if let Err(err) = &result {
+        tracing::error!(error = format!("{err:#}"), "the app stopped with an error");
+    }
+    telemetry.shutdown();
+    result
+}
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::registry()
-        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
+async fn run() -> anyhow::Result<()> {
     let config = Config::from_env()?;
 
     let db = PgPoolOptions::new()
@@ -68,7 +73,11 @@ async fn main() -> anyhow::Result<()> {
     let job_runner = state.jobs.start().context("failed to start job workers")?;
     let activity = idle::Activity::new();
     let app = routes::router(state)
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(telemetry::request_span)
+                .on_response(telemetry::on_response),
+        )
         .layer(from_fn_with_state(activity.clone(), idle::track));
 
     let listener = tokio::net::TcpListener::bind(config.listen_addr)

@@ -25,6 +25,10 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "h
 object_store = { version = "0.14", default-features = false, features = ["aws"] }
 quick-xml = "0.42"
 rayon = "1"
+opentelemetry = { version = "0.33", default-features = false, features = ["trace", "logs"] }
+opentelemetry-appender-tracing = { version = "0.33", default-features = false }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "logs", "reqwest-blocking-client", "trace"] }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "logs"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "form", "query", "rustls-no-provider", "http2"] }
 riverqueue = "0.6"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
@@ -38,6 +42,7 @@ time = { version = "0.3", features = ["macros", "serde"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
 tower-http = { version = "0.7", features = ["catch-panic", "cors", "timeout", "trace"] }
 tracing = "0.1"
+tracing-opentelemetry = { version = "0.34", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 utoipa = { version = "6", features = ["macros", "uuid", "time", "preserve_order", "preserve_path_order"] }
