@@ -702,6 +702,45 @@ async fn new_guidance_is_offered_not_applied(db: PgPool) {
     assert_eq!(taken["interval_distance"], 300_000);
 }
 
+/// A drip wax lasts shorter than a hot wax; the latest waxing tells which.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn hot_and_drip_wax_have_their_own_intervals(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let (_bike, chain) = bike_with_chain(&client).await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    let path = format!("/v1/service-rules/{}", id(&rule));
+    assert_eq!(rule["options"][0]["product_subtype"], Value::Null);
+
+    for (day, wax, maker, subtype, distance) in [
+        (1, "q=Generic%20Drip%20wax", "Silca", "drip_wax", 160_000),
+        (2, "q=Generic%20Hot%20wax", "Silca", "hot_wax", 480_000),
+        // The maker of the very wax wins.
+        (3, "q=UFO%20Wax%20Ultra", "CeramicSpeed", "hot_wax", 500_000),
+        // One without a figure of its maker.
+        (4, "q=Graphene%20Chain%20Wax", "Silca", "drip_wax", 160_000),
+    ] {
+        let product = catalog_item(&client, &format!("type=lubricant&{wax}")).await;
+        client
+            .create(
+                "/v1/services",
+                json!({"component_id": id(&chain), "kind": "wax", "product_id": product["id"],
+                       "performed_at": format!("2027-03-0{day}T18:00:00Z")}),
+            )
+            .await;
+        let state = client.get(&path).await.body;
+        let option = &state["options"][0];
+        assert_eq!(option["interval_distance"], distance, "{wax}");
+        assert_eq!(option["maker"], maker, "{wax}");
+        assert_eq!(option["product_subtype"], subtype, "{wax}");
+        assert_eq!(state["interval_distance"], 400_000);
+    }
+}
+
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn wheels_start_with_our_distance_and_offer_the_makers_time(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;

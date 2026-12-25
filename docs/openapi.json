@@ -8365,6 +8365,14 @@
             ],
             "description": "The maker's guidance, or what our recommendation is based on; `null`\nfor the user's own."
           },
+          "product_subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The form of the product the interval is for, a subtype of the catalog:\na drip wax lasts far shorter than a hot wax. `null` if it does not\ndepend on it, or no product was named at the latest service.",
+            "example": "drip_wax"
+          },
           "based_on": {
             "type": [
               "string",

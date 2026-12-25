@@ -27,6 +27,11 @@ pub struct IntervalOption {
     /// The maker's guidance, or what our recommendation is based on; `null`
     /// for the user's own.
     pub source_url: Option<String>,
+    /// The form of the product the interval is for, a subtype of the catalog:
+    /// a drip wax lasts far shorter than a hot wax. `null` if it does not
+    /// depend on it, or no product was named at the latest service.
+    #[schema(example = "drip_wax")]
+    pub product_subtype: Option<String>,
     /// The catalog entry the maker's interval belongs to: the product of the
     /// component's latest service of this kind (e.g. the drip wax used) or
     /// else its own model. `null` for general guidance.
@@ -42,6 +47,7 @@ impl IntervalOption {
             interval_moving_time: intervals.moving_time,
             interval_days: intervals.days,
             source_url: None,
+            product_subtype: None,
             based_on: None,
         }
     }
@@ -88,46 +94,58 @@ struct OfferedRow {
 /// What the manufacturer and PartCycle offer for `component_ids`,
 /// manufacturer first. The maker's interval comes from the catalog where it
 /// has one: the product of the latest service of the kind wins over the
-/// component's own model, which wins over the template.
+/// component's own model, which wins over the template. The template's may
+/// depend on the form of that product.
 pub(crate) async fn offered(
     db: &mut PgConnection,
     component_ids: &[Uuid],
 ) -> sqlx::Result<Offered> {
     let rows: Vec<OfferedRow> = sqlx::query_as(
         "WITH fitting AS (
-             SELECT c.id AS component_id, c.catalog_item_id, t.key, t.kind
+             SELECT c.id AS component_id, c.catalog_item_id, t.key, t.kind,
+                    latest.product_id, latest.subtype AS product_subtype
              FROM component c
              JOIN service_rule_template t ON t.component_type = c.type
+             LEFT JOIN LATERAL (
+                 SELECT e.product_id, p.subtype
+                 FROM service_event e LEFT JOIN catalog_item p ON p.id = e.product_id
+                 WHERE e.component_id = c.id AND e.kind = t.kind
+                 ORDER BY e.performed_at DESC, e.id DESC LIMIT 1
+             ) latest ON true
              WHERE c.id = ANY ($1)
          ),
          refined AS (
              SELECT DISTINCT ON (f.component_id, f.key)
-                    f.component_id, f.key, f.kind, ci.brand, i.*
+                    f.component_id, f.key, f.kind, ci.brand,
+                    CASE WHEN ci.id = f.product_id THEN ci.subtype END AS product_subtype, i.*
              FROM fitting f
-             LEFT JOIN LATERAL (
-                 SELECT e.product_id FROM service_event e
-                 WHERE e.component_id = f.component_id AND e.kind = f.kind
-                 ORDER BY e.performed_at DESC, e.id DESC LIMIT 1
-             ) latest ON true
              JOIN catalog_item_interval i
                ON i.template = f.key
-              AND i.catalog_item_id IN (latest.product_id, f.catalog_item_id)
+              AND i.catalog_item_id IN (f.product_id, f.catalog_item_id)
              JOIN catalog_item ci ON ci.id = i.catalog_item_id
              ORDER BY f.component_id, f.key,
-                      (i.catalog_item_id IS NOT DISTINCT FROM latest.product_id) DESC
+                      (i.catalog_item_id IS NOT DISTINCT FROM f.product_id) DESC
+         ),
+         general AS (
+             SELECT DISTINCT ON (f.component_id, f.key, i.source)
+                    f.component_id, f.key, f.kind, i.*
+             FROM fitting f
+             JOIN service_rule_template_interval i
+               ON i.template = f.key
+              AND (i.product_subtype IS NULL OR i.product_subtype = f.product_subtype)
+             ORDER BY f.component_id, f.key, i.source, i.product_subtype NULLS LAST
          )
          SELECT r.component_id, r.kind, 'manufacturer' AS source, r.brand AS maker,
                 r.interval_distance, r.interval_moving_time, r.interval_days,
-                r.source_url, r.catalog_item_id AS based_on
+                r.source_url, r.product_subtype, r.catalog_item_id AS based_on
          FROM refined r
          UNION ALL
-         SELECT f.component_id, f.kind, i.source, i.maker, i.interval_distance,
-                i.interval_moving_time, i.interval_days, i.source_url, NULL
-         FROM fitting f
-         JOIN service_rule_template_interval i ON i.template = f.key
-         WHERE i.source <> 'manufacturer'
+         SELECT g.component_id, g.kind, g.source, g.maker, g.interval_distance,
+                g.interval_moving_time, g.interval_days, g.source_url, g.product_subtype, NULL
+         FROM general g
+         WHERE g.source <> 'manufacturer'
             OR NOT EXISTS (SELECT 1 FROM refined r
-                           WHERE r.component_id = f.component_id AND r.key = f.key)
+                           WHERE r.component_id = g.component_id AND r.key = g.key)
          ORDER BY component_id, kind, source",
     )
     .bind(component_ids)

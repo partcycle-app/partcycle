@@ -472,6 +472,8 @@ in `options`, each with its `source`:
   is the maker of the very product, `based_on` (a [catalog](#catalog) entry:
   the product of the latest service of the kind, e.g. the drip wax used last,
   wins over the component's own model, which wins over general guidance).
+  `product_subtype` says for which form of the product it is, e.g. `drip_wax`:
+  who does not name the wax can log the generic hot or drip wax.
 - `partcycle`: our recommendation, `source_url` says what it is based on.
 - `own`: set by the user.
 
@@ -497,7 +499,7 @@ makers give months).
 
 | Template | Manufacturer | PartCycle |
 | --- | --- | --- |
-| `chain_wax` | 400 km (Silca) | |
+| `chain_wax` | 480 km after a hot wax, 160 km after a drip wax, 400 km while neither is known (Silca) | |
 | `tire_sealant` | 90 days (Stan's) | |
 | `bike_brake_bleed` | 365 days (SRAM) | |
 | `pads_check` | | 500 km: pads wear with braking, not time |

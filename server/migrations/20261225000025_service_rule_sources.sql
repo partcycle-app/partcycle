@@ -10,13 +10,17 @@ ALTER TABLE service_rule
     ADD COLUMN own_interval_moving_time integer CHECK (own_interval_moving_time > 0),
     ADD COLUMN own_interval_days        integer CHECK (own_interval_days > 0);
 
--- The intervals a template offers, at most one per source. Replaces
+-- The intervals a template offers, at most one per source and form of the
+-- product used. Replaces
 -- interval_* and source_url of service_rule_template, which mixed makers'
 -- values with our estimates. The version online still reads those; drop them
 -- in a later release.
 CREATE TABLE service_rule_template_interval (
     template              text    NOT NULL REFERENCES service_rule_template (key),
     source                text    NOT NULL CHECK (source IN ('manufacturer', 'partcycle')),
+    -- Only after a service with a product of this subtype (catalog_subtype),
+    -- as a drip wax lasts far shorter than a hot wax. NULL: any other.
+    product_subtype       text,
     -- Whose guidance it is.
     maker                 text,
     interval_distance     bigint  CHECK (interval_distance > 0),     -- metres
@@ -25,7 +29,8 @@ CREATE TABLE service_rule_template_interval (
     -- The guidance itself, or what our recommendation is based on.
     source_url            text    NOT NULL,
 
-    PRIMARY KEY (template, source),
+    CONSTRAINT service_rule_template_interval_key
+        UNIQUE NULLS NOT DISTINCT (template, source, product_subtype),
     CONSTRAINT service_rule_template_interval_has_interval CHECK (
         num_nonnulls(interval_distance, interval_moving_time, interval_days) > 0
     ),
@@ -101,3 +106,44 @@ FROM (
     GROUP BY r.id
 ) m
 WHERE m.id = r.id;
+
+-- Waxes: hot and drip wax apart. Where a maker gives a range, its lower end,
+-- so a reminder rather comes early. After the rules above, which can only
+-- come from what was offered before.
+INSERT INTO service_rule_template_interval
+    (template, source, product_subtype, maker, interval_distance, source_url)
+VALUES
+    -- Silca, normal conditions: Secret Chain Blend 480 to 640 km, Super
+    -- Secret drip coating 160 to 240 km.
+    ('chain_wax', 'manufacturer', 'hot_wax', 'Silca', 480000,
+     'https://attachments.gorgias.help/Aa90l7Emvv7JWorj/hc/VvEzB7NV1G7beky0/2025080520-2b0fe612-13ca-455f-b3ad-910274c2d8fc-silca_chain_lube_drivetrain_care_1080x1920_v1.pdf'),
+    ('chain_wax', 'manufacturer', 'drip_wax', 'Silca', 160000,
+     'https://attachments.gorgias.help/Aa90l7Emvv7JWorj/hc/VvEzB7NV1G7beky0/2025080520-2b0fe612-13ca-455f-b3ad-910274c2d8fc-silca_chain_lube_drivetrain_care_1080x1920_v1.pdf');
+
+INSERT INTO catalog_item_interval (catalog_item_id, template, interval_distance, source_url)
+SELECT c.id, 'chain_wax', v.distance, v.url
+FROM (VALUES
+    ('Silca', 'Secret Chain Blend', 480000,
+     'https://attachments.gorgias.help/Aa90l7Emvv7JWorj/hc/VvEzB7NV1G7beky0/2025080520-2b0fe612-13ca-455f-b3ad-910274c2d8fc-silca_chain_lube_drivetrain_care_1080x1920_v1.pdf'),
+    ('Silca', 'Super Secret Chain Coating', 160000,
+     'https://attachments.gorgias.help/Aa90l7Emvv7JWorj/hc/VvEzB7NV1G7beky0/2025080520-2b0fe612-13ca-455f-b3ad-910274c2d8fc-silca_chain_lube_drivetrain_care_1080x1920_v1.pdf'),
+    -- 500 to 750 km in mixed conditions, up to 1,000 km in clean ones.
+    ('CeramicSpeed', 'UFO Wax Ultra Endurance', 500000,
+     'https://ceramicspeed.com/pages/ufo-ultra-endurance-wax'),
+    -- 300 to 500 km.
+    ('CeramicSpeed', 'UFO Speed Wax', 300000,
+     'https://ceramicspeed.com/pages/ufo-speed-wax'),
+    -- About 300 miles on training chains in normal conditions.
+    ('Molten Speed Wax', 'Molten Speed Wax', 480000,
+     'https://moltenspeedwax.com/pages/waxing-your-chain'),
+    -- Lasts longer, but they advise 300 km on road, gravel and trail.
+    ('Cyclowax', 'Basic Wax', 300000, 'https://www.cyclowax.com/pages/faq'),
+    ('Cyclowax', 'Performance Wax', 300000, 'https://www.cyclowax.com/pages/faq'),
+    ('Cyclowax', 'Race Wax', 300000, 'https://www.cyclowax.com/pages/faq')
+) AS v (brand, model, distance, url)
+JOIN catalog_item c ON c.type = 'lubricant' AND c.brand = v.brand AND c.model = v.model;
+
+-- For riders who only say which kind of wax it was.
+INSERT INTO catalog_item (type, subtype, brand, model, verified, generic) VALUES
+    ('lubricant', 'hot_wax',  'Generic', 'Hot wax',  true, true),
+    ('lubricant', 'drip_wax', 'Generic', 'Drip wax', true, true);

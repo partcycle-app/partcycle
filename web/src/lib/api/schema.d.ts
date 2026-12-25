@@ -2189,6 +2189,13 @@ export interface components {
 			 */
 			source_url?: string | null;
 			/**
+			 * @description The form of the product the interval is for, a subtype of the catalog:
+			 *     a drip wax lasts far shorter than a hot wax. `null` if it does not
+			 *     depend on it, or no product was named at the latest service.
+			 * @example drip_wax
+			 */
+			product_subtype?: string | null;
+			/**
 			 * Format: uuid
 			 * @description The catalog entry the maker's interval belongs to: the product of the
 			 *     component's latest service of this kind (e.g. the drip wax used) or
