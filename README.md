@@ -31,7 +31,7 @@ by weather and surface, and a full data export.
 ## Status
 
 In closed alpha: a hosted version runs at `app.partcycle.app` for invited
-testers. There is no release yet, so expect changes if you run it yourself.
+testers. Much is still changing, so expect that if you run it yourself.
 
 The web app runs on phones and computers and can be installed on the home
 screen. It covers setting up bikes and parts, the garage with due services, the
