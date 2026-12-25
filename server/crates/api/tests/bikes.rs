@@ -1,5 +1,10 @@
 //! Bikes, component types and the OpenAPI route through the HTTP API.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use axum::http::StatusCode;
@@ -34,7 +39,50 @@ async fn lists_component_types(db: PgPool) {
         .iter()
         .find(|t| t["key"] == "tire")
         .unwrap();
-    assert_eq!(tire["default_limit"], 4_000_000);
+    assert!(tire.get("default_limit").is_none(), "{tire}");
+
+    let fork = reply.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "fork")
+        .unwrap();
+    assert_eq!(
+        fork["service_kinds"],
+        json!(["lower_leg_service", "damper_service", "check", "replace"])
+    );
+    let bike = reply.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "bike")
+        .unwrap();
+    let bike_slots: Vec<_> = bike["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        bike_slots,
+        [
+            "rear_wheel",
+            "chain",
+            "bottom_bracket",
+            "headset",
+            "pads_front",
+            "pads_rear",
+            "fork",
+            "rear_shock"
+        ]
+    );
+    assert!(bike["slots"][6].get("bike_types").is_none());
+    assert_eq!(bike["slots"][7]["bike_types"], json!(["full_suspension"]));
+    assert_eq!(
+        fork["slots"],
+        json!([{"key": "front_wheel", "component_type": "front_wheel",
+                "interface_kinds": ["axle", "wheel_size"]}])
+    );
     assert_eq!(tire["slots"], json!([]));
 
     let rear = reply.body["items"]
@@ -110,6 +158,14 @@ async fn validates_bikes(db: PgPool) {
         (
             json!({ "name": "B", "initial_distance": -1 }),
             "invalid_initial_distance",
+        ),
+        (
+            json!({ "name": "B", "initial_distance": 1_000_000_001 }),
+            "invalid_initial_distance",
+        ),
+        (
+            json!({ "name": "B", "initial_moving_time": 360_000_001 }),
+            "invalid_initial_moving_time",
         ),
         (
             json!({ "name": "B", "purchased_at": "01.03.2026" }),
@@ -258,8 +314,9 @@ async fn mount(
     until: Option<&str>,
 ) {
     sqlx::query(
-        "INSERT INTO mount (child_id, parent_id, slot, mounted_at, unmounted_at)
-         VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz)",
+        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ((SELECT user_id FROM component WHERE id = $1), $1, $2, $3,
+                 $4::timestamptz, $5::timestamptz)",
     )
     .bind(child)
     .bind(parent)
@@ -273,8 +330,10 @@ async fn mount(
 
 async fn ride(db: &PgPool, bike: Uuid, at: &str, km: i64) {
     sqlx::query(
-        "INSERT INTO activity (user_id, bike_id, type, started_at, moving_time, distance, source)
-         SELECT user_id, id, 'gravel_ride', $2::timestamptz, $3, $4, 'manual'
+        "INSERT INTO activity (user_id, bike_id, type, started_at, ended_at, moving_time,
+                               distance, source)
+         SELECT user_id, id, 'gravel_ride', $2::timestamptz,
+                $2::timestamptz + make_interval(secs => $3), $3, $4, 'manual'
          FROM component WHERE id = $1",
     )
     .bind(bike)
@@ -421,4 +480,160 @@ async fn serves_openapi_description(db: PgPool) {
         reply.body,
         serde_json::to_value(api::openapi::spec()).unwrap()
     );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn sets_and_clears_the_bike_type(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let plain = client.create("/v1/bikes", json!({ "name": "Old" })).await;
+    assert_eq!(plain["bike_type"], Value::Null);
+
+    let bike = client
+        .create(
+            "/v1/bikes",
+            json!({ "name": "Gravel", "bike_type": "gravel" }),
+        )
+        .await;
+    assert_eq!(bike["bike_type"], "gravel");
+    let path = format!("/v1/bikes/{}", id(&bike));
+
+    let full = client
+        .patch(&path, json!({ "bike_type": "full_suspension" }))
+        .await;
+    assert_eq!(full.status, StatusCode::OK, "{:?}", full.body);
+    assert_eq!(full.body["bike_type"], "full_suspension");
+
+    // A patch without the field keeps it.
+    let renamed = client.patch(&path, json!({ "name": "Trail" })).await;
+    assert_eq!(renamed.body["bike_type"], "full_suspension");
+
+    let list = client.get("/v1/bikes").await.body;
+    let types: Vec<&Value> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| &b["bike_type"])
+        .collect();
+    assert_eq!(types, [&Value::Null, &json!("full_suspension")]);
+
+    let cleared = client.patch(&path, json!({ "bike_type": null })).await;
+    assert_eq!(cleared.body["bike_type"], Value::Null);
+
+    let unknown = client
+        .post("/v1/bikes", json!({ "name": "X", "bike_type": "cargo" }))
+        .await;
+    assert_eq!(unknown.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rear_shock_slot_only_on_full_suspension_bikes(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let shock = client
+        .create(
+            "/v1/components",
+            json!({"type": "rear_shock", "name": "Float X"}),
+        )
+        .await;
+    let mount_on = |bike: &Value| {
+        json!({"component_id": shock["id"], "parent_id": bike["id"], "slot": "rear_shock",
+               "mounted_at": "2026-03-01T00:00:00Z"})
+    };
+
+    // A hardtail, and a bike without a type, have no rear shock slot.
+    let hardtail = client
+        .create("/v1/bikes", json!({"name": "HT", "bike_type": "hardtail"}))
+        .await;
+    let untyped = client.create("/v1/bikes", json!({"name": "Old"})).await;
+    for bike in [&hardtail, &untyped] {
+        let reply = client.post("/v1/mounts", mount_on(bike)).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{:?}",
+            reply.body
+        );
+        assert_eq!(reply.code(), "invalid_slot");
+    }
+    // The fork slot is on every bike.
+    let fork = client
+        .create(
+            "/v1/components",
+            json!({"type": "fork", "name": "SID",
+                   "mount": {"parent_id": hardtail["id"], "slot": "fork",
+                             "mounted_at": "2026-03-01T00:00:00Z"}}),
+        )
+        .await;
+    assert_eq!(fork["type"], "fork");
+
+    let full = client
+        .create(
+            "/v1/bikes",
+            json!({"name": "Trail", "bike_type": "full_suspension"}),
+        )
+        .await;
+    let reply = client.post("/v1/mounts", mount_on(&full)).await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.body);
+
+    // The type cannot drop the slot while the shock is in it.
+    let path = format!("/v1/bikes/{}", id(&full));
+    for bike_type in [json!("hardtail"), Value::Null] {
+        let reply = client.patch(&path, json!({ "bike_type": bike_type })).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.code(), "slot_in_use");
+    }
+    let reply = client
+        .post(
+            &format!("/v1/components/{}/unmount", id(&shock)),
+            json!({"at": "2026-04-01T00:00:00Z"}),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    let reply = client
+        .patch(&path, json!({ "bike_type": "hardtail" }))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn simultaneous_changes_leave_one_default_bike(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let mut paths = Vec::new();
+    for name in ["A", "B", "C", "D", "E"] {
+        let bike = client.create("/v1/bikes", json!({ "name": name })).await;
+        paths.push(format!("/v1/bikes/{}", id(&bike)));
+    }
+    let make_default = |path| client.patch(path, json!({ "is_default": true }));
+    let (a, b, c, d, e) = tokio::join!(
+        make_default(&paths[0]),
+        make_default(&paths[1]),
+        make_default(&paths[2]),
+        make_default(&paths[3]),
+        make_default(&paths[4]),
+    );
+    for reply in [a, b, c, d, e] {
+        assert_eq!(reply.status, StatusCode::OK);
+    }
+    let list = client.get("/v1/bikes").await;
+    let defaults = list.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["is_default"] == true)
+        .count();
+    assert_eq!(defaults, 1);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn deleting_the_default_bike_leaves_none(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let bike = client
+        .create("/v1/bikes", json!({ "name": "A", "is_default": true }))
+        .await;
+    let reply = client.delete(&format!("/v1/bikes/{}", id(&bike))).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    let default: Option<Uuid> = sqlx::query_scalar("SELECT default_bike_id FROM app_user")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(default, None);
 }

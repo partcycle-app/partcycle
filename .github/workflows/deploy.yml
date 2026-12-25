@@ -1,0 +1,83 @@
+name: Deploy
+
+# Publishing a release on GitHub brings it online: the API to Fly.io, then the
+# web app to Cloudflare. Pre-releases stay offline. "Run workflow" deploys main
+# as it is, for urgent fixes.
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time; a running deployment is never cut off.
+concurrency: deploy
+
+jobs:
+  # Only what is on main goes online, and so has been through a pull request.
+  on-main:
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: The commit is on main
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          echo "Compared with main: $status"
+          [[ $status == identical || $status == behind ]]
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Tests the very commit, as not every commit on main has a run of its own: a
+  # newer push cancels the one before, and several can arrive in one push.
+  ci:
+    needs: on-main
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+
+  api:
+    needs: ci
+    # Spelled out, here and below: by default, the job that CI skips outside of
+    # pull requests would skip these as well.
+    if: ${{ !cancelled() && needs.ci.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1
+      # One machine is enough. Without a terminal, --yes lets go of the volume
+      # that machines had until fly.toml stopped asking for one.
+      - run: flyctl deploy --remote-only --ha=false --yes
+        working-directory: server
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+  web:
+    # After the API: the web app may need its new endpoints.
+    needs: api
+    if: ${{ !cancelled() && needs.api.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://app.partcycle.app
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: web/package.json
+      # No cache: what goes online must not come from another branch's run.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: web/.node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_API_URL: https://api.partcycle.app
+      - run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

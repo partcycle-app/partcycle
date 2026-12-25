@@ -1,6 +1,6 @@
-# Contributing to Flint
+# Contributing to PartCycle
 
-Thanks for your interest. Flint is an early-stage project with a single
+Thanks for your interest. PartCycle is an early-stage project with a single
 maintainer, so a few rules keep things manageable.
 
 ## Before you start
@@ -20,20 +20,15 @@ Before a pull request can be merged, every author of its commits signs the
 [Contributor License Agreement](CLA.md) once. A bot asks you on your first pull
 request; you sign by following its instructions in a comment.
 
-Why a CLA: Flint is licensed under the AGPL, and some hosted features may be
-offered under other terms. The CLA lets the maintainer do that while promising
-that your contribution stays available as open source.
+Why a CLA: PartCycle is licensed under the AGPL, and some hosted features may
+be offered under other terms. The CLA lets the maintainer do that while
+promising that your contribution stays available as open source.
 
 ## Development setup
 
-See the [README](README.md#development) for requirements, running the server
-and running the tests. In short:
-
-```sh
-docker compose up -d db
-cd server
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
-```
+The [README](README.md#development) explains how to run the app locally,
+[web/README.md](web/README.md) the commands and conventions of the web app.
+Changes to the API follow [docs/api.md](docs/api.md).
 
 ## Pull requests
 
@@ -50,20 +45,62 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
   cargo fmt --all --check
   cargo clippy --all-targets --locked
   cargo test --locked
+
+  cd ../web
+  pnpm lint && pnpm check && pnpm test
   ```
 
-- If you change the API, follow [docs/api.md](docs/api.md) and regenerate
-  `docs/openapi.json` with `UPDATE_OPENAPI=1 cargo test --test openapi` in
-  `server/` (a test fails when it is out of date).
+- If you change the API, regenerate `docs/openapi.json` with
+  `UPDATE_OPENAPI=1 cargo test --test openapi` in `server/` (a test fails when
+  it is out of date), then run `pnpm api:types` in `web/`.
 - New behaviour needs tests. Database code is tested against a real
   PostgreSQL with `#[sqlx::test]`, not mocks.
-- Schema changes are new files in `server/migrations`; never edit a migration
-  that is already on `main`.
+
+## Server tests
+
+Tests need a Postgres the test user can create databases in; each test gets its
+own database via `#[sqlx::test]`:
+
+```sh
+cd server
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
+```
+
+Emails have snapshots in `server/crates/api/tests/snapshots`, the HTML versions
+as files to open in a browser. After changing one on purpose, accept the new
+snapshots with `cargo insta review` or by running
+`INSTA_UPDATE=always cargo test --test emails`.
+
+## Database migrations
+
+Schema changes are new files in `server/migrations`; never edit a migration
+that is already on `main`.
+
+When the hosted version is updated, the old and the new server use the same
+database for a moment. So a migration must leave the version that is online
+working, which can be many pull requests behind `main`: add first, and remove
+or rename only in a later release, once no running version uses the old form.
+
+## Background jobs and notifications
+
+Background jobs run in the app itself on [River](https://riverqueue.com)
+(`riverqueue`): jobs live in Postgres next to the data, and River creates its
+own tables at startup. Jobs must be safe to run again: one that was running
+when the app crashed is retried. Notifications to users (email now, push
+later) go through `notifications`: created in the transaction that causes
+them, delivered by one job per channel that sends at most once.
+
+## TLS
+
+All outgoing TLS (Postgres, SMTP, S3, Intervals.icu) uses rustls with the
+aws-lc-rs provider, which offers the post-quantum hybrid key exchange
+X25519MLKEM768 first; CI fails if `ring` comes back into the build.
 
 ## Style
 
 - Code, comments, commit messages and docs are in English.
-- `rustfmt` settings live in `server/rustfmt.toml`; clippy warnings fail CI.
+- Rust: settings in `server/rustfmt.toml`; clippy warnings fail CI. Web:
+  Prettier and ESLint, see [web/README.md](web/README.md).
 - Prefer clear names and small functions over comments that explain clever code.
 
 ## License

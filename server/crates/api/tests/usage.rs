@@ -2,7 +2,12 @@
 //! a rear wheel moves with its cassette and tyre from the gravel bike to the MTB,
 //! two chains rotate on the gravel bike.
 
-use api::usage::{self, Usage};
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
+use api::components::usage::{self, Usage};
 use sqlx::PgPool;
 use time::{OffsetDateTime, macros::datetime};
 use uuid::Uuid;
@@ -45,8 +50,8 @@ async fn mount(
     until: Option<OffsetDateTime>,
 ) -> sqlx::Result<()> {
     sqlx::query(
-        "INSERT INTO mount (child_id, parent_id, slot, mounted_at, unmounted_at)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ((SELECT user_id FROM component WHERE id = $1), $1, $2, $3, $4, $5)",
     )
     .bind(child)
     .bind(parent)
@@ -60,8 +65,9 @@ async fn mount(
 
 async fn ride(db: &PgPool, user_id: Uuid, bike: Uuid, kind: &str, at: OffsetDateTime, km: i64) {
     sqlx::query(
-        "INSERT INTO activity (user_id, bike_id, type, started_at, moving_time, distance, source)
-         VALUES ($1, $2, $3, $4, $5, $6, 'manual')",
+        "INSERT INTO activity (user_id, bike_id, type, started_at, ended_at, moving_time,
+                               distance, source)
+         VALUES ($1, $2, $3, $4, $4 + make_interval(secs => $5), $5, $6, 'manual')",
     )
     .bind(user_id)
     .bind(bike)
@@ -320,15 +326,10 @@ fn assert_constraint(err: sqlx::Error, name: &str) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn bulk_usage_matches_single_queries(db: PgPool) {
     let f = setup(&db).await;
-    let user_id: Uuid = sqlx::query_scalar("SELECT user_id FROM component WHERE id = $1")
-        .bind(f.gravel)
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    let all = usage::for_user(&db, user_id).await.unwrap();
     let ids = [
         f.gravel, f.mtb, f.wheel, f.cassette, f.tire, f.chain_a, f.chain_b,
     ];
+    let all = usage::for_components(&db, &ids).await.unwrap();
     assert_eq!(all.len(), ids.len());
     for id in ids {
         let single = usage::for_component(&db, id).await.unwrap().unwrap();

@@ -1,0 +1,348 @@
+/*
+ * Theme: design tokens -> shadcn-svelte variables -> Tailwind utilities.
+ * The mapping follows docs/design-system.md ("Components"). Token values live
+ * in src/lib/styles/tokens.css, generated from design/tokens/ (`pnpm tokens`).
+ */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/google-sans-flex';
+@import '../lib/styles/tokens.css';
+
+/* Wide screen and a mouse: the dense sizes. Tablets keep the touch sizes. */
+@custom-variant desktop (@media (min-width: 64rem) and (pointer: fine));
+
+/* A mouse, and colours are ours to choose: our own scrollbars. */
+@custom-variant mouse (@media (pointer: fine) and (forced-colors: none));
+
+/* `dark:` follows the resolved theme on <html> (see app.html), not only the device. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+	/* Colour tokens are light-dark() pairs; this picks the side. */
+	color-scheme: light dark;
+
+	--background: var(--token-color-background);
+	--foreground: var(--token-color-foreground);
+	--card: var(--token-color-surface);
+	--card-foreground: var(--token-color-foreground);
+	--popover: var(--token-color-raised);
+	--popover-foreground: var(--token-color-foreground);
+	--primary: var(--token-color-primary);
+	--primary-foreground: var(--token-color-on-primary);
+	--secondary: var(--token-color-raised);
+	--secondary-foreground: var(--token-color-foreground);
+	--accent: var(--token-color-selected);
+	--accent-foreground: var(--token-color-foreground);
+	--muted: var(--token-color-surface);
+	--muted-foreground: var(--token-color-muted);
+	--border: var(--token-color-border);
+	--input: var(--token-color-border-strong);
+	--ring: var(--token-color-foreground);
+	--destructive: var(--token-color-danger);
+	--destructive-foreground: var(--token-color-background);
+	--radius: var(--token-radius-lg);
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+@theme inline {
+	/* shadcn-svelte roles */
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+
+	/* Our own roles */
+	--color-panel: var(--token-color-panel);
+	--color-surface: var(--token-color-surface);
+	--color-raised: var(--token-color-raised);
+	--color-selected: var(--token-color-selected);
+	--color-border-strong: var(--token-color-border-strong);
+	--color-track: var(--token-color-track);
+	--color-gauge: var(--token-color-gauge);
+	--color-scrim: var(--token-color-scrim);
+	--color-status-soon: var(--token-color-status-soon-fg);
+	--color-status-due: var(--token-color-status-due-fg);
+	--color-status-due-bg: var(--token-color-status-due-bg);
+	--color-status-due-muted: var(--token-color-status-due-muted);
+	--color-status-due-action: var(--token-color-status-due-action);
+	--color-illustration-frame: var(--token-color-illustration-frame);
+	--color-illustration-component: var(--token-color-illustration-component);
+	--color-illustration-rim: var(--token-color-illustration-rim);
+
+	--font-sans: 'Google Sans Flex Variable', var(--token-font-family-sans);
+
+	--text-label: var(--token-font-size-label);
+	--text-caption: var(--token-font-size-caption);
+	--text-small: var(--token-font-size-small);
+	--text-body: var(--token-font-size-body);
+	--text-lead: var(--token-font-size-lead);
+	--text-card-title: var(--token-font-size-card-title);
+	--text-title: var(--token-font-size-title);
+	--text-figure: var(--token-font-size-figure);
+	--text-heading: var(--token-font-size-heading);
+
+	/* Same names as the tokens; `rounded-full` is radius.pill. */
+	--radius-xs: var(--token-radius-xs);
+	--radius-sm: var(--token-radius-sm);
+	--radius-md: var(--token-radius-md);
+	--radius-lg: var(--token-radius-lg);
+	--radius-xl: var(--token-radius-xl);
+	--radius-2xl: var(--token-radius-2xl);
+
+	/* A menu that lies over the page. */
+	--shadow-overlay: 8px 0 32px rgb(0 0 0 / 0.25);
+
+	--spacing-segment: var(--token-space-segment);
+	--spacing-dense: var(--token-size-control-dense);
+	--spacing-action: var(--token-size-action);
+	--spacing-row: var(--token-size-row);
+	--spacing-row-dense: var(--token-size-row-dense);
+	--spacing-table-row: var(--token-size-table-row);
+	--spacing-nav-bar: var(--token-size-nav-bar);
+	--spacing-menu: var(--token-size-menu);
+	--spacing-menu-closed: var(--token-size-menu-closed);
+	--spacing-detail-pane: var(--token-size-detail-pane);
+	--spacing-touch: var(--token-size-touch-target);
+
+	/* Loading, see docs/design-system.md; `calm` replaces motion where it is reduced. */
+	--animate-loading-bar: loading-bar 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+	--animate-ring: spin 0.9s linear infinite;
+	--animate-calm: calm 2s ease-in-out infinite;
+	@keyframes loading-bar {
+		from {
+			transform: translateX(-100%);
+		}
+		to {
+			transform: translateX(250%);
+		}
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@keyframes calm {
+		50% {
+			opacity: 0.35;
+		}
+	}
+
+	--animate-caret-blink: caret-blink 1.25s ease-out infinite;
+	@keyframes caret-blink {
+		0%,
+		70%,
+		100% {
+			opacity: 1;
+		}
+		20%,
+		50% {
+			opacity: 0;
+		}
+	}
+}
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+
+	/* What has no bar of ours, e.g. a long note, gets the browser's thin one. */
+	* {
+		@variant mouse {
+			scrollbar-width: thin;
+			scrollbar-color: var(--token-color-border-strong) transparent;
+		}
+	}
+
+	html {
+		@variant mouse {
+			scrollbar-width: none;
+		}
+	}
+
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-ring;
+	}
+
+	body {
+		@apply bg-background font-sans text-body text-foreground tabular-nums antialiased;
+	}
+}
+
+/*
+ * Segmented list, the base of every screen: each child is a segment, 2 px
+ * apart, round where the list ends.
+ */
+@utility segments {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--token-space-segment);
+
+	& > * {
+		min-height: var(--token-size-row);
+		border-radius: var(--token-radius-xs);
+		background: var(--token-color-surface);
+	}
+
+	& > :first-child {
+		border-top-left-radius: var(--token-radius-xl);
+		border-top-right-radius: var(--token-radius-xl);
+	}
+
+	& > :last-child {
+		border-bottom-right-radius: var(--token-radius-xl);
+		border-bottom-left-radius: var(--token-radius-xl);
+	}
+}
+
+/* Scrolls with our own bar next to it, see components/app/scrollbar.svelte. */
+@utility scroll-area {
+	@variant mouse {
+		scrollbar-width: none;
+	}
+}
+
+/*
+ * Transitions, see lib/transition.ts. A new page fades in once the old one is
+ * gone, so no two texts lie on top of each other. The menus stay as they are;
+ * the pane and the sheet come in from their edge. With reduced motion
+ * everything only fades.
+ */
+@utility view-transition-still {
+	view-transition-name: still;
+}
+
+@utility view-transition-sheet {
+	view-transition-name: sheet;
+}
+
+[data-pane] {
+	view-transition-name: pane;
+}
+
+/* Under a sheet the tab bar belongs to the dimmed page. */
+:root:has(dialog[open]) .view-transition-still {
+	view-transition-name: none;
+}
+
+/* The new screen can be used right away. */
+::view-transition {
+	background: var(--background);
+	pointer-events: none;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+	animation-duration: 0.22s;
+	animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-transition='page']::view-transition-old(root) {
+	animation: fade-out 0.08s ease-in both;
+}
+
+:root[data-transition='page']::view-transition-new(root) {
+	animation: fade-in 0.18s 0.06s ease-out both;
+}
+
+::view-transition-old(still) {
+	display: none;
+}
+
+::view-transition-new(still) {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	::view-transition-new(pane):only-child {
+		animation-name: from-right;
+	}
+
+	::view-transition-old(pane):only-child {
+		animation-name: to-right;
+	}
+
+	::view-transition-new(sheet):only-child {
+		animation-name: from-bottom;
+	}
+
+	::view-transition-old(sheet):only-child {
+		animation-name: to-bottom;
+	}
+}
+
+@keyframes fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes from-right {
+	from {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes to-right {
+	to {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes from-bottom {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes to-bottom {
+	to {
+		transform: translateY(100%);
+	}
+}
+
+/* A centred sheet has no edge to come from. */
+@media (min-width: 40rem) {
+	@keyframes from-bottom {
+		from {
+			opacity: 0;
+			transform: translateY(2rem);
+		}
+	}
+
+	@keyframes to-bottom {
+		to {
+			opacity: 0;
+			transform: translateY(2rem);
+		}
+	}
+}

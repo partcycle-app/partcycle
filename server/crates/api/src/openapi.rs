@@ -14,12 +14,12 @@ use utoipa::{
     },
 };
 
-use crate::{auth::SESSION_COOKIE, error::Problem};
+use crate::{auth::cookie_name, error::Problem};
 
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "Flint API",
+        title = "PartCycle API",
         description = "Track bike components, their usage and wear. \
                        Conventions: see docs/api.md in the repository.",
         license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only"),
@@ -28,9 +28,18 @@ use crate::{auth::SESSION_COOKIE, error::Problem};
     tags(
         (name = "auth", description = "Login with an email code, sessions and the current user"),
         (name = "component-types", description = "Kinds of components and the slots they offer"),
+        (name = "catalog", description = "Shared parts catalog: models, generic parts, interface standards and maker service intervals"),
         (name = "bikes", description = "Bikes with their mounted components and usage"),
         (name = "components", description = "Parts such as chains, wheels, tyres or bearings, with usage"),
         (name = "mounts", description = "Which component hung where and when: history, moves and replacements"),
+        (name = "services", description = "Maintenance done on bikes and components, such as waxing a chain"),
+        (name = "service-rules", description = "Recurring maintenance with reminders, due at a distance, moving time or number of days"),
+        (name = "measurements", description = "Measured wear, such as chain elongation or tread depth"),
+        (name = "activities", description = "Rides as slim summaries: entered by hand or imported, assigned to a bike"),
+        (name = "strava-imports", description = "One-off import of a Strava bulk export, with bike mapping"),
+        (name = "notifications", description = "Notifications sent to the user: remind me later"),
+        (name = "notification-settings", description = "Which channels (email, later push) the user gets each kind of notification on"),
+        (name = "integrations", description = "Linking accounts at other services (Intervals.icu) that rides come from automatically"),
     ),
 )]
 pub struct ApiDoc;
@@ -48,7 +57,7 @@ impl Modify for Security {
         );
         components.add_security_scheme(
             "cookie",
-            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(SESSION_COOKIE))),
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(cookie_name(true)))),
         );
         openapi.security = Some(vec![
             SecurityRequirement::new("bearer", Vec::<String>::new()),

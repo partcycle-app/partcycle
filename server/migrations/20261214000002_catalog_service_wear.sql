@@ -1,4 +1,5 @@
 -- Parts catalog, maintenance (service events and rules), measurements and wear limits.
+
 --
 -- Units follow the core model: distances in metres, durations in seconds.
 
@@ -24,7 +25,8 @@ CREATE TABLE catalog_item (
     type          text        NOT NULL REFERENCES catalog_type (key),
     brand         text        NOT NULL CHECK (btrim(brand) <> ''),
     model         text        NOT NULL CHECK (btrim(model) <> ''),
-    -- Type specific data, e.g. {"speeds": 12} for chains or {"form": "hot_wax"} for lubricants.
+    -- Type specific data that is neither a subtype nor an interface, e.g.
+    -- bearing dimensions.
     specs         jsonb       NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(specs) = 'object'),
     verified      boolean     NOT NULL DEFAULT false,
     suggested_by  uuid        REFERENCES app_user (id) ON DELETE SET NULL,
@@ -43,13 +45,26 @@ ALTER TABLE component
 CREATE INDEX component_catalog_item_idx ON component (catalog_item_id)
     WHERE catalog_item_id IS NOT NULL;
 
+-- Fixed vocabularies, mirrored by the Rust enums ServiceKind and
+-- MeasurementKind (crates/domain/src/measurement.rs); change both together.
+CREATE TABLE service_kind (key text PRIMARY KEY);
+
+INSERT INTO service_kind (key) VALUES
+    ('wax'), ('lube'), ('clean'), ('sealant_refresh'), ('brake_bleed'),
+    ('pad_check'), ('check'), ('replace'), ('truing'), ('hub_service'),
+    ('freehub_service'), ('overhaul');
+
+CREATE TABLE measurement_kind (key text PRIMARY KEY);
+
+INSERT INTO measurement_kind (key) VALUES
+    ('chain_elongation'), ('tread_depth'), ('pad_thickness'), ('rotor_thickness');
+
 -- Maintenance performed on a component, e.g. waxing a chain or bleeding brakes.
 CREATE TABLE service_event (
     id            uuid        PRIMARY KEY DEFAULT uuidv7(),
     component_id  uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
     performed_at  timestamptz NOT NULL,
-    -- wax, lube, clean, bleed, sealant_refresh ...
-    kind          text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]*$'),
+    kind          text        NOT NULL REFERENCES service_kind (key),
     -- Product used, e.g. the wax. Must be a consumable, checked by the application.
     product_id    uuid        REFERENCES catalog_item (id) ON DELETE SET NULL,
     notes         text,
@@ -64,7 +79,7 @@ CREATE INDEX service_event_component_idx ON service_event (component_id, kind, p
 CREATE TABLE service_rule (
     id                    uuid        PRIMARY KEY DEFAULT uuidv7(),
     component_id          uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
-    kind                  text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]*$'),
+    kind                  text        NOT NULL REFERENCES service_kind (key),
     interval_distance     bigint      CHECK (interval_distance > 0),     -- metres
     interval_moving_time  integer     CHECK (interval_moving_time > 0),  -- seconds
     interval_days         integer     CHECK (interval_days > 0),
@@ -83,11 +98,9 @@ CREATE TABLE measurement (
     id            uuid        PRIMARY KEY DEFAULT uuidv7(),
     component_id  uuid        NOT NULL REFERENCES component (id) ON DELETE CASCADE,
     measured_at   timestamptz NOT NULL,
-    -- chain_elongation, tread_depth, pad_thickness, rotor_thickness ...
-    kind          text        NOT NULL CHECK (kind ~ '^[a-z][a-z0-9_]*$'),
+    -- The unit follows from the kind: percent for chain_elongation, else mm.
+    kind          text        NOT NULL REFERENCES measurement_kind (key),
     value         numeric     NOT NULL CHECK (value >= 0),
-    -- percent, mm ...
-    unit          text        NOT NULL CHECK (btrim(unit) <> ''),
     -- How it was measured: checker_tool, reference_chain, caliper ...
     tool          text,
     notes         text,
@@ -96,19 +109,14 @@ CREATE TABLE measurement (
 
 CREATE INDEX measurement_component_idx ON measurement (component_id, kind, measured_at);
 
--- Limit at which a component should be replaced. Overrides component_type.default_limit.
--- metric 'distance' is in metres, 'moving_time' in seconds, 'measurement' is
--- compared with the latest measurement of measurement_kind (in its unit).
-CREATE TABLE wear_limit (
-    id                uuid    PRIMARY KEY DEFAULT uuidv7(),
-    component_id      uuid    NOT NULL REFERENCES component (id) ON DELETE CASCADE,
-    metric            text    NOT NULL CHECK (metric IN ('distance', 'moving_time', 'measurement')),
-    measurement_kind  text,
-    threshold         numeric NOT NULL CHECK (threshold > 0),
+-- A component's own wear limit for one measurement kind, e.g. a chain the
+-- user replaces at 0.75 % elongation. Without one the maker default applies
+-- (MeasurementKind::default_limit). Compared with the latest measurement of
+-- that kind, in its unit.
+CREATE TABLE component_wear_limit (
+    component_id  uuid    NOT NULL REFERENCES component (id) ON DELETE CASCADE,
+    kind          text    NOT NULL REFERENCES measurement_kind (key),
+    threshold     numeric NOT NULL CHECK (threshold > 0),
 
-    CONSTRAINT wear_limit_measurement_kind CHECK (
-        (metric = 'measurement') = (measurement_kind IS NOT NULL)
-    ),
-    CONSTRAINT wear_limit_component_metric_key
-        UNIQUE NULLS NOT DISTINCT (component_id, metric, measurement_kind)
+    PRIMARY KEY (component_id, kind)
 );

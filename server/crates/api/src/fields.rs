@@ -3,9 +3,7 @@
 use std::borrow::Cow;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
-use time::{
-    Date, OffsetDateTime, format_description::well_known::Rfc3339, macros::format_description,
-};
+use time::{Date, macros::format_description};
 use utoipa::{
     PartialSchema, ToSchema,
     openapi::{KnownFormat, ObjectBuilder, RefOr, Schema, SchemaFormat, Type},
@@ -13,43 +11,16 @@ use utoipa::{
 
 use crate::error::ApiError;
 
-/// A point in time, RFC 3339 on the wire, normalised to UTC in responses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Timestamp(pub OffsetDateTime);
-
-impl Serialize for Timestamp {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let utc = self.0.to_offset(time::UtcOffset::UTC);
-        s.serialize_str(&utc.format(&Rfc3339).map_err(serde::ser::Error::custom)?)
-    }
+/// Converts metres or seconds from a file or a provider to a whole number,
+/// truncating toward zero. `as` saturates at the `i64` bounds and turns NaN
+/// into 0, which is what we want for such values; round first where needed.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "saturating float to integer conversion is intended"
+)]
+pub fn saturating_i64(x: f64) -> i64 {
+    x as i64
 }
-
-impl<'de> Deserialize<'de> for Timestamp {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let raw = Cow::<str>::deserialize(d)?;
-        OffsetDateTime::parse(&raw, &Rfc3339)
-            .map(Self)
-            .map_err(D::Error::custom)
-    }
-}
-
-impl From<OffsetDateTime> for Timestamp {
-    fn from(t: OffsetDateTime) -> Self {
-        Self(t)
-    }
-}
-
-impl PartialSchema for Timestamp {
-    fn schema() -> RefOr<Schema> {
-        ObjectBuilder::new()
-            .schema_type(Type::String)
-            .format(Some(SchemaFormat::KnownFormat(KnownFormat::DateTime)))
-            .examples([serde_json::json!("2027-03-01T10:00:00Z")])
-            .into()
-    }
-}
-
-impl ToSchema for Timestamp {}
 
 /// A calendar day, `YYYY-MM-DD`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,12 +117,13 @@ pub fn price(raw: Option<&str>) -> Result<Option<String>, ApiError> {
     }
 }
 
-/// A count that must not be negative (distances, durations).
-pub fn non_negative(value: i64, code: &'static str) -> Result<i64, ApiError> {
-    if value < 0 {
-        Err(ApiError::invalid(code))
-    } else {
+/// Usage a part had before it was entered here, in metres or seconds: not
+/// negative and at most `max`, so sums over it stay in range.
+pub fn initial_usage(value: i64, max: i64, code: &'static str) -> Result<i64, ApiError> {
+    if (0..=max).contains(&value) {
         Ok(value)
+    } else {
+        Err(ApiError::invalid(code))
     }
 }
 
@@ -181,11 +153,6 @@ mod tests {
 
     #[test]
     fn wire_formats() {
-        let ts: Timestamp = serde_json::from_str("\"2027-03-01T12:00:00+02:00\"").unwrap();
-        assert_eq!(
-            serde_json::to_string(&ts).unwrap(),
-            "\"2027-03-01T10:00:00Z\""
-        );
         let day: Day = serde_json::from_str("\"2027-03-01\"").unwrap();
         assert_eq!(serde_json::to_string(&day).unwrap(), "\"2027-03-01\"");
         assert!(serde_json::from_str::<Day>("\"01.03.2027\"").is_err());

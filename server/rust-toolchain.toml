@@ -1,0 +1,6 @@
+# Pinned so a new Rust release (and its new clippy lints) arrives as a
+# Dependabot pull request, not as a red build on unrelated work.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

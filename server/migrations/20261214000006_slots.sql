@@ -3,36 +3,19 @@
 -- wheel, a chain and so on. Each slot takes one component of one type, and a
 -- mount always names its slot, so the existing exclusion constraint
 -- mount_slot_no_overlap ensures one component per slot at a time.
---
--- The wheelset type is replaced by separate front and rear wheels, which can
--- be swapped independently. Pre-alpha: this migration refuses to run if a
--- database already holds wheelsets or mounts without a slot.
 
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM component WHERE type = 'wheelset')
-       OR EXISTS (SELECT 1 FROM mount WHERE slot IS NULL) THEN
-        RAISE EXCEPTION 'database holds wheelsets or unslotted mounts; recreate the development database';
-    END IF;
-END $$;
-
-INSERT INTO component_type (key, default_limit, counted_activity_types) VALUES
-    ('front_wheel',     NULL, '{ride,gravel_ride,mtb_ride}'),
-    ('rear_wheel',      NULL, '{ride,gravel_ride,mtb_ride}'),
-    ('freehub',         NULL, '{ride,gravel_ride,mtb_ride}'),
-    ('bearing',         NULL, '{ride,gravel_ride,mtb_ride}'),
+INSERT INTO component_type (key, counted_activity_types) VALUES
+    ('front_wheel',     '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}'),
+    ('rear_wheel',      '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}'),
+    ('freehub',         '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}'),
+    ('bearing',         '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}'),
     -- Pedalling wears the bottom bracket on the trainer too.
-    ('bottom_bracket',  NULL, '{ride,gravel_ride,mtb_ride,virtual_ride}'),
-    ('headset',         NULL, '{ride,gravel_ride,mtb_ride}');
+    ('bottom_bracket',  '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride,virtual_ride}'),
+    ('headset',         '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}');
 
 INSERT INTO catalog_type (key, component_type)
 SELECT key, key FROM component_type
 WHERE key IN ('front_wheel', 'rear_wheel', 'freehub', 'bearing', 'bottom_bracket', 'headset');
-
-DELETE FROM catalog_type WHERE key = 'wheelset';
-DELETE FROM component_type WHERE key = 'wheelset';
-
-ALTER TABLE component_type DROP COLUMN allowed_slots;
 
 CREATE TABLE slot (
     parent_type  text    NOT NULL REFERENCES component_type (key),
@@ -65,5 +48,3 @@ INSERT INTO slot (parent_type, key, child_type, position) VALUES
     ('rear_wheel',  'rotor',           'rotor',           4),
     ('rear_wheel',  'bearing_left',    'bearing',         5),
     ('rear_wheel',  'bearing_right',   'bearing',         6);
-
-ALTER TABLE mount ALTER COLUMN slot SET NOT NULL;

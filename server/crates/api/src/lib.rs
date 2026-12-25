@@ -1,19 +1,36 @@
+#![cfg_attr(
+    test,
+    allow(
+        clippy::float_cmp,
+        reason = "tests compare values that compute exactly"
+    )
+)]
+
+pub mod activities;
 pub mod auth;
 pub mod bikes;
+pub mod catalog;
+pub mod cleanup;
 pub mod components;
 pub mod config;
+pub mod crypto;
 pub mod error;
 pub mod fields;
+pub mod headers;
+pub mod idle;
+pub mod integrations;
+pub mod jobs;
 pub mod mail;
-pub mod mounts;
+pub mod maintenance;
+pub mod notifications;
 pub mod openapi;
 pub mod pagination;
+pub mod resurface;
 pub mod routes;
-pub mod usage;
+pub mod strava_imports;
 
-/// Product name shown to users. This is a codename for now; keep every
-/// user-facing mention behind this constant so a rename touches one place.
-pub const PRODUCT_NAME: &str = "Flint";
+/// Product name shown to users.
+pub const PRODUCT_NAME: &str = "PartCycle";
 
 /// Oldest PostgreSQL major version we support (`server_version_num` / 10000).
 pub const MIN_POSTGRES_MAJOR: i32 = 19;
@@ -31,7 +48,13 @@ pub async fn check_postgres_version<'e>(db: impl sqlx::PgExecutor<'e>) -> anyhow
     Ok(())
 }
 
-pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
+/// The migrations. A deployment runs the old and the new version side by side
+/// for a moment, and a rollback runs an old one on a newer database, so
+/// migrations this version does not know are no error.
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate::Migrator {
+    ignore_missing: true,
+    ..sqlx::migrate!("../../migrations")
+};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -39,4 +62,87 @@ pub struct AppState {
     pub mailer: mail::Mailer,
     /// Mark the session cookie `Secure`. Off only for local development over plain HTTP.
     pub cookie_secure: bool,
+    /// Header in which the proxy in front passes the client's IP address.
+    /// `None`: there is no proxy, the address of the connection counts.
+    pub client_ip_header: Option<axum::http::HeaderName>,
+    /// Who can log in; `None`: everybody.
+    pub allowed_emails: Option<auth::AllowedEmails>,
+    /// Where the web app runs, without a trailing slash.
+    pub web_url: Option<String>,
+    /// The web app's origin, which may call the API from the browser.
+    pub web_origin: Option<axum::http::HeaderValue>,
+    /// Inserts background jobs.
+    pub jobs: riverqueue::Client,
+    pub imports: std::sync::Arc<config::ImportConfig>,
+    pub uploads: activities::upload::UploadSlots,
+    /// Memory for those uploads, shared by all users.
+    pub upload_memory: activities::upload::UploadMemory,
+    /// One upload per user, too, for Strava exports.
+    pub exports: activities::upload::UploadSlots,
+    /// Linking accounts at providers (Intervals.icu) and reading rides from there.
+    pub integrations: std::sync::Arc<integrations::Integrations>,
+}
+
+/// What the app is put together from.
+pub struct AppParts {
+    pub db: sqlx::PgPool,
+    pub mailer: mail::Mailer,
+    /// See [`AppState::cookie_secure`].
+    pub cookie_secure: bool,
+    /// See [`AppState::client_ip_header`].
+    pub client_ip_header: Option<axum::http::HeaderName>,
+    /// See [`AppState::allowed_emails`].
+    pub allowed_emails: Option<auth::AllowedEmails>,
+    pub imports: config::ImportConfig,
+    pub integrations: integrations::Integrations,
+    /// Where the web app runs, for links in emails and for its requests to
+    /// the API if that has another address.
+    pub web_url: Option<config::WebUrl>,
+    /// How often service rules are checked for reminders.
+    pub reminder_check_every: std::time::Duration,
+}
+
+impl AppState {
+    /// The state with a job client (not started: call `jobs.start()` to
+    /// also work jobs on this machine).
+    pub fn new(parts: AppParts) -> Result<Self, riverqueue::Error> {
+        let AppParts {
+            db,
+            mailer,
+            cookie_secure,
+            client_ip_header,
+            allowed_emails,
+            imports,
+            integrations,
+            web_url,
+            reminder_check_every,
+        } = parts;
+        let upload_memory = activities::upload::UploadMemory::new(imports.max_upload_memory_bytes);
+        let imports = std::sync::Arc::new(imports);
+        let integrations = std::sync::Arc::new(integrations);
+        Ok(Self {
+            jobs: jobs::client(jobs::JobParts {
+                db: db.clone(),
+                imports: imports.clone(),
+                integrations: integrations.clone(),
+                mailer: mailer.clone(),
+                web_url: web_url.as_ref().map(|url| url.url.clone()),
+                reminder_check_every,
+            })?,
+            db,
+            mailer,
+            cookie_secure,
+            client_ip_header,
+            allowed_emails,
+            web_url: web_url
+                .as_ref()
+                .map(|url| url.url.trim_end_matches('/').to_owned()),
+            web_origin: web_url.map(|url| url.origin),
+            imports,
+            uploads: activities::upload::UploadSlots::default(),
+            upload_memory,
+            exports: activities::upload::UploadSlots::default(),
+            integrations,
+        })
+    }
 }

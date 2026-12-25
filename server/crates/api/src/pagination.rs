@@ -75,13 +75,51 @@ impl<T> Page<T> {
     }
 }
 
+/// Decodes the cursor of a list ordered by id: the id of the last item.
+pub fn parse_id(params: &PageParams) -> Result<Option<uuid::Uuid>, ApiError> {
+    params
+        .cursor()?
+        .map(|c| c.parse().map_err(|_| ApiError::invalid("invalid_cursor")))
+        .transpose()
+}
+
+/// Cursor for lists ordered by a timestamp and id, newest first:
+/// `"<RFC 3339>|<id>"` of the last item on the page.
+pub fn time_id_key(at: time::OffsetDateTime, id: uuid::Uuid) -> String {
+    let at = at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default();
+    format!("{at}|{id}")
+}
+
+/// Decodes a cursor made by [`time_id_key`].
+pub fn parse_time_id(
+    params: &PageParams,
+) -> Result<Option<(time::OffsetDateTime, uuid::Uuid)>, ApiError> {
+    params
+        .cursor()?
+        .map(|c| {
+            c.split_once('|')
+                .and_then(|(at, id)| {
+                    let at = time::OffsetDateTime::parse(
+                        at,
+                        &time::format_description::well_known::Rfc3339,
+                    )
+                    .ok()?;
+                    Some((at, id.parse().ok()?))
+                })
+                .ok_or(ApiError::invalid("invalid_cursor"))
+        })
+        .transpose()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn page_cuts_extra_item_and_sets_cursor() {
-        let page = Page::new(vec![1, 2, 3], 2, |n| n.to_string());
+        let page = Page::new(vec![1, 2, 3], 2, std::string::ToString::to_string);
         assert_eq!(page.items, vec![1, 2]);
         let params = PageParams {
             limit: None,
@@ -89,7 +127,7 @@ mod tests {
         };
         assert_eq!(params.cursor().unwrap(), Some("2".to_owned()));
 
-        let last = Page::new(vec![1, 2], 2, |n| n.to_string());
+        let last = Page::new(vec![1, 2], 2, std::string::ToString::to_string);
         assert_eq!(last.next_cursor, None);
     }
 

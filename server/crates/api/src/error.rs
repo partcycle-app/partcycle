@@ -6,10 +6,13 @@
 
 use axum::{
     Json,
-    extract::{FromRequest, FromRequestParts, Request, rejection::JsonRejection},
+    extract::{
+        FromRequest, FromRequestParts, Request, multipart::MultipartError, rejection::JsonRejection,
+    },
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
+use domain::error::Violation;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use utoipa::ToSchema;
@@ -29,6 +32,10 @@ pub struct Problem {
     /// Stable machine-readable error code.
     #[schema(example = "not_found")]
     pub code: String,
+    /// With `duplicate_activity` and `activity_overlap`: the activities the
+    /// request clashes with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<Vec<Uuid>>,
 }
 
 #[derive(Debug)]
@@ -37,6 +44,11 @@ pub enum ApiError {
     Client {
         status: StatusCode,
         code: &'static str,
+    },
+    /// 409 naming the resources the request clashes with (`conflicts`).
+    Conflicting {
+        code: &'static str,
+        conflicts: Vec<Uuid>,
     },
     /// 401 without a (valid) session.
     Unauthenticated,
@@ -65,6 +77,48 @@ impl ApiError {
     pub fn conflict(code: &'static str) -> Self {
         Self::new(StatusCode::CONFLICT, code)
     }
+
+    /// 413: more than one request may hold.
+    pub fn payload_too_large() -> Self {
+        Self::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large")
+    }
+
+    /// A multipart body that cannot be read, or is larger than allowed.
+    pub fn multipart(err: MultipartError) -> Self {
+        if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            Self::payload_too_large()
+        } else {
+            Self::new(StatusCode::BAD_REQUEST, "malformed_body")
+        }
+    }
+
+    /// A broken rule of the domain: 409 where the request is fine but the
+    /// rule's state or kind forbids it, else 422.
+    pub fn violation(v: Violation) -> Self {
+        match v {
+            Violation::DeferralLimit => Self::conflict(v.code()),
+            Violation::KindNotAllowed
+            | Violation::InvalidValue
+            | Violation::NoInterval
+            | Violation::InvalidInterval
+            | Violation::UnitIntervalMissing
+            | Violation::NoExtension
+            | Violation::WrongUnit
+            | Violation::InvalidExtension
+            | Violation::IntervalNotOnRule => Self::invalid(v.code()),
+        }
+    }
+
+    /// 503: this server is not set up for the feature (missing
+    /// configuration), whatever the request.
+    pub fn not_configured(code: &'static str) -> Self {
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, code)
+    }
+
+    /// 409 with the given code and the ids it clashes with.
+    pub fn conflicting(code: &'static str, conflicts: Vec<Uuid>) -> Self {
+        Self::Conflicting { code, conflicts }
+    }
 }
 
 impl<E: Into<anyhow::Error>> From<E> for ApiError {
@@ -77,6 +131,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code) = match &self {
             Self::Client { status, code } => (*status, *code),
+            Self::Conflicting { code, .. } => (StatusCode::CONFLICT, *code),
             Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "unauthenticated"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::Internal(err) => {
@@ -84,12 +139,15 @@ impl IntoResponse for ApiError {
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal")
             }
         };
-        let body = json!({
+        let mut body = json!({
             "type": "about:blank",
             "title": status.canonical_reason().unwrap_or("Error"),
             "status": status.as_u16(),
             "code": code,
         });
+        if let Self::Conflicting { conflicts, .. } = &self {
+            body["conflicts"] = json!(conflicts);
+        }
         let mut res = (status, Json(body)).into_response();
         let headers = res.headers_mut();
         headers.insert(

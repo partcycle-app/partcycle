@@ -2,6 +2,11 @@
 //!
 //! Regenerate with `UPDATE_OPENAPI=1 cargo test --test openapi`.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 use std::path::PathBuf;
 
 #[test]

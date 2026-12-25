@@ -1,0 +1,22 @@
+import { error } from '@sveltejs/kit';
+import { loadPartAction } from '#lib/part-action.js';
+import { PartLoadError } from '#lib/part-page.js';
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = async ({ fetch, params, parent, url }) => {
+	const { user } = await parent();
+	try {
+		return await loadPartAction(
+			fetch,
+			params.id,
+			params.action,
+			url.searchParams.get('kind'),
+			user.unit_system
+		);
+	} catch (e) {
+		if (e instanceof PartLoadError) {
+			error(e.status === 404 ? 404 : 500, e.message);
+		}
+		throw e;
+	}
+};

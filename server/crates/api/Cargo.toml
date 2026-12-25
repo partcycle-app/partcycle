@@ -7,15 +7,24 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+askama.workspace = true
+chacha20poly1305.workspace = true
 axum.workspace = true
+domain.workspace = true
 hex.workspace = true
+import.workspace = true
 lettre.workspace = true
+object_store.workspace = true
 rand.workspace = true
+reqwest.workspace = true
+riverqueue.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
-time.workspace = true
+tempfile.workspace = true
+time = { workspace = true, features = ["parsing", "formatting"] }
 tokio.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
@@ -23,8 +32,12 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
+webpki-roots.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
+insta.workspace = true
+zip.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 

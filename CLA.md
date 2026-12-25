@@ -1,11 +1,11 @@
-# Flint Individual Contributor License Agreement
+# PartCycle Individual Contributor License Agreement
 
 > **DRAFT, not in force.** This text has not been reviewed by a lawyer yet.
 > Do not sign it until this notice is removed.
 
 Version 1.0 (draft)
 
-Thank you for your interest in contributing to Flint (the "Project"). This
+Thank you for your interest in contributing to PartCycle (the "Project"). This
 Contributor License Agreement (the "Agreement") documents the rights you grant
 for your contributions. It does not change your rights to use your own
 contributions for any other purpose.

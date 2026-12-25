@@ -8,6 +8,6 @@
 
 ## Checklist
 
-- [ ] `cargo fmt`, `cargo clippy` and `cargo test` pass locally (or the change is docs only)
-- [ ] API changes follow `docs/api.md` and `docs/openapi.json` is updated
-- [ ] New migrations only, no edits to migrations already on `main`
+- [ ] The checks in CONTRIBUTING.md pass locally (or the change is docs only)
+- [ ] API changes follow `docs/api.md`; `docs/openapi.json` and the web types are regenerated
+- [ ] New migrations only, and they keep the version that is online working

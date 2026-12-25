@@ -1,9 +1,15 @@
 //! Components, mounts and the move/unmount/replace actions through the HTTP API.
 
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
 mod common;
 
 use axum::http::StatusCode;
 use common::Client;
+use domain::part::ComponentType;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -24,8 +30,10 @@ async fn catalog_item(db: &PgPool, brand: &str, model: &str) -> String {
 
 async fn ride(db: &PgPool, bike: &str, kind: &str, at: &str, km: i64) {
     sqlx::query(
-        "INSERT INTO activity (user_id, bike_id, type, started_at, moving_time, distance, source)
-         SELECT user_id, id, $2, $3::timestamptz, $4, $5, 'manual'
+        "INSERT INTO activity (user_id, bike_id, type, started_at, ended_at, moving_time,
+                               distance, source)
+         SELECT user_id, id, $2, $3::timestamptz, $3::timestamptz + make_interval(secs => $4),
+                $4, $5, 'manual'
          FROM component WHERE id = $1::uuid",
     )
     .bind(bike)
@@ -74,7 +82,11 @@ async fn creates_reads_and_lists_components(db: PgPool) {
     assert_eq!(chains["items"][0]["name"], "Chain A");
 
     let path = format!("/v1/components/{}", id(&chain));
-    assert_eq!(client.get(&path).await.body, chain);
+    let mut detail = client.get(&path).await.body;
+    // The single-component read adds the wear summary.
+    assert_eq!(detail["wear"][0]["kind"], "chain_elongation");
+    detail.as_object_mut().unwrap().remove("wear");
+    assert_eq!(detail, chain);
 
     let patched = client
         .patch(&path, json!({ "catalog_item_id": null, "name": "Chain 1" }))
@@ -108,6 +120,15 @@ async fn validates_components(db: PgPool) {
         let reply = client.post("/v1/components", body.clone()).await;
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
         assert_eq!(reply.code(), code, "{body}");
+    }
+    // Type filters only take known types.
+    for path in [
+        "/v1/components?type=rocket",
+        "/v1/service-rule-templates?component_type=rocket",
+    ] {
+        let reply = client.get(path).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+        assert_eq!(reply.code(), "invalid_query", "{path}");
     }
 }
 
@@ -487,6 +508,18 @@ async fn records_and_corrects_mount_history(db: PgPool) {
         )
         .await;
     assert_eq!(first["component_id"], chain.as_str());
+    let read = client
+        .get(&format!("/v1/mounts/{}", first["id"].as_str().unwrap()))
+        .await;
+    assert_eq!(read.status, StatusCode::OK);
+    assert_eq!(read.body, first);
+    assert_eq!(
+        client
+            .get(&format!("/v1/mounts/{}", uuid::Uuid::now_v7()))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
     client
         .create(
             "/v1/mounts",
@@ -571,10 +604,16 @@ async fn retiring_a_wheel_takes_its_tyre_off(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
     let at = "2027-03-01T00:00:00Z";
+    let fork = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "fork", "name": "F", "mount": { "parent_id": bike, "slot": "fork", "mounted_at": at } }),
+        )
+        .await);
     let wheel = id(&client
         .create(
             "/v1/components",
-            json!({ "type": "front_wheel", "name": "W", "mount": { "parent_id": bike, "slot": "front_wheel", "mounted_at": at } }),
+            json!({ "type": "front_wheel", "name": "W", "mount": { "parent_id": fork, "slot": "front_wheel", "mounted_at": at } }),
         )
         .await);
     let tyre = id(&client
@@ -693,4 +732,155 @@ async fn disassembles_into_parts(db: PgPool) {
         )
         .await;
     assert_eq!(empty.body["items"], json!([]));
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn front_wheel_sits_in_the_fork(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let at = "2027-03-01T00:00:00Z";
+    let on = |kind: &str, parent: &str, slot: &str| json!({ "type": kind, "name": kind, "mount": { "parent_id": parent, "slot": slot, "mounted_at": at } });
+
+    let reply = client
+        .post("/v1/components", on("front_wheel", &bike, "front_wheel"))
+        .await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.code(), "invalid_slot");
+
+    let fork = id(&client
+        .create("/v1/components", on("fork", &bike, "fork"))
+        .await);
+    let wheel = client
+        .create("/v1/components", on("front_wheel", &fork, "front_wheel"))
+        .await;
+    assert_eq!(wheel["mount"]["parent_id"], fork.as_str());
+
+    // The bike's tree holds the wheel below the fork.
+    let tree = client.get(&format!("/v1/bikes/{bike}")).await.body;
+    let fork_node = tree["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["type"] == "fork")
+        .unwrap();
+    assert_eq!(fork_node["components"][0]["id"], wheel["id"]);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rigid_forks_are_not_serviceable(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let rigid = client
+        .create(
+            "/v1/components",
+            json!({ "type": "fork", "name": "Carbon", "subtype": "rigid" }),
+        )
+        .await;
+    assert_eq!(rigid["subtype"], "rigid");
+    assert_eq!(rigid["serviceable"], false);
+    let rigid_id = id(&rigid);
+
+    let reply = client
+        .post(
+            "/v1/components",
+            json!({ "type": "fork", "name": "X", "subtype": "hardtail" }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.code(), "unknown_subtype");
+    let reply = client
+        .post(
+            "/v1/components",
+            json!({ "type": "chain", "name": "X", "subtype": "rigid" }),
+        )
+        .await;
+    assert_eq!(reply.code(), "unknown_subtype");
+
+    // No rules, no templates, no services but replacing it.
+    let reply = client
+        .post(
+            "/v1/service-rules",
+            json!({ "component_id": rigid_id, "kind": "check", "interval_distance": 1_000_000 }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.code(), "not_serviceable");
+    let templates = client
+        .get(&format!(
+            "/v1/service-rule-templates?component_id={rigid_id}"
+        ))
+        .await;
+    assert_eq!(templates.body["items"], json!([]));
+    let reply = client
+        .post(
+            "/v1/services",
+            json!({ "component_id": rigid_id, "kind": "lower_leg_service", "performed_at": "2027-03-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(reply.code(), "kind_not_allowed");
+    let reply = client
+        .post(
+            "/v1/services",
+            json!({ "component_id": rigid_id, "kind": "check", "performed_at": "2027-03-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(reply.code(), "kind_not_allowed");
+    let reply = client
+        .post(
+            "/v1/services",
+            json!({ "component_id": rigid_id, "kind": "replace", "performed_at": "2027-03-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::CREATED);
+
+    // A suspension fork with rules cannot turn rigid until they are gone.
+    let air = client
+        .create(
+            "/v1/components",
+            json!({ "type": "fork", "name": "Pike", "subtype": "air" }),
+        )
+        .await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({ "component_id": air["id"], "template": "fork_lower_leg_service" }),
+        )
+        .await;
+    let path = format!("/v1/components/{}", id(&air));
+    let reply = client.patch(&path, json!({ "subtype": "rigid" })).await;
+    assert_eq!(reply.status, StatusCode::CONFLICT);
+    assert_eq!(reply.code(), "rules_exist");
+    client
+        .delete(&format!("/v1/service-rules/{}", id(&rule)))
+        .await;
+    let reply = client.patch(&path, json!({ "subtype": "rigid" })).await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    assert_eq!(reply.body["subtype"], "rigid");
+    let reply = client.patch(&path, json!({ "subtype": null })).await;
+    assert_eq!(reply.body["subtype"], Value::Null);
+    assert_eq!(reply.body["serviceable"], true);
+
+    let types = client.get("/v1/component-types").await.body;
+    let fork = types["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "fork")
+        .unwrap();
+    assert_eq!(fork["serviceable"], true);
+    assert_eq!(
+        fork["subtype_overrides"],
+        json!([{"subtype": "rigid", "serviceable": false, "service_kinds": ["replace"]}])
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn component_types_in_code_match_the_database(db: PgPool) {
+    let mut in_db: Vec<String> = sqlx::query_scalar("SELECT key FROM component_type")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    in_db.sort_unstable();
+    let mut in_code: Vec<&str> = ComponentType::ALL.iter().map(|t| t.as_str()).collect();
+    in_code.sort_unstable();
+    assert_eq!(in_db, in_code);
 }

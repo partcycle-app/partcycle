@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import type { components } from './api/schema';
+import { findItem, findKind, mountPlaces, remindersFor, searchItems } from './mounting';
+
+type Schemas = components['schemas'];
+type ComponentType = Schemas['ComponentType'];
+
+const usage = { distance: 1_240_000, moving_time: 0 };
+
+function bike(id: string, bikeType: Schemas['BikeType']): Schemas['Bike'] {
+	return {
+		id,
+		name: id,
+		bike_type: bikeType,
+		initial_distance: 0,
+		initial_moving_time: 0,
+		created_at: '2026-01-01T00:00:00Z',
+		is_default: false,
+		usage
+	};
+}
+
+function part(id: string, type: ComponentType, on?: [string, string]): Schemas['Component'] {
+	return {
+		id,
+		type,
+		name: id,
+		serviceable: true,
+		initial_distance: 0,
+		initial_moving_time: 0,
+		created_at: '2026-01-01T00:00:00Z',
+		usage,
+		mount: on && {
+			id: `m-${id}`,
+			parent_id: on[0],
+			slot: on[1],
+			mounted_at: '2026-01-01T00:00:00Z'
+		}
+	};
+}
+
+function entry(
+	key: ComponentType,
+	slots: [string, ComponentType, Schemas['BikeType'][]?][] = [],
+	kinds: Schemas['ServiceKind'][] = []
+): Schemas['ComponentTypeEntry'] {
+	return {
+		key,
+		slots: slots.map(([slot, type, bikes]) => ({
+			key: slot,
+			component_type: type,
+			interface_kinds: [],
+			bike_types: bikes ?? null
+		})),
+		counted_activity_types: [],
+		service_kinds: kinds,
+		measure_alone: false,
+		serviceable: true,
+		subtype_overrides:
+			key === 'fork' ? [{ subtype: 'rigid', serviceable: false, service_kinds: ['replace'] }] : []
+	};
+}
+
+const types = [
+	entry('bike', [
+		['chain', 'chain'],
+		['rear_wheel', 'rear_wheel'],
+		['pads_front', 'pads'],
+		['pads_rear', 'pads'],
+		['fork', 'fork'],
+		['rear_shock', 'rear_shock', ['full_suspension']]
+	]),
+	entry('fork', [['front_wheel', 'front_wheel']], ['lower_leg_service']),
+	entry('front_wheel', [['tire', 'tire']]),
+	entry('rear_wheel', [
+		['tire', 'tire'],
+		['cassette', 'cassette']
+	])
+];
+const bikes = [bike('Grinder', 'gravel'), bike('Enduro', 'full_suspension')];
+const parts = [
+	part('Chain B', 'chain', ['Grinder', 'chain']),
+	part('Fork', 'fork', ['Grinder', 'fork']),
+	part('Front', 'front_wheel', ['Fork', 'front_wheel']),
+	part('Rear', 'rear_wheel', ['Grinder', 'rear_wheel']),
+	part('G-One', 'tire', ['Rear', 'tire']),
+	part('Spare', 'chain')
+];
+
+describe('mountPlaces', () => {
+	const places = (type: ComponentType) =>
+		mountPlaces(type, bikes, parts, types).map((p) => [p.label, p.current?.name ?? null]);
+
+	it('names the bike and what would come off', () => {
+		expect(places('chain')).toEqual([
+			['Grinder', 'Chain B'],
+			['Enduro', null]
+		]);
+	});
+
+	it('says which wheel or side, down to the wheel in the fork', () => {
+		expect(places('tire')).toEqual([
+			['Grinder, rear wheel', 'G-One'],
+			['Grinder, front wheel', null]
+		]);
+		expect(places('pads')).toContainEqual(['Grinder, front', null]);
+		// Only ever on the rear wheel.
+		expect(places('cassette')).toEqual([['Grinder', null]]);
+	});
+
+	it('leaves out slots a type of bike does not have', () => {
+		expect(places('rear_shock')).toEqual([['Enduro', null]]);
+	});
+});
+
+describe('findKind', () => {
+	it('tells a rigid fork from other forks', () => {
+		expect(findKind('fork', 'rigid')?.label).toBe('Rigid fork');
+		expect(findKind('fork', 'air')?.label).toBe('Suspension fork');
+		expect(findKind('lubricant', null)).toBeNull();
+	});
+});
+
+describe('remindersFor', () => {
+	const templates: Schemas['RuleTemplate'][] = [
+		{
+			key: 'fork_lower_leg_service',
+			component_type: 'fork',
+			kind: 'lower_leg_service',
+			interval_moving_time: 180_000,
+			source_url: ''
+		}
+	];
+
+	it('suggests what fits the kind', () => {
+		expect(remindersFor({ type: 'fork', subtype: null }, templates, types, 'metric')).toEqual([
+			{
+				template: 'fork_lower_leg_service',
+				action: 'Service lower legs',
+				interval: 'every 50 h'
+			}
+		]);
+		expect(remindersFor({ type: 'fork', subtype: 'rigid' }, templates, types, 'metric')).toEqual(
+			[]
+		);
+	});
+});
+
+describe('catalog', () => {
+	const item = (
+		id: string,
+		type: string,
+		brand: string,
+		model: string
+	): Schemas['CatalogItem'] => ({
+		id,
+		type,
+		brand,
+		model,
+		generic: false,
+		verified: true,
+		specs: {},
+		interfaces: [],
+		service_intervals: []
+	});
+	const items = [
+		item('x12', 'chain', 'KMC', 'X12'),
+		item('x11', 'chain', 'KMC', 'X11'),
+		item('wax', 'lubricant', 'KMC', 'Wax')
+	];
+
+	it('finds parts by every word, but no wax', () => {
+		expect(searchItems(items, 'kmc').map((i) => i.id)).toEqual(['x12', 'x11']);
+		expect(searchItems(items, '12 km').map((i) => i.id)).toEqual(['x12']);
+	});
+
+	it('knows a typed model whatever its case', () => {
+		expect(findItem(items, 'chain', ' kmc x12 ')?.id).toBe('x12');
+		expect(findItem(items, 'cassette', 'KMC X12')).toBeNull();
+	});
+});

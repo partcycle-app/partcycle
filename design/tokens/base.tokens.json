@@ -1,0 +1,312 @@
+{
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "sans": {
+        "$value": [
+          "Google Sans Flex",
+          "Roboto",
+          "system-ui",
+          "sans-serif"
+        ],
+        "$description": "Everything, numbers included (always with tabular figures)"
+      }
+    },
+    "weight": {
+      "$type": "fontWeight",
+      "regular": {
+        "$value": 400
+      },
+      "medium": {
+        "$value": 500,
+        "$description": "Names in rows, tonal buttons"
+      },
+      "semibold": {
+        "$value": 600,
+        "$description": "Headings, values, main action, selected items. Nothing is heavier"
+      }
+    },
+    "size": {
+      "$type": "dimension",
+      "label": {
+        "$value": {
+          "value": 12,
+          "unit": "px"
+        },
+        "$description": "Navigation bar, badges, key caps"
+      },
+      "caption": {
+        "$value": {
+          "value": 13,
+          "unit": "px"
+        },
+        "$description": "Table headers, counts in the side menu"
+      },
+      "small": {
+        "$value": {
+          "value": 14,
+          "unit": "px"
+        },
+        "$description": "Secondary lines, section labels; body text on desktop"
+      },
+      "body": {
+        "$value": {
+          "value": 16,
+          "unit": "px"
+        },
+        "$description": "Body text on phones"
+      },
+      "lead": {
+        "$value": {
+          "value": 18,
+          "unit": "px"
+        },
+        "$description": "Bike names, headings inside a pane"
+      },
+      "card-title": {
+        "$value": {
+          "value": 20,
+          "unit": "px"
+        },
+        "$description": "Title of the due card"
+      },
+      "title": {
+        "$value": {
+          "value": 22,
+          "unit": "px"
+        },
+        "$description": "Sheet and pane titles, values in desktop tiles"
+      },
+      "figure": {
+        "$value": {
+          "value": 24,
+          "unit": "px"
+        },
+        "$description": "Key figures on a part"
+      },
+      "heading": {
+        "$value": {
+          "value": 28,
+          "unit": "px"
+        },
+        "$description": "Page titles (h1)"
+      }
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "xs": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      },
+      "$description": "Inner corners between list segments"
+    },
+    "sm": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$description": "Inner corners of a button group, menu items"
+    },
+    "md": {
+      "$value": {
+        "value": 10,
+        "unit": "px"
+      },
+      "$description": "Table rows, icon buttons on desktop"
+    },
+    "lg": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$description": "Text fields, toasts, menus"
+    },
+    "xl": {
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      },
+      "$description": "Outer corners of a list group, cards"
+    },
+    "2xl": {
+      "$value": {
+        "value": 28,
+        "unit": "px"
+      },
+      "$description": "Top corners of sheets"
+    },
+    "pill": {
+      "$value": {
+        "value": 999,
+        "unit": "px"
+      },
+      "$description": "Buttons, search, nav items, status pill"
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "segment": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      },
+      "$description": "Gap between the segments of a list or button group"
+    },
+    "1": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      }
+    },
+    "2": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "3": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    },
+    "4": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      }
+    },
+    "5": {
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      }
+    },
+    "6": {
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      }
+    },
+    "8": {
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      }
+    },
+    "10": {
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      }
+    },
+    "12": {
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      }
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "touch-target": {
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      },
+      "$description": "Minimum hit area on touch screens"
+    },
+    "control-dense": {
+      "$value": {
+        "value": 36,
+        "unit": "px"
+      },
+      "$description": "Buttons, icon buttons and search on desktop"
+    },
+    "action": {
+      "$value": {
+        "value": 56,
+        "unit": "px"
+      },
+      "$description": "Full-width main action, text fields"
+    },
+    "row": {
+      "$value": {
+        "value": 64,
+        "unit": "px"
+      },
+      "$description": "List row on phones"
+    },
+    "row-dense": {
+      "$value": {
+        "value": 52,
+        "unit": "px"
+      },
+      "$description": "List row in a desktop pane"
+    },
+    "table-row": {
+      "$value": {
+        "value": 38,
+        "unit": "px"
+      },
+      "$description": "Row of a desktop table"
+    },
+    "nav-bar": {
+      "$value": {
+        "value": 80,
+        "unit": "px"
+      },
+      "$description": "Navigation bar on phones"
+    },
+    "menu": {
+      "$value": {
+        "value": 232,
+        "unit": "px"
+      },
+      "$description": "Side menu, open"
+    },
+    "menu-closed": {
+      "$value": {
+        "value": 72,
+        "unit": "px"
+      },
+      "$description": "Side menu, icons only"
+    },
+    "detail-pane": {
+      "$value": {
+        "value": 392,
+        "unit": "px"
+      },
+      "$description": "Pane on the right of a desktop page"
+    }
+  },
+  "icon": {
+    "$type": "dimension",
+    "$description": "Phosphor icons: regular weight, bold at <= 16 px, fill only for the active tab",
+    "size": {
+      "sm": {
+        "$value": {
+          "value": 16,
+          "unit": "px"
+        },
+        "$description": "Inside chips, small buttons, inline hints"
+      },
+      "md": {
+        "$value": {
+          "value": 20,
+          "unit": "px"
+        },
+        "$description": "Buttons, list rows, settings rows"
+      },
+      "lg": {
+        "$value": {
+          "value": 24,
+          "unit": "px"
+        },
+        "$description": "Tab bar, FAB"
+      }
+    }
+  }
+}

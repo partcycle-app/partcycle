@@ -1,0 +1,14 @@
+---
+source: crates/api/tests/emails.rs
+expression: "format!(\"Subject: {}\\n\\n{}\", email.subject, email.text)"
+---
+Subject: Maintenance due: wax (Chain B)
+
+Maintenance due
+
+- Chain B on Gravel: wax
+  520 of 500 km since 1 Mar 2027
+
+Log the service in PartCycle to reset the reminder. If you checked the part and it is still fine, push it back there instead.
+
+You get this email because reminders for due services are on. You can turn it off in PartCycle, in your notification settings.

@@ -1,0 +1,83 @@
+name: CodeQL
+
+# Replaces GitHub's CodeQL default setup, which cannot filter by path and
+# analysed Rust on every pull request, design and docs changes included.
+# CodeQL is not a required check, so `paths` on the triggers is fine.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'web/**'
+      - '.github/workflows/**'
+      - '!**/*.md'
+      - '!server/.env.example'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'web/**'
+      - '.github/workflows/**'
+      - '!**/*.md'
+      - '!server/.env.example'
+  schedule:
+    # Weekly, like the default setup: new queries find old code too.
+    - cron: '27 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # On pull requests, analyse only the languages whose files changed: a
+  # workflow-only change needs no Rust analysis and vice versa. Pushes and the
+  # weekly run analyse both (dorny/paths-filter cannot diff SHA-256 commits on
+  # push, and main needs a baseline for every language anyway).
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      languages: ${{ github.event_name == 'pull_request' && steps.filter.outputs.changes || '["actions","javascript-typescript","rust"]' }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        id: filter
+        with:
+          # Lets `!` leave files out; by default it would match all others.
+          predicate-quantifier: some-with-excludes
+          filters: |
+            actions:
+              - '.github/workflows/**'
+            javascript-typescript:
+              - 'web/**'
+              - '!**/*.md'
+            rust:
+              - 'server/**'
+              - '!**/*.md'
+              - '!server/.env.example'
+
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    needs: changes
+    if: needs.changes.outputs.languages != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:${{ matrix.language }}

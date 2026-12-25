@@ -1,0 +1,207 @@
+import type { components } from './api/schema';
+import { groupBySlot, groupLabels, groupOrder, type GroupKey } from './bike';
+import { formatDistance, formatHours, type UnitSystem } from './format';
+import { taskTitle } from './garage';
+import { formatDays } from './part';
+
+type CatalogBuild = components['schemas']['CatalogBuild'];
+type ComponentType = components['schemas']['ComponentType'];
+type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
+type CreateBike = components['schemas']['CreateBike'];
+type RuleTemplate = components['schemas']['RuleTemplate'];
+
+/** One part of the build in the setup guide, ticked or not. */
+export interface SetupPart {
+	/** Slot path from the bike, e.g. `fork/front_wheel/tire`. */
+	path: string;
+	/** Path of the part it is mounted on, `null` for the bike. */
+	parent: string | null;
+	type: ComponentType;
+	subtype: string | null;
+	/** e.g. "Front tire" */
+	name: string;
+	group: GroupKey;
+	/** The build offers it unticked (wheel bearings). */
+	optional: boolean;
+	selected: boolean;
+}
+
+/** A wheel and what is on it form one group, wherever the wheel hangs. */
+function groupOf(path: string): GroupKey {
+	const slots = path.split('/');
+	if (slots.includes('rear_wheel')) {
+		return 'rear_wheel';
+	}
+	if (slots.includes('front_wheel')) {
+		return 'front_wheel';
+	}
+	return groupBySlot[slots[0] ?? ''] ?? 'frame';
+}
+
+/** The build's parts as the guide shows them: optional ones unticked. */
+export function setupParts(build: CatalogBuild): SetupPart[] {
+	return build.parts.map((part) => {
+		const cut = part.path.lastIndexOf('/');
+		return {
+			path: part.path,
+			parent: cut === -1 ? null : part.path.slice(0, cut),
+			type: part.type,
+			subtype: part.subtype ?? null,
+			name: part.name,
+			group: groupOf(part.path),
+			optional: part.optional,
+			selected: !part.optional
+		};
+	});
+}
+
+/** Whether a part is added: ticked, and so is everything it hangs on. */
+export function isAdded(part: SetupPart, parts: SetupPart[]): boolean {
+	const byPath = new Map(parts.map((p) => [p.path, p]));
+	let current: SetupPart | undefined = part;
+	while (current !== undefined) {
+		if (!current.selected) {
+			return false;
+		}
+		current = current.parent === null ? undefined : byPath.get(current.parent);
+	}
+	return true;
+}
+
+export interface PartGroupPlan {
+	key: GroupKey;
+	label: string;
+	parts: SetupPart[];
+}
+
+/** Parts in the part tree's group order, for "Check the parts". */
+export function groupParts(parts: SetupPart[]): PartGroupPlan[] {
+	return groupOrder
+		.map((key) => ({
+			key,
+			label: groupLabels[key],
+			parts: parts.filter((part) => part.group === key)
+		}))
+		.filter((group) => group.parts.length > 0);
+}
+
+/** One suggested service rule: a template for an added part or the bike. */
+export interface SetupRule {
+	/** `<part path or "bike">:<template key>` */
+	key: string;
+	/** Path of the part, `null` for the bike itself. */
+	part: string | null;
+	template: string;
+	/** "Wax every 400 km" */
+	title: string;
+	/** The part's name, `null` for the bike itself. */
+	subject: string | null;
+	selected: boolean;
+}
+
+/** Whether a part of this type and subtype takes this kind of service. */
+export function fits(
+	entry: ComponentTypeEntry | undefined,
+	subtype: string | null,
+	kind: RuleTemplate['kind']
+): boolean {
+	if (entry === undefined) {
+		return false;
+	}
+	const override = entry.subtype_overrides.find((o) => o.subtype === subtype);
+	if (override !== undefined) {
+		return override.serviceable && override.service_kinds.includes(kind);
+	}
+	return entry.serviceable && entry.service_kinds.includes(kind);
+}
+
+/** "every 400 km", "every 50 h", "every 1 year" */
+export function templateInterval(template: RuleTemplate, units: UnitSystem): string {
+	const every: string[] = [];
+	if (template.interval_distance !== null && template.interval_distance !== undefined) {
+		every.push(formatDistance(template.interval_distance, units));
+	}
+	if (template.interval_moving_time !== null && template.interval_moving_time !== undefined) {
+		every.push(formatHours(template.interval_moving_time));
+	}
+	if (template.interval_days !== null && template.interval_days !== undefined) {
+		every.push(formatDays(template.interval_days));
+	}
+	return every.length === 0 ? '' : `every ${every.join(' or ')}`;
+}
+
+/**
+ * The templates that fit the added parts and the bike itself (bleeding the
+ * brakes), all ticked: the same set the server adopts when the client sends
+ * no list, so unticking one is the only reason to send it.
+ */
+export function setupRules(
+	parts: SetupPart[],
+	templates: RuleTemplate[],
+	types: ComponentTypeEntry[],
+	units: UnitSystem
+): SetupRule[] {
+	const byKey = new Map(types.map((entry) => [entry.key, entry]));
+	const targets = [
+		{ part: null, type: 'bike' as ComponentType, subtype: null, name: null },
+		...parts
+			.filter((part) => isAdded(part, parts))
+			.map((part) => ({
+				part: part.path,
+				type: part.type,
+				subtype: part.subtype,
+				name: part.name
+			}))
+	];
+	const rules: SetupRule[] = [];
+	for (const target of targets) {
+		for (const template of templates) {
+			if (
+				template.component_type !== target.type ||
+				!fits(byKey.get(target.type), target.subtype, template.kind)
+			) {
+				continue;
+			}
+			const action = taskTitle(template.kind, null);
+			const interval = templateInterval(template, units);
+			rules.push({
+				key: `${target.part ?? 'bike'}:${template.key}`,
+				part: target.part,
+				template: template.key,
+				title: interval === '' ? action : `${action} ${interval}`,
+				subject: target.name,
+				selected: true
+			});
+		}
+	}
+	return rules;
+}
+
+/** The `build` of `POST /v1/bikes` for what is ticked. */
+export function buildRequest(
+	buildId: string,
+	parts: SetupPart[],
+	rules: SetupRule[]
+): NonNullable<CreateBike['build']> {
+	return {
+		id: buildId,
+		omit: parts.filter((p) => !p.optional && !p.selected).map((p) => p.path),
+		include: parts.filter((p) => p.optional && p.selected).map((p) => p.path),
+		rules: rules
+			.filter((rule) => rule.selected)
+			.map((rule) => ({ part: rule.part, template: rule.template }))
+	};
+}
+
+/** Metres from what the rider typed in their unit; `null` for nonsense. */
+export function parseDistance(value: string, units: UnitSystem): number | null {
+	const trimmed = value.trim().replace(/[,\s]/g, '');
+	if (trimmed === '') {
+		return 0;
+	}
+	const number = Number(trimmed);
+	if (!Number.isFinite(number) || number < 0) {
+		return null;
+	}
+	return Math.round(number * (units === 'imperial' ? 1609.344 : 1000));
+}

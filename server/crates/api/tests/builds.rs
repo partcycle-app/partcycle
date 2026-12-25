@@ -1,0 +1,307 @@
+//! Bike builds in the catalog and creating a bike from one.
+
+#![allow(
+    clippy::unwrap_used,
+    reason = "tests and their helpers fail by panicking"
+)]
+
+mod common;
+
+use std::collections::{HashMap, HashSet};
+
+use axum::http::StatusCode;
+use common::Client;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+fn items(v: &Value) -> &Vec<Value> {
+    v["items"].as_array().unwrap()
+}
+
+async fn build(client: &Client, bike_type: &str) -> Value {
+    let reply = client
+        .get(&format!("/v1/catalog/builds?bike_type={bike_type}"))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    items(&reply.body)[0].clone()
+}
+
+fn paths(build: &Value) -> Vec<&str> {
+    build["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["path"].as_str().unwrap())
+        .collect()
+}
+
+/// Every part of every build sits in a slot that exists on its parent's
+/// type, takes its type and fits the bike type; parents come first.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn builds_fit_the_slots(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let types = client.get("/v1/component-types").await.body;
+    let slots: HashMap<(String, String), &Value> = items(&types)
+        .iter()
+        .flat_map(|t| {
+            let parent = t["key"].as_str().unwrap().to_owned();
+            t["slots"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(move |s| ((parent.clone(), s["key"].as_str().unwrap().to_owned()), s))
+        })
+        .collect();
+
+    let builds = client.get("/v1/catalog/builds").await.body;
+    let types_seen: HashSet<&str> = items(&builds)
+        .iter()
+        .map(|b| b["bike_type"].as_str().unwrap())
+        .collect();
+    assert_eq!(types_seen.len(), 4, "one generic build per bike type");
+
+    for b in items(&builds) {
+        let bike_type = b["bike_type"].as_str().unwrap();
+        let mut seen: HashMap<&str, &str> = HashMap::new();
+        for part in b["parts"].as_array().unwrap() {
+            let path = part["path"].as_str().unwrap();
+            let (parent_type, slot) = match path.rsplit_once('/') {
+                None => ("bike", path),
+                Some((parent, slot)) => (
+                    *seen
+                        .get(parent)
+                        .unwrap_or_else(|| panic!("{path}: parent comes later or is missing")),
+                    slot,
+                ),
+            };
+            let s = slots
+                .get(&(parent_type.to_owned(), slot.to_owned()))
+                .unwrap_or_else(|| panic!("{path}: no slot {slot} on {parent_type}"));
+            assert_eq!(s["component_type"], part["type"], "{path}");
+            if let Some(allowed) = s["bike_types"].as_array() {
+                assert!(allowed.contains(&json!(bike_type)), "{path} on {bike_type}");
+            }
+            seen.insert(path, part["type"].as_str().unwrap());
+        }
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn lists_generic_builds_per_bike_type(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    assert_eq!(gravel["name"], "Gravel 1×12");
+    assert_eq!(gravel["generic"], true);
+    let parts = gravel["parts"].as_array().unwrap();
+    let fork = parts.iter().find(|p| p["path"] == "fork").unwrap();
+    assert_eq!(fork["subtype"], "rigid");
+    assert!(!paths(&gravel).contains(&"rear_shock"));
+    let bearing = parts
+        .iter()
+        .find(|p| p["path"] == "rear_wheel/bearing_left")
+        .unwrap();
+    assert_eq!(bearing["optional"], true);
+    let chain = parts.iter().find(|p| p["path"] == "chain").unwrap();
+    assert!(chain["catalog_item_id"].is_string(), "{chain}");
+
+    let fully = build(&client, "full_suspension").await;
+    assert!(paths(&fully).contains(&"rear_shock"));
+    let fork = &fully["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["path"] == "fork")
+        .unwrap()["subtype"];
+    assert_eq!(fork, "air");
+
+    let reply = client.get("/v1/catalog/builds?bike_type=bmx").await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+/// Names of the mounted parts by slot path.
+fn tree(nodes: &Value, prefix: &str, out: &mut HashMap<String, Value>) {
+    for node in nodes.as_array().unwrap() {
+        let slot = node["mount"]["slot"].as_str().unwrap();
+        let path = if prefix.is_empty() {
+            slot.to_owned()
+        } else {
+            format!("{prefix}/{slot}")
+        };
+        tree(&node["components"], &path, out);
+        out.insert(path, node.clone());
+    }
+}
+
+async fn rules_of(client: &Client) -> Vec<(String, String)> {
+    let rules = client.get("/v1/service-rules").await.body;
+    let mut out: Vec<(String, String)> = items(&rules)
+        .iter()
+        .map(|r| {
+            (
+                r["component_id"].as_str().unwrap().to_owned(),
+                r["kind"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let bike = client
+        .create(
+            "/v1/bikes",
+            json!({
+                "name": "Grinder",
+                "initial_distance": 4_200_000,
+                "build": { "id": gravel["id"] }
+            }),
+        )
+        .await;
+    assert_eq!(bike["bike_type"], "gravel");
+    assert_eq!(bike["initial_distance"], 4_200_000);
+
+    let mut parts = HashMap::new();
+    tree(&bike["components"], "", &mut parts);
+    let mut mounted: Vec<&str> = parts.keys().map(String::as_str).collect();
+    mounted.sort_unstable();
+    assert_eq!(
+        mounted,
+        [
+            "bottom_bracket",
+            "chain",
+            "fork",
+            "fork/front_wheel",
+            "fork/front_wheel/rotor",
+            "fork/front_wheel/tire",
+            "headset",
+            "pads_front",
+            "pads_rear",
+            "rear_wheel",
+            "rear_wheel/cassette",
+            "rear_wheel/freehub",
+            "rear_wheel/rotor",
+            "rear_wheel/tire",
+        ],
+        "optional bearings stay out"
+    );
+    assert_eq!(parts["fork/front_wheel/tire"]["name"], "Front tire");
+    assert_eq!(parts["fork"]["serviceable"], false);
+
+    // Every template that fits: none for the rigid fork.
+    let id = |path: &str| parts[path]["id"].as_str().unwrap().to_owned();
+    let bike_id = bike["id"].as_str().unwrap().to_owned();
+    let mut expected = vec![
+        (bike_id, "brake_bleed".to_owned()),
+        (id("chain"), "wax".to_owned()),
+        (id("rear_wheel/tire"), "sealant_refresh".to_owned()),
+        (id("fork/front_wheel/tire"), "sealant_refresh".to_owned()),
+        (id("pads_front"), "pad_check".to_owned()),
+        (id("pads_rear"), "pad_check".to_owned()),
+        (id("rear_wheel"), "truing".to_owned()),
+        (id("rear_wheel"), "hub_service".to_owned()),
+        (id("fork/front_wheel"), "truing".to_owned()),
+        (id("fork/front_wheel"), "hub_service".to_owned()),
+        (id("rear_wheel/freehub"), "freehub_service".to_owned()),
+    ];
+    expected.sort();
+    assert_eq!(rules_of(&client).await, expected);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn leaves_out_and_adds_parts_and_picks_rules(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let hardtail = build(&client, "hardtail").await;
+    let bike = client
+        .create(
+            "/v1/bikes",
+            json!({
+                "name": "Trail",
+                "bike_type": "hardtail",
+                "build": {
+                    "id": hardtail["id"],
+                    "omit": ["rear_wheel", "headset"],
+                    "include": ["fork/front_wheel/bearing_left"],
+                    "rules": [
+                        { "part": "fork", "template": "fork_lower_leg_service" },
+                        { "part": null, "template": "bike_brake_bleed" }
+                    ],
+                    "mounted_at": "2026-06-01T08:00:00Z"
+                }
+            }),
+        )
+        .await;
+    let mut parts = HashMap::new();
+    tree(&bike["components"], "", &mut parts);
+    assert!(!parts.keys().any(|p| p.starts_with("rear_wheel")));
+    assert!(!parts.contains_key("headset"));
+    assert!(parts.contains_key("fork/front_wheel/bearing_left"));
+    assert!(!parts.contains_key("fork/front_wheel/bearing_right"));
+    assert_eq!(parts["fork"]["mount"]["mounted_at"], "2026-06-01T08:00:00Z");
+
+    let kinds: Vec<String> = rules_of(&client)
+        .await
+        .into_iter()
+        .map(|(_, k)| k)
+        .collect();
+    assert_eq!(kinds.len(), 2);
+    assert!(kinds.contains(&"lower_leg_service".to_owned()));
+    assert!(kinds.contains(&"brake_bleed".to_owned()));
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn refuses_bad_builds_and_leaves_nothing_behind(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let road = build(&client, "road").await;
+    let cases = [
+        (
+            json!({ "id": "0193f1c2-0000-7000-8000-000000000000" }),
+            None,
+            "unknown_build",
+        ),
+        (
+            json!({ "id": road["id"] }),
+            Some("gravel"),
+            "build_mismatch",
+        ),
+        (
+            json!({ "id": road["id"], "omit": ["saddle"] }),
+            None,
+            "unknown_part",
+        ),
+        (
+            json!({ "id": road["id"], "omit": ["rear_wheel"],
+                    "rules": [{ "part": "rear_wheel/tire", "template": "tire_sealant" }] }),
+            None,
+            "unknown_part",
+        ),
+        // A rigid fork takes no rules: the whole bike is refused.
+        (
+            json!({ "id": road["id"],
+                    "rules": [{ "part": "fork", "template": "fork_damper_service" }] }),
+            None,
+            "not_serviceable",
+        ),
+        (
+            json!({ "id": road["id"],
+                    "rules": [{ "part": "chain", "template": "tire_sealant" }] }),
+            None,
+            "template_mismatch",
+        ),
+    ];
+    for (build, bike_type, code) in cases {
+        let reply = client
+            .post(
+                "/v1/bikes",
+                json!({ "name": "Road", "bike_type": bike_type, "build": build }),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{code}");
+        assert_eq!(reply.code(), code);
+    }
+    assert_eq!(items(&client.get("/v1/bikes").await.body).len(), 0);
+    assert_eq!(items(&client.get("/v1/components").await.body).len(), 0);
+}

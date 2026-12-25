@@ -9,25 +9,80 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "1"
-axum = "0.8"
+askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+axum = { version = "0.8", features = ["multipart"] }
+csv = "1"
+domain = { path = "crates/domain" }
+fitparser = "0.12"
+# zlib-rs instead of the default miniz_oxide: unpacks faster, also pure Rust.
+# `runtime_detection` picks its SIMD code for the CPU it runs on.
+flate2 = { version = "1", default-features = false, features = ["runtime_detection", "zlib-rs"] }
 hex = "0.4"
-lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls-tls"] }
+import = { path = "crates/import" }
+insta = "1"
+lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+object_store = { version = "0.14", default-features = false, features = ["aws"] }
+quick-xml = "0.42"
+rayon = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "form", "query", "rustls-no-provider", "http2"] }
+riverqueue = "0.6"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
 rand = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "time", "json"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "migrate", "uuid", "time", "json"] }
+tempfile = "3"
 time = { version = "0.3", features = ["macros", "serde"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
-tower-http = { version = "0.7", features = ["trace"] }
+tower-http = { version = "0.7", features = ["catch-panic", "cors", "timeout", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 utoipa = { version = "6", features = ["macros", "uuid", "time", "preserve_order", "preserve_path_order"] }
 utoipa-axum = "0.3"
+webpki-roots = "1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints that are noise for an application crate, or that fight a
+# deliberate pattern: `Option<Option<T>>` is how PATCH bodies tell "leave as
+# is" from "clear", integers become f64 on purpose for ratios and units, and
+# error converters passed as `map_err(f)` must take the error by value.
+# `write!` to a String returns a Result that cannot fail, so `push_str(&format!())`
+# stays; helper fns may sit next to the code that uses them.
+cast_precision_loss = "allow"
+doc_markdown = "allow"
+format_push_string = "allow"
+items_after_statements = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+needless_pass_by_value = "allow"
+option_option = "allow"
+too_many_lines = "allow"
+# Hand-picked restriction lints. `expect` stays allowed: its message names
+# the invariant. unwrap is allowed in tests through clippy.toml.
+allow_attributes_without_reason = "warn"
+dbg_macro = "warn"
+let_underscore_must_use = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+# Speed over build time: one optimization unit across all crates.
+lto = "fat"
+codegen-units = 1
+# `panic` stays at "unwind": a panic must fail one request (CatchPanicLayer)
+# or one job, not stop the server.
+# Overflow panics instead of wrapping silently; the cost is negligible here.
+overflow-checks = true

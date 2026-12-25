@@ -1,0 +1,17 @@
+---
+source: crates/api/tests/emails.rs
+expression: "format!(\"Subject: {}\\n\\n{}\", email.subject, email.text)"
+---
+Subject: Your Strava export is ready to import
+
+Your Strava export is ready to import
+
+It has 2 rides on 1 bike.
+
+Finish the import:
+https://app.example/rides/import
+
+Choose in PartCycle where each bike's rides go. The export is kept for a day after the upload.
+
+You get this email because news about imports is on.
+Notification settings: https://app.example/more
