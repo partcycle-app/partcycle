@@ -12,17 +12,21 @@ on:
       - 'docs/openapi.json'
       - '.github/workflows/ci.yml'
   pull_request:
+  # Called by deploy.yml for the commit it is about to deploy.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Called, `github.workflow` is the caller, which keeps clear of pushes to main.
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   # Only on pull requests: dorny/paths-filter cannot resolve SHA-256 commit ids
-  # when it diffs pushes locally. Pushes to main are filtered by `on.push.paths`.
+  # when it diffs pushes locally. Pushes to main are filtered by `on.push.paths`,
+  # and a deployment runs everything.
   # Pull requests cannot use `paths` there: skipped workflows never report the
   # required checks, skipped jobs do.
   changes:
@@ -51,7 +55,7 @@ jobs:
 
   server:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -93,7 +97,7 @@ jobs:
 
   server-docker:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -101,7 +105,7 @@ jobs:
 
   web:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.web == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -133,7 +137,7 @@ jobs:
   # reminder emails (web/e2e). Mailpit catches the API's email.
   e2e:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true' || needs.changes.outputs.web == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
