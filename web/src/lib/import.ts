@@ -1,4 +1,5 @@
 import type { components } from './api/schema';
+import type { BikeType } from './bike-type';
 import { apiUrl, offline } from './api/client';
 import { toProblem, type Problem } from './api/problem';
 
@@ -104,22 +105,31 @@ export function defaultChoices(
 	return choices;
 }
 
+/** Whether the choice makes a new bike, which can get a type. */
+export function isNew(choice: Choice | undefined): boolean {
+	return choice === 'create' || choice === 'create_retired';
+}
+
 /** The `bikes` of the apply request: Strava bikes without rides are left out. */
-export function mappings(summary: StravaSummary, choices: Record<string, Choice>): BikeMapping[] {
+export function mappings(
+	summary: StravaSummary,
+	choices: Record<string, Choice>,
+	types: Record<string, BikeType | undefined>
+): BikeMapping[] {
 	return summary.bikes
 		.filter((bike) => bike.rides > 0)
-		.map((bike) => mapping(bike.key, choices[bike.key] ?? 'create'));
+		.map((bike) => mapping(bike.key, choices[bike.key] ?? 'create', types[bike.key]));
 }
 
 /** What was chosen for one bike of another service, as the API takes it. */
-export function mapping(key: string, choice: Choice): BikeMapping {
+export function mapping(key: string, choice: Choice, type?: BikeType): BikeMapping {
 	if (choice.startsWith('bike:')) {
 		return { key, action: 'assign', bike_id: choice.slice('bike:'.length) };
 	}
 	if (choice === 'unassigned') {
 		return { key, action: 'unassigned' };
 	}
-	return { key, action: 'create', retired: choice === 'create_retired' };
+	return { key, action: 'create', retired: choice === 'create_retired', bike_type: type ?? null };
 }
 
 /**

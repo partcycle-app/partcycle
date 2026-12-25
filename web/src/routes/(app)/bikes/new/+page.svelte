@@ -8,7 +8,7 @@
 	import { resolve } from '$app/paths';
 	import { CheckIcon, PlusCircleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
+	import BikeTypeCard from '#lib/components/bike/bike-type-card.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
@@ -171,26 +171,15 @@
 				</legend>
 				<div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
 					{#each data.builds as option (option.id)}
-						<label
-							class={cn(
-								'flex cursor-pointer flex-col rounded-xl bg-card px-3.5 pt-4 pb-3 outline-ring hover:bg-raised has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2',
-								buildId === option.id && 'ring-2 ring-foreground ring-inset'
-							)}
-						>
-							<input
-								type="radio"
-								name="build"
-								value={option.id}
-								checked={buildId === option.id}
-								onchange={() => (picked = option.id)}
-								class="sr-only"
-							/>
-							<BikeDrawing drawing={option.bike_type} parts={[]} />
-							<span class="pt-2.5 leading-snug font-semibold">{option.name}</span>
-							<span class="text-small text-muted-foreground">
-								{option.parts.filter((p) => !p.optional).length} parts
-							</span>
-						</label>
+						<BikeTypeCard
+							name="build"
+							value={option.id}
+							type={option.bike_type}
+							title={option.name}
+							note={`${String(option.parts.filter((p) => !p.optional).length)} parts`}
+							checked={buildId === option.id}
+							onchoose={() => (picked = option.id)}
+						/>
 					{/each}
 				</div>
 			</fieldset>

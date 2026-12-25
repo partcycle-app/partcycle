@@ -862,6 +862,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/strava-imports/limits': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Get the limits of an upload, to tell the user before it starts. */
+		get: operations['get_limits'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/strava-imports/{id}': {
 		parameters: {
 			query?: never;
@@ -1263,6 +1280,7 @@ export interface components {
 			bike_id?: string | null;
 			/** @description With `create`: create the bike retired (for bikes that are gone). */
 			retired?: boolean;
+			bike_type?: components['schemas']['BikeType'] | null;
 		};
 		/**
 		 * @description What kind of bike it is; clients draw the matching outline.
@@ -3400,6 +3418,15 @@ export interface components {
 			created_at: components['schemas']['Timestamp'];
 			/** @description Unapplied imports are dropped after this. */
 			expires_at: components['schemas']['Timestamp'];
+		};
+		/** @description What an export may be at most on this server. */
+		StravaImportLimits: {
+			/**
+			 * Format: int64
+			 * @description Largest export ZIP accepted, in bytes.
+			 * @example 1073741824
+			 */
+			max_bytes: number;
 		};
 		StravaImportResult: {
 			/** @description Rides stored. */
@@ -7217,6 +7244,44 @@ export interface operations {
 			};
 			/** @description `import_storage_full`: no room for the export at the moment; try again later */
 			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_limits: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The limits */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['StravaImportLimits'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
 				headers: {
 					[name: string]: unknown;
 				};

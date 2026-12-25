@@ -83,7 +83,8 @@ test('keeps asking for a Strava import after an error', async ({ page, user }) =
 	);
 	await bikeWithChain(user.api);
 	await page.goto('/rides/import');
-	await refuse(page, '**/v1/strava-imports/*', 'GET', 1);
+	// An id, not `limits`.
+	await refuse(page, '**/v1/strava-imports/*-*', 'GET', 1);
 	await page
 		.locator('#strava-file')
 		.setInputFiles({ name: 'export_1.zip', mimeType: 'application/zip', buffer: zip });

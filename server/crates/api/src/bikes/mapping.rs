@@ -3,7 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use domain::{activity::Source, part::ComponentType};
+use domain::{
+    activity::Source,
+    part::{BikeType, ComponentType},
+};
 use serde::Deserialize;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -11,7 +14,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    bikes::store::check_bike,
+    bikes::store::{check_bike, set_type},
     components::fields::{Fields, NewFields},
     error::ApiError,
     fields::MAX_NAME_LEN,
@@ -43,6 +46,10 @@ pub struct BikeMapping {
     /// With `create`: create the bike retired (for bikes that are gone).
     #[serde(default)]
     pub retired: bool,
+    /// With `create`: the type of the new bike, as no source tells it.
+    /// Absent or `null`: not set, to be picked later.
+    #[serde(default)]
+    pub bike_type: Option<BikeType>,
 }
 
 /// Checks the mappings of a request against the bikes the source has
@@ -61,6 +68,9 @@ pub(crate) async fn check<'a, B: Sync>(
         if !seen.insert(m.key.as_str()) {
             return Err(ApiError::invalid("duplicate_bike_key"));
         }
+        if m.bike_type.is_some() && m.action != MappingAction::Create {
+            return Err(ApiError::invalid("invalid_body"));
+        }
         match (m.action, m.bike_id) {
             (MappingAction::Assign, None) => return Err(ApiError::invalid("invalid_body")),
             (MappingAction::Assign, bike) => {
@@ -73,13 +83,14 @@ pub(crate) async fn check<'a, B: Sync>(
     Ok(seen)
 }
 
-/// What a source knows about a bike that is to be created here.
+/// A bike to be created here: what the source knows and the user picked.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ImportedBike<'a> {
     pub name: Option<&'a str>,
     pub brand: Option<&'a str>,
     pub model: Option<&'a str>,
     pub retired_at: Option<OffsetDateTime>,
+    pub bike_type: Option<BikeType>,
 }
 
 impl ImportedBike<'_> {
@@ -109,6 +120,7 @@ impl ImportedBike<'_> {
             .bind(self.retired_at)
             .execute(&mut *db)
             .await?;
+        set_type(&mut *db, id, self.bike_type).await?;
         Ok(id)
     }
 }

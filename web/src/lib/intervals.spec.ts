@@ -74,10 +74,14 @@ describe('gearChoices', () => {
 
 it('gearMappings sends every bike', () => {
 	expect(
-		gearMappings([gear('x'), gear('y'), gear('z')], { x: 'bike:a', y: 'create_retired' })
+		gearMappings(
+			[gear('x'), gear('y'), gear('z')],
+			{ x: 'bike:a', y: 'create_retired' },
+			{ y: 'road' }
+		)
 	).toEqual([
 		{ key: 'x', action: 'assign', bike_id: 'a' },
-		{ key: 'y', action: 'create', retired: true },
+		{ key: 'y', action: 'create', retired: true, bike_type: 'road' },
 		{ key: 'z', action: 'unassigned' }
 	]);
 });

@@ -36,9 +36,11 @@ describe('defaultChoices and mappings', () => {
 			'Old MTB': 'create_retired',
 			Grinder: 'bike:b1'
 		});
-		expect(mappings(summary, { ...choices, Synapse: 'unassigned' })).toEqual([
+		// The Synapse was going to be a new road bike before it was left out.
+		const types = { Synapse: 'road', 'Old MTB': 'hardtail' } as const;
+		expect(mappings(summary, { ...choices, Synapse: 'unassigned' }, types)).toEqual([
 			{ key: 'Synapse', action: 'unassigned' },
-			{ key: 'Old MTB', action: 'create', retired: true },
+			{ key: 'Old MTB', action: 'create', retired: true, bike_type: 'hardtail' },
 			{ key: 'Grinder', action: 'assign', bike_id: 'b1' }
 		]);
 	});

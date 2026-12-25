@@ -839,6 +839,29 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
         assert_eq!(error, Some(ExportError::TooLarge));
     }
 
+    /// Riders may delete the media folder from an export that is too large.
+    #[test]
+    fn needs_no_media_folder() {
+        let csv = "Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Activity Gear,Filename,Moving Time,Distance,Media\n\
+             1,\"Sep 1, 2024, 8:00:00 AM\",Loop,Ride,,3600,20.00,Synapse,,3500,20000,media/a.jpg|media/b.mp4\n";
+        let export = |media: bool| {
+            let mut zip = zip::ZipWriter::new(tempfile::NamedTempFile::new().unwrap());
+            let opts = zip::write::SimpleFileOptions::default();
+            for (name, content) in [("activities.csv", csv), ("media/a.jpg", "photo")] {
+                if media || !name.starts_with("media/") {
+                    zip.start_file(name, opts).unwrap();
+                    std::io::Write::write_all(&mut zip, content.as_bytes()).unwrap();
+                }
+            }
+            let file = zip.finish().unwrap();
+            read_zip(file.path(), &Progress::default()).unwrap()
+        };
+        let without = export(false);
+        assert_eq!(without.rides.len(), 1);
+        assert_eq!(without.unreadable, 0);
+        assert_eq!(without, export(true));
+    }
+
     #[test]
     fn unknown_layout() {
         assert_eq!(

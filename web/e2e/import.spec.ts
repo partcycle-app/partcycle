@@ -53,8 +53,9 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 	const ready = page.getByRole('region', { name: /Strava export: 4 rides/ });
 	await expect(ready).toBeVisible({ timeout: 20_000 });
 	// Rides from 2024: both bikes default to "retired"; keep the Synapse.
-	await expect(ready.getByLabel('Old MTB')).toHaveValue('create_retired');
-	await ready.getByLabel('Synapse').selectOption('create');
+	await expect(ready.getByLabel('Old MTB', { exact: true })).toHaveValue('create_retired');
+	await ready.getByLabel('Synapse', { exact: true }).selectOption('create');
+	await ready.getByLabel('Type of Synapse').selectOption('Road');
 	await expect(ready.getByLabel('Rides without a bike')).toHaveValue('unassigned');
 	await ready.getByRole('button', { name: 'Import rides' }).click();
 
@@ -68,10 +69,12 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 	await expect(page.getByRole('region', { name: /Strava export: / })).toHaveCount(0);
 
 	const bikes = ok(await user.api.GET('/v1/bikes', { params: { query: { status: 'all' } } })).items;
-	expect(bikes.map((b) => [b.name, b.retired_at === null || b.retired_at === undefined])).toEqual(
+	expect(
+		bikes.map((b) => [b.name, b.retired_at === null || b.retired_at === undefined, b.bike_type])
+	).toEqual(
 		expect.arrayContaining([
-			['Synapse', true],
-			['Old MTB', false]
+			['Synapse', true, 'road'],
+			['Old MTB', false, null]
 		])
 	);
 });
@@ -89,4 +92,28 @@ test('takes files dropped anywhere on the page', async ({ page, user }) => {
 	}, gpx);
 	await page.getByRole('main').dispatchEvent('drop', { dataTransfer: files });
 	await expect(page.getByRole('region', { name: 'Last import' })).toContainText('1 ride added');
+});
+
+test('names the size limit and refuses a larger export before the upload', async ({
+	page,
+	user
+}) => {
+	await bikeWithChain(user.api);
+	await page.route('**/v1/strava-imports/limits', (route) =>
+		route.fulfill({
+			json: { max_bytes: 1024 * 1024 },
+			headers: {
+				'access-control-allow-origin': new URL(page.url()).origin,
+				'access-control-allow-credentials': 'true'
+			}
+		})
+	);
+	await page.goto('/rides/import');
+	await expect(page.getByText('The ZIP can be up to 1 MB.')).toBeVisible();
+	await page.locator('#strava-file').setInputFiles({
+		name: 'export_1.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.alloc(1024 * 1024 + 1)
+	});
+	await expect(page.getByRole('alert')).toContainText('over 1 MB. Delete the “media” folder');
 });

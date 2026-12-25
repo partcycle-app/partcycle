@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ArchiveIcon, PencilSimpleIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
@@ -12,9 +12,13 @@
 		ComingSoonMenu,
 		ComingSoonSearch
 	} from '#lib/components/coming-soon/index.js';
+	import EditBikeSheet from '#lib/components/sheet/edit-bike-sheet.svelte';
+	import { showDone } from '#lib/components/sheet/done.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { formatDistance, formatHours } from '#lib/format.js';
 	import { setPartSearch } from '#lib/part-search.js';
+	import type { Done } from '#lib/service.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 
@@ -53,12 +57,28 @@
 	});
 	setPartSearch(search);
 
+	let editing = $state(false);
+
+	async function saved(done: Done): Promise<void> {
+		await refreshAll();
+		editing = false;
+		showDone(done);
+	}
+
 	const tabs = $derived([
 		{ label: 'Parts', href: resolve('/(app)/bikes/[id]', { id: bike.id }) },
 		{ label: 'Log', href: resolve('/(app)/bikes/[id]/log', { id: bike.id }) },
 		{ label: 'Rides', href: resolve('/(app)/bikes/[id]/rides', { id: bike.id }) }
 	]);
 </script>
+
+{#snippet menuButton()}
+	<ComingSoonMenu label={bike.name} items={[{ icon: ArchiveIcon, label: 'Retire bike' }]}>
+		<DropdownMenu.Item onSelect={() => (editing = true)}>
+			<PencilSimpleIcon aria-hidden="true" />Edit bike
+		</DropdownMenu.Item>
+	</ComingSoonMenu>
+{/snippet}
 
 {#snippet nav()}
 	<nav
@@ -119,6 +139,7 @@
 					<ComingSoonButton icon={PlusIcon} label="Add part" />
 				{/if}
 			{/if}
+			{@render menuButton()}
 		</header>
 	{:else}
 		<PageHeader
@@ -126,15 +147,7 @@
 			back={{ href: resolve('/(app)'), label: 'Garage', phone: true }}
 			{note}
 		>
-			{#snippet actions()}
-				<ComingSoonMenu
-					label={bike.name}
-					items={[
-						{ icon: PencilSimpleIcon, label: 'Edit bike' },
-						{ icon: ArchiveIcon, label: 'Retire bike' }
-					]}
-				/>
-			{/snippet}
+			{#snippet actions()}{@render menuButton()}{/snippet}
 		</PageHeader>
 	{/if}
 
@@ -149,3 +162,7 @@
 
 	{@render children()}
 </main>
+
+{#if editing}
+	<EditBikeSheet {bike} ondone={saved} onclose={() => (editing = false)} />
+{/if}

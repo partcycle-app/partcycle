@@ -47,11 +47,11 @@ test('connects at Intervals.icu, matches the bikes and brings in the rides', asy
 	await page.getByRole('link', { name: 'Allow' }).click();
 
 	// The bike of the same name is chosen, a retired one stays retired.
-	await expect(main.getByLabel('Grinder')).toHaveValue(`bike:${bike.id}`);
-	await expect(main.getByLabel('Trail bike')).toHaveValue('create');
-	await expect(main.getByLabel('Old racer')).toHaveValue('create_retired');
+	await expect(main.getByLabel('Grinder', { exact: true })).toHaveValue(`bike:${bike.id}`);
+	await expect(main.getByLabel('Trail bike', { exact: true })).toHaveValue('create');
+	await expect(main.getByLabel('Old racer', { exact: true })).toHaveValue('create_retired');
 	await expect(page.getByLabel('Rides without a bike')).toHaveValue(`bike:${bike.id}`);
-	await main.getByLabel('Old racer').selectOption('unassigned');
+	await main.getByLabel('Old racer', { exact: true }).selectOption('unassigned');
 	await page.getByRole('button', { name: 'Bring in rides' }).click();
 
 	await expect(connection(page)).toContainText('Sam Rider');
@@ -122,8 +122,8 @@ test('syncs from the rides page and changes where rides go', async ({ page, user
 	await main.getByRole('link', { name: /Intervals\.icu.*Synced/ }).click();
 	await expect(page.getByText('1 ride without a bike')).toBeVisible();
 	await page.getByRole('button', { name: 'Change' }).click();
-	await expect(main.getByLabel('Trail bike')).toHaveValue('unassigned');
-	await main.getByLabel('Trail bike').selectOption(`bike:${bike.id}`);
+	await expect(main.getByLabel('Trail bike', { exact: true })).toHaveValue('unassigned');
+	await main.getByLabel('Trail bike', { exact: true }).selectOption(`bike:${bike.id}`);
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByText('1 ride without a bike')).toHaveCount(0);
 	const rides = ok(await user.api.GET('/v1/activities')).items;
