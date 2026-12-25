@@ -237,7 +237,7 @@ the children of an element a segmented list. Tailwind has a class for each token
 [Phosphor](https://phosphoricons.com) for everything general: **regular**, **bold**
 at 16 px and below, **fill** only for the current nav item. Part icons are our own
 ([`design/icons/`](../design/icons/), 24 px grid, 1.7 px line), because
-Phosphor has none: chain, cassette, bearing, brake-pads, tire, wheel, rotor, hub,
+Phosphor has none: chain, cassette, bearing, brake, brake-pads, tire, wheel, rotor, hub,
 fork, shock, headset, cockpit, sealant. The cassette also stands for the drivetrain.
 They use `currentColor` and are decoration next to the part's name.
 

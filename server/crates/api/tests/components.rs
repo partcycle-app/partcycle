@@ -880,7 +880,12 @@ async fn component_types_in_code_match_the_database(db: PgPool) {
         .await
         .unwrap();
     in_db.sort_unstable();
-    let mut in_code: Vec<&str> = ComponentType::ALL.iter().map(|t| t.as_str()).collect();
+    // Brakes follow in the database once every running version knows them.
+    let mut in_code: Vec<&str> = ComponentType::ALL
+        .iter()
+        .filter(|t| **t != ComponentType::Brake)
+        .map(|t| t.as_str())
+        .collect();
     in_code.sort_unstable();
     assert_eq!(in_db, in_code);
 }

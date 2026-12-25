@@ -5,6 +5,7 @@ type ComponentType = components['schemas']['ComponentType'];
 /** Files in design/icons/ that part types use. */
 export type PartIconName =
 	| 'bearing'
+	| 'brake'
 	| 'brake-pads'
 	| 'cassette'
 	| 'chain'
@@ -26,6 +27,7 @@ export const iconOf: Record<IconFor, PartIconName | 'bike'> = {
 	tire: 'tire',
 	rotor: 'rotor',
 	pads: 'brake-pads',
+	brake: 'brake',
 	front_wheel: 'wheel',
 	rear_wheel: 'wheel',
 	freehub: 'hub',

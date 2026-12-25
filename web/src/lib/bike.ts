@@ -57,6 +57,8 @@ export const groupBySlot: Record<string, GroupKey> = {
 	bottom_bracket: 'drivetrain',
 	rear_wheel: 'rear_wheel',
 	front_wheel: 'front_wheel',
+	brake_front: 'brakes',
+	brake_rear: 'brakes',
 	pads_front: 'brakes',
 	pads_rear: 'brakes',
 	headset: 'cockpit',
@@ -70,6 +72,7 @@ const typeLabels: Record<ComponentType, string> = {
 	tire: 'Tire',
 	rotor: 'Rotor',
 	pads: 'Brake pads',
+	brake: 'Brake',
 	front_wheel: 'Front wheel',
 	rear_wheel: 'Rear wheel',
 	freehub: 'Freehub',
@@ -89,6 +92,8 @@ export function typeLabel(type: ComponentType): string {
 const slotSuffixes: Record<string, string> = {
 	bearing_left: 'left',
 	bearing_right: 'right',
+	brake_front: 'front',
+	brake_rear: 'rear',
 	pads_front: 'front',
 	pads_rear: 'rear'
 };

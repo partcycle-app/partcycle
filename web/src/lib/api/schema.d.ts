@@ -1644,6 +1644,7 @@ export interface components {
 			| 'tire'
 			| 'rotor'
 			| 'pads'
+			| 'brake'
 			| 'front_wheel'
 			| 'rear_wheel'
 			| 'freehub'
