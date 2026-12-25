@@ -123,9 +123,6 @@ pub enum PartsSince {
 #[derive(Debug, Clone, Copy)]
 struct Start {
     mounted_at: OffsetDateTime,
-    /// The rules count from here. `None`: everything the parts and the bike
-    /// have been through.
-    rules_at: Option<OffsetDateTime>,
     /// What the bike had ridden before its first ride here.
     initial: Usage,
 }
@@ -193,10 +190,9 @@ pub(crate) async fn apply(
         .map_or_else(OffsetDateTime::now_utc, |t| t.0);
     let start = Start {
         mounted_at,
-        rules_at: None,
         initial: initial_usage(db, bike_id).await?,
     };
-    mount_all(db, user_id, bike_id, build.selection, start).await
+    mount_all(db, user_id, bike_id, build.selection, start, None).await
 }
 
 /// Adds a build's parts and rules to a bike that has none, e.g. one from a
@@ -241,13 +237,11 @@ pub(crate) async fn add(
     let start = match build.since {
         PartsSince::Now => Start {
             mounted_at: now,
-            rules_at: Some(now),
             initial: Usage::default(),
         },
         PartsSince::FirstRide => Start {
             // `None` is less than any time.
             mounted_at: free_from.max(first_ride).unwrap_or(now),
-            rules_at: None,
             // With parts before them, they were not there from the start.
             initial: match free_from {
                 None => initial_usage(db, bike_id).await?,
@@ -255,7 +249,12 @@ pub(crate) async fn add(
             },
         },
     };
-    mount_all(db, user_id, bike_id, build.selection, start).await
+    // The bike is older than its new parts. Its own rules start with them.
+    let bike_rules_at = match build.since {
+        PartsSince::Now => Some(now),
+        PartsSince::FirstRide => None,
+    };
+    mount_all(db, user_id, bike_id, build.selection, start, bike_rules_at).await
 }
 
 async fn initial_usage(db: &mut PgConnection, bike_id: Uuid) -> sqlx::Result<Usage> {
@@ -270,12 +269,16 @@ async fn initial_usage(db: &mut PgConnection, bike_id: Uuid) -> sqlx::Result<Usa
     })
 }
 
+/// Mounts the chosen parts and starts the rules. Those of a part count
+/// everything it has been through, those of the bike itself from
+/// `bike_rules_at` on if given.
 async fn mount_all(
     db: &mut PgConnection,
     user_id: Uuid,
     bike_id: Uuid,
     build: Selection,
     start: Start,
+    bike_rules_at: Option<OffsetDateTime>,
 ) -> Result<(), ApiError> {
     let parts = builds::parts_of(&mut *db, &[build.id])
         .await?
@@ -310,7 +313,6 @@ async fn mount_all(
             Some(at) => Start {
                 mounted_at: at.0,
                 initial: Usage::default(),
-                ..inherited
             },
         };
         passed_on.insert(&part.path, begins);
@@ -344,14 +346,16 @@ async fn mount_all(
         ids.insert(part.path.clone(), id);
     }
 
+    let rules_at = |target: Uuid| bike_rules_at.filter(|_| target == bike_id);
     if let Some(rules) = build.rules {
         for rule in rules {
             let target = match &rule.part {
                 None => bike_id,
                 Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
             };
-            let id = create_from_template(&mut *db, user_id, target, rule.template, start.rules_at)
-                .await?;
+            let id =
+                create_from_template(&mut *db, user_id, target, rule.template, rules_at(target))
+                    .await?;
             if let Some(at) = rule.last_service_at {
                 services::store::insert_for_rule(&mut *db, id, at.0).await?;
             }
@@ -362,7 +366,7 @@ async fn mount_all(
             std::iter::once(bike_id).chain(parts.iter().filter_map(|p| ids.get(&p.path).copied()));
         for target in targets {
             for template in templates::new_keys_for(&mut *db, user_id, target).await? {
-                create_from_template(&mut *db, user_id, target, template, start.rules_at).await?;
+                create_from_template(&mut *db, user_id, target, template, rules_at(target)).await?;
             }
         }
     }

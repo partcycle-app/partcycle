@@ -80,6 +80,8 @@ pub(crate) struct RuleRow {
     pub own_interval_moving_time: Option<i32>,
     pub own_interval_days: Option<i32>,
     pub notify: bool,
+    /// The user was reminded in this cycle.
+    pub reminded: bool,
     pub starts_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     pub counted_from: OffsetDateTime,
@@ -200,8 +202,8 @@ pub(super) const CYCLE_SQL: &str = r"
 /// The path walk is the one of [`crate::components::usage`], starting at
 /// `counted_from` instead of the beginning of time. Usage is summed up once
 /// for all rules, not per rule: that would read the whole `path` for each.
-/// `{cycle}` is [`CYCLE_SQL`]; `{filter}` is a condition on `r` (service_rule),
-/// `c` (its component) and `cycle`.
+/// `{cycle}` is [`CYCLE_SQL`]; `{filter}` is a condition on `r` (service_rule)
+/// and `c` (its component).
 const RULES_SQL: &str = r"
 WITH RECURSIVE base AS (
     SELECT r.id, c.user_id, r.component_id, r.kind, r.interval_source,
@@ -211,6 +213,7 @@ WITH RECURSIVE base AS (
            r.created_at, c.initial_distance, c.initial_moving_time,
            c.type AS component_type,
            cycle.counted_from, cycle.whole_life,
+           r.reminded_from IS NOT DISTINCT FROM cycle.counted_from AS reminded,
            ls.id AS last_service_id,
            df.deferred_count, df.deferred_distance, df.deferred_moving_time, df.deferred_days
     FROM service_rule r
@@ -246,7 +249,7 @@ path (rule_id, ancestor_id, valid) AS (
 SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_source,
        b.interval_distance, b.interval_moving_time, b.interval_days,
        b.own_interval_distance, b.own_interval_moving_time, b.own_interval_days,
-       b.notify, b.starts_at,
+       b.notify, b.reminded, b.starts_at,
        b.created_at, b.counted_from, b.whole_life, b.last_service_id,
        CASE WHEN b.whole_life THEN b.initial_distance ELSE 0 END
            + COALESCE(u.distance, 0)::bigint AS distance,
@@ -279,9 +282,8 @@ pub(crate) enum Filter<'a> {
     Rule { user_id: Uuid, id: Uuid },
     /// Rules that send reminders, on components in use, of one user.
     UserReminders(Uuid),
-    /// The same for several users, without those already reminded in their
-    /// current cycle.
-    NewReminders(&'a [Uuid]),
+    /// The same for several users.
+    Reminders(&'a [Uuid]),
 }
 
 pub(crate) async fn load(db: &mut PgConnection, filter: Filter<'_>) -> sqlx::Result<Vec<RuleRow>> {
@@ -289,10 +291,7 @@ pub(crate) async fn load(db: &mut PgConnection, filter: Filter<'_>) -> sqlx::Res
         Filter::User(_) => "c.user_id = $1",
         Filter::Rule { .. } => "c.user_id = $1 AND r.id = $2",
         Filter::UserReminders(_) => "c.user_id = $1 AND r.notify AND c.retired_at IS NULL",
-        Filter::NewReminders(_) => {
-            "c.user_id = ANY ($1) AND r.notify AND c.retired_at IS NULL
-             AND r.reminded_from IS DISTINCT FROM cycle.counted_from"
-        }
+        Filter::Reminders(_) => "c.user_id = ANY ($1) AND r.notify AND c.retired_at IS NULL",
     };
     let sql = RULES_SQL
         .replace("{cycle}", CYCLE_SQL)
@@ -301,7 +300,7 @@ pub(crate) async fn load(db: &mut PgConnection, filter: Filter<'_>) -> sqlx::Res
     let query = match filter {
         Filter::User(user_id) | Filter::UserReminders(user_id) => query.bind(user_id),
         Filter::Rule { user_id, id } => query.bind(user_id).bind(id),
-        Filter::NewReminders(user_ids) => query.bind(user_ids),
+        Filter::Reminders(user_ids) => query.bind(user_ids),
     };
     query.fetch_all(db).await
 }
@@ -549,6 +548,25 @@ pub async fn choose(
         .validate_for(kind)
         .map_err(ApiError::violation)?;
     Ok(choice)
+}
+
+/// Forgets the reminders of `rules` (id and start of the cycle), so that they
+/// are reminded when they are due again.
+pub(crate) async fn forget_reminders(
+    db: impl PgExecutor<'_>,
+    rules: &[(Uuid, OffsetDateTime)],
+) -> sqlx::Result<()> {
+    let (ids, cycles): (Vec<Uuid>, Vec<OffsetDateTime>) = rules.iter().copied().unzip();
+    sqlx::query(
+        "UPDATE service_rule r SET reminded_from = NULL
+         FROM unnest($1::uuid[], $2::timestamptz[]) AS c (id, counted_from)
+         WHERE r.id = c.id AND r.reminded_from = c.counted_from",
+    )
+    .bind(ids)
+    .bind(cycles)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// Loads a rule of the user to change it, and locks it.

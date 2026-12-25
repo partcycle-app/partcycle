@@ -561,3 +561,36 @@ async fn rules_count_from_the_last_service(db: PgPool) {
         }
     }
 }
+
+/// Among new parts, one that is older still counts its own past.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rules_of_an_older_part_among_new_ones(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let id = imported_bike(&client).await;
+    let reply = client
+        .post(
+            &format!("/v1/bikes/{id}/build"),
+            json!({ "id": gravel["id"], "since": "now",
+                    "starts": [{ "path": "chain", "mounted_at": "2026-06-01T00:00:00Z",
+                                 "initial_distance": 100_000 }],
+                    "rules": [
+                        { "part": "chain", "template": "chain_wax" },
+                        { "part": "rear_wheel/tire", "template": "tire_sealant" },
+                        { "part": null, "template": "bike_brake_bleed" },
+                    ] }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    let rules = client.get("/v1/service-rules").await.body;
+    assert_eq!(items(&rules).len(), 3);
+    for rule in items(&rules) {
+        let ridden = if rule["kind"] == "wax" { 130_000 } else { 0 };
+        assert_eq!(rule["status"]["distance"], ridden, "{rule}");
+        assert_eq!(
+            rule["starts_at"].is_string(),
+            rule["kind"] == "brake_bleed",
+            "{rule}"
+        );
+    }
+}

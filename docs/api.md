@@ -396,10 +396,10 @@ services point to (`catalog_item_id`, `product_id`).
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with
   `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
   those parts mounted and the service rules from the templates that fit
-  them (or only `rules`, a list of `{part, template, last_service_at}` with `part` a
-  path or `null` for the bike), all or nothing. A rule counts everything its part has
-  ridden, or with `last_service_at` from then: that service is recorded, too. Leaving out a part leaves out what
-  is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
+  them (or only `rules`, a list of `{part, template, last_service_at}` with
+  `part` a path or `null` for the bike), all or nothing. A rule counts
+  everything its part has ridden, or with `last_service_at` from then: that
+  service is recorded, too. Leaving out a part leaves out what is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
   differs from the build's), `unknown_part`, and those of creating a rule.
   What the bike had ridden before (`initial_distance`,
   `initial_moving_time`) counts for its parts too.
@@ -411,9 +411,8 @@ services point to (`catalog_item_id`, `product_id`).
   for a bike that has no parts, e.g. one from an import, and sets its
   `bike_type`. `since` says what the parts have been through: `first_ride`
   (everything the bike has ridden, or since the last part before them came
-  off) or `now` (they are new; the rules of the bike itself start now, too).
-  A bike with parts is
-  `409 has_parts`.
+  off) or `now` (they are new, except those in `starts`; the rules of the bike
+  itself start now, too). A bike with parts is `409 has_parts`.
 
 ## Maintenance
 
@@ -616,7 +615,9 @@ A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
 one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
 cycle starts at `counted_from`, so a rule is reminded once until a service
-resets it, however long it stays overdue. Changing a rule's intervals or
+resets it, however long it stays overdue. If a correction makes it not due after
+all (what the part had ridden before, a deleted ride), it is reminded again when
+it is due. Changing a rule's intervals or
 `starts_at` starts a new cycle, and so does a deferral for reminders: the
 rule is reminded again once it reaches its new due point. The email is sent by a job of its own,
 retried with backoff (up to 10 tries) if the mail server fails, and goes out

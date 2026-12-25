@@ -5,7 +5,9 @@
 //! [`crate::notifications`]), listing every rule that is due and was not
 //! reminded in its current cycle. A rule's cycle
 //! starts when a service resets it (or its intervals change), so it is
-//! reminded once per cycle, however long it stays overdue.
+//! reminded once per cycle, however long it stays overdue. If a correction
+//! (what the part had ridden before, a deleted ride) makes it not due after
+//! all, the reminder does not count and it is reminded again when it is due.
 //!
 //! A user who snoozes the reminder gets it again later for the rules that
 //! are still due then ([`still_due`]).
@@ -92,20 +94,26 @@ pub async fn queue_due(
         let Some(&last) = users.last() else {
             return Ok(queued);
         };
-        let rows = rules::load(&mut conn, Filter::NewReminders(&users)).await?;
-        drop(conn);
+        let rows = rules::load(&mut conn, Filter::Reminders(&users)).await?;
         after = Some(last);
 
+        let mut corrected = Vec::new();
         let mut by_user: BTreeMap<Uuid, Vec<DueRule>> = BTreeMap::new();
         for row in rows {
             let status = row.status(now);
-            if status.due {
+            if row.reminded && !status.due {
+                corrected.push((row.id, row.counted_from));
+            } else if status.due && !row.reminded {
                 by_user
                     .entry(row.user_id)
                     .or_default()
                     .push(DueRule { status, row });
             }
         }
+        if !corrected.is_empty() {
+            rules::forget_reminders(&mut *conn, &corrected).await?;
+        }
+        drop(conn);
         for (user_id, rules) in by_user {
             if remind(db, jobs, user_id, rules, now).await? {
                 queued += 1;

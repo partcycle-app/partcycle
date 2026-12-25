@@ -135,7 +135,7 @@ export interface SetupRule {
 	/** The part's name, `null` for the bike itself. */
 	subject: string | null;
 	selected: boolean;
-	/** The day it was last done, from a date input; empty: counts from now. */
+	/** The day it was last done, from a date input; empty: never, all the part has ridden counts. */
 	lastService: string;
 }
 
