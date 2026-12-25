@@ -71,7 +71,7 @@ Environment variables of the server:
 | `STRAVA_IMPORT_MAX_BYTES` | `1073741824` | Largest Strava export accepted (1 GiB) |
 | `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` or the bucket altogether (10 GiB), in `SPOOL_DIR` with uploads in progress; beyond that, new exports are refused for the moment. For a folder, keep it below the size of the volume, and the volume apart from the database's |
 | `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |
-| `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |
+| `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long background jobs and requests get to finish before they are cancelled. Jobs are handed out again, an upload has to be repeated. Keep it a few seconds below your platform's kill timeout |
 | `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
 | `IDLE_EXIT_SECS` | unset | Ends the app after this many seconds without successful requests and without jobs, for platforms that start it again with the next request. Reminders and syncs only run while the app does, so wake it regularly |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |

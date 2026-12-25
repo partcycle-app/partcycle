@@ -40,8 +40,8 @@ pub struct Config {
     /// Header in which the proxy in front passes the client's IP address
     /// (`CLIENT_IP_HEADER`), for rate limits. Unset: no proxy.
     pub client_ip_header: Option<axum::http::HeaderName>,
-    /// How long running jobs get to finish when the app stops, before they
-    /// are cancelled and handed out again. Keep it below the platform's
+    /// How long running jobs and requests get to finish when the app stops,
+    /// before they are cancelled. Jobs are handed out again. Keep it below the platform's
     /// kill timeout.
     pub job_stop_timeout: std::time::Duration,
     /// How often service rules are checked for reminders

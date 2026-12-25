@@ -38,6 +38,7 @@ webpki-roots.workspace = true
 flate2.workspace = true
 insta.workspace = true
 zip.workspace = true
+tokio = { workspace = true, features = ["process"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 

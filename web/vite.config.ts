@@ -29,7 +29,11 @@ export default defineConfig({
 	},
 	test: {
 		expect: { requireAssertions: true },
-		include: ['src/**/*.{test,spec}.{js,ts}', 'scripts/**/*.{test,spec}.ts'],
+		include: [
+			'src/**/*.{test,spec}.{js,ts}',
+			'worker/**/*.{test,spec}.ts',
+			'scripts/**/*.{test,spec}.ts'
+		],
 		environment: 'node'
 	}
 });

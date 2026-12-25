@@ -43,6 +43,34 @@ The API stops itself after five minutes without use, so that the database can
 sleep as well. The next request starts it again, and the Worker (`web/worker/`)
 calls it once an hour for reminders and syncs.
 
+## Alerts
+
+The hourly call goes to `/readyz`, which also asks the database. If three tries
+within a few minutes fail, the Worker sends an email, and again every hour until
+the API answers. Failed deployments and backups are reported by GitHub.
+
+The address is the secret `ALERT_EMAIL` of the Worker `partcycle-web`; it must be a
+verified destination address of Cloudflare's Email Routing. Without it, failures
+only show up in the Worker's log.
+
+Errors of single requests and jobs only appear in the API's log: `fly logs`, or the
+app's page at Fly.
+
+## Going back to an earlier version
+
+When a release breaks something, first bring the last good version back, then fix it
+on `main`:
+
+1. API: `fly releases --image -a partcycle-api` lists the images. Deploy the last good
+   one from `server/`: `fly deploy --ha=false --image <image>`.
+2. Web app: `pnpm exec wrangler rollback` in `web/`, or "Rollback" under Deployments
+   of the Worker `partcycle-web`.
+
+The database stays as it is. That works because every migration can live with the
+version before it (the [rule in
+CONTRIBUTING.md](../CONTRIBUTING.md#database-migrations)). For going back several
+versions, look at the migrations in between first.
+
 ## Backups
 
 `.github/workflows/backup.yml` dumps the database every night, restores the dump
