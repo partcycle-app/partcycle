@@ -46,9 +46,14 @@ export const groupLabels: Record<GroupKey, string> = {
 	frame: 'Frame'
 };
 
-/** Which group a part mounted directly on the bike belongs to, by its slot. */
+/**
+ * Slots that decide the group of the part in them, wherever they are: the
+ * front wheel sits in the fork and the cassette on the rear wheel. Parts in
+ * other slots go with the part they are mounted on.
+ */
 export const groupBySlot: Record<string, GroupKey> = {
 	chain: 'drivetrain',
+	cassette: 'drivetrain',
 	bottom_bracket: 'drivetrain',
 	rear_wheel: 'rear_wheel',
 	front_wheel: 'front_wheel',
@@ -353,11 +358,7 @@ export function buildOverview(
 			}
 			const rigid = bike.bike_type !== 'hardtail' && bike.bike_type !== 'full_suspension';
 			const own =
-				slot.key === 'front_wheel' || slot.key === 'rear_wheel'
-					? slot.key
-					: slot.key === 'fork' && rigid
-						? 'frame'
-						: (key ?? groupBySlot[slot.key] ?? 'frame');
+				slot.key === 'fork' && rigid ? 'frame' : (groupBySlot[slot.key] ?? key ?? 'frame');
 			const list = freeByGroup.get(own) ?? [];
 			list.push({
 				parent,
@@ -370,8 +371,8 @@ export function buildOverview(
 	}
 
 	/**
-	 * Adds a part and everything on it to group `key`. A wheel starts its
-	 * own group wherever it hangs (the front wheel sits in the fork).
+	 * Adds a part to group `key`, and what is on it to the same group unless
+	 * its slot has a group of its own.
 	 */
 	function add(node: ComponentNode, key: GroupKey): PartRow {
 		const slot = node.mount?.slot ?? null;
@@ -387,12 +388,7 @@ export function buildOverview(
 		}
 		addFree(node.id, node.type, node.components, key);
 		for (const child of node.components) {
-			const childSlot = child.mount?.slot ?? '';
-			if (childSlot === 'front_wheel' || childSlot === 'rear_wheel') {
-				add(child, childSlot);
-			} else {
-				add(child, key);
-			}
+			add(child, groupBySlot[child.mount?.slot ?? ''] ?? key);
 		}
 		return own;
 	}

@@ -26,16 +26,10 @@ export interface SetupPart {
 	selected: boolean;
 }
 
-/** A wheel and what is on it form one group, wherever the wheel hangs. */
+/** The group of the innermost slot on the path that has one, as in the part tree. */
 function groupOf(path: string): GroupKey {
-	const slots = path.split('/');
-	if (slots.includes('rear_wheel')) {
-		return 'rear_wheel';
-	}
-	if (slots.includes('front_wheel')) {
-		return 'front_wheel';
-	}
-	return groupBySlot[slots[0] ?? ''] ?? 'frame';
+	const slot = path.split('/').findLast((key) => key in groupBySlot);
+	return groupBySlot[slot ?? ''] ?? 'frame';
 }
 
 /** The build's parts as the guide shows them: optional ones unticked. */

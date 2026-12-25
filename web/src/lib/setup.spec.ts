@@ -43,7 +43,12 @@ describe('setupParts', () => {
 			selected: true
 		});
 		expect(find(parts, 'fork')).toMatchObject({ group: 'suspension', subtype: 'rigid' });
+		expect(find(parts, 'rear_wheel/cassette')).toMatchObject({
+			parent: 'rear_wheel',
+			group: 'drivetrain'
+		});
 		expect(find(parts, 'rear_wheel/bearing_left')).toMatchObject({
+			group: 'rear_wheel',
 			optional: true,
 			selected: false
 		});
