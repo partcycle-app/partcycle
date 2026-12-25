@@ -282,6 +282,79 @@ pub async fn update(
     Ok(row.into())
 }
 
+/// Like `update`, and the part that came off when this one went on
+/// (`was_from`) comes off at the new time too.
+pub async fn update_with_replaced(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+    plan: &Planned,
+    was_from: OffsetDateTime,
+) -> Result<Mount, ApiError> {
+    let replaced: Option<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, child_id FROM mount
+         WHERE parent_id = $1 AND slot = $2 AND unmounted_at = $3 AND user_id = $4
+         FOR UPDATE",
+    )
+    .bind(plan.parent)
+    .bind(&plan.slot)
+    .bind(was_from)
+    .bind(user_id)
+    .fetch_optional(&mut *db)
+    .await?;
+    let Some((replaced, part)) = replaced else {
+        return update(db, user_id, id, plan).await;
+    };
+    // The two must never overlap, so the one that gives way goes first.
+    if plan.from < was_from {
+        end_at(&mut *db, user_id, replaced, part, was_from, plan.from).await?;
+        update(db, user_id, id, plan).await
+    } else {
+        let mount = update(&mut *db, user_id, id, plan).await?;
+        end_at(db, user_id, replaced, part, was_from, plan.from).await?;
+        Ok(mount)
+    }
+}
+
+/// Moves the end of a part's mount from `was` to `at`. If the part was
+/// retired then, so do its retirement and what came off it with that.
+async fn end_at(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    mount: Uuid,
+    part: Uuid,
+    was: OffsetDateTime,
+    at: OffsetDateTime,
+) -> Result<(), ApiError> {
+    let (_, retired_at) = lock_component(&mut *db, user_id, part)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let retired_then = retired_at == Some(was);
+    if !retired_then && retired_at.is_some_and(|retired| at > retired) {
+        return Err(ApiError::conflict("component_retired"));
+    }
+    sqlx::query(
+        "UPDATE mount SET unmounted_at = $2
+         WHERE id = $1 OR ($3 AND parent_id = $4 AND unmounted_at = $5)",
+    )
+    .bind(mount)
+    .bind(at)
+    .bind(retired_then)
+    .bind(part)
+    .bind(was)
+    .execute(&mut *db)
+    .await
+    .map_err(mount_error)?;
+    if retired_then {
+        sqlx::query("UPDATE component SET retired_at = $2 WHERE id = $1")
+            .bind(part)
+            .bind(at)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
+}
+
 /// Deletes a mount of the user; `404` if there is none.
 pub async fn delete(db: impl PgExecutor<'_>, user_id: Uuid, id: Uuid) -> Result<(), ApiError> {
     let deleted = sqlx::query("DELETE FROM mount WHERE id = $1 AND user_id = $2")

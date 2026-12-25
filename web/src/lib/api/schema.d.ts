@@ -1474,6 +1474,7 @@ export interface components {
 			 * @example chain_wax
 			 */
 			template: string;
+			last_service_at?: components['schemas']['Timestamp'] | null;
 		};
 		/** @description A bike as it comes: its type and parts. */
 		CatalogBuild: {
@@ -2037,16 +2038,21 @@ export interface components {
 			/** @description The name of the bike the component hangs on, if any. */
 			bike?: string | null;
 			kind: components['schemas']['ServiceKind'];
-			/** @description Since when the rule counts (its latest service, else `starts_at`). */
+			/** @description Since when the rule counts, like the rule's `status.counted_from`. */
 			counted_from: components['schemas']['Timestamp'];
 			/**
+			 * @description No service of the kind yet: `distance` and `moving_time` are all the
+			 *     component has ridden, also before `counted_from`.
+			 */
+			never_serviced?: boolean;
+			/**
 			 * Format: int64
-			 * @description Metres ridden since `counted_from`.
+			 * @description Metres ridden since then.
 			 */
 			distance: number;
 			/**
 			 * Format: int64
-			 * @description Seconds ridden since `counted_from`.
+			 * @description Seconds ridden since then.
 			 */
 			moving_time: number;
 			/**
@@ -3119,8 +3125,7 @@ export interface components {
 				options: components['schemas']['IntervalOption'][];
 				/** @description Send a reminder when it is due. */
 				notify: boolean;
-				/** @description Counting starts here until the first service of this kind. */
-				starts_at: components['schemas']['Timestamp'];
+				starts_at?: components['schemas']['Timestamp'] | null;
 				created_at: components['schemas']['Timestamp'];
 				/**
 				 * @description Whether the user may push the due point back after checking the part
@@ -3174,6 +3179,29 @@ export interface components {
 			 *     the activity, and all rules of parts that did not count it.
 			 */
 			rules: components['schemas']['RuleEffect'][];
+		};
+		/**
+		 * @description Since when one part of the build is on the bike. Parts mounted on it
+		 *     start with it unless they have a start of their own.
+		 */
+		PartStart: {
+			/**
+			 * @description Path of the part.
+			 * @example rear_wheel/cassette
+			 */
+			path: string;
+			mounted_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * Format: int64
+			 * @description Metres it had ridden before, on top of the rides that count. Absent:
+			 *     none with `mounted_at`, else like the other parts.
+			 */
+			initial_distance?: number | null;
+			/**
+			 * Format: int64
+			 * @description Seconds, the same way; none with only `initial_distance`.
+			 */
+			initial_moving_time?: number | null;
 		};
 		/** @description One or more parts of a user that reached their wear limit. */
 		PartWorn: {
@@ -3327,21 +3355,25 @@ export interface components {
 		};
 		/** @description How far a rule is towards being due. */
 		RuleStatus: {
-			/** @description The latest service of the rule's kind, or `starts_at` without one. */
+			/**
+			 * @description The latest service of the rule's kind. Without one `starts_at`, or if
+			 *     that is `null` the first mount (of a bike: its first ride or part).
+			 */
 			counted_from: components['schemas']['Timestamp'];
 			/**
 			 * Format: uuid
-			 * @description That service, `null` if counting from `starts_at`.
+			 * @description That service, `null` before the first one.
 			 */
 			last_service_id?: string | null;
 			/**
 			 * Format: int64
-			 * @description Metres ridden since `counted_from`.
+			 * @description Metres ridden since `counted_from`. Without a service and `starts_at`
+			 *     also what the component had ridden before.
 			 */
 			distance: number;
 			/**
 			 * Format: int64
-			 * @description Seconds ridden since `counted_from`.
+			 * @description Seconds ridden, the same way.
 			 */
 			moving_time: number;
 			/** @description Pushed back by deferrals in this cycle; added to the intervals below. */
@@ -3426,6 +3458,8 @@ export interface components {
 			 *     fits an added part or the bike.
 			 */
 			rules?: components['schemas']['BuildRule'][] | null;
+			/** @description Parts that are older or newer than the others. */
+			starts?: components['schemas']['PartStart'][];
 		};
 		/** @description Maintenance done on a component. */
 		Service: {
@@ -3539,8 +3573,7 @@ export interface components {
 			options: components['schemas']['IntervalOption'][];
 			/** @description Send a reminder when it is due. */
 			notify: boolean;
-			/** @description Counting starts here until the first service of this kind. */
-			starts_at: components['schemas']['Timestamp'];
+			starts_at?: components['schemas']['Timestamp'] | null;
 			created_at: components['schemas']['Timestamp'];
 			/**
 			 * @description Whether the user may push the due point back after checking the part
@@ -3835,6 +3868,11 @@ export interface components {
 			slot?: string | null;
 			mounted_at?: components['schemas']['Timestamp'] | null;
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description For a corrected `mounted_at`: the part this one replaced (same place,
+			 *     off at the moment this one went on) also comes off at the new time.
+			 */
+			move_replaced?: boolean;
 		};
 		/**
 		 * @description Changes to the notification settings (JSON merge patch). `null` resets a

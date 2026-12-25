@@ -19,12 +19,16 @@
 	import {
 		buildRequest,
 		isAdded,
+		keepRules,
+		lastServiceProblem,
 		parseDistance,
 		setupParts,
 		setupRules,
+		startProblem,
 		type SetupPart,
 		type SetupRule
 	} from '#lib/setup.js';
+	import { cn } from '#lib/utils.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -78,10 +82,15 @@
 				window.scrollTo({ top: 0 });
 				return;
 			}
+			if (parts.some((p) => isAdded(p, parts) && startProblem(p, units, new Date()) !== null)) {
+				error = 'Check the marked part.';
+				return;
+			}
 			const fresh = setupRules(parts, data.templates, data.types, units);
-			const before = new Map(rules.map((r) => [r.key, r.selected]));
-			rules = fresh.map((r) => ({ ...r, selected: before.get(r.key) ?? true }));
+			rules = keepRules(fresh, rules);
 			go('reminders');
+		} else if (rules.some((rule) => lastServiceProblem(rule, new Date()) !== null)) {
+			error = 'Check the marked reminder.';
 		} else {
 			void create();
 		}
@@ -112,7 +121,7 @@
 					name: name.trim(),
 					is_default: data.firstBike,
 					initial_distance: parseDistance(ridden, units) ?? 0,
-					build: buildRequest(buildId, parts, rules)
+					build: buildRequest(buildId, parts, rules, units)
 				}
 			});
 			if (result.data === undefined) {
@@ -191,7 +200,9 @@
 					>
 						<span>
 							<span class="block font-medium">Already ridden</span>
-							<span class="block text-small text-muted-foreground">Counts for every part</span>
+							<span class="block text-small text-muted-foreground">
+								For parts without their own day
+							</span>
 						</span>
 						<input
 							inputmode="numeric"
@@ -200,7 +211,7 @@
 							bind:value={ridden}
 							aria-invalid={riddenError === null ? undefined : true}
 							aria-describedby="ridden-hint"
-							class={field}
+							class={cn(field, 'min-w-20')}
 						/>
 						<span class="-ml-2 text-muted-foreground">{unit}</span>
 					</label>
@@ -219,13 +230,14 @@
 				</div>
 			</div>
 			<p class="px-4 text-small text-muted-foreground">
-				Untick what your bike doesn’t have; parts on an unticked wheel go with it. You can name the
-				exact models later.
+				Untick what your bike doesn’t have; parts on an unticked wheel go with it. Set the day for
+				parts that are older or newer than the others. You can name the exact models later.
 			</p>
-			<PartPicker bind:parts />
+			<PartPicker bind:parts usual="Today" {units} />
 		{:else}
 			<p class="px-4 text-muted-foreground">
-				Intervals from the makers’ service guides. We email you when one is due.
+				Intervals from the makers’ service guides. They count from the last service. Without one,
+				everything a part has ridden counts, so some may be due right away. We email you then.
 			</p>
 			<RulePicker bind:rules bike={name.trim()} />
 		{/if}

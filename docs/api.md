@@ -320,7 +320,10 @@ same `at`: mount intervals are half-open, so a ride starting at exactly that
 time counts once, for the new place.
 
 `/v1/mounts` (`POST`, `GET`, `PATCH`, `DELETE`) records and corrects history;
-`GET /v1/components/{id}/mounts` lists it, newest first.
+`GET /v1/components/{id}/mounts` lists it, newest first. Correcting the
+`mounted_at` of a part that replaced another one with `move_replaced: true`
+moves the end of the replaced part's mount along (and its retirement, if it was
+retired in that swap), so the two neither overlap nor leave a gap.
 
 Every mount names a slot of the parent. Slots are defined per parent type
 (table `slot`, listed by `GET /v1/component-types`): a bike has
@@ -391,20 +394,25 @@ services point to (`catalog_item_id`, `product_id`).
   `catalog_item_id`, a `name` and `optional` (offered, but only added on
   request, e.g. wheel bearings). Generic builds, one per bike type, back the
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with
-  `build: {id, omit, include, rules, mounted_at}` creates the bike with
+  `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
   those parts mounted and the service rules from the templates that fit
-  them (or only `rules`, a list of `{part, template}` with `part` a path or
-  `null` for the bike), all or nothing. Leaving out a part leaves out what
-  is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
+  them (or only `rules`, a list of `{part, template, last_service_at}` with
+  `part` a path or `null` for the bike), all or nothing. A rule counts
+  everything its part has ridden, or with `last_service_at` from then: that
+  service is recorded, too. Leaving out a part leaves out what is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
   differs from the build's), `unknown_part`, and those of creating a rule.
   What the bike had ridden before (`initial_distance`,
   `initial_moving_time`) counts for its parts too.
-- `POST /v1/bikes/{id}/build {id, omit, include, rules, since}` does the same
+  Parts that are older or newer than the others go into `starts`, a list of
+  `{path, mounted_at, initial_distance, initial_moving_time}`: a part counts
+  the rides from its own `mounted_at` on, plus what it had ridden before.
+  Parts mounted on it start with it unless they are listed themselves.
+- `POST /v1/bikes/{id}/build {id, omit, include, rules, starts, since}` does the same
   for a bike that has no parts, e.g. one from an import, and sets its
   `bike_type`. `since` says what the parts have been through: `first_ride`
   (everything the bike has ridden, or since the last part before them came
-  off) or `now`. The rules count from now on either way. A bike with parts is
-  `409 has_parts`.
+  off) or `now` (they are new, except those in `starts`; the rules of the bike
+  itself start now, too). A bike with parts is `409 has_parts`.
 
 ## Maintenance
 
@@ -481,7 +489,11 @@ hours, often "or yearly"). A rule needs an interval in one of its kind's units
 `422 no_kind`.
 
 A rule counts from the latest service of its kind on the component; before
-the first one from `starts_at` (default: when it was created). Usage since
+the first one everything counts that the component has been through, with its
+`initial_distance` and `initial_moving_time`: a hub added with 12,000 km and
+no service is due at once. `counted_from` is then its first mount (of a bike:
+its first ride or part), which the days interval counts from. A `starts_at`
+starts the count at that time instead; `null` goes back. Usage since
 then follows the component through mounts and moves like all usage, with
 the component type's `counted_activity_types`. Every response carries the
 computed `status`: `counted_from`, `last_service_id`, `distance` and
@@ -603,7 +615,9 @@ A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
 one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
 cycle starts at `counted_from`, so a rule is reminded once until a service
-resets it, however long it stays overdue. Changing a rule's intervals or
+resets it, however long it stays overdue. If a correction makes it not due after
+all (what the part had ridden before, a deleted ride), it is reminded again when
+it is due. Changing a rule's intervals or
 `starts_at` starts a new cycle, and so does a deferral for reminders: the
 rule is reminded again once it reaches its new due point. The email is sent by a job of its own,
 retried with backoff (up to 10 tries) if the mail server fails, and goes out

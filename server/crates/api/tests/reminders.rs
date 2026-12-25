@@ -374,3 +374,48 @@ async fn turning_a_kind_off_drops_queued_emails(db: PgPool) {
     assert!(outbox.lock().unwrap().is_empty());
     assert_eq!(pending(&db).await, Vec::<uuid::Uuid>::new());
 }
+
+/// A corrected past takes the reminder back: the rule is reminded again when
+/// it is really due.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn reminds_again_after_a_correction(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    let bike = client.create("/v1/bikes", json!({"name": "Gravel"})).await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({
+                "type": "chain", "name": "Chain A", "initial_distance": 5_000_000,
+                "mount": {"parent_id": id(&bike), "slot": "chain", "mounted_at": "2027-03-01T00:00:00Z"}
+            }),
+        )
+        .await;
+    client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "kind": "wax", "interval_distance": 500_000}),
+        )
+        .await;
+    let (mailer, outbox) = Mailer::memory();
+    let now = datetime!(2027-03-20 08:00 UTC);
+    assert_eq!(send_due(&client, &db, &mailer, now).await, 1);
+    assert!(
+        outbox.lock().unwrap()[0]
+            .text
+            .contains("5000 of 500 km, no service logged yet"),
+        "{}",
+        outbox.lock().unwrap()[0].text
+    );
+
+    client
+        .patch(
+            &format!("/v1/components/{}", id(&chain)),
+            json!({"initial_distance": 100_000}),
+        )
+        .await;
+    assert_eq!(send_due(&client, &db, &mailer, now).await, 0);
+    ride(&db, &id(&bike), "2027-03-02T10:00:00Z", 420).await;
+    assert_eq!(send_due(&client, &db, &mailer, now).await, 1);
+    assert_eq!(send_due(&client, &db, &mailer, now).await, 0);
+}

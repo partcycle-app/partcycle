@@ -926,3 +926,121 @@ async fn migration_finds_the_source_of_old_rules(db: PgPool) {
         ["manufacturer", "own", "partcycle", "manufacturer"]
     );
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn counts_the_whole_life_before_the_first_service(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (bike, chain) = bike_with_chain(&client).await;
+    ride(&db, &id(&bike), "gravel_ride", "2027-02-15T10:00:00Z", 70).await;
+    ride(&db, &id(&bike), "gravel_ride", "2027-03-02T10:00:00Z", 100).await;
+    client
+        .patch(
+            &format!("/v1/components/{}", id(&chain)),
+            json!({"initial_distance": 450_000, "initial_moving_time": 7200}),
+        )
+        .await;
+
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "kind": "wax", "interval_distance": 500_000}),
+        )
+        .await;
+    assert_eq!(rule["starts_at"], serde_json::Value::Null);
+    assert_eq!(rule["status"]["counted_from"], "2027-03-01T00:00:00Z");
+    assert_eq!(rule["status"]["distance"], 550_000);
+    assert_eq!(rule["status"]["due"], true);
+    let path = format!("/v1/service-rules/{}", id(&rule));
+
+    // Correcting the mounting day moves the start along.
+    client
+        .patch(
+            &format!("/v1/mounts/{}", chain["mount"]["id"].as_str().unwrap()),
+            json!({"mounted_at": "2027-02-01T00:00:00Z"}),
+        )
+        .await;
+    let state = client.get(&path).await.body;
+    assert_eq!(state["status"]["counted_from"], "2027-02-01T00:00:00Z");
+    assert_eq!(state["status"]["distance"], 620_000);
+
+    // A date of the user's own replaces it, `null` goes back.
+    let march = json!({"starts_at": "2027-03-01T00:00:00Z"});
+    let state = client.patch(&path, march).await.body;
+    assert_eq!(state["status"]["distance"], 100_000);
+    let state = client.patch(&path, json!({"notify": true})).await.body;
+    assert_eq!(state["status"]["distance"], 100_000);
+    let state = client.patch(&path, json!({"starts_at": null})).await.body;
+    assert_eq!(state["status"]["distance"], 620_000);
+
+    // From the first service on only later rides count.
+    client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&chain), "kind": "wax", "performed_at": "2027-03-01T08:00:00Z"}),
+        )
+        .await;
+    let state = client.get(&path).await.body;
+    assert_eq!(state["status"]["distance"], 100_000);
+
+    // A bike starts with its first ride or part.
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&bike), "template": "bike_brake_bleed"}),
+        )
+        .await;
+    let created = bike["created_at"].as_str().unwrap();
+    let first = if created < "2027-02-01T00:00:00Z" {
+        created
+    } else {
+        "2027-02-01T00:00:00Z"
+    };
+    assert_eq!(rule["status"]["counted_from"], first);
+}
+
+/// Rules from before that nobody gave a date count the whole life now.
+#[sqlx::test(migrations = false)]
+async fn migrates_rules_without_a_date(db: PgPool) {
+    const FROM_START: i64 = 20_261_225_000_027;
+    for m in api::MIGRATOR.iter().filter(|m| m.version < FROM_START) {
+        sqlx::raw_sql(m.sql.clone()).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "WITH u AS (INSERT INTO app_user (email) VALUES ('a@example.com') RETURNING id),
+              b AS (INSERT INTO component (user_id, type, name)
+                    SELECT id, 'bike', 'Gravel' FROM u RETURNING id),
+              c AS (INSERT INTO component (user_id, type, name)
+                    SELECT id, 'chain', 'Chain' FROM u RETURNING id),
+              m AS (INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at)
+                    SELECT u.id, c.id, b.id, 'chain', '2026-03-01' FROM u, c, b)
+         INSERT INTO service_rule (component_id, kind, interval_distance, starts_at)
+         SELECT c.id, v.kind, 100, v.at FROM c, (VALUES
+             ('wax', now()),
+             ('lube', '2026-03-01'::timestamptz),
+             ('clean', '2026-06-01'::timestamptz)) v (kind, at);",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let migration = api::MIGRATOR
+        .iter()
+        .find(|m| m.version == FROM_START)
+        .unwrap();
+    sqlx::raw_sql(migration.sql.clone())
+        .execute(&db)
+        .await
+        .unwrap();
+    let rules: Vec<(String, bool)> =
+        sqlx::query_as("SELECT kind, from_start FROM service_rule ORDER BY kind")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(
+        rules,
+        [
+            ("clean".to_owned(), false),
+            ("lube".to_owned(), true),
+            ("wax".to_owned(), true)
+        ]
+    );
+}

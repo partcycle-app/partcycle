@@ -1,5 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
-import { hoursAgo, importRides } from './support/seed.ts';
+import { dayInput, hoursAgo, importRides } from './support/seed.ts';
 
 test('adds the usual parts to a bike from an import', async ({ page, user }) => {
 	const bike = ok(await user.api.POST('/v1/bikes', { body: { name: 'Old', is_default: true } }));
@@ -35,5 +35,54 @@ test('adds the usual parts to a bike from an import', async ({ page, user }) => 
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
 	expect(rules.length).toBeGreaterThan(5);
 	expect(rules.some((r) => r.kind === 'wax')).toBe(false);
-	expect(rules.every((r) => r.status.distance === 0)).toBe(true);
+	// Never serviced: what the parts have ridden counts.
+	expect(rules.every((r) => r.status.distance === total.usage.distance)).toBe(true);
+});
+
+test('gives parts a day of their own', async ({ page, user }) => {
+	const bike = ok(await user.api.POST('/v1/bikes', { body: { name: 'Old', is_default: true } }));
+	await importRides(user.api, [
+		{ name: 'Long ago', start: hoursAgo(24 * 60), minutes: 60, kmh: 30 },
+		{ name: 'Last week', start: hoursAgo(24 * 7), minutes: 60, kmh: 20 }
+	]);
+	const day = dayInput(hoursAgo(24 * 30));
+
+	await page.goto(`/bikes/${bike.id}/setup`);
+	await page.getByText('Gravel').click();
+	await page.getByRole('button', { name: 'Continue' }).click();
+
+	await page.getByRole('button', { name: /^Chain, mounted: First ride/ }).click();
+	await page.getByLabel('Mounted on').fill(dayInput(hoursAgo(-48)));
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByText('That day is still to come.')).toBeVisible();
+	await page.getByLabel('Mounted on').fill(day);
+	await page.getByLabel('Ridden before').fill('100');
+
+	// What is on the wheel came with it, unless it says otherwise.
+	await page.getByRole('button', { name: /^Rear wheel, mounted/ }).click();
+	await page.getByLabel('Mounted on').fill(day);
+	await expect(page.getByRole('button', { name: /^Rear tire, mounted: First/ })).toHaveCount(0);
+	await page.getByRole('button', { name: /^Cassette, mounted/ }).click();
+	await page.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 90)));
+	await expect(page.getByText(/^The rear wheel came on/)).toBeVisible();
+
+	await page.getByRole('button', { name: 'Continue' }).click();
+	// Waxed before last week's ride, which counts for the reminder then.
+	await page.getByRole('button', { name: /^Wax every 400 km, Chain, last service: Never/ }).click();
+	await page.getByLabel('Last service', { exact: true }).fill(dayInput(hoursAgo(24 * 14)));
+	await page.getByRole('button', { name: /^Add \d+ parts$/ }).click();
+	await expect(page.getByText(/^\d+ parts added$/)).toBeVisible();
+
+	const rules = ok(await user.api.GET('/v1/service-rules')).items;
+	const wax = rules.find((r) => r.kind === 'wax');
+	expect(wax?.status.last_service_id).toBeTruthy();
+	expect(Math.round((wax?.status.distance ?? 0) / 1000)).toBe(20);
+
+	const parts = ok(await user.api.GET('/v1/components')).items;
+	const km = (name: string) =>
+		Math.round((parts.find((p) => p.name === name)?.usage.distance ?? 0) / 1000);
+	expect(km('Front tire')).toBe(50);
+	expect(km('Chain')).toBe(120);
+	expect(km('Rear tire')).toBe(20);
+	expect(km('Cassette')).toBe(20);
 });

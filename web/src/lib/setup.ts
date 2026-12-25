@@ -1,4 +1,5 @@
 import type { components } from './api/schema';
+import { dayProblem, startOfDay } from './day';
 import { groupBySlot, groupLabels, groupOrder, type GroupKey } from './bike';
 import { formatDistance, formatHours, type UnitSystem } from './format';
 import { taskTitle } from './garage';
@@ -24,6 +25,10 @@ export interface SetupPart {
 	/** The build offers it unticked (wheel bearings). */
 	optional: boolean;
 	selected: boolean;
+	/** The day it was mounted, from a date input; empty: like the part it hangs on. */
+	mountedOn: string;
+	/** What it had ridden before, as typed; empty: the usual. */
+	riddenBefore: string;
 }
 
 /** The group of the innermost slot on the path that has one, as in the part tree. */
@@ -44,22 +49,61 @@ export function setupParts(build: CatalogBuild): SetupPart[] {
 			name: part.name,
 			group: groupOf(part.path),
 			optional: part.optional,
-			selected: !part.optional
+			selected: !part.optional,
+			mountedOn: '',
+			riddenBefore: ''
 		};
 	});
 }
 
-/** Whether a part is added: ticked, and so is everything it hangs on. */
-export function isAdded(part: SetupPart, parts: SetupPart[]): boolean {
-	const byPath = new Map(parts.map((p) => [p.path, p]));
+/** The part and everything it hangs on, up to the bike. */
+function withParents(part: SetupPart, parts: SetupPart[]): SetupPart[] {
+	const line: SetupPart[] = [];
 	let current: SetupPart | undefined = part;
 	while (current !== undefined) {
-		if (!current.selected) {
-			return false;
-		}
-		current = current.parent === null ? undefined : byPath.get(current.parent);
+		line.push(current);
+		const { parent }: SetupPart = current;
+		current = parent === null ? undefined : parts.find((p) => p.path === parent);
 	}
-	return true;
+	return line;
+}
+
+/** Whether a part is added: ticked, and so is everything it hangs on. */
+export function isAdded(part: SetupPart, parts: SetupPart[]): boolean {
+	return withParents(part, parts).every((p) => p.selected);
+}
+
+/** The day a part was mounted, its own or that of the part it came with; empty: the usual. */
+export function mountedDay(part: SetupPart, parts: SetupPart[]): string {
+	return withParents(part, parts).find((p) => p.mountedOn !== '')?.mountedOn ?? '';
+}
+
+/** The part it hangs on, if that came to the bike later: rides before don't count. */
+export function laterParent(part: SetupPart, parts: SetupPart[]): SetupPart | null {
+	const own = mountedDay(part, parts);
+	const later = withParents(part, parts)
+		.slice(1)
+		.filter((p) => p.mountedOn > own)
+		.sort((a, b) => b.mountedOn.localeCompare(a.mountedOn));
+	return own === '' ? null : (later[0] ?? null);
+}
+
+/** What is wrong with a part's own start. */
+export function startProblem(
+	part: SetupPart,
+	units: UnitSystem,
+	now: Date
+): { field: 'day' | 'ridden'; message: string } | null {
+	const day = part.mountedOn === '' ? null : dayProblem(part.mountedOn, now);
+	if (day !== null) {
+		return { field: 'day', message: day };
+	}
+	return parseDistance(part.riddenBefore, units) === null
+		? {
+				field: 'ridden',
+				message: `Enter a distance in ${units === 'imperial' ? 'mi' : 'km'}, or leave it empty.`
+			}
+		: null;
 }
 
 export interface PartGroupPlan {
@@ -91,6 +135,22 @@ export interface SetupRule {
 	/** The part's name, `null` for the bike itself. */
 	subject: string | null;
 	selected: boolean;
+	/** The day it was last done, from a date input; empty: never, all the part has ridden counts. */
+	lastService: string;
+}
+
+/** Fresh suggestions with what the rider changed on the ones before. */
+export function keepRules(fresh: SetupRule[], before: SetupRule[]): SetupRule[] {
+	const known = new Map(before.map((rule) => [rule.key, rule]));
+	return fresh.map((rule) => {
+		const { selected, lastService } = known.get(rule.key) ?? rule;
+		return { ...rule, selected, lastService };
+	});
+}
+
+/** Why the day of the last service cannot be right, `null` if it can. */
+export function lastServiceProblem(rule: SetupRule, now: Date): string | null {
+	return rule.selected && rule.lastService !== '' ? dayProblem(rule.lastService, now) : null;
 }
 
 /** Whether a part of this type and subtype takes this kind of service. */
@@ -164,7 +224,8 @@ export function setupRules(
 				template: template.key,
 				title: interval === '' ? action : `${action} ${interval}`,
 				subject: target.name,
-				selected: true
+				selected: true,
+				lastService: ''
 			});
 		}
 	}
@@ -175,7 +236,8 @@ export function setupRules(
 export function buildRequest(
 	buildId: string,
 	parts: SetupPart[],
-	rules: SetupRule[]
+	rules: SetupRule[],
+	units: UnitSystem
 ): NonNullable<CreateBike['build']> {
 	return {
 		id: buildId,
@@ -183,7 +245,18 @@ export function buildRequest(
 		include: parts.filter((p) => p.optional && p.selected).map((p) => p.path),
 		rules: rules
 			.filter((rule) => rule.selected)
-			.map((rule) => ({ part: rule.part, template: rule.template }))
+			.map((rule) => ({
+				part: rule.part,
+				template: rule.template,
+				last_service_at: rule.lastService === '' ? null : startOfDay(rule.lastService).toISOString()
+			})),
+		starts: parts
+			.filter((p) => isAdded(p, parts) && (p.mountedOn !== '' || p.riddenBefore.trim() !== ''))
+			.map((p) => ({
+				path: p.path,
+				mounted_at: p.mountedOn === '' ? null : startOfDay(p.mountedOn).toISOString(),
+				initial_distance: p.riddenBefore.trim() === '' ? null : parseDistance(p.riddenBefore, units)
+			}))
 	};
 }
 

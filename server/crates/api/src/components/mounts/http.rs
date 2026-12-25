@@ -115,6 +115,10 @@ struct UpdateMount {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Timestamp>)]
     unmounted_at: Option<Option<Timestamp>>,
+    /// For a corrected `mounted_at`: the part this one replaced (same place,
+    /// off at the moment this one went on) also comes off at the new time.
+    #[serde(default)]
+    move_replaced: bool,
 }
 
 /// Correct a mount (JSON merge patch).
@@ -146,7 +150,11 @@ async fn update_mount(
         from: req.mounted_at.unwrap_or(stored.mounted_at).0,
         until: req.unmounted_at.unwrap_or(stored.unmounted_at).map(|t| t.0),
     };
-    let mount = store::update(&mut tx, auth.user_id, id, &plan).await?;
+    let mount = if req.move_replaced {
+        store::update_with_replaced(&mut tx, auth.user_id, id, &plan, stored.mounted_at.0).await?
+    } else {
+        store::update(&mut tx, auth.user_id, id, &plan).await?
+    };
     tx.commit().await?;
     Ok(Json(mount))
 }

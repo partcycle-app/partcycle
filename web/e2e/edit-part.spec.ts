@@ -1,0 +1,92 @@
+import { expect, ok, test } from './support/fixtures.ts';
+import { bikeWithChain, dayInput, hoursAgo, importRides } from './support/seed.ts';
+
+test('corrects the model, the day and what a part had ridden before', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	await importRides(user.api, [
+		{ name: 'Last week', start: hoursAgo(24 * 7), minutes: 60, kmh: 20 }
+	]);
+	await page.goto(`/parts/${chain.id}`);
+	await page.getByRole('link', { name: 'Edit part' }).click();
+
+	const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+	await sheet.getByLabel('Name').fill(' ');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toContainText('Give the part a name.');
+	await sheet.getByLabel('Name').fill('Chain B');
+	await sheet.getByLabel('Brand and model').fill('Homemade 12');
+	await sheet.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 30)));
+	await sheet.getByLabel('Ridden before').fill('300');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(page.getByText('Chain B saved')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Chain B' })).toBeVisible();
+
+	const saved = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } })
+	);
+	expect(saved).toMatchObject({ name: 'Chain B', model: 'Homemade 12', brand: null });
+	expect(Math.round(saved.usage.distance / 1000)).toBe(320);
+});
+
+test('moves a swap, but not before the old part went on', async ({ page, user }) => {
+	const { bike, chain } = await bikeWithChain(user.api);
+	const fresh = ok(
+		await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } })
+	);
+	const old = ok(
+		await user.api.PATCH('/v1/mounts/{id}', {
+			params: { path: { id: chain.mount?.id ?? '' } },
+			body: { mounted_at: hoursAgo(24 * 20).toISOString() }
+		})
+	);
+	expect(old.parent_id).toBe(bike.id);
+	ok(
+		await user.api.POST('/v1/components/{id}/replace', {
+			params: { path: { id: chain.id } },
+			body: { replacement_id: fresh.id, at: hoursAgo(1).toISOString() }
+		})
+	);
+
+	await page.goto(`/parts/${fresh.id}`);
+	await page.getByRole('link', { name: 'Edit part' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Edit Chain B' });
+	await sheet.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 40)));
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toContainText('The part it replaced was mounted after that day.');
+	await sheet.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 10)));
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('Chain B saved')).toBeVisible();
+
+	const mounts = ok(
+		await user.api.GET('/v1/components/{id}/mounts', { params: { path: { id: chain.id } } })
+	).items;
+	const now = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: fresh.id } } }));
+	expect(mounts[0]?.unmounted_at).toBe(now.mount?.mounted_at);
+});
+
+test('sets when a part was last serviced, for its reminders', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	const rule = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, template: 'chain_wax' }
+		})
+	);
+	const status = async () =>
+		ok(await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } })).status;
+
+	// The second time corrects that service instead of adding one.
+	for (const days of [10, 20]) {
+		const day = dayInput(hoursAgo(24 * days));
+		await page.goto(`/parts/${chain.id}/edit`);
+		const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+		await sheet.getByLabel('Wax', { exact: true }).fill(day);
+		await sheet.getByRole('button', { name: 'Save' }).click();
+		await expect(page.getByText('Chain A saved')).toBeVisible();
+		expect(dayInput(new Date((await status()).counted_from))).toBe(day);
+	}
+	const services = ok(
+		await user.api.GET('/v1/components/{id}/services', { params: { path: { id: chain.id } } })
+	).items;
+	expect(services).toHaveLength(1);
+});

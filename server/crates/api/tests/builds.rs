@@ -350,11 +350,11 @@ async fn adds_the_usual_parts_to_an_imported_bike(db: PgPool) {
         assert_eq!(part["usage"]["distance"], 60_000);
     }
 
-    // The rides so far make nothing due: the rules start now.
+    // Never serviced: the rides so far count for the rules, too.
     let rules = client.get("/v1/service-rules").await.body;
     assert_eq!(items(&rules).len(), 11);
     for rule in items(&rules) {
-        assert_eq!(rule["status"]["distance"], 0, "{rule}");
+        assert_eq!(rule["status"]["distance"], 60_000, "{rule}");
     }
 
     let again = client.post(&path, body).await;
@@ -438,4 +438,159 @@ async fn refuses_parts_for_other_and_retired_bikes(db: PgPool) {
         )
         .await;
     assert_eq!(client.post(&path, body).await.code(), "component_retired");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn parts_can_be_older_or_newer_than_the_others(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let id = imported_bike(&client).await;
+    client
+        .patch(
+            &format!("/v1/bikes/{id}"),
+            json!({ "initial_distance": 500_000, "initial_moving_time": 60_000 }),
+        )
+        .await;
+    let path = format!("/v1/bikes/{id}/build");
+    let june = "2026-06-01T00:00:00Z";
+    let with = |starts: Value| {
+        json!({ "id": gravel["id"], "since": "first_ride", "starts": starts,
+                "include": ["rear_wheel/bearing_left"] })
+    };
+
+    for (starts, code) in [
+        (
+            json!([{ "path": "saddle", "mounted_at": june }]),
+            "unknown_part",
+        ),
+        (
+            json!([{ "path": "chain", "initial_distance": -1 }]),
+            "invalid_initial_distance",
+        ),
+        (
+            json!([{ "path": "chain", "initial_moving_time": -1 }]),
+            "invalid_initial_moving_time",
+        ),
+    ] {
+        assert_eq!(client.post(&path, with(starts)).await.code(), code);
+    }
+
+    let reply = client
+        .post(
+            &path,
+            with(json!([
+                { "path": "chain", "mounted_at": june },
+                { "path": "pads_front", "initial_distance": 700_000 },
+                { "path": "rear_wheel", "mounted_at": june, "initial_distance": 90_000 },
+                { "path": "rear_wheel/cassette", "mounted_at": "2025-01-01T00:00:00Z",
+                  "initial_distance": 40_000, "initial_moving_time": 5000 },
+            ])),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    let mut parts = HashMap::new();
+    tree(&reply.body["components"], "", &mut parts);
+    let distance = |path: &str| parts[path]["usage"]["distance"].as_i64().unwrap();
+    // As the bike: what it had ridden before and both rides.
+    assert_eq!(distance("bottom_bracket"), 560_000);
+    // Only the ride after June.
+    assert_eq!(distance("chain"), 30_000);
+    // Its own past instead of the bike's.
+    assert_eq!(distance("pads_front"), 760_000);
+    assert_eq!(parts["pads_front"]["initial_moving_time"], 0);
+    assert_eq!(distance("rear_wheel"), 120_000);
+    // Came with the wheel, but not with the wheel's past.
+    assert_eq!(parts["rear_wheel/tire"]["mount"]["mounted_at"], june);
+    assert_eq!(distance("rear_wheel/tire"), 30_000);
+    assert_eq!(distance("rear_wheel/bearing_left"), 30_000);
+    // On the wheel before the wheel was on the bike.
+    assert_eq!(distance("rear_wheel/cassette"), 70_000);
+    assert_eq!(parts["rear_wheel/cassette"]["initial_moving_time"], 5000);
+
+    // Never serviced, so each reminder counts all its part has ridden.
+    let of: HashMap<&str, &Value> = parts
+        .values()
+        .map(|part| (part["id"].as_str().unwrap(), part))
+        .collect();
+    let rules = client.get("/v1/service-rules").await.body;
+    for rule in items(&rules) {
+        assert_eq!(rule["starts_at"], Value::Null);
+        let Some(part) = of.get(rule["component_id"].as_str().unwrap()) else {
+            assert_eq!(rule["component_id"], id.as_str());
+            continue;
+        };
+        assert_eq!(rule["status"]["distance"], part["usage"]["distance"]);
+        assert_eq!(rule["status"]["counted_from"], part["mount"]["mounted_at"]);
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rules_count_from_the_last_service(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let id = imported_bike(&client).await;
+    let june = "2026-06-01T00:00:00Z";
+    let reply = client
+        .post(
+            &format!("/v1/bikes/{id}/build"),
+            json!({ "id": gravel["id"], "since": "first_ride", "rules": [
+                { "part": "chain", "template": "chain_wax", "last_service_at": june },
+                { "part": null, "template": "bike_brake_bleed", "last_service_at": june },
+                { "part": "rear_wheel/tire", "template": "tire_sealant" },
+            ] }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+
+    let rules = client.get("/v1/service-rules").await.body;
+    assert_eq!(items(&rules).len(), 3);
+    for rule in items(&rules) {
+        let served = rule["kind"] != "sealant_refresh";
+        assert_eq!(rule["status"]["last_service_id"].is_string(), served);
+        // One of the two rides came after it; without a service all counts.
+        let ridden = if served { 30_000 } else { 60_000 };
+        assert_eq!(rule["status"]["distance"], ridden, "{rule}");
+        if served {
+            assert_eq!(rule["status"]["counted_from"], june);
+            let part = rule["component_id"].as_str().unwrap();
+            let services = client
+                .get(&format!("/v1/components/{part}/services"))
+                .await
+                .body;
+            assert_eq!(services["items"][0]["kind"], rule["kind"]);
+        }
+    }
+}
+
+/// Among new parts, one that is older still counts its own past.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rules_of_an_older_part_among_new_ones(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let id = imported_bike(&client).await;
+    let reply = client
+        .post(
+            &format!("/v1/bikes/{id}/build"),
+            json!({ "id": gravel["id"], "since": "now",
+                    "starts": [{ "path": "chain", "mounted_at": "2026-06-01T00:00:00Z",
+                                 "initial_distance": 100_000 }],
+                    "rules": [
+                        { "part": "chain", "template": "chain_wax" },
+                        { "part": "rear_wheel/tire", "template": "tire_sealant" },
+                        { "part": null, "template": "bike_brake_bleed" },
+                    ] }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    let rules = client.get("/v1/service-rules").await.body;
+    assert_eq!(items(&rules).len(), 3);
+    for rule in items(&rules) {
+        let ridden = if rule["kind"] == "wax" { 130_000 } else { 0 };
+        assert_eq!(rule["status"]["distance"], ridden, "{rule}");
+        assert_eq!(
+            rule["starts_at"].is_string(),
+            rule["kind"] == "brake_bleed",
+            "{rule}"
+        );
+    }
 }

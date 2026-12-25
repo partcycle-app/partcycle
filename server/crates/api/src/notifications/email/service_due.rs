@@ -60,7 +60,9 @@ fn label(item: &DueItem) -> String {
 }
 
 /// What the rule used of each of its intervals, e.g.
-/// `520 of 500 km, 11 of 30 days since 1 Mar 2027`.
+/// `520 of 500 km, 11 of 30 days since 1 Mar 2027`. Before the first service
+/// all the part has ridden counts, also before it was mounted, so there is no
+/// day to name.
 fn details(item: &DueItem, units: UnitSystem) -> String {
     let mut parts = Vec::new();
     if let Some(limit) = item.interval_distance {
@@ -75,6 +77,9 @@ fn details(item: &DueItem, units: UnitSystem) -> String {
     }
     if let Some(limit) = item.interval_days {
         parts.push(format!("{} of {limit} days", item.days));
+    }
+    if item.never_serviced {
+        return format!("{}, no service logged yet", parts.join(", "));
     }
     let since = item
         .counted_from
@@ -103,6 +108,7 @@ mod tests {
             bike: Some("Gravel".into()),
             kind: ServiceKind::SealantRefresh,
             counted_from: datetime!(2027-03-01 10:00 UTC).into(),
+            never_serviced: false,
             distance: 520_400,
             moving_time: 0,
             days: 11,
@@ -121,6 +127,14 @@ mod tests {
         assert_eq!(
             details(&item(), UnitSystem::Imperial),
             "323 of 311 mi, 11 of 30 days since 1 Mar 2027"
+        );
+        let item = DueItem {
+            never_serviced: true,
+            ..item()
+        };
+        assert_eq!(
+            details(&item, UnitSystem::Metric),
+            "520 of 500 km, 11 of 30 days, no service logged yet"
         );
     }
 

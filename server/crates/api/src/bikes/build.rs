@@ -4,7 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use domain::timestamp::Timestamp;
+use domain::{
+    rule::{MAX_DISTANCE, MAX_MOVING_TIME},
+    timestamp::Timestamp,
+};
 use serde::Deserialize;
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -16,7 +19,11 @@ use crate::{
     catalog::builds::{self, BuildPart},
     components::{mounts, usage::Usage},
     error::ApiError,
-    maintenance::rules::{store::create_from_template, templates},
+    fields,
+    maintenance::{
+        rules::{store::create_from_template, templates},
+        services,
+    },
 };
 
 /// What to take from a build.
@@ -34,6 +41,53 @@ pub struct Selection {
     /// fits an added part or the bike.
     #[serde(default)]
     pub rules: Option<Vec<BuildRule>>,
+    /// Parts that are older or newer than the others.
+    #[serde(default)]
+    pub starts: Vec<PartStart>,
+}
+
+/// Since when one part of the build is on the bike. Parts mounted on it
+/// start with it unless they have a start of their own.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct PartStart {
+    /// Path of the part.
+    #[schema(example = "rear_wheel/cassette")]
+    pub path: String,
+    /// When it was mounted. Absent: like the part it hangs on, else like
+    /// the other parts. Rides before that don't count for it, nor what the
+    /// bike had ridden before its first ride here.
+    #[serde(default)]
+    pub mounted_at: Option<Timestamp>,
+    /// Metres it had ridden before, on top of the rides that count. Absent:
+    /// none with `mounted_at`, else like the other parts.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    pub initial_distance: Option<i64>,
+    /// Seconds, the same way; none with only `initial_distance`.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    pub initial_moving_time: Option<i64>,
+}
+
+impl PartStart {
+    /// What the part had ridden before, if this says so.
+    fn initial(&self) -> Result<Option<Usage>, ApiError> {
+        if self.initial_distance.is_none() && self.initial_moving_time.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(Usage {
+            distance: fields::initial_usage(
+                self.initial_distance.unwrap_or_default(),
+                MAX_DISTANCE,
+                "invalid_initial_distance",
+            )?,
+            moving_time: fields::initial_usage(
+                self.initial_moving_time.unwrap_or_default(),
+                i64::from(MAX_MOVING_TIME),
+                "invalid_initial_moving_time",
+            )?,
+        }))
+    }
 }
 
 /// Create the bike from a build (`POST /v1/bikes`).
@@ -69,8 +123,6 @@ pub enum PartsSince {
 #[derive(Debug, Clone, Copy)]
 struct Start {
     mounted_at: OffsetDateTime,
-    /// The rules count from here, like from a fresh service.
-    rules_at: OffsetDateTime,
     /// What the bike had ridden before its first ride here.
     initial: Usage,
 }
@@ -85,6 +137,10 @@ pub struct BuildRule {
     /// A template from `/v1/service-rule-templates` that fits the part.
     #[schema(example = "chain_wax")]
     pub template: String,
+    /// When this was last done. Recorded as a service, so the rule counts
+    /// from then. Absent: it counts everything the part has been through.
+    #[serde(default)]
+    pub last_service_at: Option<Timestamp>,
 }
 
 /// The parts to add: not omitted, optional ones only when included, and
@@ -134,10 +190,9 @@ pub(crate) async fn apply(
         .map_or_else(OffsetDateTime::now_utc, |t| t.0);
     let start = Start {
         mounted_at,
-        rules_at: mounted_at,
         initial: initial_usage(db, bike_id).await?,
     };
-    mount_all(db, user_id, bike_id, build.selection, start).await
+    mount_all(db, user_id, bike_id, build.selection, start, None).await
 }
 
 /// Adds a build's parts and rules to a bike that has none, e.g. one from a
@@ -182,13 +237,11 @@ pub(crate) async fn add(
     let start = match build.since {
         PartsSince::Now => Start {
             mounted_at: now,
-            rules_at: now,
             initial: Usage::default(),
         },
         PartsSince::FirstRide => Start {
             // `None` is less than any time.
             mounted_at: free_from.max(first_ride).unwrap_or(now),
-            rules_at: now,
             // With parts before them, they were not there from the start.
             initial: match free_from {
                 None => initial_usage(db, bike_id).await?,
@@ -196,7 +249,12 @@ pub(crate) async fn add(
             },
         },
     };
-    mount_all(db, user_id, bike_id, build.selection, start).await
+    // The bike is older than its new parts. Its own rules start with them.
+    let bike_rules_at = match build.since {
+        PartsSince::Now => Some(now),
+        PartsSince::FirstRide => None,
+    };
+    mount_all(db, user_id, bike_id, build.selection, start, bike_rules_at).await
 }
 
 async fn initial_usage(db: &mut PgConnection, bike_id: Uuid) -> sqlx::Result<Usage> {
@@ -211,24 +269,56 @@ async fn initial_usage(db: &mut PgConnection, bike_id: Uuid) -> sqlx::Result<Usa
     })
 }
 
+/// Mounts the chosen parts and starts the rules. Those of a part count
+/// everything it has been through, those of the bike itself from
+/// `bike_rules_at` on if given.
 async fn mount_all(
     db: &mut PgConnection,
     user_id: Uuid,
     bike_id: Uuid,
     build: Selection,
     start: Start,
+    bike_rules_at: Option<OffsetDateTime>,
 ) -> Result<(), ApiError> {
     let parts = builds::parts_of(&mut *db, &[build.id])
         .await?
         .remove(&build.id)
         .unwrap_or_default();
+    if build
+        .starts
+        .iter()
+        .any(|s| parts.iter().all(|p| p.path != s.path))
+    {
+        return Err(ApiError::invalid("unknown_part"));
+    }
+    let starts: HashMap<&str, &PartStart> =
+        build.starts.iter().map(|s| (s.path.as_str(), s)).collect();
     let parts = chosen(parts, &build.omit, &build.include)?;
 
     let mut ids: HashMap<String, Uuid> = HashMap::new();
+    // What parts mounted on each one start with, see `PartStart`.
+    let mut passed_on: HashMap<&str, Start> = HashMap::new();
     for part in &parts {
-        let parent = match part.parent() {
-            None => bike_id,
-            Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
+        let (parent, inherited) = match part.parent() {
+            None => (bike_id, start),
+            Some(path) => ids
+                .get(path)
+                .copied()
+                .zip(passed_on.get(path).copied())
+                .ok_or(ApiError::invalid("unknown_part"))?,
+        };
+        let own = starts.get(part.path.as_str());
+        let begins = match own.and_then(|s| s.mounted_at) {
+            None => inherited,
+            Some(at) => Start {
+                mounted_at: at.0,
+                initial: Usage::default(),
+            },
+        };
+        passed_on.insert(&part.path, begins);
+        let initial = match own {
+            None => begins.initial,
+            Some(own) => own.initial()?.unwrap_or(begins.initial),
         };
         let id: Uuid = sqlx::query_scalar(
             "INSERT INTO component (user_id, type, name, catalog_item_id, subtype,
@@ -240,8 +330,8 @@ async fn mount_all(
         .bind(&part.name)
         .bind(part.catalog_item_id)
         .bind(&part.subtype)
-        .bind(start.initial.distance)
-        .bind(start.initial.moving_time)
+        .bind(initial.distance)
+        .bind(initial.moving_time)
         .fetch_one(&mut *db)
         .await?;
         mounts::mount(
@@ -250,20 +340,25 @@ async fn mount_all(
             id,
             parent,
             part.slot().to_owned(),
-            start.mounted_at,
+            begins.mounted_at,
         )
         .await?;
         ids.insert(part.path.clone(), id);
     }
 
-    let starts_at = Some(start.rules_at);
+    let rules_at = |target: Uuid| bike_rules_at.filter(|_| target == bike_id);
     if let Some(rules) = build.rules {
         for rule in rules {
             let target = match &rule.part {
                 None => bike_id,
                 Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
             };
-            create_from_template(&mut *db, user_id, target, rule.template, starts_at).await?;
+            let id =
+                create_from_template(&mut *db, user_id, target, rule.template, rules_at(target))
+                    .await?;
+            if let Some(at) = rule.last_service_at {
+                services::store::insert_for_rule(&mut *db, id, at.0).await?;
+            }
         }
     } else {
         // The bike itself may have rules already.
@@ -271,7 +366,7 @@ async fn mount_all(
             std::iter::once(bike_id).chain(parts.iter().filter_map(|p| ids.get(&p.path).copied()));
         for target in targets {
             for template in templates::new_keys_for(&mut *db, user_id, target).await? {
-                create_from_template(&mut *db, user_id, target, template, starts_at).await?;
+                create_from_template(&mut *db, user_id, target, template, rules_at(target)).await?;
             }
         }
     }

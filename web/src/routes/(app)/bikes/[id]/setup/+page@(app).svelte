@@ -20,8 +20,11 @@
 	import {
 		buildRequest,
 		isAdded,
+		keepRules,
+		lastServiceProblem,
 		setupParts,
 		setupRules,
+		startProblem,
 		type SetupPart,
 		type SetupRule
 	} from '#lib/setup.js';
@@ -69,6 +72,7 @@
 
 	function next(event: SubmitEvent): void {
 		event.preventDefault();
+		error = null;
 		if (build === undefined) {
 			return;
 		}
@@ -79,12 +83,14 @@
 			}
 			go('parts');
 		} else if (step === 'parts') {
-			const before = new Map(rules.map((r) => [r.key, r.selected]));
-			rules = setupRules(parts, data.templates, data.types, units).map((r) => ({
-				...r,
-				selected: before.get(r.key) ?? true
-			}));
+			if (parts.some((p) => isAdded(p, parts) && startProblem(p, units, new Date()) !== null)) {
+				error = 'Check the marked part.';
+				return;
+			}
+			rules = keepRules(setupRules(parts, data.templates, data.types, units), rules);
 			go('reminders');
+		} else if (rules.some((rule) => lastServiceProblem(rule, new Date()) !== null)) {
+			error = 'Check the marked reminder.';
 		} else {
 			void add(build.id);
 		}
@@ -97,7 +103,7 @@
 			const result = await api.POST('/v1/bikes/{id}/build', {
 				params: { path: { id: bike.id } },
 				body: {
-					...buildRequest(buildId, parts, rules),
+					...buildRequest(buildId, parts, rules, units),
 					since: since === 'now' ? 'now' : 'first_ride'
 				}
 			});
@@ -174,13 +180,18 @@
 				</fieldset>
 			{/if}
 			<p class="px-4 text-small text-muted-foreground">
-				Untick what your bike doesn’t have; parts on an unticked wheel go with it. You can name the
-				exact models later.
+				Untick what your bike doesn’t have; parts on an unticked wheel go with it. Set the day for
+				parts that are older or newer than the others. You can name the exact models later.
 			</p>
-			<PartPicker bind:parts />
+			<PartPicker
+				bind:parts
+				usual={ridden > 0 && since !== 'now' ? 'First ride' : 'Today'}
+				{units}
+			/>
 		{:else}
 			<p class="px-4 text-muted-foreground">
-				Intervals from the makers’ service guides, counted from today. We email you when one is due.
+				Intervals from the makers’ service guides. They count from the last service. Without one,
+				everything a part has ridden counts, so some may be due right away. We email you then.
 			</p>
 			<RulePicker bind:rules bike={bike.name} />
 		{/if}
