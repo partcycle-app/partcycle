@@ -6,12 +6,17 @@
 //! on read like all usage (see [`crate::components::usage`]): the rides of whichever bike
 //! the component hung on, through any number of mount levels.
 //!
+//! The active intervals are the manufacturer's, PartCycle's or the user's own
+//! (see [`options`]). The rule keeps its own copy, so new guidance never
+//! moves it by itself.
+//!
 //! A user who inspected a part and found it still fine can push a rule's
 //! due point back for the current cycle (see [`crate::maintenance::deferrals`]); the
 //! extensions are added to the intervals until the next service.
 
 pub(crate) mod as_of;
 mod http;
+pub mod options;
 pub mod store;
 pub mod templates;
 

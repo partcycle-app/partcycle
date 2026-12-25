@@ -102,6 +102,8 @@ impl ApiError {
             | Violation::NoInterval
             | Violation::InvalidInterval
             | Violation::UnitIntervalMissing
+            | Violation::SourceWithoutInterval
+            | Violation::IntervalsNotOwn
             | Violation::NoExtension
             | Violation::WrongUnit
             | Violation::InvalidExtension

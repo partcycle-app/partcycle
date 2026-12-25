@@ -1,7 +1,12 @@
 //! `/v1/service-rules` and `/v1/service-rule-templates`.
 
 use axum::{Json, extract::State, http::StatusCode};
-use domain::{part::ComponentType, rule::Intervals, service::ServiceKind, timestamp::Timestamp};
+use domain::{
+    part::ComponentType,
+    rule::{IntervalSource, Intervals},
+    service::ServiceKind,
+    timestamp::Timestamp,
+};
 use serde::Deserialize;
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
@@ -9,6 +14,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use super::{
+    options,
     store::{self, Filter, NewRule, ServiceRule},
     templates::{self, RuleTemplate},
 };
@@ -57,11 +63,13 @@ async fn list_rules(
 ) -> Result<Json<Page<ServiceRule>>, ApiError> {
     let mut db = state.db.acquire().await?;
     let now = OffsetDateTime::now_utc();
-    let mut rules: Vec<ServiceRule> = store::load(&mut db, Filter::User(auth.user_id))
-        .await?
+    let mut rows = store::load(&mut db, Filter::User(auth.user_id)).await?;
+    rows.retain(|r| filter.component_id.is_none_or(|c| r.component_id == c));
+    let components: Vec<Uuid> = rows.iter().map(|r| r.component_id).collect();
+    let mut offered = options::offered(&mut db, &components).await?;
+    let mut rules: Vec<ServiceRule> = rows
         .into_iter()
-        .filter(|r| filter.component_id.is_none_or(|c| r.component_id == c))
-        .map(|r| r.into_rule(now))
+        .map(|r| r.into_rule(now, &mut offered))
         .filter(|r| filter.due.is_none_or(|due| r.status.due == due))
         .collect();
     rules.sort_by(|a, b| {
@@ -98,6 +106,10 @@ struct CreateRule {
     #[serde(default)]
     #[schema(minimum = 1)]
     interval_days: Option<i32>,
+    /// Take the intervals of `manufacturer` or `partcycle` instead of
+    /// sending any. Default with a template: the one it suggests.
+    #[serde(default)]
+    interval_source: Option<IntervalSource>,
     /// Send a reminder when due. Default `true`.
     #[serde(default)]
     notify: Option<bool>,
@@ -110,7 +122,8 @@ struct CreateRule {
 ///
 /// At least one interval is needed; the rule is due at whichever is reached
 /// first. One rule per component and kind. With `template`, intervals sent
-/// in the request replace all of the template's.
+/// in the request replace all of the template's and are the user's own
+/// (`interval_source` `own`).
 #[utoipa::path(
     post,
     path = "/service-rules",
@@ -119,7 +132,7 @@ struct CreateRule {
     responses(
         (status = 201, description = "Created", body = ServiceRule),
         (status = 409, description = "`rule_exists`: the component already has a rule of this kind", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `source_without_interval` (the source has none for this kind and part), `intervals_not_own` (intervals sent with another source than `own`), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_rule(
@@ -136,6 +149,7 @@ async fn create_rule(
             moving_time: req.interval_moving_time,
             days: req.interval_days,
         },
+        interval_source: req.interval_source,
         notify: req.notify.unwrap_or(true),
         starts_at: req.starts_at.map(|t| t.0),
     };
@@ -169,6 +183,10 @@ async fn get_rule(
 #[derive(Debug, Deserialize, ToSchema)]
 struct UpdateRule {
     kind: Option<ServiceKind>,
+    /// Switch to the intervals this source offers now (see `options`). The
+    /// user's own are kept to switch back to.
+    interval_source: Option<IntervalSource>,
+    /// Changing an interval makes the rule's intervals the user's own.
     /// `null` removes the interval; at least one must remain.
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<i64>)]
@@ -194,7 +212,7 @@ struct UpdateRule {
         (status = 200, description = "Updated", body = ServiceRule),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
         (status = 409, description = "`rule_exists`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`kind_not_allowed`, `no_interval`, `invalid_interval` or `unit_interval_missing`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`kind_not_allowed`, `no_interval`, `invalid_interval`, `unit_interval_missing`, `source_without_interval` or `intervals_not_own`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn update_rule(
@@ -210,20 +228,22 @@ async fn update_rule(
             .map_err(ApiError::violation)?;
     }
     let kind = req.kind.unwrap_or(stored.kind);
-    let intervals = Intervals {
+    let edited = (req.interval_distance.is_some()
+        || req.interval_moving_time.is_some()
+        || req.interval_days.is_some())
+    .then(|| Intervals {
         distance: req.interval_distance.unwrap_or(stored.interval_distance),
         moving_time: req
             .interval_moving_time
             .unwrap_or(stored.interval_moving_time),
         days: req.interval_days.unwrap_or(stored.interval_days),
-    }
-    .validate_for(kind)
-    .map_err(ApiError::violation)?;
+    });
+    let choice = store::choose(&mut tx, &stored, kind, req.interval_source, edited).await?;
     store::update(
         &mut tx,
         id,
         kind,
-        intervals,
+        choice,
         req.notify.unwrap_or(stored.notify),
         req.starts_at.map_or(stored.starts_at, |at| at.0),
     )

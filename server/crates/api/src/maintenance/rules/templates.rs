@@ -1,94 +1,145 @@
-//! Suggested rules per component type, with intervals from maker guidance.
+//! Suggested rules per component type, with the manufacturer's and our
+//! intervals.
 //! Catalog entries can refine the intervals for one component.
 
-use domain::{part::ComponentType, service::ServiceKind};
+use std::collections::HashMap;
+
+use domain::{part::ComponentType, rule::IntervalSource, service::ServiceKind};
 use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::options::{self, IntervalOption};
 use crate::{components::store::part_kind, error::ApiError};
 
-/// A suggested rule for a component type, from maker guidance.
-#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+/// A suggested rule for a component type. Its intervals are those a new rule
+/// starts with, one of `options`.
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct RuleTemplate {
     /// Pass as `template` when creating a rule.
     #[schema(example = "chain_wax")]
     pub key: String,
     pub component_type: ComponentType,
     pub kind: ServiceKind,
+    /// Where the intervals below come from.
+    pub interval_source: IntervalSource,
     /// Metres.
     pub interval_distance: Option<i64>,
     /// Seconds.
     pub interval_moving_time: Option<i32>,
     pub interval_days: Option<i32>,
-    /// Where the interval comes from, e.g. the maker's service guide.
-    pub source_url: String,
-    /// The catalog entry whose maker intervals replace the template's for
-    /// this component: the product of its latest service of this kind
-    /// (e.g. the drip wax used) or else the component's own model. Only
-    /// with `component_id`.
+    /// The maker's guidance, or what our recommendation is based on.
+    pub source_url: Option<String>,
+    /// The catalog entry the intervals belong to, only with `component_id`
+    /// (see `based_on` of the options).
     pub based_on: Option<Uuid>,
+    /// All intervals on offer, manufacturer first.
+    pub options: Vec<IntervalOption>,
 }
 
+#[derive(sqlx::FromRow)]
+struct TemplateRow {
+    key: String,
+    component_type: ComponentType,
+    kind: ServiceKind,
+}
+
+impl TemplateRow {
+    /// `None` for a template that offers no interval.
+    fn with(self, options: Vec<IntervalOption>) -> Option<RuleTemplate> {
+        let default = options::default_for(&options, self.kind)?.clone();
+        Some(RuleTemplate {
+            key: self.key,
+            component_type: self.component_type,
+            kind: self.kind,
+            interval_source: default.source,
+            interval_distance: default.interval_distance,
+            interval_moving_time: default.interval_moving_time,
+            interval_days: default.interval_days,
+            source_url: default.source_url,
+            based_on: default.based_on,
+            options,
+        })
+    }
+}
+
+/// The templates with their general intervals.
 pub async fn load(
     db: &mut PgConnection,
     component_type: Option<ComponentType>,
 ) -> sqlx::Result<Vec<RuleTemplate>> {
-    sqlx::query_as(
-        "SELECT key, component_type, kind, interval_distance, interval_moving_time,
-                interval_days, source_url, NULL::uuid AS based_on
+    #[derive(sqlx::FromRow)]
+    struct OptionRow {
+        template: String,
+        #[sqlx(flatten)]
+        option: IntervalOption,
+    }
+
+    let templates: Vec<TemplateRow> = sqlx::query_as(
+        "SELECT key, component_type, kind
          FROM service_rule_template
          WHERE $1::text IS NULL OR component_type = $1
          ORDER BY component_type, position, key",
     )
     .bind(component_type)
+    .fetch_all(&mut *db)
+    .await?;
+    let rows: Vec<OptionRow> = sqlx::query_as(
+        "SELECT template, source, maker, interval_distance, interval_moving_time,
+                interval_days, source_url, product_subtype, NULL::uuid AS based_on
+         FROM service_rule_template_interval
+         WHERE product_subtype IS NULL
+         ORDER BY template, source",
+    )
     .fetch_all(db)
-    .await
+    .await?;
+    let mut offered: HashMap<String, Vec<IntervalOption>> = HashMap::new();
+    for row in rows {
+        offered.entry(row.template).or_default().push(row.option);
+    }
+    Ok(templates
+        .into_iter()
+        .filter_map(|t| {
+            let options = offered.remove(&t.key).unwrap_or_default();
+            t.with(options)
+        })
+        .collect())
 }
 
-/// The templates for one component, with intervals from the catalog where
-/// it has some: the product of the latest service of the template's kind
-/// wins over the component's own catalog entry, which wins over the template.
+/// The templates for one component, with the maker's intervals from the
+/// catalog where it has some (see `options::offered`). One that offers
+/// nothing for the product used last falls back to another maker's.
 pub async fn for_component(
     db: &mut PgConnection,
     component_id: Uuid,
 ) -> sqlx::Result<Vec<RuleTemplate>> {
-    sqlx::query_as(
-        "SELECT t.key, t.component_type, t.kind,
-                CASE WHEN o.catalog_item_id IS NULL THEN t.interval_distance
-                     ELSE o.interval_distance END AS interval_distance,
-                CASE WHEN o.catalog_item_id IS NULL THEN t.interval_moving_time
-                     ELSE o.interval_moving_time END AS interval_moving_time,
-                CASE WHEN o.catalog_item_id IS NULL THEN t.interval_days
-                     ELSE o.interval_days END AS interval_days,
-                COALESCE(o.source_url, t.source_url) AS source_url,
-                o.catalog_item_id AS based_on
+    let templates: Vec<TemplateRow> = sqlx::query_as(
+        "SELECT t.key, t.component_type, t.kind
          FROM component c
          JOIN service_rule_template t ON t.component_type = c.type
-         LEFT JOIN LATERAL (
-             SELECT * FROM (
-                 SELECT i.*, 1 AS rank
-                 FROM catalog_item_interval i
-                 JOIN LATERAL (
-                     SELECT e.product_id FROM service_event e
-                     WHERE e.component_id = c.id AND e.kind = t.kind
-                     ORDER BY e.performed_at DESC, e.id DESC LIMIT 1
-                 ) latest ON latest.product_id = i.catalog_item_id
-                 WHERE i.template = t.key
-                 UNION ALL
-                 SELECT i.*, 2 AS rank
-                 FROM catalog_item_interval i
-                 WHERE i.catalog_item_id = c.catalog_item_id AND i.template = t.key
-             ) candidates
-             ORDER BY rank LIMIT 1
-         ) o ON true
          WHERE c.id = $1
          ORDER BY t.position, t.key",
     )
     .bind(component_id)
-    .fetch_all(db)
-    .await
+    .fetch_all(&mut *db)
+    .await?;
+    let mut offered = options::offered(&mut *db, &[component_id]).await?;
+    if templates
+        .iter()
+        .any(|t| !offered.contains_key(&(component_id, t.kind)))
+    {
+        for (key, found) in options::offered_by_any_maker(db, component_id).await? {
+            offered.entry(key).or_insert(found);
+        }
+    }
+    Ok(templates
+        .into_iter()
+        .filter_map(|t| {
+            let options = offered.remove(&(component_id, t.kind)).unwrap_or_default();
+            t.with(options)
+        })
+        .collect())
 }
 
 /// The template `key` for a component; `unknown_template` if there is no

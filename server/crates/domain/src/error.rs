@@ -15,6 +15,10 @@ pub enum Violation {
     InvalidInterval,
     /// No interval in a unit that the rule's service kind counts in.
     UnitIntervalMissing,
+    /// An interval was chosen from a source that has none for the rule.
+    SourceWithoutInterval,
+    /// Intervals were sent along with a source other than the user's own.
+    IntervalsNotOwn,
     /// A deferral without an amount.
     NoExtension,
     /// A deferral in another unit than the rule is pushed back in.
@@ -36,6 +40,8 @@ impl Violation {
             Self::NoInterval => "no_interval",
             Self::InvalidInterval => "invalid_interval",
             Self::UnitIntervalMissing => "unit_interval_missing",
+            Self::SourceWithoutInterval => "source_without_interval",
+            Self::IntervalsNotOwn => "intervals_not_own",
             Self::NoExtension => "no_extension",
             Self::WrongUnit => "wrong_unit",
             Self::InvalidExtension => "invalid_extension",

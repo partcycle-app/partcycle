@@ -564,3 +564,303 @@ async fn suspension_counts_ride_hours(db: PgPool) {
         assert_eq!(reply.code(), code);
     }
 }
+
+/// The options of a rule as `source: metres or days`.
+fn options(rule: &Value) -> Vec<(String, i64)> {
+    rule["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| {
+            let value = o["interval_distance"]
+                .as_i64()
+                .or(o["interval_days"].as_i64())
+                .unwrap();
+            (o["source"].as_str().unwrap().to_owned(), value)
+        })
+        .collect()
+}
+
+fn pairs(expected: &[(&str, i64)]) -> Vec<(String, i64)> {
+    expected.iter().map(|&(s, v)| (s.to_owned(), v)).collect()
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn switches_between_interval_sources(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_bike, chain) = bike_with_chain(&client).await;
+    // Made up: we recommend no distance for waxing yet.
+    sqlx::query(
+        "INSERT INTO service_rule_template_interval (template, source, interval_distance, source_url)
+         VALUES ('chain_wax', 'partcycle', 350000, 'https://example.com')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    let path = format!("/v1/service-rules/{}", id(&rule));
+    assert_eq!(rule["interval_source"], "manufacturer");
+    assert_eq!(
+        options(&rule),
+        pairs(&[("manufacturer", 400_000), ("partcycle", 350_000)])
+    );
+    assert_eq!(rule["options"][0]["maker"], "Silca");
+    assert_eq!(rule["options"][1]["maker"], Value::Null);
+
+    // Nothing of the user's own to switch to yet.
+    let reply = client.patch(&path, json!({"interval_source": "own"})).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.code(), "source_without_interval");
+
+    // Editing the interval makes it the user's own.
+    let own = client
+        .patch(&path, json!({"interval_distance": 500_000}))
+        .await;
+    assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
+    assert_eq!(own.body["interval_source"], "own");
+    let all = pairs(&[
+        ("manufacturer", 400_000),
+        ("partcycle", 350_000),
+        ("own", 500_000),
+    ]);
+    assert_eq!(options(&own.body), all);
+
+    // It is kept while others are active, through several switches.
+    for (source, distance) in [
+        ("partcycle", 350_000),
+        ("manufacturer", 400_000),
+        ("own", 500_000),
+    ] {
+        let reply = client
+            .patch(&path, json!({"interval_source": source}))
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+        assert_eq!(reply.body["interval_source"], source);
+        assert_eq!(reply.body["interval_distance"], distance);
+        assert_eq!(options(&reply.body), all);
+    }
+    let listed = client.get("/v1/service-rules").await.body;
+    assert_eq!(options(&listed["items"][0]), all);
+
+    // Values come from the source, not along with it.
+    let reply = client
+        .patch(
+            &path,
+            json!({"interval_source": "manufacturer", "interval_distance": 1_000}),
+        )
+        .await;
+    assert_eq!(reply.code(), "intervals_not_own");
+
+    // Other changes leave the choice alone; another kind has no guidance.
+    let muted = client.patch(&path, json!({"notify": false})).await.body;
+    assert_eq!(muted["interval_source"], "own");
+    client
+        .patch(&path, json!({"interval_source": "manufacturer"}))
+        .await;
+    let clean = client.patch(&path, json!({"kind": "clean"})).await.body;
+    assert_eq!(clean["interval_source"], "own");
+    assert_eq!(options(&clean), pairs(&[("own", 400_000)]));
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn new_guidance_is_offered_not_applied(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_bike, chain) = bike_with_chain(&client).await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    let path = format!("/v1/service-rules/{}", id(&rule));
+
+    // Waxed with a drip wax whose maker says 300 km.
+    let drip = catalog_item(&client, "type=lubricant&q=UFO%20Drip%20All").await;
+    client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&chain), "kind": "wax", "performed_at": "2027-03-01T18:00:00Z",
+                   "product_id": drip["id"]}),
+        )
+        .await;
+    let state = client.get(&path).await.body;
+    assert_eq!(state["interval_distance"], 400_000);
+    assert_eq!(state["options"][0]["maker"], "CeramicSpeed");
+    assert_eq!(state["options"][0]["interval_distance"], 300_000);
+    assert_eq!(state["options"][0]["based_on"], drip["id"]);
+
+    // Choosing the source again takes its new value.
+    let taken = client
+        .patch(&path, json!({"interval_source": "manufacturer"}))
+        .await
+        .body;
+    assert_eq!(taken["interval_distance"], 300_000);
+}
+
+/// A drip wax lasts shorter than a hot wax; the latest waxing tells which.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn hot_and_drip_wax_have_their_own_intervals(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let (_bike, chain) = bike_with_chain(&client).await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    let path = format!("/v1/service-rules/{}", id(&rule));
+    assert_eq!(rule["options"][0]["product_subtype"], Value::Null);
+
+    for (day, wax, maker, subtype, distance) in [
+        (1, "q=Generic%20Drip%20wax", "Silca", "drip_wax", 160_000),
+        (2, "q=Generic%20Hot%20wax", "Silca", "hot_wax", 480_000),
+        // The maker of the very wax wins.
+        (3, "q=UFO%20Wax%20Ultra", "CeramicSpeed", "hot_wax", 500_000),
+    ] {
+        let product = catalog_item(&client, &format!("type=lubricant&{wax}")).await;
+        client
+            .create(
+                "/v1/services",
+                json!({"component_id": id(&chain), "kind": "wax", "product_id": product["id"],
+                       "performed_at": format!("2027-03-0{day}T18:00:00Z")}),
+            )
+            .await;
+        let state = client.get(&path).await.body;
+        let option = &state["options"][0];
+        assert_eq!(option["interval_distance"], distance, "{wax}");
+        assert_eq!(option["maker"], maker, "{wax}");
+        assert_eq!(option["product_subtype"], subtype, "{wax}");
+        assert_eq!(state["interval_distance"], 400_000);
+    }
+
+    // A wax whose maker gives no figure does not get another maker's.
+    let product = catalog_item(&client, "type=lubricant&q=Graphene%20Chain%20Wax").await;
+    client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&chain), "kind": "wax", "product_id": product["id"],
+                   "performed_at": "2027-03-04T18:00:00Z"}),
+        )
+        .await;
+    let state = client.get(&path).await.body;
+    let options = state["options"].as_array().unwrap();
+    assert!(options.iter().all(|o| o["source"] != "manufacturer"));
+    assert_eq!(state["interval_source"], "manufacturer");
+    assert_eq!(state["interval_distance"], 400_000);
+
+    // A new rule still has something to start with.
+    client.delete(&path).await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    assert_eq!(rule["interval_distance"], 160_000);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn wheels_start_with_our_distance_and_offer_the_makers_time(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let wheel = client
+        .create(
+            "/v1/components",
+            json!({"type": "rear_wheel", "name": "Rear"}),
+        )
+        .await;
+    let create = |body: Value| {
+        let mut full = json!({"component_id": id(&wheel)});
+        full.as_object_mut()
+            .unwrap()
+            .extend(body.as_object().unwrap().clone());
+        client.post("/v1/service-rules", full)
+    };
+    let hub = create(json!({"template": "rear_wheel_hub_service"})).await;
+    assert_eq!(hub.body["interval_source"], "partcycle");
+    assert_eq!(hub.body["interval_distance"], 10_000_000);
+    assert_eq!(
+        options(&hub.body),
+        pairs(&[("manufacturer", 365), ("partcycle", 10_000_000)])
+    );
+    let path = format!("/v1/service-rules/{}", id(&hub.body));
+    let yearly = client
+        .patch(&path, json!({"interval_source": "manufacturer"}))
+        .await
+        .body;
+    assert_eq!(yearly["interval_distance"], Value::Null);
+    assert_eq!(yearly["interval_days"], 365);
+    assert_eq!(yearly["push_back_unit"], "days");
+
+    // A source can be named at once, without a template.
+    let truing = create(json!({"kind": "truing", "interval_source": "manufacturer"})).await;
+    assert_eq!(truing.status, StatusCode::CREATED, "{:?}", truing.body);
+    assert_eq!(truing.body["interval_distance"], 3_200_000);
+    for (body, code) in [
+        (
+            json!({"kind": "check", "interval_source": "partcycle"}),
+            "source_without_interval",
+        ),
+        (
+            json!({"kind": "check", "interval_source": "partcycle", "interval_distance": 1_000}),
+            "intervals_not_own",
+        ),
+        (
+            json!({"kind": "check", "interval_source": "own"}),
+            "no_interval",
+        ),
+    ] {
+        let reply = create(body).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{code}");
+        assert_eq!(reply.code(), code);
+    }
+}
+
+/// Rules from before the sources: their intervals tell where they came from.
+#[sqlx::test(migrations = false)]
+async fn migration_finds_the_source_of_old_rules(db: PgPool) {
+    const SOURCES: i64 = 20_261_225_000_025;
+    let mut conn = db.acquire().await.unwrap();
+    for m in api::MIGRATOR.iter().filter(|m| m.version < SOURCES) {
+        sqlx::raw_sql(m.sql.clone())
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO app_user (id, email) VALUES ('00000000-0000-0000-0000-000000000001', 'a@example.com');
+         INSERT INTO component (id, user_id, type, name)
+         SELECT ('00000000-0000-0000-0001-00000000000' || n)::uuid,
+                '00000000-0000-0000-0000-000000000001', t, t
+         FROM (VALUES (1, 'chain'), (2, 'chain'), (3, 'rear_wheel'), (4, 'chain')) AS v (n, t);
+         INSERT INTO service_rule (component_id, kind, interval_distance, interval_days) VALUES
+             ('00000000-0000-0000-0001-000000000001', 'wax', 400000, NULL),
+             ('00000000-0000-0000-0001-000000000002', 'wax', 400000, 30),
+             ('00000000-0000-0000-0001-000000000003', 'hub_service', 10000000, NULL),
+             ('00000000-0000-0000-0001-000000000004', 'wax', 300000, NULL);
+         INSERT INTO service_event (component_id, kind, performed_at, product_id)
+         SELECT '00000000-0000-0000-0001-000000000004', 'wax', now(), catalog_item_id
+         FROM catalog_item_interval WHERE template = 'chain_wax';",
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    let migration = api::MIGRATOR.iter().find(|m| m.version == SOURCES).unwrap();
+    sqlx::raw_sql(migration.sql.clone())
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    let sources: Vec<String> =
+        sqlx::query_scalar("SELECT interval_source FROM service_rule ORDER BY component_id")
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap();
+    assert_eq!(
+        sources,
+        ["manufacturer", "own", "partcycle", "manufacturer"]
+    );
+}

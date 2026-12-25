@@ -729,7 +729,8 @@ export interface paths {
 		 * Create a service rule.
 		 * @description At least one interval is needed; the rule is due at whichever is reached
 		 *     first. One rule per component and kind. With `template`, intervals sent
-		 *     in the request replace all of the template's.
+		 *     in the request replace all of the template's and are the user's own
+		 *     (`interval_source` `own`).
 		 */
 		post: operations['create_rule'];
 		delete?: never;
@@ -1399,9 +1400,9 @@ export interface components {
 			 */
 			interfaces: components['schemas']['Interface'][];
 			/**
-			 * @description Default service intervals from the maker. They replace the template's
-			 *     when a rule is created from it for a component of this model, or for
-			 *     one last serviced with this product.
+			 * @description The maker's service intervals. In rules and templates they take the
+			 *     place of the general manufacturer's guidance for a component of this
+			 *     model, or for one last serviced with this product.
 			 */
 			service_intervals: components['schemas']['ServiceInterval'][];
 		};
@@ -1742,6 +1743,7 @@ export interface components {
 			interval_moving_time?: number | null;
 			/** Format: int32 */
 			interval_days?: number | null;
+			interval_source?: components['schemas']['IntervalSource'] | null;
 			/** @description Send a reminder when due. Default `true`. */
 			notify?: boolean | null;
 			starts_at?: components['schemas']['Timestamp'] | null;
@@ -2161,6 +2163,51 @@ export interface components {
 		 * @enum {string}
 		 */
 		Interval: 'distance' | 'moving_time' | 'days';
+		/** @description An interval a rule can use. */
+		IntervalOption: {
+			source: components['schemas']['IntervalSource'];
+			/**
+			 * @description Whose guidance it is, only with source `manufacturer`.
+			 * @example Silca
+			 */
+			maker?: string | null;
+			/**
+			 * Format: int64
+			 * @description Metres.
+			 */
+			interval_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds.
+			 */
+			interval_moving_time?: number | null;
+			/** Format: int32 */
+			interval_days?: number | null;
+			/**
+			 * @description The maker's guidance, or what our recommendation is based on; `null`
+			 *     for the user's own.
+			 */
+			source_url?: string | null;
+			/**
+			 * @description The form of the product the interval is for, a subtype of the catalog:
+			 *     a drip wax lasts far shorter than a hot wax. `null` if it does not
+			 *     depend on it, or no product was named at the latest service.
+			 * @example drip_wax
+			 */
+			product_subtype?: string | null;
+			/**
+			 * Format: uuid
+			 * @description The catalog entry the maker's interval belongs to: the product of the
+			 *     component's latest service of this kind (e.g. the drip wax used) or
+			 *     else its own model. `null` for general guidance.
+			 */
+			based_on?: string | null;
+		};
+		/**
+		 * @description Where a rule's interval comes from.
+		 * @enum {string}
+		 */
+		IntervalSource: 'manufacturer' | 'partcycle' | 'own';
 		/** @description Whether a kind goes out on each channel. */
 		KindChannels: {
 			email: boolean;
@@ -2603,9 +2650,9 @@ export interface components {
 				 */
 				interfaces: components['schemas']['Interface'][];
 				/**
-				 * @description Default service intervals from the maker. They replace the template's
-				 *     when a rule is created from it for a component of this model, or for
-				 *     one last serviced with this product.
+				 * @description The maker's service intervals. In rules and templates they take the
+				 *     place of the general manufacturer's guidance for a component of this
+				 *     model, or for one last serviced with this product.
 				 */
 				service_intervals: components['schemas']['ServiceInterval'][];
 			}[];
@@ -2852,6 +2899,8 @@ export interface components {
 				key: string;
 				component_type: components['schemas']['ComponentType'];
 				kind: components['schemas']['ServiceKind'];
+				/** @description Where the intervals below come from. */
+				interval_source: components['schemas']['IntervalSource'];
 				/**
 				 * Format: int64
 				 * @description Metres.
@@ -2864,16 +2913,16 @@ export interface components {
 				interval_moving_time?: number | null;
 				/** Format: int32 */
 				interval_days?: number | null;
-				/** @description Where the interval comes from, e.g. the maker's service guide. */
-				source_url: string;
+				/** @description The maker's guidance, or what our recommendation is based on. */
+				source_url?: string | null;
 				/**
 				 * Format: uuid
-				 * @description The catalog entry whose maker intervals replace the template's for
-				 *     this component: the product of its latest service of this kind
-				 *     (e.g. the drip wax used) or else the component's own model. Only
-				 *     with `component_id`.
+				 * @description The catalog entry the intervals belong to, only with `component_id`
+				 *     (see `based_on` of the options).
 				 */
 				based_on?: string | null;
+				/** @description All intervals on offer, manufacturer first. */
+				options: components['schemas']['IntervalOption'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -2911,6 +2960,8 @@ export interface components {
 				component_id: string;
 				/** @description The service kind that resets it. */
 				kind: components['schemas']['ServiceKind'];
+				/** @description Where the active intervals below come from. */
+				interval_source: components['schemas']['IntervalSource'];
 				/**
 				 * Format: int64
 				 * @description Metres.
@@ -2924,6 +2975,13 @@ export interface components {
 				interval_moving_time?: number | null;
 				/** Format: int32 */
 				interval_days?: number | null;
+				/**
+				 * @description The intervals the rule can use: the manufacturer's, PartCycle's and
+				 *     the user's own, where there are any. Those of the first two are as of
+				 *     now. The rule keeps the values it was given: where they differ from
+				 *     its source's option, there is newer guidance to offer.
+				 */
+				options: components['schemas']['IntervalOption'][];
 				/** @description Send a reminder when it is due. */
 				notify: boolean;
 				/** @description Counting starts here until the first service of this kind. */
@@ -3165,7 +3223,10 @@ export interface components {
 			progress: number;
 			due: boolean;
 		};
-		/** @description A suggested rule for a component type, from maker guidance. */
+		/**
+		 * @description A suggested rule for a component type. Its intervals are those a new rule
+		 *     starts with, one of `options`.
+		 */
 		RuleTemplate: {
 			/**
 			 * @description Pass as `template` when creating a rule.
@@ -3174,6 +3235,8 @@ export interface components {
 			key: string;
 			component_type: components['schemas']['ComponentType'];
 			kind: components['schemas']['ServiceKind'];
+			/** @description Where the intervals below come from. */
+			interval_source: components['schemas']['IntervalSource'];
 			/**
 			 * Format: int64
 			 * @description Metres.
@@ -3186,16 +3249,16 @@ export interface components {
 			interval_moving_time?: number | null;
 			/** Format: int32 */
 			interval_days?: number | null;
-			/** @description Where the interval comes from, e.g. the maker's service guide. */
-			source_url: string;
+			/** @description The maker's guidance, or what our recommendation is based on. */
+			source_url?: string | null;
 			/**
 			 * Format: uuid
-			 * @description The catalog entry whose maker intervals replace the template's for
-			 *     this component: the product of its latest service of this kind
-			 *     (e.g. the drip wax used) or else the component's own model. Only
-			 *     with `component_id`.
+			 * @description The catalog entry the intervals belong to, only with `component_id`
+			 *     (see `based_on` of the options).
 			 */
 			based_on?: string | null;
+			/** @description All intervals on offer, manufacturer first. */
+			options: components['schemas']['IntervalOption'][];
 		};
 		/** @description Maintenance done on a component. */
 		Service: {
@@ -3285,6 +3348,8 @@ export interface components {
 			component_id: string;
 			/** @description The service kind that resets it. */
 			kind: components['schemas']['ServiceKind'];
+			/** @description Where the active intervals below come from. */
+			interval_source: components['schemas']['IntervalSource'];
 			/**
 			 * Format: int64
 			 * @description Metres.
@@ -3298,6 +3363,13 @@ export interface components {
 			interval_moving_time?: number | null;
 			/** Format: int32 */
 			interval_days?: number | null;
+			/**
+			 * @description The intervals the rule can use: the manufacturer's, PartCycle's and
+			 *     the user's own, where there are any. Those of the first two are as of
+			 *     now. The rule keeps the values it was given: where they differ from
+			 *     its source's option, there is newer guidance to offer.
+			 */
+			options: components['schemas']['IntervalOption'][];
 			/** @description Send a reminder when it is due. */
 			notify: boolean;
 			/** @description Counting starts here until the first service of this kind. */
@@ -3607,9 +3679,11 @@ export interface components {
 		};
 		UpdateRule: {
 			kind?: components['schemas']['ServiceKind'] | null;
+			interval_source?: components['schemas']['IntervalSource'] | null;
 			/**
 			 * Format: int64
-			 * @description `null` removes the interval; at least one must remain.
+			 * @description Changing an interval makes the rule's intervals the user's own.
+			 *     `null` removes the interval; at least one must remain.
 			 */
 			interval_distance?: number | null;
 			/** Format: int32 */
@@ -6744,7 +6818,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork) */
+			/** @description Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `source_without_interval` (the source has none for this kind and part), `intervals_not_own` (intervals sent with another source than `own`), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6914,7 +6988,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `kind_not_allowed`, `no_interval`, `invalid_interval` or `unit_interval_missing` */
+			/** @description `kind_not_allowed`, `no_interval`, `invalid_interval`, `unit_interval_missing`, `source_without_interval` or `intervals_not_own` */
 			422: {
 				headers: {
 					[name: string]: unknown;

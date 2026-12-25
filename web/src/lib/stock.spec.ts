@@ -49,6 +49,8 @@ const waxDue: Schemas['ServiceRule'] = {
 	id: 'r1',
 	component_id: 'Old chain',
 	kind: 'wax',
+	interval_source: 'own',
+	options: [],
 	interval_distance: 500_000,
 	notify: true,
 	deferral: 'allowed',
