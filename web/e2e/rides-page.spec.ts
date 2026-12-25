@@ -79,6 +79,70 @@ test('moves a ride to another bike and deletes it', async ({ page, user, isMobil
 	await expect.poll(async () => ok(await user.api.GET('/v1/activities')).items.length).toBe(0);
 });
 
+test('keeps the list right after "Load more"', async ({ page, user, isMobile }) => {
+	const { bike } = await bikeWithChain(user.api);
+	// Two more than fit on a page. "Ride 1" is the latest.
+	await importRides(
+		user.api,
+		Array.from({ length: 52 }, (_, i) => ({
+			name: `Ride ${String(i + 1)}`,
+			start: hoursAgo(i + 2),
+			minutes: 1,
+			kmh: 24
+		}))
+	);
+	const ride = (n: number) =>
+		page.getByRole(isMobile ? 'link' : 'row', { name: new RegExp(`Ride ${String(n)}\\b`) });
+	const more = page.getByRole('button', { name: 'Load more' });
+
+	await page.goto('/rides');
+	await expect(ride(50)).toHaveCount(1);
+	await expect(ride(51)).toHaveCount(0);
+	await more.click();
+	await expect(ride(52)).toHaveCount(1);
+	await expect(more).toHaveCount(0);
+
+	if (!isMobile) {
+		// The first page loads again without the deleted ride and gets Ride 51.
+		await ride(3).click();
+		await page.getByRole('complementary').getByRole('button', { name: 'Delete ride' }).click();
+		await expect(page.getByText('Deleted Ride 3')).toBeVisible();
+		await expect(page.getByText('Deleted Ride 3')).toBeHidden({ timeout: 10_000 });
+		await expect
+			.poll(
+				async () =>
+					ok(
+						await user.api.GET('/v1/activities', {
+							params: { query: { limit: 100 } }
+						})
+					).items.length
+			)
+			.toBe(51);
+		await expect(ride(3)).toHaveCount(0);
+		await expect(ride(51)).toHaveCount(1);
+		await expect(ride(52)).toHaveCount(1);
+	}
+
+	// An answer that comes after the filter changed is not for this list.
+	await page.reload();
+	let release = (): void => undefined;
+	const held = new Promise<void>((done) => (release = done));
+	await page.route('**/v1/activities?*cursor=*', async (route) => {
+		await held;
+		await route.continue();
+	});
+	await more.click();
+	await page.getByRole('radio', { name: 'No bike' }).click();
+	await expect(page.getByText('No rides here.')).toBeVisible();
+	const late = page.waitForResponse('**/v1/activities?*cursor=*');
+	release();
+	await (await late).finished();
+	await expect(page.getByText('No rides here.')).toBeVisible();
+	await expect(ride(52)).toHaveCount(0);
+	await page.getByRole('radio', { name: bike.name }).click();
+	await expect(ride(1)).toHaveCount(1);
+});
+
 test('shows what a ride did to the parts', async ({ page, user }) => {
 	const { bike, chain, builtAt } = await bikeWithChain(user.api);
 	ok(
