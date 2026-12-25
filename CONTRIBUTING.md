@@ -18,11 +18,14 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Before a pull request can be merged, every author of its commits signs the
 [Contributor License Agreement](CLA.md) once. On your first pull request a bot
-posts a link; sign in there with your GitHub account and agree to the text.
+posts a link; sign in there with your GitHub account and agree to the text. The
+bot is [cla-assistant.io](https://cla-assistant.io), a service hosted by SAP,
+which stores your GitHub account and when you signed which version.
 
-Why a CLA: PartCycle is licensed under the AGPL, and some hosted features may
-be offered under other terms. The CLA lets the maintainer do that while
-promising that your contribution stays available as open source.
+Why a CLA: PartCycle is licensed under the AGPL. The CLA lets the maintainer
+also use contributions under other terms, for example in paid features that fund
+the project, and promises that your contribution stays available as open source.
+You keep your copyright.
 
 ## Development setup
 
@@ -38,7 +41,8 @@ Changes to the API follow [docs/api.md](docs/api.md).
   not "Added GPX import" or "GPX import". Pull requests are squash-merged, so
   the title becomes the commit message on `main`.
 - Describe what changes and why. Link the issue it closes (`Closes #12`).
-- CI must be green. Locally, the same checks are:
+- CI must be green. These commands cover most of it locally; the server tests
+  need a database, see [Server tests](#server-tests):
 
   ```sh
   cd server
@@ -54,7 +58,7 @@ Changes to the API follow [docs/api.md](docs/api.md).
   `UPDATE_OPENAPI=1 cargo test --test openapi` in `server/` (a test fails when
   it is out of date), then run `pnpm api:types` in `web/`.
 - New behaviour needs tests. Database code is tested against a real
-  PostgreSQL with `#[sqlx::test]`, not mocks.
+  PostgreSQL, not mocks.
 
 ## Server tests
 
@@ -105,6 +109,5 @@ X25519MLKEM768 first; CI fails if `ring` comes back into the build.
 
 ## License
 
-By contributing you agree that your contribution is licensed as described in
-the [CLA](CLA.md), and the project as a whole is licensed under
-[AGPL-3.0-only](LICENSE).
+PartCycle is licensed under [AGPL-3.0-only](LICENSE). The rights you grant for
+your contributions are described in the [CLA](CLA.md).

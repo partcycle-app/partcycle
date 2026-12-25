@@ -8,6 +8,6 @@
 
 ## Checklist
 
-- [ ] The checks in CONTRIBUTING.md pass locally (or the change is docs only)
+- [ ] The checks in [CONTRIBUTING.md](https://github.com/partcycle-app/partcycle/blob/main/CONTRIBUTING.md#pull-requests) pass locally (or the change is docs only)
 - [ ] API changes follow `docs/api.md`; `docs/openapi.json` and the web types are regenerated
 - [ ] New migrations only, and they keep the version that is online working

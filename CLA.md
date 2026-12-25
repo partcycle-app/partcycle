@@ -2,110 +2,125 @@
 
 Version 1.0
 
-Thank you for your interest in contributing to PartCycle (the "Project"). This
-Contributor License Agreement (the "Agreement") documents the rights you grant
-for your contributions. It does not change your rights to use your own
-contributions for any other purpose.
+Thank you for contributing to PartCycle. This Contributor License Agreement (the
+"Agreement") sets out which rights you grant for your contributions. You keep
+your copyright, and you stay free to use your own contributions for any other
+purpose.
 
-The Project is maintained by Markus Wiegand. In this Agreement, "Maintainer"
-means Markus Wiegand and any legal successor or assignee to whom the rights in
-the Project are transferred, including a company founded or controlled by Markus
-Wiegand.
+In short, and without replacing the terms below: PartCycle may use your
+contribution under any license, including in paid, closed-source products. In
+return, your contribution also stays available under an open-source license.
 
 You accept this Agreement electronically, by signing in with your GitHub
-account and agreeing to it in the CLA tool linked from your pull request. Please
-read it carefully first.
+account and agreeing to it in the CLA tool linked from your pull request.
 
 ## 1. Definitions
 
-**"You"** means the individual who submits a Contribution. If you submit a
-Contribution on behalf of an employer or another legal entity, read section 5.
+**"Project"** means the open-source software PartCycle, developed at
+<https://github.com/partcycle-app/partcycle>, including under a later name or at
+a later address.
 
-**"Contribution"** means any work of authorship, including code, documentation,
-designs, translations, data and other material, that You intentionally submit
-to the Project, for example through a pull request, a patch, an issue or a
-comment, and that is meant for inclusion in the Project. Material that You
-clearly mark as "Not a Contribution" when submitting it is excluded.
+**"Maintainer"** means Markus Wiegand (GitHub account
+[@morphy2k](https://github.com/morphy2k)) and anyone to whom the rights in the
+Project are later transferred, for example a company founded to run it.
 
-**"Submit"** means any form of electronic or written communication sent to the
-Maintainer or the Project, including through the Project's repositories,
-issue trackers and mailing lists.
+**"You"** means the individual who accepts this Agreement.
+
+**"Contribution"** means any work, including code, documentation, designs,
+translations and data, that You intentionally submit for inclusion in the
+Project, for example in a pull request, a patch, an issue or a comment. Anything
+You clearly mark as "Not a Contribution" is excluded.
 
 ## 2. Copyright license
 
-You grant the Maintainer a perpetual, worldwide, non-exclusive, royalty-free,
-irrevocable license, unlimited in content, time and place, to use Your
-Contributions in all known and unknown types of use. This includes the right to
-reproduce, modify, prepare derivative works of, publicly display, publicly
-perform, make available, distribute and sublicense Your Contributions and such
-derivative works.
+You grant the Maintainer a non-exclusive, worldwide, perpetual, irrevocable,
+royalty-free, transferable and sublicensable license to use Your Contributions
+in every way, alone or as part of other works. This includes the right to
+reproduce, modify, distribute, publicly perform and display them, make them
+available to the public, and run them as a service. It covers copyright, related
+rights and database rights.
 
-In particular, the Maintainer may license Your Contributions, alone or as part
-of the Project, under the GNU Affero General Public License and under any other
-license terms, including proprietary or commercial terms. The Maintainer may
-transfer this license and grant sublicenses at any level.
+The Maintainer may license Your Contributions to others, in original or modified
+form, under any terms. This includes the GNU Affero General Public License,
+other open-source licenses, and proprietary or commercial licenses. The
+Maintainer may also transfer this license and allow others to do the same,
+without asking You again.
 
-You keep the copyright in Your Contributions. To the extent permitted by
-applicable law, You agree not to assert moral rights in Your Contributions
-against the Maintainer or anyone who receives the Contributions from the
-Maintainer, and You waive any right to be named as author beyond the
-attribution kept in the Project's version history.
+The license covers all types of use known when You submit the Contribution and,
+as far as the law allows, types of use that become known later.
+
+You receive no payment for this license. You agree that Your authorship is
+sufficiently credited in the Project's version history. Moral rights that cannot
+be waived under applicable law remain unaffected.
 
 ## 3. Patent license
 
-You grant the Maintainer and every recipient of software distributed by the
-Maintainer a perpetual, worldwide, non-exclusive, royalty-free, irrevocable
-patent license to make, have made, use, offer to sell, sell, import and
-otherwise transfer Your Contributions, alone or in combination with the
-Project. This license covers only those patent claims licensable by You that
-are necessarily infringed by Your Contribution alone or by its combination with
-the Project as it stood when You submitted it.
+You grant the Maintainer, and everyone who receives Your Contributions directly
+or indirectly from the Maintainer, a non-exclusive, worldwide, perpetual,
+irrevocable, royalty-free patent license to make, have made, use, offer to sell,
+sell, import and otherwise transfer Your Contributions and the Project. It covers
+only patent claims that You can license and that are necessarily infringed by
+Your Contribution alone, or by combining Your Contribution with the Project as it
+was when You submitted it.
 
-If any entity starts patent litigation against You or any other entity,
-alleging that Your Contribution or the Project infringes a patent, the patent
-licenses You granted to that entity under this Agreement end on the date the
-litigation is filed.
+If someone starts patent litigation claiming that Your Contribution, or the
+Project You contributed to, infringes a patent, the patent licenses You granted
+to them under this Agreement end on the date the litigation is filed.
 
 ## 4. Commitment to open source
 
-The Maintainer agrees that each Contribution that the Maintainer includes in
-the Project will also stay available under the GNU Affero General Public
-License, version 3, or another license approved by the Open Source Initiative,
-for as long as the Maintainer distributes it.
+If the Maintainer distributes Your Contribution or offers it to others as part of
+a service, the Maintainer will also make that Contribution, in the form in which
+it was included in the Project, available to the public under the GNU Affero
+General Public License version 3 or another license approved by the Open Source
+Initiative. This commitment also binds anyone to whom the Maintainer transfers
+the rights in the Project. It does not cover other parts of the Maintainer's
+products.
 
-## 5. Your representations
+## 5. Your confirmations
 
-You represent that:
+For each Contribution, You confirm that:
 
-1. Each Contribution is Your original creation, or You have the right to
-   submit it under this Agreement. If a Contribution contains third-party
-   material, You identify it and its license when You submit it.
-2. You are legally entitled to grant the rights in this Agreement.
-3. If Your employer or another entity has rights in Your Contributions (for
-   example because You made them as part of Your job), that entity has
-   permitted You to submit them under this Agreement, or has waived its rights
-   in them.
-4. To Your knowledge, Your Contributions do not violate the rights of any third
-   party.
+1. You created it Yourself, or You have the right to submit it under this
+   Agreement. You name any third-party material in it, and that material's
+   license, when You submit it.
+2. You are legally able to grant the rights in this Agreement.
+3. If Your employer or someone else has rights in it, for example because You
+   created it as part of Your job, they have allowed You to submit it under this
+   Agreement.
+4. As far as You know, it does not violate anyone else's rights.
 
-You agree to tell the Maintainer if You learn that any of these
-representations is no longer accurate.
+Please tell the Maintainer if You learn that one of these points was not or is no
+longer correct.
 
 ## 6. No obligation, no warranty
 
-The Maintainer is not obliged to use, include or keep any Contribution.
+The Maintainer does not have to use or keep any Contribution. You do not have to
+provide support.
 
-Except as required by applicable law or stated in section 5, You provide Your
-Contributions "as is", without warranties or conditions of any kind. Nothing in
-this Agreement limits liability for intent or gross negligence, or for injury
-to life, body or health.
+Apart from Your confirmations in section 5, You provide Your Contributions as
+they are, without any warranty. You are liable only for intent and gross
+negligence. This does not limit liability that cannot be limited by law.
 
-## 7. General
+## 7. Scope and duration
+
+This Agreement applies to every Contribution You submit after accepting it, and
+to those You submitted before. The rights are granted separately for each
+Contribution when You submit it, and for earlier Contributions when You accept
+this Agreement.
+
+You can end this Agreement for future Contributions at any time by telling the
+Maintainer in text form, for example by email. The rights already granted for
+earlier Contributions, and the commitment in section 4, stay in effect.
+
+Changes to this Agreement apply to You only if You accept the new version.
+
+## 8. Governing law
 
 This Agreement is governed by the laws of the Federal Republic of Germany,
-excluding the UN Convention on Contracts for the International Sale of Goods.
-If any provision is invalid, the remaining provisions stay in effect, and the
-invalid provision is replaced by a valid one that comes closest to its purpose.
+excluding the UN Convention on Contracts for the International Sale of Goods. If
+You are a consumer, this does not take away the protection of mandatory
+provisions of the law of the country where You live.
 
-This Agreement covers every Contribution You submit to the Project, before and
-after You accept it, unless You and the Maintainer agree otherwise in writing.
+If a provision of this Agreement is invalid, the other provisions stay in effect,
+and the law applies in place of the invalid provision.

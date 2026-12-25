@@ -29,8 +29,10 @@ There is no bug bounty.
 ## Supported versions
 
 PartCycle is in alpha. Only the latest release and the latest commit on `main`
-get security fixes. The hosted version at <https://app.partcycle.app> always
-runs the latest release.
+get security fixes; there are no backports.
 
-Testing the hosted version is fine as long as you use only your own account and
-don't degrade the service for others.
+## Testing
+
+Please test on an installation of your own; the [README](README.md#development)
+explains how to start one. On the hosted version at <https://app.partcycle.app>,
+use only your own account, and don't run load tests or automated scans.
