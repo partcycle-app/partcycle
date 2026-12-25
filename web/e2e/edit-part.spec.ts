@@ -90,3 +90,44 @@ test('sets when a part was last serviced, for its reminders', async ({ page, use
 	).items;
 	expect(services).toHaveLength(1);
 });
+
+test('moves the parts that came with a wheel along', async ({ page, user }) => {
+	const bike = ok(await user.api.POST('/v1/bikes', { body: { name: 'Grinder' } }));
+	const add = async (type: 'rear_wheel' | 'tire' | 'cassette', parent: string, days: number) =>
+		ok(
+			await user.api.POST('/v1/components', {
+				body: {
+					name: type,
+					type,
+					mount: {
+						parent_id: parent,
+						slot: type,
+						mounted_at:
+							hoursAgo(24 * days)
+								.toISOString()
+								.slice(0, 10) + 'T00:00:00Z'
+					}
+				}
+			})
+		);
+	const wheel = await add('rear_wheel', bike.id, 10);
+	const tire = await add('tire', wheel.id, 10);
+	const cassette = await add('cassette', wheel.id, 5);
+
+	await page.goto(`/parts/${tire.id}/edit`);
+	await expect(page.getByLabel('Mounted on')).toBeVisible();
+	await expect(page.getByText('Parts that came with it')).toHaveCount(0);
+
+	await page.goto(`/parts/${wheel.id}/edit`);
+	const sheet = page.getByRole('dialog', { name: /^Edit/ });
+	await expect(sheet).toContainText('Parts that came with it get the same day.');
+	const day = dayInput(hoursAgo(24 * 40));
+	await sheet.getByLabel('Mounted on').fill(day);
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('rear_wheel saved')).toBeVisible();
+
+	const mounted = async (id: string) =>
+		ok(await user.api.GET('/v1/components/{id}', { params: { path: { id } } })).mount?.mounted_at;
+	expect(dayInput(new Date((await mounted(tire.id)) ?? ''))).toBe(day);
+	expect(await mounted(cassette.id)).toBe(cassette.mount?.mounted_at);
+});

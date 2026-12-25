@@ -12655,6 +12655,10 @@
           "move_replaced": {
             "type": "boolean",
             "description": "For a corrected `mounted_at`: the part this one replaced (same place,\noff at the moment this one went on) also comes off at the new time."
+          },
+          "move_parts": {
+            "type": "boolean",
+            "description": "For a corrected `mounted_at`: the parts on this one that went on at the\nsame moment (they came with it, e.g. the tyre with the wheel) move to\nthe new time too. Those that were elsewhere then stay as they are."
           }
         }
       },

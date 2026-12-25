@@ -964,3 +964,77 @@ async fn correcting_a_swap_moves_the_replaced_part_along(db: PgPool) {
         .await;
     assert_eq!(after.code(), "component_retired");
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn correcting_a_wheel_moves_what_came_with_it(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let march = "2027-03-01T00:00:00Z";
+    let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
+    let add = async |kind: &str, parent: &str, slot: &str, at: &str| {
+        let part = client
+            .create(
+                "/v1/components",
+                json!({ "type": kind, "name": slot, "mount": { "parent_id": parent, "slot": slot,
+                        "mounted_at": at } }),
+            )
+            .await;
+        id(&part)
+    };
+    let fork = add("fork", &bike, "fork", march).await;
+    let wheel = add("front_wheel", &fork, "front_wheel", march).await;
+    let tire = add("tire", &wheel, "tire", march).await;
+    // Newer than the wheel, so it has a day of its own.
+    let rotor = add("rotor", &wheel, "rotor", "2027-04-01T00:00:00Z").await;
+    // On another wheel until it came to this one.
+    let spare = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "front_wheel", "name": "Spare" }),
+        )
+        .await);
+    let bearing = add("bearing", &spare, "bearing_left", "2027-01-01T00:00:00Z").await;
+    for (action, body) in [
+        ("unmount", json!({ "at": march })),
+        (
+            "mount",
+            json!({ "parent_id": wheel, "slot": "bearing_left", "at": march }),
+        ),
+    ] {
+        let reply = client
+            .post(&format!("/v1/components/{bearing}/{action}"), body)
+            .await;
+        assert!(reply.status.is_success(), "{:?}", reply.body);
+    }
+
+    let mounted = async |part: &str| {
+        client.get(&format!("/v1/components/{part}")).await.body["mount"].clone()
+    };
+    let path = format!(
+        "/v1/mounts/{}",
+        mounted(&fork).await["id"].as_str().unwrap()
+    );
+    let february = "2027-02-01T00:00:00Z";
+    let correct = async |body: Value| {
+        let reply = client.patch(&path, body).await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    };
+
+    // Only on request.
+    correct(json!({ "mounted_at": february })).await;
+    assert_eq!(mounted(&wheel).await["mounted_at"], march);
+    correct(json!({ "mounted_at": march })).await;
+
+    correct(json!({ "mounted_at": february, "move_parts": true })).await;
+    for part in [&fork, &wheel, &tire] {
+        assert_eq!(mounted(part).await["mounted_at"], february);
+    }
+    assert_eq!(mounted(&bearing).await["mounted_at"], march);
+    assert_eq!(mounted(&rotor).await["mounted_at"], "2027-04-01T00:00:00Z");
+
+    // Later works the same way.
+    let may = "2027-05-01T00:00:00Z";
+    correct(json!({ "mounted_at": may, "move_parts": true })).await;
+    for part in [&fork, &wheel, &tire] {
+        assert_eq!(mounted(part).await["mounted_at"], may);
+    }
+}

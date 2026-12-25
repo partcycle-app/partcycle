@@ -355,6 +355,41 @@ async fn end_at(
     Ok(())
 }
 
+/// Moves the start of the mounts on `part`, at any depth, that began with its
+/// own at `was`: they came with it. A part stays as it is if it came off by
+/// `at`, or if it or its place was taken in between.
+pub async fn move_parts(
+    db: &mut PgConnection,
+    part: Uuid,
+    was: OffsetDateTime,
+    at: OffsetDateTime,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "WITH RECURSIVE along (id, child_id) AS (
+             SELECT NULL::uuid, $1::uuid
+           UNION
+             SELECT m.id, m.child_id
+             FROM along a JOIN mount m ON m.parent_id = a.child_id
+             WHERE m.mounted_at = $2
+               AND (m.unmounted_at IS NULL OR m.unmounted_at > $3)
+               AND NOT EXISTS (
+                   SELECT 1 FROM mount o
+                   WHERE o.id <> m.id
+                     AND (o.child_id = m.child_id
+                          OR (o.parent_id = m.parent_id AND o.slot = m.slot))
+                     AND o.mounted_at < $2 AND COALESCE(o.unmounted_at, 'infinity') > $3)
+         )
+         UPDATE mount SET mounted_at = $3 FROM along WHERE mount.id = along.id",
+    )
+    .bind(part)
+    .bind(was)
+    .bind(at)
+    .execute(db)
+    .await
+    .map_err(mount_error)?;
+    Ok(())
+}
+
 /// Deletes a mount of the user; `404` if there is none.
 pub async fn delete(db: impl PgExecutor<'_>, user_id: Uuid, id: Uuid) -> Result<(), ApiError> {
     let deleted = sqlx::query("DELETE FROM mount WHERE id = $1 AND user_id = $2")
