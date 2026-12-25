@@ -1,0 +1,13 @@
+---
+source: crates/api/tests/emails.rs
+expression: "format!(\"Subject: {}\\n\\n{}\", email.subject, email.text)"
+---
+Subject: PartCycle login code: 123456
+
+Your login code
+
+123456
+
+It is valid for 10 minutes.
+
+If you did not try to log in, you can ignore this email.

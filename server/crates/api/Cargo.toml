@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+askama.workspace = true
 chacha20poly1305.workspace = true
 axum.workspace = true
 domain.workspace = true
@@ -35,6 +36,7 @@ webpki-roots.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
+insta.workspace = true
 zip.workspace = true
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

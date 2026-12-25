@@ -2,54 +2,57 @@
 
 use time::macros::format_description;
 
-use super::{Mail, km, miles, one_line};
+use super::{Links, first_and_more, km, miles, parts_path, place};
 use crate::{
     PRODUCT_NAME,
     auth::UnitSystem,
+    mail::{Block, Item, Message},
     notifications::{ServiceDue, service_due::DueItem},
 };
 
-/// The email, distances in `units`; `snooze` is the link to be reminded
-/// later, if there is one.
-pub(super) fn mail(due: &ServiceDue, units: UnitSystem, snooze: Option<&str>) -> Mail {
+/// The email, distances in `units`.
+pub(super) fn message(due: &ServiceDue, units: UnitSystem, links: &Links) -> Message {
     let items = &due.items;
-    let subject = match items.as_slice() {
-        [one] => one_line(&format!(
-            "Maintenance due: {} ({})",
-            label(one),
-            one.component
-        )),
-        many => format!("{} maintenance tasks due", many.len()),
+    let (subject, heading) = match items.as_slice() {
+        [one] => (
+            format!("Maintenance due: {} ({})", label(one), one.component),
+            "Maintenance due".to_owned(),
+        ),
+        many => {
+            let heading = format!("{} maintenance tasks due", many.len());
+            (heading.clone(), heading)
+        }
     };
-    let mut body = String::from("Hi,\n\n");
-    body.push_str(if items.len() == 1 {
-        "this maintenance is due:\n\n"
-    } else {
-        "these maintenance tasks are due:\n\n"
+    let preheader = items.first().map(|item| {
+        let place = place(&item.component, item.bike.as_deref());
+        let first = format!("{place}: {}, {}", label(item), details(item, units));
+        first_and_more(first, items.len())
     });
-    for item in items {
-        let place = match &item.bike {
-            Some(bike) => format!("{} on {}", item.component, bike),
-            None => item.component.clone(),
-        };
-        body.push_str(&format!(
-            "- {}: {}\n  {}\n",
-            one_line(&place),
-            label(item),
-            details(item, units)
-        ));
+    let rows = items.iter().map(|item| Item {
+        title: place(&item.component, item.bike.as_deref()),
+        what: Some(label(item)),
+        detail: details(item, units),
+        link: links.part(item.component_id, item.bike.as_deref()),
+    });
+    let path = parts_path(
+        items
+            .iter()
+            .map(|item| (item.component_id, item.bike.as_deref())),
+    );
+    Message {
+        subject,
+        preheader: preheader.unwrap_or_default(),
+        heading,
+        blocks: vec![
+            Block::Items(rows.collect()),
+            links.buttons(&format!("Open {PRODUCT_NAME}"), &path),
+            Block::Note(format!(
+                "Log the service in {PRODUCT_NAME} to reset the reminder. If you \
+                 checked the part and it is still fine, push it back there instead."
+            )),
+        ],
+        footer: Some(links.footer("You get this email because reminders for due services are on.")),
     }
-    if let Some(link) = snooze {
-        body.push_str(&format!("\nNot now? Remind me later:\n{link}\n"));
-    }
-    body.push_str(&format!(
-        "\nRecord the service in {PRODUCT_NAME} to reset the reminder. \
-         You will not get another one for it until then. \
-         If you checked the part and it is still fine, push the rule back there instead.\n\
-         To stop these emails for a rule, turn off its reminder in {PRODUCT_NAME}; \
-         for all maintenance emails, change your notification settings.\n"
-    ));
-    Mail { subject, body }
 }
 
 fn label(item: &DueItem) -> String {
@@ -96,7 +99,7 @@ mod tests {
         DueItem {
             rule_id: Uuid::nil(),
             component_id: Uuid::nil(),
-            component: "Front\ntyre".into(),
+            component: "Front tyre".into(),
             bike: Some("Gravel".into()),
             kind: ServiceKind::SealantRefresh,
             counted_from: datetime!(2027-03-01 10:00 UTC).into(),
@@ -129,34 +132,5 @@ mod tests {
         assert_eq!(miles(1_609), 1);
         assert_eq!(miles(1_609_344), 1_000);
         assert_eq!(miles(500_000), 311);
-    }
-
-    #[test]
-    fn one_item_names_it_in_the_subject() {
-        let one = mail(
-            &ServiceDue {
-                items: vec![item()],
-            },
-            UnitSystem::Metric,
-            None,
-        );
-        assert_eq!(one.subject, "Maintenance due: sealant refresh (Front tyre)");
-        assert!(
-            one.body
-                .contains("- Front tyre on Gravel: sealant refresh\n  520 of 500 km")
-        );
-
-        assert!(!one.body.contains("Remind me later"));
-        let two = mail(
-            &ServiceDue {
-                items: vec![item(), item()],
-            },
-            UnitSystem::Metric,
-            Some("https://app.example/notifications/1/snooze?token=t"),
-        );
-        assert_eq!(two.subject, "2 maintenance tasks due");
-        assert!(two.body.contains(
-            "Not now? Remind me later:\nhttps://app.example/notifications/1/snooze?token=t\n"
-        ));
     }
 }

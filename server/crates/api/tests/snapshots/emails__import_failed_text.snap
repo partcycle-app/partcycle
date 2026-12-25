@@ -1,0 +1,17 @@
+---
+source: crates/api/tests/emails.rs
+expression: "format!(\"Subject: {}\\n\\n{}\", email.subject, email.text)"
+---
+Subject: Your Strava export could not be read
+
+Your Strava export could not be read
+
+It is not a ZIP archive.
+
+Upload it again:
+https://app.example/rides/import
+
+Nothing was imported. You can upload it again in PartCycle.
+
+You get this email because news about imports is on.
+Notification settings: https://app.example/more

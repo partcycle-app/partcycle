@@ -1,5 +1,6 @@
-//! The email channel: renders each kind of notification as a plain-text
-//! email of its own (one module per kind) and sends it with the [`Mailer`].
+//! The email channel: words each kind of notification as an email of its own
+//! (one module per kind) and sends it with the [`Mailer`]. The kinds only
+//! say what is in the email; [`crate::mail`] lays it out.
 
 mod activity_conflicts;
 mod import_finished;
@@ -12,7 +13,10 @@ use super::{
     content::{Channel, Notification},
     transport::{Actions, Recipient, Transport},
 };
-use crate::mail::{Email, Mailer};
+use crate::{
+    PRODUCT_NAME,
+    mail::{Block, Button, Email, Footer, Mailer, one_line},
+};
 
 /// Sends notifications as email.
 #[derive(Clone)]
@@ -38,18 +42,99 @@ impl EmailTransport {
         self
     }
 
-    /// The web app page that lets the user pick when to be reminded again.
-    fn snooze_link(&self, id: Uuid, actions: &Actions) -> Option<String> {
-        let web = self.web_url.as_deref()?;
-        let token = actions.snooze_token.as_deref()?;
-        Some(format!("{web}/notifications/{id}/snooze?token={token}"))
+    fn links(&self, id: Uuid, actions: &Actions) -> Links<'_> {
+        Links {
+            web: self.web_url.as_deref(),
+            snooze: actions
+                .snooze_token
+                .as_deref()
+                .map(|token| format!("/notifications/{id}/snooze?token={token}")),
+        }
     }
 }
 
-/// Subject and plain-text body of a notification email.
-struct Mail {
-    subject: String,
-    body: String,
+/// Where an email can link to; without a web app nowhere.
+struct Links<'a> {
+    /// The web app's address, without a trailing slash.
+    web: Option<&'a str>,
+    /// The page that lets the user pick when to be reminded again, if the
+    /// notification can be put off.
+    snooze: Option<String>,
+}
+
+impl Links<'_> {
+    /// The page at `path` in the web app.
+    fn page(&self, path: &str) -> Option<String> {
+        self.web.map(|web| format!("{web}{path}"))
+    }
+
+    /// The page of a part on `bike`.
+    fn part(&self, id: Uuid, bike: Option<&str>) -> Option<String> {
+        self.page(&part_path(id, bike)?)
+    }
+
+    /// The main action, opening the web app at `path`, and "Remind me later".
+    fn buttons(&self, label: &str, path: &str) -> Block {
+        let button = |label: &str, path: &str| {
+            Some(Button {
+                label: label.to_owned(),
+                url: self.page(path)?,
+            })
+        };
+        let snooze = self
+            .snooze
+            .as_deref()
+            .and_then(|path| button("Remind me later", path));
+        Block::Buttons(button(label, path).into_iter().chain(snooze).collect())
+    }
+
+    /// `why` the user gets the email, and where to turn it off.
+    fn footer(&self, why: &str) -> Footer {
+        let settings = self.page("/more");
+        Footer {
+            reason: match settings {
+                Some(_) => why.to_owned(),
+                None => {
+                    format!(
+                        "{why} You can turn it off in {PRODUCT_NAME}, in your notification settings."
+                    )
+                }
+            },
+            settings,
+        }
+    }
+}
+
+/// Where the web app shows a part on `bike`. What hangs on no bike can be a
+/// bike itself, which has no such page.
+fn part_path(id: Uuid, bike: Option<&str>) -> Option<String> {
+    bike.map(|_| format!("/parts/{id}"))
+}
+
+/// Where to go from an email about `parts`: to the part if it is only one,
+/// else to the garage.
+fn parts_path<'a>(mut parts: impl Iterator<Item = (Uuid, Option<&'a str>)>) -> String {
+    match (parts.next(), parts.next()) {
+        (Some((id, bike)), None) => part_path(id, bike),
+        _ => None,
+    }
+    .unwrap_or_else(|| "/".to_owned())
+}
+
+/// `Front tyre on Gravel`, or only the part if it is on no bike.
+fn place(component: &str, bike: Option<&str>) -> String {
+    one_line(&match bike {
+        Some(bike) => format!("{component} on {bike}"),
+        None => component.to_owned(),
+    })
+}
+
+/// `first`, and how many more there are, for the line next to the subject.
+fn first_and_more(first: String, count: usize) -> String {
+    match count {
+        0 | 1 => first,
+        n => format!("{first}, and {} more", n - 1),
+    }
 }
 
 impl Transport for EmailTransport {
@@ -64,35 +149,26 @@ impl Transport for EmailTransport {
         notification: &Notification,
         actions: &Actions,
     ) -> anyhow::Result<()> {
-        let snooze = self.snooze_link(id, actions);
-        let Mail { subject, body } = match notification {
-            Notification::ServiceDue(due) => {
-                service_due::mail(due, to.unit_system, snooze.as_deref())
-            }
-            Notification::PartWorn(worn) => part_worn::mail(worn, snooze.as_deref()),
+        let links = self.links(id, actions);
+        let message = match notification {
+            Notification::ServiceDue(due) => service_due::message(due, to.unit_system, &links),
+            Notification::PartWorn(worn) => part_worn::message(worn, &links),
             Notification::ActivityConflicts(conflicts) => {
-                activity_conflicts::mail(conflicts, to.unit_system, snooze.as_deref())
+                activity_conflicts::message(conflicts, to.unit_system, &links)
             }
-            Notification::ImportFinished(finished) => import_finished::mail(finished),
+            Notification::ImportFinished(finished) => import_finished::message(finished, &links),
         };
+        // The id makes a stable Message-ID, so a resend after a crash is a
+        // duplicate.
         self.mailer
-            .send(Email {
-                to: to.email.clone(),
-                subject,
-                body,
-                // Stable Message-ID, so a resend after a crash is a duplicate.
-                id: Some(id),
-            })
+            .send(Email::new(
+                to.email.clone(),
+                Some(id),
+                &message,
+                self.web_url.as_deref(),
+            )?)
             .await
     }
-}
-
-/// Text for a header or one line: no line breaks or other control
-/// characters.
-fn one_line(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
 }
 
 /// Metres as whole kilometres, rounded.

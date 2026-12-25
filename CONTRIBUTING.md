@@ -14,6 +14,11 @@ cd server
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
 ```
 
+Emails have snapshots in `server/crates/api/tests/snapshots`, the HTML versions
+as files to open in a browser. After changing one on purpose, accept the new
+snapshots with `cargo insta review` or by running
+`INSTA_UPDATE=always cargo test --test emails`.
+
 ## Database migrations
 
 When the hosted version is updated, the old and the new server use the same

@@ -126,10 +126,10 @@ async fn reminds_once_per_cycle(db: PgPool) {
         assert_eq!(sent[0].subject, "Maintenance due: wax (Chain A)");
         assert!(
             sent[0]
-                .body
+                .text
                 .contains("- Chain A on Gravel: wax\n  520 of 500 km since 1 Mar 2027"),
             "{}",
-            sent[0].body
+            sent[0].text
         );
     }
 
@@ -202,9 +202,9 @@ async fn bundles_per_user_and_skips_muted_and_retired(db: PgPool) {
     let sent = outbox.lock().unwrap();
     let mine = sent.iter().find(|e| e.to == "rider@example.com").unwrap();
     assert_eq!(mine.subject, "2 maintenance tasks due");
-    assert!(mine.body.contains("- Front tyre: sealant refresh"));
-    assert!(mine.body.contains("- Rear tyre: sealant refresh"));
-    assert!(!mine.body.contains("Muted") && !mine.body.contains("Retired"));
+    assert!(mine.text.contains("- Front tyre: sealant refresh"));
+    assert!(mine.text.contains("- Rear tyre: sealant refresh"));
+    assert!(!mine.text.contains("Muted") && !mine.text.contains("Retired"));
     let theirs = sent.iter().find(|e| e.to == "other@example.com").unwrap();
     assert_eq!(theirs.subject, "Maintenance due: sealant refresh (Tyre)");
 }

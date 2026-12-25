@@ -89,7 +89,7 @@ async fn reminded(client: &Client, db: &PgPool) -> (Value, Uuid, String) {
             .await
             .unwrap()
     );
-    let body = outbox.lock().unwrap()[0].body.clone();
+    let body = outbox.lock().unwrap()[0].text.clone();
     let prefix = format!("{WEB_URL}/notifications/{notification}/snooze?token=");
     let start = body.find(&prefix).expect(&body) + prefix.len();
     let token = body[start..].lines().next().unwrap().to_owned();

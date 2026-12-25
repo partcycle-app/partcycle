@@ -1,0 +1,25 @@
+---
+source: crates/api/tests/emails.rs
+expression: "format!(\"Subject: {}\\n\\n{}\", email.subject, email.text)"
+---
+Subject: 2 rides from Intervals.icu need your decision
+
+2 rides need your decision
+
+These rides from Intervals.icu overlap rides you already have.
+
+- Morning ride
+  3 Mar 2027, 14:05 UTC, 42 km
+- Ride
+  3 Mar 2027, 14:05 UTC, 42 km
+
+Decide now:
+https://app.example/rides
+
+Remind me later:
+https://app.example/notifications/00000000-0000-0000-0000-000000000000/snooze?token=token
+
+Keep a ride in PartCycle and it replaces the one it overlaps, or drop it. Until then it counts for no part.
+
+You get this email because reminders for overlapping rides are on.
+Notification settings: https://app.example/more

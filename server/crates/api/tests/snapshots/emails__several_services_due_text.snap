@@ -1,0 +1,25 @@
+---
+source: crates/api/tests/emails.rs
+expression: "format!(\"Subject: {}\\n\\n{}\", email.subject, email.text)"
+---
+Subject: 3 maintenance tasks due
+
+3 maintenance tasks due
+
+- Chain B on Gravel: wax
+  520 of 500 km since 1 Mar 2027
+- Front <tyre> on Gravel: sealant refresh
+  520 of 500 km, 11 of 10 days since 1 Mar 2027
+- Trail bike: check
+  520 of 500 km since 1 Mar 2027
+
+Open PartCycle:
+https://app.example/
+
+Remind me later:
+https://app.example/notifications/00000000-0000-0000-0000-000000000000/snooze?token=token
+
+Log the service in PartCycle to reset the reminder. If you checked the part and it is still fine, push it back there instead.
+
+You get this email because reminders for due services are on.
+Notification settings: https://app.example/more

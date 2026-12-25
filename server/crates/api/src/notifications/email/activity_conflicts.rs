@@ -3,44 +3,65 @@
 use domain::activity::Source;
 use time::macros::format_description;
 
-use super::{Mail, km, miles, one_line};
+use super::{Links, first_and_more, km, miles};
 use crate::{
     PRODUCT_NAME,
     auth::UnitSystem,
+    mail::{Block, Item, Message, one_line},
     notifications::{ActivityConflicts, activity_conflicts::ConflictItem},
 };
 
-/// The email, distances in `units`; `snooze` is the link to be reminded
-/// later, if there is one.
-pub(super) fn mail(conflicts: &ActivityConflicts, units: UnitSystem, snooze: Option<&str>) -> Mail {
+/// The email, distances in `units`.
+pub(super) fn message(conflicts: &ActivityConflicts, units: UnitSystem, links: &Links) -> Message {
     let items = &conflicts.items;
     let from = source(conflicts.source);
-    let subject = match items.len() {
-        1 => format!("A ride from {from} needs your decision"),
-        n => format!("{n} rides from {from} need your decision"),
+    let (subject, heading, intro) = match items.len() {
+        1 => (
+            format!("A ride from {from} needs your decision"),
+            "A ride needs your decision".to_owned(),
+            format!("This ride from {from} overlaps a ride you already have."),
+        ),
+        n => (
+            format!("{n} rides from {from} need your decision"),
+            format!("{n} rides need your decision"),
+            format!("These rides from {from} overlap rides you already have."),
+        ),
     };
-    let mut body = String::from("Hi,\n\n");
-    body.push_str(&if items.len() == 1 {
-        format!("this ride from {from} overlaps a ride you already have:\n\n")
-    } else {
-        format!("these rides from {from} overlap rides you already have:\n\n")
+    let preheader = items.first().map(|item| {
+        let first = format!("{}, {}", title(item), details(item, units));
+        first_and_more(first, items.len())
     });
-    for item in items {
-        body.push_str(&format!("- {}\n", line(item, units)));
+    let rows = items.iter().map(|item| Item {
+        title: title(item),
+        what: None,
+        detail: details(item, units),
+        link: None,
+    });
+    Message {
+        subject,
+        preheader: preheader.unwrap_or_default(),
+        heading,
+        blocks: vec![
+            Block::Text(intro),
+            Block::Items(rows.collect()),
+            links.buttons("Decide now", "/rides"),
+            Block::Note(format!(
+                "Keep a ride in {PRODUCT_NAME} and it replaces the one it overlaps, \
+                 or drop it. Until then it counts for no part."
+            )),
+        ],
+        footer: Some(
+            links.footer("You get this email because reminders for overlapping rides are on."),
+        ),
     }
-    body.push_str(&format!(
-        "\nThey are waiting in {PRODUCT_NAME} under \"To resolve\": keep each one \
-         (it replaces the ride it overlaps) or drop it. Until then, they count \
-         for no part.\n"
-    ));
-    if let Some(link) = snooze {
-        body.push_str(&format!("\nNot now? Remind me later:\n{link}\n"));
-    }
-    Mail { subject, body }
 }
 
-/// E.g. `3 Mar 2027, 14:05 UTC, Morning ride, 42 km`.
-fn line(item: &ConflictItem, units: UnitSystem) -> String {
+fn title(item: &ConflictItem) -> String {
+    one_line(item.name.as_deref().unwrap_or("Ride"))
+}
+
+/// E.g. `3 Mar 2027, 14:05 UTC, 42 km`.
+fn details(item: &ConflictItem, units: UnitSystem) -> String {
     let at = item
         .started_at
         .0
@@ -49,13 +70,9 @@ fn line(item: &ConflictItem, units: UnitSystem) -> String {
             "[day padding:none] [month repr:short] [year], [hour]:[minute] UTC"
         ))
         .unwrap_or_default();
-    let distance = match units {
-        UnitSystem::Metric => format!("{} km", km(item.distance)),
-        UnitSystem::Imperial => format!("{} mi", miles(item.distance)),
-    };
-    match &item.name {
-        Some(name) => format!("{at}, {}, {distance}", one_line(name)),
-        None => format!("{at}, {distance}"),
+    match units {
+        UnitSystem::Metric => format!("{at}, {} km", km(item.distance)),
+        UnitSystem::Imperial => format!("{at}, {} mi", miles(item.distance)),
     }
 }
 
@@ -65,39 +82,5 @@ fn source(source: Source) -> &'static str {
         Source::Strava => "your Strava export",
         Source::Fit | Source::Gpx | Source::Tcx => "your upload",
         Source::Manual => "your entries",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use time::macros::datetime;
-    use uuid::Uuid;
-
-    use super::*;
-
-    #[test]
-    fn lists_each_ride() {
-        let item = ConflictItem {
-            conflict_id: Uuid::nil(),
-            name: Some("Morning\nride".into()),
-            started_at: datetime!(2027-03-03 14:05 UTC).into(),
-            distance: 42_300,
-        };
-        let conflicts = ActivityConflicts {
-            source: Source::Intervals,
-            items: vec![item],
-        };
-        let mail = mail(&conflicts, UnitSystem::Metric, Some("https://x/s"));
-        assert_eq!(
-            mail.subject,
-            "A ride from Intervals.icu needs your decision"
-        );
-        assert!(
-            mail.body
-                .contains("- 3 Mar 2027, 14:05 UTC, Morning ride, 42 km\n"),
-            "{}",
-            mail.body
-        );
-        assert!(mail.body.contains("Remind me later:\nhttps://x/s\n"));
     }
 }

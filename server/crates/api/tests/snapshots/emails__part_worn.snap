@@ -1,0 +1,6 @@
+---
+source: crates/api/tests/emails.rs
+expression: email.html.into_bytes()
+extension: html
+snapshot_kind: binary
+---

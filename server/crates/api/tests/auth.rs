@@ -133,7 +133,7 @@ impl TestApp {
     fn last_code(&self) -> String {
         let outbox = self.outbox.lock().unwrap();
         let mail = outbox.last().expect("an email was sent");
-        mail.body
+        mail.text
             .split_whitespace()
             .find(|w| w.len() == 6 && w.chars().all(|c| c.is_ascii_digit()))
             .expect("code in body")

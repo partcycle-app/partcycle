@@ -67,6 +67,8 @@ pub struct AppState {
     pub client_ip_header: Option<axum::http::HeaderName>,
     /// Who can log in; `None`: everybody.
     pub allowed_emails: Option<auth::AllowedEmails>,
+    /// Where the web app runs, without a trailing slash.
+    pub web_url: Option<String>,
     /// The web app's origin, which may call the API from the browser.
     pub web_origin: Option<axum::http::HeaderValue>,
     /// Inserts background jobs.
@@ -132,6 +134,9 @@ impl AppState {
             cookie_secure,
             client_ip_header,
             allowed_emails,
+            web_url: web_url
+                .as_ref()
+                .map(|url| url.url.trim_end_matches('/').to_owned()),
             web_origin: web_url.map(|url| url.origin),
             imports,
             uploads: activities::upload::UploadSlots::default(),

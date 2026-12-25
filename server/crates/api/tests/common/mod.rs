@@ -167,7 +167,7 @@ impl Client {
             outbox
                 .last()
                 .unwrap()
-                .body
+                .text
                 .split_whitespace()
                 .find(|w| w.len() == 6 && w.chars().all(|c| c.is_ascii_digit()))
                 .unwrap()

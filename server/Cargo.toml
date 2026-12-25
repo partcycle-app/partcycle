@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "1"
+askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
 axum = { version = "0.8", features = ["multipart"] }
 csv = "1"
@@ -19,6 +20,7 @@ fitparser = "0.12"
 flate2 = { version = "1", default-features = false, features = ["runtime_detection", "zlib-rs"] }
 hex = "0.4"
 import = { path = "crates/import" }
+insta = "1"
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
 object_store = { version = "0.14", default-features = false, features = ["aws"] }
 quick-xml = "0.42"
