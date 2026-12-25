@@ -19,7 +19,7 @@
 		lastRide,
 		lastService
 	}: {
-		bike: Pick<components['schemas']['BikeDetail'], 'id' | 'bike_type'>;
+		bike: Pick<components['schemas']['BikeDetail'], 'id' | 'bike_type' | 'retired_at'>;
 		overview: BikeOverview;
 		units: UnitSystem;
 		lastRide: { at: Date; distance: number } | null;
@@ -85,7 +85,11 @@
 
 <section aria-label="Parts">
 	{#if overview.groups.length === 0}
-		<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No parts on this bike yet.</p>
+		<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">
+			{(bike.retired_at ?? null) === null
+				? 'No parts on this bike yet.'
+				: 'No parts on this bike any more.'}
+		</p>
 	{:else}
 		<PartsWithPane
 			bind:this={table}

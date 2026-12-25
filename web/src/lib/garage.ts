@@ -237,6 +237,10 @@ export function buildGarage(
 	);
 	const tracked = new Set<string>();
 	for (const rule of rules) {
+		// Rules of retired parts and bikes stay, in case they come back.
+		if (!partById.has(rule.component_id) && !bikeById.has(rule.component_id)) {
+			continue;
+		}
 		const status = statusOf(rule);
 		const { bike, side } = placeOf(rule.component_id);
 		if (bike !== null) {

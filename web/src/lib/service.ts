@@ -12,7 +12,9 @@ type Wear = components['schemas']['Wear'];
 /** What a sheet hands back after saving: the toast to show and its undo. */
 export interface Done {
 	message: string;
-	undo?: () => Promise<unknown>;
+	undo?: (() => Promise<unknown>) | undefined;
+	/** The part itself was deleted; there is nothing to go back to. */
+	gone?: boolean;
 	/** The part that took the place of the old one. */
 	part?: string;
 }

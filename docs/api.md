@@ -277,9 +277,19 @@ activities and mount intervals.
   their own resources (`/v1/services`, `/v1/measurements`, `/v1/mounts`).
 - `/v1/components` are all other parts. `POST` can mount the new component
   in the same call (`mount: {parent_id, slot, mounted_at}`).
-- Setting `retired_at` closes the open mounts of the component and of
-  everything mounted on it at that time. Prefer it over `DELETE`, which also
-  removes the mount history.
+- `retired_at` is for things that are gone but were ridden: they keep their
+  distance and history and leave lists, reminders and stock. Setting it closes
+  the open mounts of the component and of everything mounted on it at that
+  time; `null` brings a component back to stock.
+- `POST /v1/bikes/{id}/retire {at, parts}` retires a bike in one step. `parts`
+  says what becomes of those on it: `stock`, or `retired` with it (a bike that
+  was sold). It stops being the default bike.
+- `POST /v1/bikes/{id}/restore` undoes that: the bike is back with the parts
+  that came off at that moment, except those used elsewhere, retired on their
+  own or replaced since.
+- `DELETE` is for entries made by mistake. It also removes the services,
+  measurements and mounts, so parts lose the distance they rode on a deleted
+  bike or wheel; rides stay, without a bike.
 
 ### Mounts
 

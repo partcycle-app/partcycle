@@ -8,6 +8,7 @@ pub mod build;
 mod http;
 pub mod log;
 pub mod mapping;
+mod retire;
 pub mod store;
 
 pub use http::router;

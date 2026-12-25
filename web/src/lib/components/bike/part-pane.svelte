@@ -256,6 +256,9 @@
 						onaction({ id: ready.subject.id, action: 'swap', kind: null });
 					}}
 					{onadd}
+					onretire={() => {
+						onaction({ id: ready.subject.id, action: 'retire', kind: null });
+					}}
 				/>
 			{/if}
 		{:else if line !== null && (selected === null || view === null)}

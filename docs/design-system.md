@@ -299,6 +299,12 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   measurement, date, main action. Afterwards a toast with Undo.
 - **Swap**: pick the new part (own stock or catalog), say where the old one goes,
   date and distance prefilled.
+- **Retire** is for what is gone but was ridden (sold, worn, broken): it leaves
+  lists and reminders, keeps its history and can come back. A bike takes its parts
+  along or leaves them in stock.
+- **Delete** is for entries made by mistake. Where it changes other numbers (a bike,
+  a part) there is no Undo: a sheet says what is lost, and for something that was
+  ridden the main action is "Retire instead".
 - **Push back**: presets in the unit of the rule, with the new due point.
 - **Choosing between rides** that overlap: pick the one to keep, then a toast with
   Undo.

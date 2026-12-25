@@ -34,12 +34,12 @@ export async function loadPartLists(fetch: Fetch): Promise<PartLists> {
 	const [rules, bikes, parts] = await Promise.all([
 		// All rules: the part's own and those of the parts mounted on it.
 		allPages(() => api.GET('/v1/service-rules', { fetch })),
-		// Names for the mount history and the bike the part sits on.
+		// Names for the mount history, which also has retired ones, and the bike the part sits on.
 		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
+			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
 		),
 		allPages((cursor) =>
-			api.GET('/v1/components', { fetch, params: { query: { limit: 200, cursor } } })
+			api.GET('/v1/components', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
 		)
 	]);
 	return { rules, bikes, parts };
