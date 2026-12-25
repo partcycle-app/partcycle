@@ -4607,6 +4607,47 @@
         }
       }
     },
+    "/v1/strava-imports/limits": {
+      "get": {
+        "tags": [
+          "strava-imports"
+        ],
+        "summary": "Get the limits of an upload, to tell the user before it starts.",
+        "operationId": "get_limits",
+        "responses": {
+          "200": {
+            "description": "The limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StravaImportLimits"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/strava-imports/{id}": {
       "get": {
         "tags": [
@@ -6073,7 +6114,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/BikeType",
-                "description": "`null` until the user picks one, e.g. for bikes from the Strava import."
+                "description": "`null` until the user picks one, e.g. for imported bikes."
               },
               {
                 "type": "null"
@@ -6139,6 +6180,17 @@
           "retired": {
             "type": "boolean",
             "description": "With `create`: create the bike retired (for bikes that are gone)."
+          },
+          "bike_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BikeType",
+                "description": "With `create`: the type of the new bike, as no source tells it.\nAbsent or `null`: not set, to be picked later."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9117,7 +9169,7 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/BikeType",
-                      "description": "`null` until the user picks one, e.g. for bikes from the Strava import."
+                      "description": "`null` until the user picks one, e.g. for imported bikes."
                     },
                     {
                       "type": "null"
@@ -11249,6 +11301,22 @@
           "expires_at": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "Unapplied imports are dropped after this."
+          }
+        }
+      },
+      "StravaImportLimits": {
+        "type": "object",
+        "description": "What an export may be at most on this server.",
+        "required": [
+          "max_bytes"
+        ],
+        "properties": {
+          "max_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Largest export ZIP accepted, in bytes.",
+            "example": 1073741824,
+            "minimum": 0
           }
         }
       },

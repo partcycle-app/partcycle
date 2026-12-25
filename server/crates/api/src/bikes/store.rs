@@ -35,7 +35,7 @@ pub struct Bike {
     pub retired_at: Option<Timestamp>,
     pub notes: Option<String>,
     pub created_at: Timestamp,
-    /// `null` until the user picks one, e.g. for bikes from the Strava import.
+    /// `null` until the user picks one, e.g. for imported bikes.
     pub bike_type: Option<BikeType>,
     /// New activities go to the default bike unless the client picks a bike
     /// or leaves them unassigned.

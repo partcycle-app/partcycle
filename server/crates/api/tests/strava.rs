@@ -197,7 +197,7 @@ async fn creates_bikes_from_the_export(db: PgPool) {
         .post(
             &format!("/v1/strava-imports/{id}/apply"),
             json!({ "bikes": [
-                { "key": "Synapse", "action": "create" },
+                { "key": "Synapse", "action": "create", "bike_type": "road" },
                 { "key": "Old MTB", "action": "create", "retired": true },
             ]}),
         )
@@ -218,9 +218,11 @@ async fn creates_bikes_from_the_export(db: PgPool) {
     };
     let synapse = by_name("Synapse");
     assert_eq!(synapse["model"], "Synapse Carbon");
+    assert_eq!(synapse["bike_type"], "road");
     assert_eq!(synapse["is_default"], true);
     assert_eq!(synapse["usage"]["distance"], 72_000);
     let mtb = by_name("Old MTB");
+    assert_eq!(mtb["bike_type"], Value::Null);
     assert_eq!(mtb["is_default"], false);
     // Retired right after its last ride (start + elapsed time + 1 s).
     assert_eq!(mtb["retired_at"], "2019-03-02T11:00:01Z");
@@ -374,6 +376,10 @@ async fn validates_the_mapping(db: PgPool) {
             json!([{ "key": "Synapse", "action": "assign", "bike_id": foreign["id"] }, { "key": "Old MTB", "action": "create" }]),
             "unknown_bike",
         ),
+        (
+            json!([{ "key": "Synapse", "action": "unassigned", "bike_type": "road" }, { "key": "Old MTB", "action": "create" }]),
+            "invalid_body",
+        ),
     ];
     for (bikes, code) in cases {
         let reply = client.post(&path, json!({ "bikes": bikes })).await;
@@ -502,6 +508,8 @@ async fn refuses_exports_over_the_limit(db: PgPool) {
     let mut client = Client::with_imports(db, |c| c.max_export_bytes = 1000);
     client.login("rider@example.com").await;
     client.migrate_jobs().await;
+    let limits = client.get("/v1/strava-imports/limits").await;
+    assert_eq!(limits.body, json!({ "max_bytes": 1000 }));
     let reply = client
         .upload(
             "/v1/strava-imports",
