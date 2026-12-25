@@ -4,33 +4,32 @@
   shows it with a title of its own as the detail panel (`panel`).
 -->
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		ArchiveIcon,
 		ArrowsLeftRightIcon,
-		BellIcon,
+		CaretLeftIcon,
 		MinusCircleIcon,
 		PlusCircleIcon,
 		WrenchIcon
 	} from 'phosphor-svelte';
-	import DueCard from '#lib/components/bike/due-card.svelte';
 	import PartRow from '#lib/components/bike/part-row.svelte';
+	import RuleCard from '#lib/components/bike/rule-card.svelte';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { ComingSoonButton } from '#lib/components/coming-soon/index.js';
+	import { showDone } from '#lib/components/sheet/done.js';
+	import OwnIntervalForm from '#lib/components/sheet/own-interval-form.svelte';
+	import Sheet from '#lib/components/sheet/sheet.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
 	import { formatDistance, formatHours, formatShortDate } from '#lib/format.js';
-	import {
-		ruleAction,
-		ruleDetail,
-		shareLeft,
-		statusOf,
-		taskAction,
-		taskTitle
-	} from '#lib/garage.js';
+	import { ruleAction, statusOf, taskAction } from '#lib/garage.js';
 	import type { PartAction } from '#lib/part-action.js';
 	import type { PartView } from '#lib/part-page.js';
-	import { partNote, ruleInterval, wearRow } from '#lib/part.js';
+	import { partNote, wearRow } from '#lib/part.js';
+	import type { Done } from '#lib/service.js';
 	import { cn, onPlainClick } from '#lib/utils.js';
 
 	let {
@@ -55,7 +54,7 @@
 		/** Clicking a mounted part selects it instead of opening its page. */
 		onselect?: (id: string) => void;
 		/** Opens the form in place instead of its sheet. */
-		onaction?: (action: PartAction, kind: string | null) => void;
+		onaction?: (action: PartAction, kind: string | null, pushBack?: boolean) => void;
 	} = $props();
 
 	const part = $derived(view.part);
@@ -84,18 +83,23 @@
 		return kind === null ? path : `${path}?kind=${encodeURIComponent(kind)}`;
 	}
 
-	function open(action: PartAction, kind: string | null = null) {
+	function open(action: PartAction, kind: string | null = null, pushBack = false) {
 		return (
 			onaction &&
 			onPlainClick(() => {
-				onaction(action, kind);
+				onaction(action, kind, pushBack);
 			})
 		);
 	}
 
-	function every(rule: PartView['rules'][number]): string {
-		const interval = ruleInterval(rule, units);
-		return interval === '' ? '' : `every ${interval}`;
+	/** The rule whose own interval is being set. */
+	let editingId = $state<string | null>(null);
+	const editing = $derived(view.rules.find((rule) => rule.id === editingId) ?? null);
+
+	async function saved(done: Done): Promise<void> {
+		showDone(done);
+		await refreshAll();
+		editingId = null;
 	}
 
 	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
@@ -106,162 +110,191 @@
 		'min-w-0 flex-1 gap-1.5 rounded-sm px-2 first:rounded-l-full last:rounded-r-full desktop:px-2';
 </script>
 
-{#if titled}
-	<header class="pr-12">
-		<h2 id="detail-title" class="text-title font-semibold wrap-anywhere">{part.name}</h2>
-		<p class="text-small text-muted-foreground">{partNote(part, view.bike, now)}</p>
+{#snippet ownForm(rule: PartView['rules'][number])}
+	<OwnIntervalForm {rule} {units} {now} ondone={(done: Done) => void saved(done)} />
+{/snippet}
+
+{#if editing !== null && panel}
+	<header class="flex items-center gap-1.5 pr-12">
+		<Button
+			variant="ghost"
+			size="icon"
+			aria-label="Back"
+			class="-ml-3 flex-none"
+			onclick={() => {
+				editingId = null;
+			}}
+		>
+			<CaretLeftIcon class="size-5" aria-hidden="true" />
+		</Button>
+		<div class="min-w-0">
+			<h2 class="text-title leading-tight font-semibold">Your own interval</h2>
+			<p class="truncate text-small text-muted-foreground">
+				{ruleAction(editing.kind)}, {part.name}
+			</p>
+		</div>
 	</header>
+	{@render ownForm(editing)}
+{:else}
+	{@render detail()}
 {/if}
 
-{#if panel && !titled}
-	<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
-{/if}
-
-{#if rules.length + wear.length > 0}
-	<!-- eslint-disable svelte/no-navigation-without-resolve -- sheet() resolve()s the path -->
-	<div class="segments">
-		{#if due !== undefined}
-			<DueCard
-				id={part.id}
-				type={part.type}
-				title={taskTitle(due.rule.kind, part.name)}
-				why={[ruleDetail(due.rule, units, now), every(due.rule)].filter(Boolean).join(', ')}
-				action={due.action}
-				onopen={onaction &&
-					(() => {
-						onaction(due.action.sheet, due.action.kind);
-					})}
-			/>
-		{/if}
-		{#each rules as { rule, status, action } (rule.id)}
-			{#if rule !== due?.rule}
-				<a
-					href={sheet(action.sheet, action.kind)}
-					onclick={open(action.sheet, action.kind)}
-					class={row}
-				>
-					<span class="min-w-0 flex-1">
-						<span class="block font-medium">{ruleAction(rule.kind)}</span>
-						<span class="flex items-center gap-1.5 text-small text-muted-foreground">
-							<span class="inline-block first-letter:uppercase">{every(rule)}</span>
-							{#if rule.notify}
-								<BellIcon size={14} weight="bold" role="img" aria-label="Email reminder on" />
-							{/if}
-						</span>
-					</span>
-					<RemainingValue {status} value={ruleDetail(rule, units, now)} left={shareLeft(rule)} />
-				</a>
-			{/if}
-		{/each}
-		{#each wear as entry (entry.kind)}
-			<a href={sheet('service', 'measure')} onclick={open('service', 'measure')} class={row}>
-				<span class="min-w-0 flex-1">
-					<span class="block font-medium">{entry.label}</span>
-					<span class="block text-small text-muted-foreground">{entry.note}</span>
-				</span>
-				<RemainingValue status={entry.status} value={entry.value} left={entry.left} />
-			</a>
-		{/each}
-	</div>
-	<!-- eslint-enable svelte/no-navigation-without-resolve -->
-{/if}
-
-{#if mount === null && (part.retired_at ?? null) === null}
-	<!-- One amber thing at a time: a due service comes first. -->
-	<Button
-		href={sheet('mount')}
-		onclick={open('mount')}
-		size={panel ? 'default' : 'lg'}
-		variant={due === undefined ? 'default' : 'tonal'}
+{#if editing !== null && !panel}
+	<Sheet
+		title="Your own interval"
+		subtitle={`${ruleAction(editing.kind)}, ${part.name}`}
+		label={`Your own interval: ${ruleAction(editing.kind)}, ${part.name}`}
+		onclose={() => {
+			editingId = null;
+		}}
 	>
-		<PlusCircleIcon aria-hidden="true" />Mount on a bike
-	</Button>
+		{#snippet icon()}<PartIcon type={part.type} class="size-7" />{/snippet}
+		{@render ownForm(editing)}
+	</Sheet>
 {/if}
 
-{#if serviceable || (part.retired_at ?? null) === null}
-	<!-- The panel is too narrow for icons next to the labels. -->
-	<div class={cn('flex gap-segment', panel && '[&_svg]:hidden')}>
-		{#if serviceable}
-			<Button href={sheet('service')} onclick={open('service')} variant="tonal" class={grouped}>
-				<WrenchIcon aria-hidden="true" />Service
-			</Button>
-		{/if}
-		{#if mount !== null}
-			<Button href={sheet('swap')} onclick={open('swap')} variant="tonal" class={grouped}>
-				<ArrowsLeftRightIcon aria-hidden="true" />Swap
-			</Button>
-			<Button href={sheet('unmount')} onclick={open('unmount')} variant="tonal" class={grouped}>
-				<MinusCircleIcon aria-hidden="true" />Unmount
-			</Button>
-		{:else}
-			<ComingSoonButton icon={ArchiveIcon} label="Retire" class={grouped} />
-		{/if}
-	</div>
-{/if}
-
-<section aria-labelledby={`${idPrefix}ridden`} class="pt-1.5">
-	<svelte:element this={panel ? 'h3' : 'h2'} id={`${idPrefix}ridden`} class={label}>
-		Ridden on this part
-	</svelte:element>
-	<dl class="grid grid-cols-2 gap-segment *:flex *:flex-col-reverse *:bg-card *:px-4 *:py-3">
-		<div class="rounded-l-xl rounded-r-xs">
-			<dt class="text-small text-muted-foreground">
-				{mount === null
-					? 'in total'
-					: `mounted ${formatShortDate(new Date(mount.mounted_at), now)}`}
-			</dt>
-			<dd class={cn('font-semibold', panel ? 'text-lead' : 'text-figure')}>
-				{formatDistance(part.usage.distance, units)}
-			</dd>
-		</div>
-		<div class="rounded-l-xs rounded-r-xl">
-			<dt class="text-small text-muted-foreground">moving</dt>
-			<dd class={cn('font-semibold', panel ? 'text-lead' : 'text-figure')}>
-				{formatHours(part.usage.moving_time)}
-			</dd>
-		</div>
-	</dl>
-</section>
-
-{#if view.children.length > 0}
-	<section aria-labelledby={`${idPrefix}mounted`} class="pt-1.5">
-		<svelte:element this={panel ? 'h3' : 'h2'} id={`${idPrefix}mounted`} class={label}>
-			Parts on it
-		</svelte:element>
-		<ul class="segments">
-			{#each view.children as child (child.id)}
-				<PartRow icon row={child} depth={child.depth} {onselect} />
-			{/each}
-		</ul>
-	</section>
-{/if}
-
-<section aria-labelledby={`${idPrefix}history`} class="pt-1.5">
-	<svelte:element this={panel ? 'h3' : 'h2'} id={`${idPrefix}history`} class={label}>
-		History
-	</svelte:element>
-	{#if view.history.length === 0}
-		<p class="rounded-xl bg-card px-4 py-3 text-muted-foreground">Nothing logged yet.</p>
-	{:else}
-		<ol class="segments">
-			{#each view.history as entry (entry.id)}
-				{const current = $derived(entry.id === marked)}
-				<li
-					aria-current={current ? 'true' : undefined}
-					class={cn(
-						'flex min-h-12! items-center gap-3.5 px-4 py-2 desktop:min-h-table-row!',
-						current && 'bg-selected! font-medium'
-					)}
-				>
-					<time
-						datetime={entry.at.toISOString()}
-						class="min-w-14 flex-none text-small text-muted-foreground"
-					>
-						{entry.date}
-					</time>
-					<span class="flex-1">{entry.text}</span>
-				</li>
-			{/each}
-		</ol>
+{#snippet detail()}
+	{#if titled}
+		<header class="pr-12">
+			<h2 id="detail-title" class="text-title font-semibold wrap-anywhere">{part.name}</h2>
+			<p class="text-small text-muted-foreground">{partNote(part, view.bike, now)}</p>
+		</header>
 	{/if}
-</section>
+
+	{#if panel && !titled}
+		<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
+	{/if}
+
+	{#if rules.length + wear.length > 0}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- sheet() resolve()s the path -->
+		<div class="segments">
+			{#each rules as { rule, action }, index (rule.id)}
+				<RuleCard
+					{rule}
+					{action}
+					{units}
+					{now}
+					partName={part.name}
+					filled={index === 0 && due !== undefined}
+					logHref={sheet(action.sheet, action.kind)}
+					pushBackHref={`${sheet('service', rule.kind)}&push`}
+					onlog={open(action.sheet, action.kind)}
+					onpushback={open('service', rule.kind, true)}
+					onown={() => {
+						editingId = rule.id;
+					}}
+				/>
+			{/each}
+			{#each wear as entry (entry.kind)}
+				<a href={sheet('service', 'measure')} onclick={open('service', 'measure')} class={row}>
+					<span class="min-w-0 flex-1">
+						<span class="block font-medium">{entry.label}</span>
+						<span class="block text-small text-muted-foreground">{entry.note}</span>
+					</span>
+					<RemainingValue status={entry.status} value={entry.value} left={entry.left} />
+				</a>
+			{/each}
+		</div>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/if}
+
+	{#if mount === null && (part.retired_at ?? null) === null}
+		<!-- One amber thing at a time: a due service comes first. -->
+		<Button
+			href={sheet('mount')}
+			onclick={open('mount')}
+			size={panel ? 'default' : 'lg'}
+			variant={due === undefined ? 'default' : 'tonal'}
+		>
+			<PlusCircleIcon aria-hidden="true" />Mount on a bike
+		</Button>
+	{/if}
+
+	{#if serviceable || (part.retired_at ?? null) === null}
+		<!-- The panel is too narrow for icons next to the labels. -->
+		<div class={cn('flex gap-segment', panel && '[&_svg]:hidden')}>
+			{#if serviceable}
+				<Button href={sheet('service')} onclick={open('service')} variant="tonal" class={grouped}>
+					<WrenchIcon aria-hidden="true" />Service
+				</Button>
+			{/if}
+			{#if mount !== null}
+				<Button href={sheet('swap')} onclick={open('swap')} variant="tonal" class={grouped}>
+					<ArrowsLeftRightIcon aria-hidden="true" />Swap
+				</Button>
+				<Button href={sheet('unmount')} onclick={open('unmount')} variant="tonal" class={grouped}>
+					<MinusCircleIcon aria-hidden="true" />Unmount
+				</Button>
+			{:else}
+				<ComingSoonButton icon={ArchiveIcon} label="Retire" class={grouped} />
+			{/if}
+		</div>
+	{/if}
+
+	<section aria-labelledby={`${idPrefix}ridden`} class="pt-1.5">
+		<svelte:element this={panel ? 'h3' : 'h2'} id={`${idPrefix}ridden`} class={label}>
+			Ridden on this part
+		</svelte:element>
+		<dl class="grid grid-cols-2 gap-segment *:flex *:flex-col-reverse *:bg-card *:px-4 *:py-3">
+			<div class="rounded-l-xl rounded-r-xs">
+				<dt class="text-small text-muted-foreground">
+					{mount === null
+						? 'in total'
+						: `mounted ${formatShortDate(new Date(mount.mounted_at), now)}`}
+				</dt>
+				<dd class={cn('font-semibold', panel ? 'text-lead' : 'text-figure')}>
+					{formatDistance(part.usage.distance, units)}
+				</dd>
+			</div>
+			<div class="rounded-l-xs rounded-r-xl">
+				<dt class="text-small text-muted-foreground">moving</dt>
+				<dd class={cn('font-semibold', panel ? 'text-lead' : 'text-figure')}>
+					{formatHours(part.usage.moving_time)}
+				</dd>
+			</div>
+		</dl>
+	</section>
+
+	{#if view.children.length > 0}
+		<section aria-labelledby={`${idPrefix}mounted`} class="pt-1.5">
+			<svelte:element this={panel ? 'h3' : 'h2'} id={`${idPrefix}mounted`} class={label}>
+				Parts on it
+			</svelte:element>
+			<ul class="segments">
+				{#each view.children as child (child.id)}
+					<PartRow icon row={child} depth={child.depth} {onselect} />
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	<section aria-labelledby={`${idPrefix}history`} class="pt-1.5">
+		<svelte:element this={panel ? 'h3' : 'h2'} id={`${idPrefix}history`} class={label}>
+			History
+		</svelte:element>
+		{#if view.history.length === 0}
+			<p class="rounded-xl bg-card px-4 py-3 text-muted-foreground">Nothing logged yet.</p>
+		{:else}
+			<ol class="segments">
+				{#each view.history as entry (entry.id)}
+					{const current = $derived(entry.id === marked)}
+					<li
+						aria-current={current ? 'true' : undefined}
+						class={cn(
+							'flex min-h-12! items-center gap-3.5 px-4 py-2 desktop:min-h-table-row!',
+							current && 'bg-selected! font-medium'
+						)}
+					>
+						<time
+							datetime={entry.at.toISOString()}
+							class="min-w-14 flex-none text-small text-muted-foreground"
+						>
+							{entry.date}
+						</time>
+						<span class="flex-1">{entry.text}</span>
+					</li>
+				{/each}
+			</ol>
+		{/if}
+	</section>
+{/snippet}

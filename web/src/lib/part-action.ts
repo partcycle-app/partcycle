@@ -20,6 +20,8 @@ export interface PaneForm {
 	action: PartAction;
 	/** The service to preselect. */
 	kind: string | null;
+	/** Opens the service form on its "Push back" tab. */
+	pushBack?: boolean;
 }
 
 /** The form for a new part, open in the pane. */
@@ -32,6 +34,34 @@ export interface AddForm {
 	fresh?: boolean;
 }
 
+type CatalogItem = components['schemas']['CatalogItem'];
+
+/** The waxes to choose from, and the one the chain was waxed with last. */
+export interface Waxes {
+	catalog: CatalogItem[];
+	last: string | null;
+}
+
+async function loadWaxes(fetch: typeof globalThis.fetch, id: string): Promise<Waxes> {
+	const [catalog, services] = await Promise.all([
+		allPages((cursor) =>
+			api.GET('/v1/catalog/items', {
+				fetch,
+				params: { query: { type: 'lubricant', limit: 200, cursor } }
+			})
+		),
+		allPages((cursor) =>
+			api.GET('/v1/components/{id}/services', {
+				fetch,
+				params: { path: { id }, query: { kind: 'wax', limit: 200, cursor } }
+			})
+		)
+	]);
+	// Newest first; a waxing without a product says nothing about the wax.
+	const last = services.find((s) => typeof s.product_id === 'string');
+	return { catalog, last: last?.product_id ?? null };
+}
+
 /** What a form for `action` needs to know. Throws `PartLoadError`. */
 export async function loadPartAction(
 	fetch: typeof globalThis.fetch,
@@ -39,7 +69,9 @@ export async function loadPartAction(
 	action: PartAction,
 	/** The service to preselect. */
 	kind: string | null,
-	units: UnitSystem
+	units: UnitSystem,
+	/** Opens the service form on its "Push back" tab. */
+	pushBack = false
 ) {
 	const path = { id };
 	const [component, rules, bikes, parts, types] = await Promise.all([
@@ -89,7 +121,9 @@ export async function loadPartAction(
 				stock: [],
 				children: [],
 				places: [],
-				kind
+				waxes: null,
+				kind,
+				pushBack
 			};
 		}
 		const problem = problemOf(component);
@@ -119,6 +153,11 @@ export async function loadPartAction(
 		}
 		current = mount?.parent_id;
 	}
+	const componentType = typeOf(part.type, part.subtype ?? null);
+	const waxes =
+		action === 'service' && componentType.service_kinds.includes('wax')
+			? await loadWaxes(fetch, part.id)
+			: null;
 	const place = drawnAs(part.type, part.mount?.slot ?? null, side);
 
 	return {
@@ -138,12 +177,14 @@ export async function loadPartAction(
 			place !== null && own.some((r) => r.status.due)
 				? [{ id: part.id, drawn: place, status: 'due' as const }]
 				: [],
-		componentType: typeOf(part.type, part.subtype ?? null),
+		componentType,
+		waxes,
 		rules: own,
 		stock: stockFor(part, parts),
 		children: buildSubtree(part.id, parts, rules, units, new Date()),
 		places: action === 'mount' ? mountPlaces(part.type, bikes, parts, types) : [],
-		kind
+		kind,
+		pushBack
 	};
 }
 

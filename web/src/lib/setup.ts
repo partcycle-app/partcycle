@@ -187,12 +187,18 @@ export function buildRequest(
 	};
 }
 
+/** Metres from what the rider typed in their unit, see `parseNumber`. */
+export function parseDistance(value: string, units: UnitSystem): number | null {
+	const number = parseNumber(value);
+	return number === null ? null : Math.round(number * (units === 'imperial' ? 1609.344 : 1000));
+}
+
 /**
- * Metres from what the rider typed in their unit; `null` for nonsense. Commas
+ * The number that the rider typed, 0 for nothing, `null` for nonsense. Commas
  * and points work both ways, as in "1,200.5" and "1.200,5": a separator
  * before exactly three digits groups thousands, any other is the decimal one.
  */
-export function parseDistance(value: string, units: UnitSystem): number | null {
+export function parseNumber(value: string): number | null {
 	const trimmed = value.replace(/\s/g, '');
 	if (trimmed === '') {
 		return 0;
@@ -202,8 +208,5 @@ export function parseDistance(value: string, units: UnitSystem): number | null {
 	const [whole, decimals] =
 		grouped === null ? [plain?.[1], plain?.[2]] : [grouped[1]?.replace(/[.,]/g, ''), grouped[3]];
 	const number = Number.parseFloat(`${whole ?? ''}.${decimals ?? ''}`);
-	if (!Number.isFinite(number)) {
-		return null;
-	}
-	return Math.round(number * (units === 'imperial' ? 1609.344 : 1000));
+	return Number.isFinite(number) ? number : null;
 }
