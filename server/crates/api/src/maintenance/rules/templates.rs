@@ -108,7 +108,7 @@ pub async fn load(
 }
 
 /// The templates for one component, with the maker's intervals from the
-/// catalog where it has some (see [`options::offered`]).
+/// catalog where it has some (see `options::offered`).
 pub async fn for_component(
     db: &mut PgConnection,
     component_id: Uuid,
