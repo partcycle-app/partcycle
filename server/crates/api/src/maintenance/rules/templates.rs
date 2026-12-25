@@ -108,7 +108,8 @@ pub async fn load(
 }
 
 /// The templates for one component, with the maker's intervals from the
-/// catalog where it has some (see `options::offered`).
+/// catalog where it has some (see `options::offered`). One that offers
+/// nothing for the product used last falls back to another maker's.
 pub async fn for_component(
     db: &mut PgConnection,
     component_id: Uuid,
@@ -123,7 +124,15 @@ pub async fn for_component(
     .bind(component_id)
     .fetch_all(&mut *db)
     .await?;
-    let mut offered = options::offered(db, &[component_id]).await?;
+    let mut offered = options::offered(&mut *db, &[component_id]).await?;
+    if templates
+        .iter()
+        .any(|t| !offered.contains_key(&(component_id, t.kind)))
+    {
+        for (key, found) in options::offered_by_any_maker(db, component_id).await? {
+            offered.entry(key).or_insert(found);
+        }
+    }
     Ok(templates
         .into_iter()
         .filter_map(|t| {
