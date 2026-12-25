@@ -67,6 +67,11 @@ pnpm install
 pnpm dev                     # proxies /v1 to the API on :8080
 ```
 
+The server's settings are listed in
+[docs/self-hosting.md](docs/self-hosting.md#settings), the conventions of the
+HTTP API in [docs/api.md](docs/api.md). How to run the tests, and what to know
+before changing the server, is in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ### Demo with example data
 
 ```sh
@@ -105,96 +110,10 @@ with a code. Every start has a new address, so remove the old app from the home
 screen and add it again. Links in the demo's emails point to `localhost` and do
 not work on the phone.
 
-### API
+## Self-hosting
 
-The HTTP API follows the conventions in [docs/api.md](docs/api.md): resources
-under `/v1`, standard methods and status codes, RFC 9457 problem details for
-errors. Login is passwordless: `POST /v1/login-codes` mails a 6-digit code,
-`POST /v1/sessions` exchanges it for a session token (also set as an HttpOnly
-cookie). The first login creates the account.
-
-With `LOG_EMAILS=true` (set in `server/.env.example`) the server writes login
-codes to the log instead of mailing them, which is what you want locally.
-Settings:
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `DATABASE_URL` | required | Postgres connection, e.g. `postgres://user:pass@localhost:5432/partcycle` |
-| `LISTEN_ADDR` | `0.0.0.0:8080` | Address and port the server listens on |
-| `SMTP_URL` | required | e.g. `smtps://user:pass@smtp.example.com:465` |
-| `LOG_EMAILS` | `false` | Development only, instead of `SMTP_URL`: `true` writes emails, login codes included, to the log |
-| `MAIL_FROM` | `PartCycle <noreply@localhost>` | Sender of outgoing email |
-| `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. If the API has another address (`api.example.com`), this is also the only one whose pages may call it from the browser. Unset: emails carry no links, and the web app must share the API's address |
-| `ALLOWED_EMAILS` | unset | Only these email addresses, separated by commas, can sign in; e.g. for a closed test. Unset: everybody |
-| `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
-| `CLIENT_IP_HEADER` | unset | Behind a proxy: the header in which it passes the client's IP address, e.g. `X-Forwarded-For` (the last address counts). Limits how many login codes one client can request; use a header the proxy always sets itself, as clients could make it up otherwise |
-| `SPOOL_DIR` | `<temp dir>/partcycle-spool` | Uploaded exports wait here for their background job. With several app machines, use a volume they share, or a bucket |
-| `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | unset | Exports wait in this bucket instead, on any storage with an S3 API. `SPOOL_DIR` then only holds the one being read. The endpoint is the address without the bucket, e.g. `https://<account>.r2.cloudflarestorage.com`. Let the bucket drop unfinished uploads after a few days, in case the app crashes during one |
-| `S3_REGION` | `auto` | Only for providers with regions |
-| `STRAVA_IMPORT_MAX_BYTES` | `1073741824` | Largest Strava export accepted (1 GiB) |
-| `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` or the bucket altogether (10 GiB), in `SPOOL_DIR` with uploads in progress; beyond that, new exports are refused for the moment. For a folder, keep it below the size of the volume, and the volume apart from the database's |
-| `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |
-| `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |
-| `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
-| `IDLE_EXIT_SECS` | unset | Ends the app after this many seconds without successful requests and without jobs, for platforms that start it again with the next request. Reminders and syncs only run while the app does, so wake it regularly |
-| `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |
-| `TOKEN_ENCRYPTION_KEY` | unset | 32 random bytes as hex (`openssl rand -hex 32`); seals linked accounts' tokens. Needed for Intervals.icu linking |
-| `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`, `INTERVALS_REDIRECT_URI` | unset | Your OAuth app at Intervals.icu (apply at `intervals.icu/oauth/apply`); the redirect URI is `https://<web app>/integrations/intervals/callback` |
-| `INTERVALS_ALLOW_API_KEY` | `false` | Let users link with their personal Intervals.icu API key. Intervals' API terms allow that for personal use only, so enable it on a self-hosted server, not a shared one |
-| `INTERVALS_WEBHOOK_SECRET` | unset | The webhook secret from your Intervals.icu app page; set the app's webhook URL to `https://<server>/v1/webhooks/intervals`. Without it, rides arrive with the six-hourly sync or when the user asks |
-| `INTERVALS_BASE_URL` | `https://intervals.icu` | Only for tests against a fake |
-
-All outgoing TLS (Postgres, SMTP, S3, Intervals.icu) uses rustls with the
-aws-lc-rs provider, which offers the post-quantum hybrid key exchange
-X25519MLKEM768 first; CI fails if `ring` comes back into the build.
-
-Background jobs run in the app itself on [River](https://riverqueue.com)
-(`riverqueue`): jobs live in Postgres next to the data, and River creates its
-own tables at startup. Jobs must be safe to run again: one that was running
-when the app crashed is retried. Notifications to users (email now, push
-later) go through `notifications`: created in the transaction that causes
-them, delivered by one job per channel that sends at most once.
-
-Tests need a Postgres the test user can create databases in; each test gets its
-own database via `#[sqlx::test]`:
-
-```sh
-cd server
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
-```
-
-## Hosting
-
-The hosted version runs in two parts: the web app as static files on Cloudflare
-Workers (`web/wrangler.jsonc`) at `app.partcycle.app`, the API on Fly.io
-(`server/fly.toml`) at `api.partcycle.app`, with its database at Neon. Both
-addresses share a domain, so the session cookie works between them.
-
-Merging to `main` does not change the hosted version. To bring `main` online,
-publish a [release](https://github.com/partcycle-app/partcycle/releases/new) with
-a new tag such as `v0.2.0` ("Generate release notes" lists the pull requests
-since the last one). `.github/workflows/deploy.yml` then runs CI once more for
-that commit and deploys it if it passes. Pre-releases are not deployed. For an
-urgent fix, "Run workflow" on the workflow's page deploys `main` without a
-release.
-
-The workflow needs the GitHub environment `production`, open to the branch `main`
-and to tags `v*`, with the secrets `FLY_API_TOKEN` and `CLOUDFLARE_API_TOKEN`;
-the API's own secrets are set in Fly.
-
-The API is deployed blue-green: the new version starts next to the old one and
-takes over once it is healthy. Both then use the same database for a moment, so
-a migration must leave the version that is online working, which can be many pull
-requests behind `main`: add first, and remove or rename only in a later release,
-once no running version uses the old form. Uploaded exports wait in
-a bucket at Cloudflare R2, where either version finds them.
-
-The API stops itself after five minutes without use, so that the database can
-sleep as well. The next request starts it again, and the Worker calls it once an
-hour for reminders and syncs.
-
-For self-hosting, one address for both is simpler: serve `web/build` and pass
-`/v1` on to the API.
+PartCycle needs one server process and PostgreSQL; the web app is static files.
+[docs/self-hosting.md](docs/self-hosting.md) explains the setup and all settings.
 
 ## Layout
 
@@ -206,7 +125,7 @@ For self-hosting, one address for both is simpler: serve `web/build` and pass
 | `server/crates/import` | Reading activity files (FIT, GPX, TCX) and Strava exports, without HTTP or database |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web app (SvelteKit single-page app), see [web/README.md](web/README.md) |
-| `docs/` | API conventions, OpenAPI description, design system |
+| `docs/` | [Self-hosting](docs/self-hosting.md), [API conventions](docs/api.md) and OpenAPI description, [design system](docs/design-system.md), [deployment](docs/deployment.md) of the hosted version |
 | `design/` | Design tokens (the source of the web app's CSS variables) and part icons |
 | `Makefile`, `scripts/` | Local demo with example data |
 | `compose.yaml` | Postgres for development, base for self-hosting |

@@ -1,0 +1,37 @@
+# Contributing
+
+The [README](README.md#development) explains how to run the app locally,
+[web/README.md](web/README.md) the commands and conventions of the web app.
+Changes to the API follow [docs/api.md](docs/api.md).
+
+## Server tests
+
+Tests need a Postgres the test user can create databases in; each test gets its
+own database via `#[sqlx::test]`:
+
+```sh
+cd server
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test
+```
+
+## Database migrations
+
+When the hosted version is updated, the old and the new server use the same
+database for a moment. So a migration must leave the version that is online working, which
+can be many pull requests behind `main`: add first, and remove or rename only in
+a later release, once no running version uses the old form.
+
+## Background jobs and notifications
+
+Background jobs run in the app itself on [River](https://riverqueue.com)
+(`riverqueue`): jobs live in Postgres next to the data, and River creates its
+own tables at startup. Jobs must be safe to run again: one that was running
+when the app crashed is retried. Notifications to users (email now, push
+later) go through `notifications`: created in the transaction that causes
+them, delivered by one job per channel that sends at most once.
+
+## TLS
+
+All outgoing TLS (Postgres, SMTP, S3, Intervals.icu) uses rustls with the
+aws-lc-rs provider, which offers the post-quantum hybrid key exchange
+X25519MLKEM768 first; CI fails if `ring` comes back into the build.
