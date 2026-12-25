@@ -34,6 +34,9 @@ another address (its `WEB_URL` must then be the app's); without it, the app
 calls `/v1` at its own. The build also writes `_headers`, the security headers
 in Cloudflare's format; other web servers need them set by hand.
 
+The settings page shows the version, which the build reads from Git: the release
+tag, if the commit has one, and the short commit hash.
+
 CI runs the checks, tests and build, and fails when a generated file is out of
 date: run `pnpm api:types` after the server's OpenAPI spec changed and
 `pnpm tokens` after editing the design tokens.

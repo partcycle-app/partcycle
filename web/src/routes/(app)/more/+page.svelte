@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { version } from '$app/env';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
@@ -267,6 +268,7 @@
 						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
 					</a>
 				</div>
+				<p class="px-4 pt-2 text-small text-muted-foreground">Version {version}</p>
 			</section>
 		</div>
 	</div>
