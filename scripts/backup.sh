@@ -21,9 +21,11 @@ if [[ ${GITHUB_ACTIONS:-} == true ]]; then
 	echo "::add-mask::${authority%%:*}"
 fi
 
-# The host's certificates, for `sslrootcert=system` in the address.
+# Checks the server's certificate against the ones this machine trusts, unless
+# the address asks for something else.
 ca=/etc/ssl/certs/ca-certificates.crt
 docker run --rm --network host --env DATABASE_URL --env SSL_CERT_FILE="$ca" \
+	--env PGSSLMODE=verify-full --env PGSSLROOTCERT=system \
 	--volume "$ca:$ca:ro" \
 	"$image" sh -c \
 	'exec pg_dump --format=custom --no-owner --no-privileges --lock-wait-timeout=60s --dbname="$DATABASE_URL"' \
