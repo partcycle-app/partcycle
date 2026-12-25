@@ -21,7 +21,8 @@ Merging to `main` does not change the hosted version. To bring `main` online,
 publish a [release](https://github.com/partcycle-app/partcycle/releases/new) with
 a new tag such as `v0.2.0` ("Generate release notes" lists the pull requests
 since the last one). `.github/workflows/deploy.yml` then runs CI once more for
-that commit and deploys it if it passes. Pre-releases are not deployed. For an
+that commit, builds the API's image at the same time and deploys both apps if CI
+passes. Pre-releases are not deployed. For an
 urgent fix, "Run workflow" on the workflow's page deploys `main` without a
 release.
 
