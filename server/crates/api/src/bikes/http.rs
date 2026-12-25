@@ -10,7 +10,7 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::{
-    build::{self, FromBuild},
+    build::{self, AddBuild, FromBuild},
     log::{self, LogEntry},
     retire::{self, PartsGoTo},
     store::{self, Bike, BikeDetail},
@@ -34,6 +34,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_bike, update_bike, delete_bike))
         .routes(routes!(retire_bike))
         .routes(routes!(restore_bike))
+        .routes(routes!(add_build))
         .routes(routes!(get_bike_log))
 }
 
@@ -118,7 +119,7 @@ async fn create_bike(
     let bike_type = match &req.build {
         None => req.bike_type,
         Some(from) => {
-            let of_build = builds::bike_type_of(&mut tx, from.id).await?;
+            let of_build = builds::bike_type_of(&mut tx, from.selection.id).await?;
             if req.bike_type.is_some_and(|t| t != of_build) {
                 return Err(ApiError::invalid("build_mismatch"));
             }
@@ -198,6 +199,39 @@ async fn update_bike(
     if let Some(bike_type) = req.bike_type {
         store::set_type(&mut tx, id, bike_type).await?;
     }
+    let bike = store::load(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok(Json(bike))
+}
+
+/// Add the usual parts to a bike without any.
+///
+/// For bikes that came with an import. The bike gets the build's parts in
+/// their slots, the service rules from the templates that fit them and that
+/// it doesn't have yet (or those listed in `rules`), and the build's
+/// `bike_type`. The rules count from now on, whatever `since` says.
+/// Everything is added or nothing.
+#[utoipa::path(
+    post,
+    path = "/bikes/{id}/build",
+    tag = "bikes",
+    params(("id" = Uuid, Path, description = "Bike id")),
+    request_body = AddBuild,
+    responses(
+        (status = 200, description = "Added", body = BikeDetail),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`has_parts`: a part is mounted on the bike; `component_retired`; `rule_exists` (a listed rule that the bike has already)", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn add_build(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<AddBuild>,
+) -> Result<Json<BikeDetail>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    build::add(&mut tx, auth.user_id, id, req).await?;
     let bike = store::load(&mut tx, auth.user_id, id).await?;
     tx.commit().await?;
     Ok(Json(bike))

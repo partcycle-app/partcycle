@@ -44,6 +44,7 @@ test('adds a bike from a build with its parts and reminders', async ({ page, use
 	expect(names).toContain('Front bearing, left');
 	expect(names).not.toContain('Headset');
 	expect(names).not.toContain('Rear bearing, left');
+	expect(parts.find((p) => p.type === 'chain')?.usage.distance).toBe(1_200_000);
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
 	expect(rules.some((r) => r.kind === 'lower_leg_service')).toBe(true);
 	expect(rules.some((r) => r.kind === 'wax')).toBe(false);

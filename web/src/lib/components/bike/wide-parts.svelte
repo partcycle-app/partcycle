@@ -10,6 +10,7 @@
 	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { getPartSearch } from '#lib/part-search.js';
 	import BikeTop from './bike-top.svelte';
+	import NoParts from './no-parts.svelte';
 	import PartsWithPane from './parts-with-pane.svelte';
 
 	let {
@@ -83,14 +84,11 @@
 	onselect={(id: string) => void table?.select(id)}
 />
 
-<section aria-label="Parts">
-	{#if overview.groups.length === 0}
-		<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">
-			{(bike.retired_at ?? null) === null
-				? 'No parts on this bike yet.'
-				: 'No parts on this bike any more.'}
-		</p>
-	{:else}
+<section aria-label="Parts" class="flex flex-col gap-4">
+	{#if overview.parts === 0}
+		<NoParts {bike} />
+	{/if}
+	{#if overview.groups.length > 0}
 		<PartsWithPane
 			bind:this={table}
 			groups={overview.groups}
