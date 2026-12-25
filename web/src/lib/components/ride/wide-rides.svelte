@@ -13,7 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
 	import RidesWithPane from './rides-with-pane.svelte';
-	import SameRide from './same-ride.svelte';
+	import SameRides from './same-rides.svelte';
 
 	type Schemas = components['schemas'];
 
@@ -68,9 +68,7 @@
 		</Button>
 	</header>
 
-	{#each conflicts as conflict (conflict.id)}
-		<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id)} {units} wide />
-	{/each}
+	<SameRides {conflicts} {bikeName} {units} wide />
 
 	<div class="flex flex-col gap-2">
 		{#if bikes.length > 0}

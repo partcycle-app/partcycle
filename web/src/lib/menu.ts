@@ -38,22 +38,18 @@ export function attention(bike: Pick<BikeSummary, 'due' | 'soon'>): string {
 
 export interface MenuData {
 	bikes: BikeSummary[];
-	/** Rides to resolve, e.g. "2" or "200+"; `null` without any. */
-	toResolve: string | null;
+	/** Rides to resolve. */
+	toResolve: number;
 }
 
-/** Rides to resolve, e.g. "2" or "200+"; `null` without any. Phones show it on Rides. */
-export async function loadToResolve(): Promise<string | null> {
-	const conflicts = await api.GET('/v1/activity-conflicts', {
-		params: { query: { limit: 200 } }
-	});
-	if (conflicts.data === undefined) {
-		const problem = problemOf(conflicts);
+/** How many rides to resolve there are. Phones show it on Rides. */
+export async function loadToResolve(): Promise<number> {
+	const result = await api.GET('/v1/activity-conflicts/count');
+	if (result.data === undefined) {
+		const problem = problemOf(result);
 		throw new Error(problem.detail ?? problem.title);
 	}
-	const { items, next_cursor: next } = conflicts.data;
-	const more = next !== null && next !== undefined;
-	return items.length === 0 ? null : `${String(items.length)}${more ? '+' : ''}`;
+	return result.data.count;
 }
 
 export async function loadMenu(units: UnitSystem): Promise<MenuData> {

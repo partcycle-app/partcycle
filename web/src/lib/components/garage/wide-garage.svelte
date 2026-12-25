@@ -42,7 +42,8 @@
 		distance: number;
 		/** The latest ones. */
 		rides: Schemas['Activity'][];
-		conflicts: { items: Schemas['ActivityConflict'][] };
+		/** The first of them, and how many there are in all. */
+		conflicts: { items: Schemas['ActivityConflict'][]; count: number };
 		units: UnitSystem;
 	} = $props();
 
@@ -61,6 +62,8 @@
 	const toResolve = $derived(
 		conflicts.items.filter((conflict) => !hiddenConflicts.ids.includes(conflict.id))
 	);
+	/** Without the ones that wait behind an Undo toast. */
+	const toResolveCount = $derived(conflicts.count - (conflicts.items.length - toResolve.length));
 	const lastRides = $derived(rides.filter((ride) => !hiddenRides.ids.includes(ride.id)));
 	const needed = $derived(nextUp.filter((row) => row.spares !== null).slice(0, 4));
 
@@ -168,12 +171,12 @@
 			{const conflict = $derived(toResolve[0])}
 			<div class="flex flex-col gap-1">
 				<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id)} {units} />
-				{#if toResolve.length > 1}
+				{#if toResolveCount > 1}
 					<a
 						href={resolve('/(app)/rides')}
 						class="flex min-h-dense items-center gap-1 self-start px-4 font-medium hover:underline"
 					>
-						{toResolve.length - 1} more to resolve
+						{toResolveCount - 1} more to resolve
 						<CaretRightIcon size={14} weight="bold" aria-hidden="true" />
 					</a>
 				{/if}

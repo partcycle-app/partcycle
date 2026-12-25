@@ -739,6 +739,8 @@ resolve" list) until the user decides; one import never asks per ride.
 
 - `GET /v1/activity-conflicts` lists them, oldest first, each with the
   `incoming` ride and the `existing` activities it overlaps right now.
+- `GET /v1/activity-conflicts/count` only says how many there are, e.g. for a
+  badge.
 - `POST /v1/activity-conflicts/{id}/accept` keeps the incoming ride: it
   deletes the overlapping activities and stores the ride (`201`, the activity).
 - `DELETE /v1/activity-conflicts/{id}` keeps the existing activities and drops

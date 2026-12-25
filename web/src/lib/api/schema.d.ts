@@ -584,6 +584,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/activity-conflicts/count': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Count the conflicts to resolve. */
+		get: operations['count_conflicts'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/activity-conflicts/{id}': {
 		parameters: {
 			query?: never;
@@ -1255,6 +1272,11 @@ export interface components {
 			incoming: components['schemas']['IncomingActivity'];
 			/** @description The activities it overlaps now; empty if they were deleted meanwhile. */
 			existing: components['schemas']['Activity'][];
+		};
+		/** @description The number of conflicts to resolve. */
+		ActivityConflictCount: {
+			/** Format: int64 */
+			count: number;
 		};
 		/** @description New entries in the user's `/v1/activity-conflicts`, all from one import. */
 		ActivityConflicts: {
@@ -6146,6 +6168,44 @@ export interface operations {
 			};
 			/** @description `invalid_query` or `invalid_cursor` */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	count_conflicts: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description How many there are */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ActivityConflictCount'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
 				headers: {
 					[name: string]: unknown;
 				};

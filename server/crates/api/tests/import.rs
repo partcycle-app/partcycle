@@ -374,3 +374,78 @@ async fn overlapping_rides_wait_in_the_conflict_list(db: PgPool) {
     let all = client.get("/v1/activities").await.body;
     assert_eq!(all["items"][0]["source"], "gpx");
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn lists_what_every_conflict_overlaps(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let other = client.other_user("other@example.com").await;
+    let user = client.get("/v1/users/me").await.body["id"].clone();
+    let stranger = other.get("/v1/users/me").await.body["id"].clone();
+    let insert = async |table: &str, user: &Value, name: &str, from: &str, to: &str, id: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO {table} (user_id, type, name, started_at, ended_at, distance,
+                                  moving_time, source, external_id)
+             VALUES ($1::uuid, 'ride', $2, ('2027-03-01 ' || $3 || '+00')::timestamptz,
+                     ('2027-03-01 ' || $4 || '+00')::timestamptz, 10000, 600, 'strava', $5)"
+        )))
+        .bind(user.as_str().unwrap())
+        .bind(name)
+        .bind(from)
+        .bind(to)
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+    };
+    insert("activity", &user, "early", "08:00", "09:00", "1").await;
+    insert("activity", &user, "late", "09:30", "10:30", "2").await;
+    insert("activity", &user, "evening", "18:00", "19:00", "3").await;
+    insert("activity", &stranger, "stranger", "08:00", "19:00", "4").await;
+
+    insert("activity_conflict", &user, "both", "08:30", "10:00", "11").await;
+    insert(
+        "activity_conflict",
+        &user,
+        "between",
+        "09:00",
+        "09:30",
+        "12",
+    )
+    .await;
+    insert("activity_conflict", &user, "moment", "18:00", "18:00", "13").await;
+    // Stored meanwhile, at another time: it is the same ride all the same.
+    insert("activity_conflict", &user, "same", "08:30", "10:00", "3").await;
+    insert(
+        "activity_conflict",
+        &stranger,
+        "theirs",
+        "08:00",
+        "09:00",
+        "14",
+    )
+    .await;
+
+    let list = client.get("/v1/activity-conflicts").await.body;
+    let items = list["items"].as_array().unwrap();
+    let mut found: Vec<(&str, Vec<&str>)> = Vec::new();
+    for item in items {
+        let existing = item["existing"].as_array().unwrap();
+        let names = existing.iter().map(|a| a["name"].as_str().unwrap());
+        found.push((item["incoming"]["name"].as_str().unwrap(), names.collect()));
+
+        let path = format!("/v1/activity-conflicts/{}", item["id"].as_str().unwrap());
+        assert_eq!(&client.get(&path).await.body, item);
+    }
+    assert_eq!(
+        found,
+        [
+            ("both", vec!["early", "late"]),
+            ("between", vec![]),
+            ("moment", vec!["evening"]),
+            ("same", vec!["evening"]),
+        ]
+    );
+
+    let count = client.get("/v1/activity-conflicts/count").await.body;
+    assert_eq!(count, json!({ "count": 4 }));
+}

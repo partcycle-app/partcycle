@@ -115,7 +115,7 @@ pub struct Activity {
 }
 
 #[derive(Debug, sqlx::FromRow)]
-struct ActivityRow {
+pub(super) struct ActivityRow {
     id: Uuid,
     bike_id: Option<Uuid>,
     r#type: ActivityType,
@@ -136,7 +136,7 @@ struct ActivityRow {
 }
 
 impl ActivityRow {
-    fn into_activity(self) -> Activity {
+    pub(super) fn into_activity(self) -> Activity {
         Activity {
             id: self.id,
             bike_id: self.bike_id,
@@ -161,7 +161,7 @@ impl ActivityRow {
     }
 }
 
-const ACTIVITY_COLUMNS: &str = "a.id, a.bike_id, a.type, a.name, a.started_at, a.ended_at, a.distance, \
+pub(super) const ACTIVITY_COLUMNS: &str = "a.id, a.bike_id, a.type, a.name, a.started_at, a.ended_at, a.distance, \
      a.moving_time, a.elevation_gain, a.elevation_loss, a.start_lat, a.start_lon, a.source, a.external_id, a.origin, a.device_name, a.created_at";
 
 pub async fn load(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<Activity, ApiError> {
@@ -368,6 +368,17 @@ impl Clash {
     }
 }
 
+/// SQL: whether the activity `a` overlaps the time from `start` to `end`.
+/// Rides that only touch do not, but one without duration must not sit
+/// inside another one or at its start.
+pub(super) fn overlaps_sql(start: &str, end: &str) -> String {
+    format!(
+        "tstzrange(a.started_at, a.ended_at) && tstzrange({start}, {end}, '[]')
+         AND NOT (a.ended_at = {start} AND a.started_at < {start})
+         AND NOT (a.started_at = {end} AND {start} < {end})"
+    )
+}
+
 /// An activity whose time span overlaps another one's.
 #[derive(sqlx::FromRow)]
 struct Overlapping {
@@ -401,15 +412,12 @@ pub async fn find_clash(
         }
     }
     let span = new.span();
-    // A ride without duration still must not sit inside another one.
-    let overlapping: Vec<Overlapping> = sqlx::query_as(
-        "SELECT id, started_at, ended_at, distance FROM activity
-         WHERE user_id = $1 AND ($4::uuid IS NULL OR id <> $4)
-           AND tstzrange(started_at, ended_at) && tstzrange($2, $3, '[]')
-           AND NOT (ended_at = $2 AND started_at < $2)
-           AND NOT (started_at = $3 AND $2 < $3)
-         ORDER BY started_at",
-    )
+    let overlapping: Vec<Overlapping> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT a.id, a.started_at, a.ended_at, a.distance FROM activity a
+         WHERE a.user_id = $1 AND ($4::uuid IS NULL OR a.id <> $4) AND {}
+         ORDER BY a.started_at",
+        overlaps_sql("$2", "$3")
+    )))
     .bind(user_id)
     .bind(span.started_at)
     .bind(span.ended_at)

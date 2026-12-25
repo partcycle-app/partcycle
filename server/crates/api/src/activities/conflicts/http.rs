@@ -1,6 +1,8 @@
 //! `/v1/activity-conflicts`.
 
 use axum::{Json, extract::State, http::StatusCode};
+use serde::Serialize;
+use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::store::{self, ActivityConflict};
@@ -15,6 +17,7 @@ use crate::{
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_conflicts))
+        .routes(routes!(count_conflicts))
         .routes(routes!(get_conflict, drop_conflict))
         .routes(routes!(accept_conflict))
 }
@@ -40,6 +43,30 @@ async fn list_conflicts(
     let mut db = state.db.acquire().await?;
     let items = store::list(&mut db, auth.user_id, after, i64::from(limit) + 1).await?;
     Ok(Json(Page::new(items, limit, |c| c.id.to_string())))
+}
+
+/// The number of conflicts to resolve.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ActivityConflictCount {
+    pub count: i64,
+}
+
+/// Count the conflicts to resolve.
+#[utoipa::path(
+    get,
+    path = "/activity-conflicts/count",
+    tag = "activities",
+    responses(
+        (status = 200, description = "How many there are", body = ActivityConflictCount),
+    ),
+)]
+async fn count_conflicts(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+) -> Result<Json<ActivityConflictCount>, ApiError> {
+    let mut db = state.db.acquire().await?;
+    let count = store::count(&mut db, auth.user_id).await?;
+    Ok(Json(ActivityConflictCount { count }))
 }
 
 /// Get a conflict with the activities it overlaps.

@@ -10,7 +10,7 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RideList from '#lib/components/ride/ride-list.svelte';
-	import SameRide from '#lib/components/ride/same-ride.svelte';
+	import SameRides from '#lib/components/ride/same-rides.svelte';
 	import WideRides from '#lib/components/ride/wide-rides.svelte';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -175,9 +175,7 @@
 			{/snippet}
 		</PageHeader>
 
-		{#each conflicts as conflict (conflict.id)}
-			<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id)} {units} />
-		{/each}
+		<SameRides {conflicts} {bikeName} {units} />
 
 		{#if data.rides.length > 0 && activeBikes.length > 0}
 			<div class="-mx-4 [scrollbar-width:none] overflow-x-auto px-4">
