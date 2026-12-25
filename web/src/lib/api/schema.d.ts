@@ -1993,16 +1993,21 @@ export interface components {
 			/** @description The name of the bike the component hangs on, if any. */
 			bike?: string | null;
 			kind: components['schemas']['ServiceKind'];
-			/** @description Since when the rule counts (its latest service, else `starts_at`). */
+			/** @description Since when the rule counts, like the rule's `status.counted_from`. */
 			counted_from: components['schemas']['Timestamp'];
 			/**
+			 * @description No service of the kind yet: `distance` and `moving_time` are all the
+			 *     component has ridden, also before `counted_from`.
+			 */
+			never_serviced?: boolean;
+			/**
 			 * Format: int64
-			 * @description Metres ridden since `counted_from`.
+			 * @description Metres ridden since then.
 			 */
 			distance: number;
 			/**
 			 * Format: int64
-			 * @description Seconds ridden since `counted_from`.
+			 * @description Seconds ridden since then.
 			 */
 			moving_time: number;
 			/**
@@ -3075,8 +3080,7 @@ export interface components {
 				options: components['schemas']['IntervalOption'][];
 				/** @description Send a reminder when it is due. */
 				notify: boolean;
-				/** @description Counting starts here until the first service of this kind. */
-				starts_at: components['schemas']['Timestamp'];
+				starts_at?: components['schemas']['Timestamp'] | null;
 				created_at: components['schemas']['Timestamp'];
 				/**
 				 * @description Whether the user may push the due point back after checking the part
@@ -3306,21 +3310,25 @@ export interface components {
 		};
 		/** @description How far a rule is towards being due. */
 		RuleStatus: {
-			/** @description The latest service of the rule's kind, or `starts_at` without one. */
+			/**
+			 * @description The latest service of the rule's kind. Without one `starts_at`, or if
+			 *     that is `null` the first mount (of a bike: its first ride or part).
+			 */
 			counted_from: components['schemas']['Timestamp'];
 			/**
 			 * Format: uuid
-			 * @description That service, `null` if counting from `starts_at`.
+			 * @description That service, `null` before the first one.
 			 */
 			last_service_id?: string | null;
 			/**
 			 * Format: int64
-			 * @description Metres ridden since `counted_from`.
+			 * @description Metres ridden since `counted_from`. Without a service and `starts_at`
+			 *     also what the component had ridden before.
 			 */
 			distance: number;
 			/**
 			 * Format: int64
-			 * @description Seconds ridden since `counted_from`.
+			 * @description Seconds ridden, the same way.
 			 */
 			moving_time: number;
 			/** @description Pushed back by deferrals in this cycle; added to the intervals below. */
@@ -3520,8 +3528,7 @@ export interface components {
 			options: components['schemas']['IntervalOption'][];
 			/** @description Send a reminder when it is due. */
 			notify: boolean;
-			/** @description Counting starts here until the first service of this kind. */
-			starts_at: components['schemas']['Timestamp'];
+			starts_at?: components['schemas']['Timestamp'] | null;
 			created_at: components['schemas']['Timestamp'];
 			/**
 			 * @description Whether the user may push the due point back after checking the part

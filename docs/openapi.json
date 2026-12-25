@@ -6778,7 +6778,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Timestamp",
-                "description": "When this was last done. Recorded as a service, so the rule counts\nfrom then. Absent: it counts from now."
+                "description": "When this was last done. Recorded as a service, so the rule counts\nfrom then. Absent: it counts everything the part has been through."
               },
               {
                 "type": "null"
@@ -7717,7 +7717,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Timestamp",
-                "description": "Count from here until the first service of this kind. Default: now."
+                "description": "Count from here until the first service of this kind. Default:\neverything the part has been through, with what it had ridden before."
               },
               {
                 "type": "null"
@@ -8040,17 +8040,21 @@
           },
           "counted_from": {
             "$ref": "#/components/schemas/Timestamp",
-            "description": "Since when the rule counts (its latest service, else `starts_at`)."
+            "description": "Since when the rule counts, like the rule's `status.counted_from`."
+          },
+          "never_serviced": {
+            "type": "boolean",
+            "description": "No service of the kind yet: `distance` and `moving_time` are all the\ncomponent has ridden, also before `counted_from`."
           },
           "distance": {
             "type": "integer",
             "format": "int64",
-            "description": "Metres ridden since `counted_from`."
+            "description": "Metres ridden since then."
           },
           "moving_time": {
             "type": "integer",
             "format": "int64",
-            "description": "Seconds ridden since `counted_from`."
+            "description": "Seconds ridden since then."
           },
           "days": {
             "type": "integer",
@@ -10738,7 +10742,6 @@
                 "interval_source",
                 "options",
                 "notify",
-                "starts_at",
                 "created_at",
                 "deferral",
                 "push_back_unit",
@@ -10798,8 +10801,15 @@
                   "description": "Send a reminder when it is due."
                 },
                 "starts_at": {
-                  "$ref": "#/components/schemas/Timestamp",
-                  "description": "Counting starts here until the first service of this kind."
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Timestamp",
+                      "description": "Counting starts here until the first service of this kind. `null`:\neverything the part has been through counts, with what it had ridden\nbefore."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "created_at": {
                   "$ref": "#/components/schemas/Timestamp"
@@ -11295,7 +11305,7 @@
         "properties": {
           "counted_from": {
             "$ref": "#/components/schemas/Timestamp",
-            "description": "The latest service of the rule's kind, or `starts_at` without one."
+            "description": "The latest service of the rule's kind. Without one `starts_at`, or if\nthat is `null` the first mount (of a bike: its first ride or part)."
           },
           "last_service_id": {
             "type": [
@@ -11303,17 +11313,17 @@
               "null"
             ],
             "format": "uuid",
-            "description": "That service, `null` if counting from `starts_at`."
+            "description": "That service, `null` before the first one."
           },
           "distance": {
             "type": "integer",
             "format": "int64",
-            "description": "Metres ridden since `counted_from`."
+            "description": "Metres ridden since `counted_from`. Without a service and `starts_at`\nalso what the component had ridden before."
           },
           "moving_time": {
             "type": "integer",
             "format": "int64",
-            "description": "Seconds ridden since `counted_from`."
+            "description": "Seconds ridden, the same way."
           },
           "deferred": {
             "$ref": "#/components/schemas/Deferred",
@@ -11649,7 +11659,6 @@
           "interval_source",
           "options",
           "notify",
-          "starts_at",
           "created_at",
           "deferral",
           "push_back_unit",
@@ -11709,8 +11718,15 @@
             "description": "Send a reminder when it is due."
           },
           "starts_at": {
-            "$ref": "#/components/schemas/Timestamp",
-            "description": "Counting starts here until the first service of this kind."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Counting starts here until the first service of this kind. `null`:\neverything the part has been through counts, with what it had ridden\nbefore."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
@@ -12616,7 +12632,8 @@
           "starts_at": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Timestamp"
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "`null`: count everything the part has been through."
               },
               {
                 "type": "null"

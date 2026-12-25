@@ -390,8 +390,8 @@ services point to (`catalog_item_id`, `product_id`).
   `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
   those parts mounted and the service rules from the templates that fit
   them (or only `rules`, a list of `{part, template, last_service_at}` with `part` a
-  path or `null` for the bike), all or nothing. A rule counts from now, or with
-  `last_service_at` from then: that service is recorded, too. Leaving out a part leaves out what
+  path or `null` for the bike), all or nothing. A rule counts everything its part has
+  ridden, or with `last_service_at` from then: that service is recorded, too. Leaving out a part leaves out what
   is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
   differs from the build's), `unknown_part`, and those of creating a rule.
   What the bike had ridden before (`initial_distance`,
@@ -404,8 +404,8 @@ services point to (`catalog_item_id`, `product_id`).
   for a bike that has no parts, e.g. one from an import, and sets its
   `bike_type`. `since` says what the parts have been through: `first_ride`
   (everything the bike has ridden, or since the last part before them came
-  off) or `now`. The rules count from now on either way,
-  unless they have a `last_service_at`. A bike with parts is
+  off) or `now` (they are new; the rules of the bike itself start now, too).
+  A bike with parts is
   `409 has_parts`.
 
 ## Maintenance
@@ -483,7 +483,11 @@ hours, often "or yearly"). A rule needs an interval in one of its kind's units
 `422 no_kind`.
 
 A rule counts from the latest service of its kind on the component; before
-the first one from `starts_at` (default: when it was created). Usage since
+the first one everything counts that the component has been through, with its
+`initial_distance` and `initial_moving_time`: a hub added with 12,000 km and
+no service is due at once. `counted_from` is then its first mount (of a bike:
+its first ride or part), which the days interval counts from. A `starts_at`
+starts the count at that time instead; `null` goes back. Usage since
 then follows the component through mounts and moves like all usage, with
 the component type's `counted_activity_types`. Every response carries the
 computed `status`: `counted_from`, `last_service_id`, `distance` and

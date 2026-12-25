@@ -171,7 +171,7 @@ pub async fn load(db: &mut PgConnection, activity: &Activity) -> Result<Activity
         })
         .chain(rules.iter().map(|r| Span {
             component_id: r.component_id,
-            from: Some(r.counted_from),
+            from: (!r.whole_life).then_some(r.counted_from),
         }))
         .collect();
     let mut before = usage::within(&mut *db, &spans, at).await?.into_iter();

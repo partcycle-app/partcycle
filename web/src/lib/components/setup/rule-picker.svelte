@@ -20,7 +20,7 @@
 
 	function from(value: string): string {
 		const date = startOfDay(value);
-		return Number.isNaN(date.getTime()) ? 'Today' : formatShortDate(date, now);
+		return Number.isNaN(date.getTime()) ? 'Never' : formatShortDate(date, now);
 	}
 </script>
 
@@ -48,7 +48,7 @@
 							class="flex-none gap-1 px-3 font-normal text-muted-foreground"
 							aria-expanded={expanded}
 							aria-controls={`${id}-last`}
-							aria-label={`${rule.title}, ${subject}, counts from: ${from(rule.lastService)}. Change`}
+							aria-label={`${rule.title}, ${subject}, last service: ${from(rule.lastService)}. Change`}
 							onclick={() => (open = open === rule.key ? null : rule.key)}
 						>
 							<span class={cn(rule.lastService !== '' && 'font-medium text-foreground')}>
@@ -86,7 +86,8 @@
 							<FormError id={`${id}-hint`} message={wrong} />
 						{:else}
 							<p id={`${id}-hint`} class="text-small text-muted-foreground">
-								The reminder counts from that day. Leave it empty to start today.
+								The reminder counts from that day. Leave it empty if you don’t know: then all the
+								part has ridden counts.
 							</p>
 						{/if}
 					</div>

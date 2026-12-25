@@ -35,7 +35,8 @@ test('adds the usual parts to a bike from an import', async ({ page, user }) => 
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
 	expect(rules.length).toBeGreaterThan(5);
 	expect(rules.some((r) => r.kind === 'wax')).toBe(false);
-	expect(rules.every((r) => r.status.distance === 0)).toBe(true);
+	// Never serviced: what the parts have ridden counts.
+	expect(rules.every((r) => r.status.distance === total.usage.distance)).toBe(true);
 });
 
 test('gives parts a day of their own', async ({ page, user }) => {
@@ -67,7 +68,7 @@ test('gives parts a day of their own', async ({ page, user }) => {
 
 	await page.getByRole('button', { name: 'Continue' }).click();
 	// Waxed before last week's ride, which counts for the reminder then.
-	await page.getByRole('button', { name: /^Wax every 400 km, Chain, counts from/ }).click();
+	await page.getByRole('button', { name: /^Wax every 400 km, Chain, last service: Never/ }).click();
 	await page.getByLabel('Last service').fill(dayInput(hoursAgo(24 * 14)));
 	await page.getByRole('button', { name: /^Add \d+ parts$/ }).click();
 	await expect(page.getByText(/^\d+ parts added$/)).toBeVisible();

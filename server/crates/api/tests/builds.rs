@@ -350,11 +350,11 @@ async fn adds_the_usual_parts_to_an_imported_bike(db: PgPool) {
         assert_eq!(part["usage"]["distance"], 60_000);
     }
 
-    // The rides so far make nothing due: the rules start now.
+    // Never serviced: the rides so far count for the rules, too.
     let rules = client.get("/v1/service-rules").await.body;
     assert_eq!(items(&rules).len(), 11);
     for rule in items(&rules) {
-        assert_eq!(rule["status"]["distance"], 0, "{rule}");
+        assert_eq!(rule["status"]["distance"], 60_000, "{rule}");
     }
 
     let again = client.post(&path, body).await;
@@ -507,9 +507,20 @@ async fn parts_can_be_older_or_newer_than_the_others(db: PgPool) {
     assert_eq!(distance("rear_wheel/cassette"), 70_000);
     assert_eq!(parts["rear_wheel/cassette"]["initial_moving_time"], 5000);
 
-    // The reminders start now, however old the part is.
-    for rule in items(&client.get("/v1/service-rules").await.body) {
-        assert_eq!(rule["status"]["distance"], 0, "{rule}");
+    // Never serviced, so each reminder counts all its part has ridden.
+    let of: HashMap<&str, &Value> = parts
+        .values()
+        .map(|part| (part["id"].as_str().unwrap(), part))
+        .collect();
+    let rules = client.get("/v1/service-rules").await.body;
+    for rule in items(&rules) {
+        assert_eq!(rule["starts_at"], Value::Null);
+        let Some(part) = of.get(rule["component_id"].as_str().unwrap()) else {
+            assert_eq!(rule["component_id"], id.as_str());
+            continue;
+        };
+        assert_eq!(rule["status"]["distance"], part["usage"]["distance"]);
+        assert_eq!(rule["status"]["counted_from"], part["mount"]["mounted_at"]);
     }
 }
 
@@ -536,8 +547,8 @@ async fn rules_count_from_the_last_service(db: PgPool) {
     for rule in items(&rules) {
         let served = rule["kind"] != "sealant_refresh";
         assert_eq!(rule["status"]["last_service_id"].is_string(), served);
-        // One of the two rides came after it.
-        let ridden = if served { 30_000 } else { 0 };
+        // One of the two rides came after it; without a service all counts.
+        let ridden = if served { 30_000 } else { 60_000 };
         assert_eq!(rule["status"]["distance"], ridden, "{rule}");
         if served {
             assert_eq!(rule["status"]["counted_from"], june);

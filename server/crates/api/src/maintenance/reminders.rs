@@ -177,6 +177,7 @@ async fn due_items(
                 bike,
                 kind: r.row.kind,
                 counted_from: r.row.counted_from.into(),
+                never_serviced: r.row.whole_life,
                 distance: r.status.distance,
                 moving_time: r.status.moving_time,
                 days: (now - r.row.counted_from).whole_days().max(0),

@@ -236,8 +236,8 @@
 			<PartPicker bind:parts usual="Today" {units} />
 		{:else}
 			<p class="px-4 text-muted-foreground">
-				Intervals from the makers’ service guides. They count from today, or from the last service
-				if you set it. We email you when one is due.
+				Intervals from the makers’ service guides. They count from the last service. Without one,
+				everything a part has ridden counts, so some may be due right away. We email you then.
 			</p>
 			<RulePicker bind:rules bike={name.trim()} />
 		{/if}

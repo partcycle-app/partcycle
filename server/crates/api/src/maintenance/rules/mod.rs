@@ -2,7 +2,8 @@
 //! due at whichever interval (distance, moving time, days) is reached first.
 //!
 //! A rule counts from the latest service of its kind on the component, or
-//! from its `starts_at` before the first one. Usage since then is computed
+//! before the first one everything the component has been through, or from
+//! `starts_at` if the user gave one. Usage since then is computed
 //! on read like all usage (see [`crate::components::usage`]): the rides of whichever bike
 //! the component hung on, through any number of mount levels.
 //!

@@ -123,8 +123,9 @@ pub enum PartsSince {
 #[derive(Debug, Clone, Copy)]
 struct Start {
     mounted_at: OffsetDateTime,
-    /// The rules count from here, like from a fresh service.
-    rules_at: OffsetDateTime,
+    /// The rules count from here. `None`: everything the parts and the bike
+    /// have been through.
+    rules_at: Option<OffsetDateTime>,
     /// What the bike had ridden before its first ride here.
     initial: Usage,
 }
@@ -140,7 +141,7 @@ pub struct BuildRule {
     #[schema(example = "chain_wax")]
     pub template: String,
     /// When this was last done. Recorded as a service, so the rule counts
-    /// from then. Absent: it counts from now.
+    /// from then. Absent: it counts everything the part has been through.
     #[serde(default)]
     pub last_service_at: Option<Timestamp>,
 }
@@ -192,7 +193,7 @@ pub(crate) async fn apply(
         .map_or_else(OffsetDateTime::now_utc, |t| t.0);
     let start = Start {
         mounted_at,
-        rules_at: mounted_at,
+        rules_at: None,
         initial: initial_usage(db, bike_id).await?,
     };
     mount_all(db, user_id, bike_id, build.selection, start).await
@@ -240,13 +241,13 @@ pub(crate) async fn add(
     let start = match build.since {
         PartsSince::Now => Start {
             mounted_at: now,
-            rules_at: now,
+            rules_at: Some(now),
             initial: Usage::default(),
         },
         PartsSince::FirstRide => Start {
             // `None` is less than any time.
             mounted_at: free_from.max(first_ride).unwrap_or(now),
-            rules_at: now,
+            rules_at: None,
             // With parts before them, they were not there from the start.
             initial: match free_from {
                 None => initial_usage(db, bike_id).await?,
@@ -343,15 +344,14 @@ async fn mount_all(
         ids.insert(part.path.clone(), id);
     }
 
-    let starts_at = Some(start.rules_at);
     if let Some(rules) = build.rules {
         for rule in rules {
             let target = match &rule.part {
                 None => bike_id,
                 Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
             };
-            let id =
-                create_from_template(&mut *db, user_id, target, rule.template, starts_at).await?;
+            let id = create_from_template(&mut *db, user_id, target, rule.template, start.rules_at)
+                .await?;
             if let Some(at) = rule.last_service_at {
                 services::store::insert_for_rule(&mut *db, id, at.0).await?;
             }
@@ -362,7 +362,7 @@ async fn mount_all(
             std::iter::once(bike_id).chain(parts.iter().filter_map(|p| ids.get(&p.path).copied()));
         for target in targets {
             for template in templates::new_keys_for(&mut *db, user_id, target).await? {
-                create_from_template(&mut *db, user_id, target, template, starts_at).await?;
+                create_from_template(&mut *db, user_id, target, template, start.rules_at).await?;
             }
         }
     }

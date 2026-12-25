@@ -84,7 +84,7 @@
 	let created: { id: string; name: string } | null = null;
 	const reminded: string[] = [];
 
-	async function add(at: string): Promise<{ id: string; name: string } | string> {
+	async function add(): Promise<{ id: string; name: string } | string> {
 		if (created === null) {
 			const result = await api.POST('/v1/components', {
 				body: {
@@ -108,8 +108,7 @@
 				continue;
 			}
 			const result = await api.POST('/v1/service-rules', {
-				// Mounted earlier: the rides since then count.
-				body: { component_id: created.id, template, starts_at: at }
+				body: { component_id: created.id, template }
 			});
 			if (result.data === undefined) {
 				const problem = problemOf(result);
@@ -133,7 +132,7 @@
 		saving = true;
 		try {
 			const at = (place === null || when === null ? new Date() : new Date(when)).toISOString();
-			const part = spare ?? (await add(at));
+			const part = spare ?? (await add());
 			if (typeof part === 'string') {
 				failure = part;
 			} else {

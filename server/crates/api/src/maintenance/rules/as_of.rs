@@ -4,10 +4,11 @@ use domain::{
     rule::{Cycle, Deferred, Intervals, RuleStatus},
     service::ServiceKind,
 };
-use sqlx::PgConnection;
+use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::store::CYCLE_SQL;
 use crate::components::usage::Usage;
 
 /// A rule with the cycle it was in at that time.
@@ -21,6 +22,8 @@ pub(crate) struct RuleAsOf {
     pub interval_moving_time: Option<i32>,
     pub interval_days: Option<i32>,
     pub counted_from: OffsetDateTime,
+    /// Counts all the part had ridden, see `store::RuleRow`.
+    pub whole_life: bool,
     last_service_id: Option<Uuid>,
     deferred_count: i64,
     deferred_distance: i64,
@@ -64,12 +67,14 @@ pub(crate) async fn load(
     component_ids: &[Uuid],
     at: OffsetDateTime,
 ) -> sqlx::Result<Vec<RuleAsOf>> {
-    sqlx::query_as(
+    let sql = format!(
         "SELECT r.id, r.component_id, r.kind, r.interval_distance, r.interval_moving_time,
-                r.interval_days, cycle.counted_from, ls.id AS last_service_id,
+                r.interval_days, cycle.counted_from, cycle.whole_life,
+                ls.id AS last_service_id,
                 df.deferred_count, df.deferred_distance, df.deferred_moving_time,
                 df.deferred_days, ns.id AS reset_by, ns.performed_at AS reset_at
          FROM service_rule r
+         JOIN component c ON c.id = r.component_id
          LEFT JOIN LATERAL (
              SELECT e.id, e.performed_at FROM service_event e
              WHERE e.component_id = r.component_id AND e.kind = r.kind AND e.performed_at <= $2
@@ -82,9 +87,7 @@ pub(crate) async fn load(
              ORDER BY e.performed_at, e.id
              LIMIT 1
          ) ns ON true
-         CROSS JOIN LATERAL (
-             SELECT COALESCE(ls.performed_at, r.starts_at) AS counted_from
-         ) cycle
+         {CYCLE_SQL}
          CROSS JOIN LATERAL (
              SELECT count(*)                                       AS deferred_count,
                     COALESCE(SUM(d.extend_distance), 0)::bigint    AS deferred_distance,
@@ -97,10 +100,11 @@ pub(crate) async fn load(
          WHERE r.component_id = ANY ($1)
            AND num_nonnulls(r.interval_distance, r.interval_moving_time) > 0
            AND cycle.counted_from <= $2
-         ORDER BY r.id",
-    )
-    .bind(component_ids)
-    .bind(at)
-    .fetch_all(db)
-    .await
+         ORDER BY r.id"
+    );
+    sqlx::query_as(AssertSqlSafe(sql))
+        .bind(component_ids)
+        .bind(at)
+        .fetch_all(db)
+        .await
 }

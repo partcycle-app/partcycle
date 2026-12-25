@@ -72,6 +72,7 @@ fn due(component: &str, bike: Option<&str>, kind: ServiceKind) -> DueItem {
         bike: bike.map(str::to_owned),
         kind,
         counted_from: datetime!(2027-03-01 10:00 UTC).into(),
+        never_serviced: false,
         distance: 520_400,
         moving_time: 72_000,
         days: 11,

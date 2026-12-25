@@ -307,7 +307,7 @@
 			</div>
 			{@render problem('last')}
 			<p id={`${uid}-last-hint`} class="px-4 text-small text-muted-foreground">
-				Reminders count from here. Without a day, they count from when they were set up.
+				Reminders count from here. Without a day, everything the part has ridden counts.
 			</p>
 		</fieldset>
 	{/if}

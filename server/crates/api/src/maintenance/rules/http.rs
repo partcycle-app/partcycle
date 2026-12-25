@@ -113,7 +113,8 @@ struct CreateRule {
     /// Send a reminder when due. Default `true`.
     #[serde(default)]
     notify: Option<bool>,
-    /// Count from here until the first service of this kind. Default: now.
+    /// Count from here until the first service of this kind. Default:
+    /// everything the part has been through, with what it had ridden before.
     #[serde(default)]
     starts_at: Option<Timestamp>,
 }
@@ -198,7 +199,10 @@ struct UpdateRule {
     #[schema(value_type = Option<i32>)]
     interval_days: Option<Option<i32>>,
     notify: Option<bool>,
-    starts_at: Option<Timestamp>,
+    /// `null`: count everything the part has been through.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<Timestamp>)]
+    starts_at: Option<Option<Timestamp>>,
 }
 
 /// Update a service rule (JSON merge patch).
@@ -245,7 +249,7 @@ async fn update_rule(
         kind,
         choice,
         req.notify.unwrap_or(stored.notify),
-        req.starts_at.map_or(stored.starts_at, |at| at.0),
+        req.starts_at.map_or(stored.starts_at, |at| at.map(|t| t.0)),
     )
     .await?;
     let rule = store::load_one(&mut tx, auth.user_id, id).await?;

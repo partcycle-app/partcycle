@@ -48,6 +48,9 @@ test('adds a bike from a build with its parts and reminders', async ({ page, use
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
 	expect(rules.some((r) => r.kind === 'lower_leg_service')).toBe(true);
 	expect(rules.some((r) => r.kind === 'wax')).toBe(false);
+	// Never serviced, so a rule shorter than what the bike has ridden is due.
+	const pads = rules.find((r) => r.kind === 'pad_check');
+	expect(pads?.status).toMatchObject({ distance: 1_200_000, due: true });
 });
 
 test('the garage offers to add another bike', async ({ page, user }) => {

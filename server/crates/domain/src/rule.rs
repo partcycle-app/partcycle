@@ -75,7 +75,8 @@ pub struct Deferred {
 /// The usage of a rule's current cycle.
 #[derive(Debug, Clone, Copy)]
 pub struct Cycle {
-    /// The latest service of the rule's kind, or `starts_at` without one.
+    /// The latest service of the rule's kind. Without one `starts_at`, or if
+    /// that is `null` the first mount (of a bike: its first ride or part).
     pub counted_from: OffsetDateTime,
     pub last_service_id: Option<Uuid>,
     /// Metres ridden since `counted_from`.
@@ -88,13 +89,15 @@ pub struct Cycle {
 /// How far a rule is towards being due.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct RuleStatus {
-    /// The latest service of the rule's kind, or `starts_at` without one.
+    /// The latest service of the rule's kind. Without one `starts_at`, or if
+    /// that is `null` the first mount (of a bike: its first ride or part).
     pub counted_from: Timestamp,
-    /// That service, `null` if counting from `starts_at`.
+    /// That service, `null` before the first one.
     pub last_service_id: Option<Uuid>,
-    /// Metres ridden since `counted_from`.
+    /// Metres ridden since `counted_from`. Without a service and `starts_at`
+    /// also what the component had ridden before.
     pub distance: i64,
-    /// Seconds ridden since `counted_from`.
+    /// Seconds ridden, the same way.
     pub moving_time: i64,
     /// Pushed back by deferrals in this cycle; added to the intervals below.
     pub deferred: Deferred,
