@@ -297,6 +297,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 
 - **Log service**: types as a button group with the due one selected, optional
   measurement, date, main action. Afterwards a toast with Undo.
+- **Picking a product** from a long list: the field with the chosen one is the search
+  field once tapped, results in a menu below. A tap on one closes everything.
+  "Other ..." is always among the results.
 - **Swap**: pick the new part (own stock or catalog), say where the old one goes,
   date and distance prefilled.
 - **Retire** is for what is gone but was ridden (sold, worn, broken): it leaves

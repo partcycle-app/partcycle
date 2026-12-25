@@ -76,14 +76,40 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
 	await expect(sheet.getByRole('radio', { name: 'Drip wax' })).toBeChecked();
 	const product = sheet.getByRole('combobox', { name: 'Product' });
-	await expect(product.locator('option:checked')).toHaveText('Other drip wax');
+	const results = sheet.getByRole('option');
+	await expect(product).toHaveValue('Other drip wax');
 	await sheet.getByRole('radio', { name: 'Hot wax' }).click();
-	await product.selectOption('CeramicSpeed UFO Wax Ultra Endurance');
+	await expect(product).toHaveValue('Other hot wax');
+	// The field itself is the search. Escape closes the list only.
+	await product.click();
+	await expect(product).toHaveValue('');
+	await page.keyboard.type('silca');
+	await expect(results).toHaveText(['Silca Secret Chain Blend', 'Other hot wax']);
+	await page.keyboard.press('Escape');
+	await expect(results).toHaveCount(0);
+	await expect(product).toHaveValue('Other hot wax');
+	// With the keys only.
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.type('ceramic');
+	await expect(results).toHaveCount(3);
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(results).toHaveCount(0);
+	await expect(product).toHaveValue('CeramicSpeed UFO Wax Ultra Endurance');
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
 	await expect(page.getByText('CeramicSpeed recommends every 500 km for hot wax.')).toBeVisible();
 
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
-	await expect(product.locator('option:checked')).toHaveText(
-		'CeramicSpeed UFO Wax Ultra Endurance'
-	);
+	await expect(product).toHaveValue('CeramicSpeed UFO Wax Ultra Endurance');
+	// No figure from its maker, so no one else's either.
+	await sheet.getByRole('radio', { name: 'Drip wax' }).click();
+	await product.click();
+	await results.filter({ hasText: 'Optimize Graphene Chain Wax' }).click();
+	await expect(results).toHaveCount(0);
+	await expect(product).toHaveValue('Optimize Graphene Chain Wax');
+	await expect(product).not.toBeFocused();
+	await sheet.getByRole('button', { name: 'Log wax' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Wax Every 160 km, manufacturer/ })).toBeVisible();
+	await expect(page.getByText(/recommends every/)).toHaveCount(0);
 });
