@@ -59,7 +59,7 @@ The workflow needs these secrets in the GitHub environment `production`:
 
 | Secret | Value |
 | --- | --- |
-| `BACKUP_DATABASE_URL` | Neon's direct address (not `-pooler`) of the database `partcycle` with a role that can only read, ending in `?sslmode=verify-full&sslrootcert=system` |
+| `BACKUP_DATABASE_URL` | Neon's direct address (not `-pooler`) of the database `partcycle` with a role that can only read: `postgresql://backup:<password>@<host>/partcycle` |
 | `BACKUP_S3_ENDPOINT` | The S3 endpoint for buckets in the EU, without the bucket's name: `https://<account>.eu.r2.cloudflarestorage.com` |
 | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | A token that can read and write objects in this bucket only |
 
