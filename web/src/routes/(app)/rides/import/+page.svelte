@@ -28,7 +28,7 @@
 	import BikeMatch from '#lib/components/ride/bike-match.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Select from '#lib/components/ui/select.svelte';
-	import { formatDistance, formatShortDate } from '#lib/format.js';
+	import { formatBytes, formatDistance, formatShortDate } from '#lib/format.js';
 	import {
 		defaultChoices,
 		mapping,
@@ -37,6 +37,7 @@
 		uploadForm,
 		type Choice
 	} from '#lib/import.js';
+	import type { BikeType } from '#lib/bike-type.js';
 	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 
@@ -108,6 +109,8 @@
 	let stravaShare = $state<number | null>(null);
 	let stravaError = $state<string | null>(null);
 	let choices = $state<Record<string, Choice>>({});
+	/** Types of the new bikes, by the same keys. */
+	let types = $state<Record<string, BikeType | undefined>>({});
 	let withoutGear = $state<Choice | undefined>('unassigned');
 	let applying = $state(false);
 	let applied = $state<StravaImportResult | null>(null);
@@ -121,13 +124,15 @@
 		internal: 'Reading the export failed on our side.'
 	};
 
-	const uploadErrors: Record<string, string> = {
+	const maxExport = $derived(
+		data.maxExportBytes === null ? null : formatBytes(data.maxExportBytes)
+	);
+	const uploadErrors: Record<string, string> = $derived({
 		import_running: 'An export is still being uploaded or read. Wait for it to finish.',
-		payload_too_large:
-			'The export is over 1 GB. Photos and videos usually make up most of it: delete the media folder from the ZIP and try again.',
+		payload_too_large: `The ZIP is ${maxExport === null ? 'too large' : `over ${maxExport}`}. Delete the “media” folder from it and try again: it holds your photos and videos, and we don’t need them.`,
 		import_storage_full:
 			'There is no room for another export right now. Try again in a few minutes.'
-	};
+	});
 
 	async function refresh(id: string): Promise<void> {
 		try {
@@ -149,6 +154,7 @@
 			strava = result.data;
 			if (result.data.status === 'ready' && was !== 'ready' && result.data.summary) {
 				choices = defaultChoices(result.data.summary, bikes, new Date());
+				types = {};
 				withoutGear = defaultBike === undefined ? 'unassigned' : `bike:${defaultBike.id}`;
 			}
 		} catch {
@@ -188,6 +194,11 @@
 			stravaError = uploadErrors.import_running ?? null;
 			return;
 		}
+		// Known before the upload, which can take long.
+		if (data.maxExportBytes !== null && file.size > data.maxExportBytes) {
+			stravaError = uploadErrors.payload_too_large ?? null;
+			return;
+		}
 		const form = new FormData();
 		form.append('file', file);
 		stravaError = null;
@@ -219,7 +230,7 @@
 			const result = await api.POST('/v1/strava-imports/{id}/apply', {
 				params: { path: { id: current.id } },
 				body: {
-					bikes: mappings(current.summary, choices),
+					bikes: mappings(current.summary, choices, types),
 					without_gear: mapping('', withoutGear ?? 'unassigned').bike_id ?? null
 				}
 			});
@@ -388,6 +399,12 @@
 	</Select>
 {/snippet}
 
+{#snippet sizeHint()}
+	{maxExport === null ? '' : `The ZIP can be up to ${maxExport}.`}
+	If yours is too large, delete the “media” folder from it. It holds your photos and videos, takes up
+	most of the space, and we don’t need it.
+{/snippet}
+
 {#snippet intervals()}
 	<IntervalsRow integration={data.intervals} />
 {/snippet}
@@ -466,6 +483,7 @@
 						{bikes}
 						create
 						bind:value={choices[bike.key]}
+						bind:type={types[bike.key]}
 					/>
 				{/each}
 				{#if summary.without_gear > 0}
@@ -481,7 +499,9 @@
 					/>
 				{/if}
 			</div>
-			<p class="px-4 text-small text-muted-foreground">New bikes come without parts.</p>
+			<p class="px-4 text-small text-muted-foreground">
+				New bikes come without parts. You can change their name and type later.
+			</p>
 			<div class="flex gap-2">
 				<Button
 					size="lg"
@@ -608,6 +628,7 @@
 				Get the export in Strava under “Download your account data”. Rides that are already here are
 				skipped.
 			</p>
+			<p class="px-4 pt-2 text-small text-muted-foreground">{@render sizeHint()}</p>
 		</section>
 	{/if}
 
@@ -625,6 +646,7 @@
 					</li>
 				{/each}
 			</ol>
+			<p class="px-4 pt-3 text-small text-muted-foreground">{@render sizeHint()}</p>
 		</section>
 	{/if}
 

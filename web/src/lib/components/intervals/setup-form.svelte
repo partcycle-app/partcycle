@@ -10,6 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { formatDistance, type UnitSystem } from '#lib/format.js';
+	import type { BikeType } from '#lib/bike-type.js';
 	import { mapping, type Choice } from '#lib/import.js';
 	import { gearChoices, gearMappings } from '#lib/intervals.js';
 	import { toLocalInput } from '#lib/service.js';
@@ -44,6 +45,7 @@
 		from: connection.history_from ?? null
 	}));
 	const choices = $state(start.choices);
+	const types = $state<Record<string, BikeType | undefined>>({});
 	let withoutGear = $state<Choice | undefined>(
 		start.withoutGear === null || start.withoutGear === undefined
 			? 'unassigned'
@@ -66,7 +68,7 @@
 			const result = await api.POST('/v1/integrations/{provider}/setup', {
 				params: { path: { provider: 'intervals' } },
 				body: {
-					bikes: gearMappings(connection.gear, choices),
+					bikes: gearMappings(connection.gear, choices, types),
 					without_gear: mapping('', withoutGear ?? 'unassigned').bike_id ?? null,
 					history_from: history === 'from' ? from : null
 				}
@@ -103,7 +105,8 @@
 	<section aria-labelledby="match-bikes">
 		<h2 id="match-bikes" class="px-4 text-lead font-semibold">Match your bikes</h2>
 		<p class="px-4 pb-3 text-small text-muted-foreground">
-			Choose where the rides of each bike at Intervals.icu go. New bikes come without parts.
+			Choose where the rides of each bike at Intervals.icu go. New bikes come without parts; you can
+			change their name and type later.
 		</p>
 		<div class="segments">
 			{#each connection.gear as gear (gear.key)}
@@ -114,6 +117,7 @@
 					{bikes}
 					create
 					bind:value={choices[gear.key]}
+					bind:type={types[gear.key]}
 				/>
 			{/each}
 			<BikeMatch

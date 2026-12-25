@@ -333,7 +333,7 @@ async fn new_gear_waits_unassigned_until_mapped(db: PgPool) {
     assert_eq!(b3["unassigned_rides"], 1);
 
     let res = s
-        .setup(json!({ "bikes": [{ "key": "b3", "action": "create" }] }))
+        .setup(json!({ "bikes": [{ "key": "b3", "action": "create", "bike_type": "road" }] }))
         .await;
     assert_eq!(res.status, StatusCode::ACCEPTED);
     let road = res.body["gear"]
@@ -345,6 +345,8 @@ async fn new_gear_waits_unassigned_until_mapped(db: PgPool) {
         .clone();
     assert!(road.is_string());
     assert_eq!(s.activities().await[0]["bike_id"], road);
+    let path = format!("/v1/bikes/{}", road.as_str().unwrap());
+    assert_eq!(s.client.get(&path).await.body["bike_type"], "road");
     // b1 kept its mapping.
     assert_eq!(res.body["gear"][0]["bike_id"], json!(gravel));
 }

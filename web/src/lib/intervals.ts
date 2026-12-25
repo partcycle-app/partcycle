@@ -1,5 +1,6 @@
 import type { components } from './api/schema';
 import type { Problem } from './api/problem';
+import type { BikeType } from './bike-type';
 import { formatShortDate } from './format';
 import { mapping, type Choice } from './import';
 
@@ -61,9 +62,10 @@ export function gearChoices(connection: Connection): Record<string, Choice> {
 /** The `bikes` of the setup request. */
 export function gearMappings(
 	gear: Connection['gear'],
-	choices: Record<string, Choice>
+	choices: Record<string, Choice>,
+	types: Record<string, BikeType | undefined>
 ): BikeMapping[] {
-	return gear.map(({ key }) => mapping(key, choices[key] ?? 'unassigned'));
+	return gear.map(({ key }) => mapping(key, choices[key] ?? 'unassigned', types[key]));
 }
 
 const linkErrors: Record<string, string> = {

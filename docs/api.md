@@ -258,7 +258,7 @@ activities and mount intervals.
   usage, ordered by slot, so a bike screen needs one call. At most one bike is the default
   (`is_default`); setting it on one bike clears it on the others.
   `bike_type` (`road`, `gravel`, `hardtail`, `full_suspension`, or `null`
-  until set, e.g. after the Strava import) tells clients which outline to
+  until set, e.g. on an imported bike) tells clients which outline to
   draw.
 - `GET /v1/bikes/{id}/log` is the history of the bike and of every part
   mounted on it now, newest first and paged: services (with their
@@ -704,6 +704,9 @@ from files or other services. A second export later only adds what is new.
 
 1. `POST /v1/strava-imports` with `multipart/form-data`, part `file`: the
    export ZIP as is (up to 1 GiB by default, else `413 payload_too_large`).
+   `GET /v1/strava-imports/limits` names the server's limit as `max_bytes`.
+   The `media` folder (photos and videos, most of the size) is never read, so
+   the user may delete it from a ZIP that is too large.
    The server stores it until a background job has read it;
    the answer is `202` with `status: processing`. One import per user is
    uploaded and read at a time: another upload meanwhile gets
@@ -729,7 +732,8 @@ from files or other services. A second export later only adds what is new.
    default), so the user may leave meanwhile.
 3. `POST /v1/strava-imports/{id}/apply` with one mapping per Strava bike that
    has rides: `{"key", "action": "assign", "bike_id"}`, `{"key", "action":
-   "create", "retired": false}` or `{"key", "action": "unassigned"}`, plus
+   "create", "retired": false, "bike_type": "gravel"}` (`bike_type` may be
+   `null` or absent) or `{"key", "action": "unassigned"}`, plus
    `without_gear` (a bike id or `null`). Rides are stored by the overlap rule:
    duplicates skipped, conflicts parked in `/v1/activity-conflicts`. Mapped and
    created bikes remember the Strava gear id. If the user has no default bike,
@@ -793,7 +797,7 @@ until the user maps the bikes with `POST /v1/integrations/{provider}/setup`
 
 ```json
 {"bikes": [{"key": "b1", "action": "assign", "bike_id": "..."},
-           {"key": "b2", "action": "create", "retired": true},
+           {"key": "b2", "action": "create", "retired": true, "bike_type": "road"},
            {"key": "b3", "action": "unassigned"}],
  "without_gear": "<bike id or null>", "history_from": "2025-01-01"}
 ```

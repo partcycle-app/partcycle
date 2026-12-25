@@ -112,6 +112,7 @@ pub(super) async fn apply(
                     brand: export.brand.as_deref(),
                     model: export.model.as_deref(),
                     retired_at,
+                    bike_type: m.bike_type,
                 }
                 .create(tx, user_id)
                 .await?;

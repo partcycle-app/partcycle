@@ -5,6 +5,7 @@ use axum::{
     extract::{DefaultBodyLimit, Multipart, State, multipart::MultipartRejection},
     http::{HeaderMap, StatusCode},
 };
+use serde::Serialize;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -32,6 +33,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .layer(DefaultBodyLimit::disable());
     OpenApiRouter::new()
         .routes(routes!(list_imports))
+        .routes(routes!(get_limits))
         .routes(routes!(get_import, delete_import))
         .routes(routes!(apply_import))
         .merge(upload)
@@ -152,6 +154,27 @@ async fn list_imports(
     Ok(Json(Page::single(
         store::list(&state.db, auth.user_id).await?,
     )))
+}
+
+/// What an export may be at most on this server.
+#[derive(Debug, Serialize, ToSchema)]
+struct StravaImportLimits {
+    /// Largest export ZIP accepted, in bytes.
+    #[schema(example = 1_073_741_824)]
+    max_bytes: u64,
+}
+
+/// Get the limits of an upload, to tell the user before it starts.
+#[utoipa::path(
+    get,
+    path = "/strava-imports/limits",
+    tag = "strava-imports",
+    responses((status = 200, description = "The limits", body = StravaImportLimits)),
+)]
+async fn get_limits(State(state): State<AppState>, _auth: CurrentUser) -> Json<StravaImportLimits> {
+    Json(StravaImportLimits {
+        max_bytes: state.imports.max_export_bytes,
+    })
 }
 
 /// Get an import with the bikes found in the export.

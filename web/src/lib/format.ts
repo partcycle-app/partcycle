@@ -13,6 +13,12 @@ export function formatDistance(metres: number, units: UnitSystem): string {
 	return `${whole.format(Math.round(value))} ${unit}`;
 }
 
+/** Size of a file, e.g. "1 GB" or "1.5 GB", rounded down so that it is safe as a limit. */
+export function formatBytes(bytes: number): string {
+	const [size, unit] = bytes >= 1024 ** 3 ? [bytes / 1024 ** 3, 'GB'] : [bytes / 1024 ** 2, 'MB'];
+	return `${String(Math.floor(size * 10) / 10)} ${unit}`;
+}
+
 const tenths = new Intl.NumberFormat('en-US', {
 	minimumFractionDigits: 1,
 	maximumFractionDigits: 1

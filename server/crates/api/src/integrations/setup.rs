@@ -66,6 +66,7 @@ pub(super) async fn setup(
                     brand: None,
                     model: None,
                     retired_at: m.retired.then(OffsetDateTime::now_utc),
+                    bike_type: m.bike_type,
                 };
                 Some(bike.create(tx, user_id).await?)
             }
