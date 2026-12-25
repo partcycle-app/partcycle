@@ -170,14 +170,23 @@ Workers (`web/wrangler.jsonc`) at `app.partcycle.app`, the API on Fly.io
 (`server/fly.toml`) at `api.partcycle.app`, with its database at Neon. Both
 addresses share a domain, so the session cookie works between them.
 
-`.github/workflows/deploy.yml` brings `main` online after its CI has passed. It
-needs the GitHub environment `production` with the secrets `FLY_API_TOKEN` and
-`CLOUDFLARE_API_TOKEN`; the API's own secrets are set in Fly.
+Merging to `main` does not change the hosted version. To bring `main` online,
+publish a [release](https://github.com/partcycle-app/partcycle/releases/new) with
+a new tag such as `v0.2.0` ("Generate release notes" lists the pull requests
+since the last one). `.github/workflows/deploy.yml` then runs CI once more for
+that commit and deploys it if it passes. Pre-releases are not deployed. For an
+urgent fix, "Run workflow" on the workflow's page deploys `main` without a
+release.
+
+The workflow needs the GitHub environment `production`, open to the branch `main`
+and to tags `v*`, with the secrets `FLY_API_TOKEN` and `CLOUDFLARE_API_TOKEN`;
+the API's own secrets are set in Fly.
 
 The API is deployed blue-green: the new version starts next to the old one and
 takes over once it is healthy. Both then use the same database for a moment, so
-a migration must leave the previous version working: add first, and remove or
-rename only once no running version uses the old form. Uploaded exports wait in
+a migration must leave the version that is online working, which can be many pull
+requests behind `main`: add first, and remove or rename only in a later release,
+once no running version uses the old form. Uploaded exports wait in
 a bucket at Cloudflare R2, where either version finds them.
 
 The API stops itself after five minutes without use, so that the database can
