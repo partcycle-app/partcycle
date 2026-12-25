@@ -1,0 +1,78 @@
+import { expect, ok, test } from './support/fixtures.ts';
+import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
+
+test('switches a rule to an own interval and back', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	const rule = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, template: 'chain_wax', starts_at: builtAt }
+		})
+	);
+	const state = async () =>
+		ok(await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } }));
+
+	await page.goto(`/parts/${chain.id}`);
+	await page.getByRole('button', { name: /^Wax Every 400 km, manufacturer/ }).click();
+	const intervals = page.getByRole('radiogroup', { name: 'Interval for Wax' });
+	await expect(intervals.getByRole('radio', { name: /Manufacturer/ })).toBeChecked();
+	// Far from due there is nothing to push back.
+	await expect(page.getByRole('link', { name: /Log wax/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Push back' })).toHaveCount(0);
+
+	await intervals.getByRole('button', { name: /Your own/ }).click();
+	const sheet = page.getByRole('dialog');
+	await sheet.getByLabel('Distance, in km').fill('550');
+	await sheet.getByRole('button', { name: 'Use 550 km' }).click();
+	await expect(page.getByText('Wax now every 550 km')).toBeVisible();
+	await expect(sheet).toHaveCount(0);
+	await expect(intervals.getByRole('radio', { name: /Your own/ })).toBeChecked();
+	expect((await state()).interval_distance).toBe(550_000);
+
+	await intervals.getByRole('radio', { name: /Manufacturer/ }).check();
+	await expect(page.getByText('Wax now every 400 km')).toBeVisible();
+	expect((await state()).interval_source).toBe('manufacturer');
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(intervals.getByRole('radio', { name: /Your own/ })).toBeChecked();
+	expect((await state()).interval_distance).toBe(550_000);
+});
+
+test('offers to push a due rule back on its card', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, kind: 'lube', interval_distance: 20_000, starts_at: builtAt }
+		})
+	);
+	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
+
+	await page.goto(`/parts/${chain.id}`);
+	await page.getByRole('link', { name: 'Push back' }).click();
+	const sheet = page.getByRole('dialog');
+	await expect(sheet.getByRole('radio', { name: 'Push back' })).toBeChecked();
+	await sheet.getByRole('button', { name: /^Push back/ }).click();
+	await expect(page.getByText(/Pushed back/)).toBeVisible();
+});
+
+test('offers the interval of the wax that was used', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, template: 'chain_wax', starts_at: builtAt }
+		})
+	);
+
+	await page.goto(`/parts/${chain.id}/service?kind=wax`);
+	const sheet = page.getByRole('dialog');
+	await sheet.getByRole('radio', { name: 'Drip wax' }).click();
+	await sheet.getByRole('button', { name: 'Log wax' }).click();
+	await expect(page.getByText('Logged wax')).toBeVisible();
+
+	await expect(page.getByText('Silca recommends every 160 km for drip wax.')).toBeVisible();
+	await page.getByRole('button', { name: 'Use 160 km' }).click();
+	await expect(page.getByRole('button', { name: /^Wax Every 160 km, manufacturer/ })).toBeVisible();
+	await expect(page.getByText(/Silca recommends/)).toHaveCount(0);
+
+	// The same wax is preselected next time.
+	await page.goto(`/parts/${chain.id}/service?kind=wax`);
+	await expect(page.getByRole('dialog').getByRole('radio', { name: 'Drip wax' })).toBeChecked();
+});

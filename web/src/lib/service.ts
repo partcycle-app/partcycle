@@ -156,6 +156,20 @@ export function stockFor(part: Pick<Component, 'id' | 'type'>, parts: Component[
 		.sort((a, b) => a.usage.distance - b.usage.distance);
 }
 
+/** A hot wax lasts far longer than a drip wax; subtypes of lubricants in the catalog. */
+export type WaxForm = 'hot_wax' | 'drip_wax';
+
+/** The kind of wax used last, and the product where its maker gives an interval. */
+export function lastWax(rules: ServiceRule[]): { form: WaxForm; product: string | null } | null {
+	const option = rules
+		.find((r) => r.kind === 'wax')
+		?.options.find((o) => o.source === 'manufacturer');
+	const form = option?.product_subtype;
+	return form === 'hot_wax' || form === 'drip_wax'
+		? { form, product: option?.based_on ?? null }
+		: null;
+}
+
 // Pushing a rule back.
 
 type Interval = components['schemas']['Interval'];
@@ -296,9 +310,9 @@ export function nextDue(
 	}
 }
 
-/** Whether the "Push back" tab applies to a rule. */
+/** Whether a rule can be pushed back: once it is soon or due, unless measuring decides. */
 export function canPushBack(rule: ServiceRule | undefined): rule is ServiceRule {
-	return rule !== undefined && rule.deferral !== 'measure_instead';
+	return rule !== undefined && rule.deferral !== 'measure_instead' && statusOf(rule) !== 'ok';
 }
 
 /** A `datetime-local` value for `date` in the device's time zone. */

@@ -59,7 +59,10 @@ export function partNote(part: Component, bike: { name: string } | null, now: Da
 }
 
 /** "500 km", "400 km or 3 months"; empty for a rule without intervals. */
-export function ruleInterval(rule: ServiceRule, units: UnitSystem): string {
+export function ruleInterval(
+	rule: Pick<ServiceRule, 'interval_distance' | 'interval_moving_time' | 'interval_days'>,
+	units: UnitSystem
+): string {
 	const every: string[] = [];
 	if (rule.interval_distance !== null && rule.interval_distance !== undefined) {
 		every.push(formatDistance(rule.interval_distance, units));

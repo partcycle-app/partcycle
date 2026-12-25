@@ -119,7 +119,8 @@
 				adding = { form: wanted, data };
 			});
 		}
-		return latest(loadPartAction(fetch, wanted.id, wanted.action, wanted.kind, units), (data) => {
+		const { id, action, kind, pushBack } = wanted;
+		return latest(loadPartAction(fetch, id, action, kind, units, pushBack), (data) => {
 			filled = { form: wanted, data };
 		});
 	});
@@ -272,8 +273,8 @@
 				titled={line === null}
 				marked={line?.historyId ?? null}
 				{onselect}
-				onaction={(action: PartAction, kind: string | null) => {
-					onaction({ id: part.id, action, kind });
+				onaction={(action: PartAction, kind: string | null, pushBack = false) => {
+					onaction({ id: part.id, action, kind, pushBack });
 				}}
 			/>
 			{#if line === null}

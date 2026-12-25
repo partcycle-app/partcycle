@@ -1,0 +1,306 @@
+import type { components } from './api/schema';
+import { daysBetween, formatDistance, formatHours, type UnitSystem } from './format';
+import { ruleAction } from './garage';
+import { formatDays, ruleInterval } from './part';
+import { customAmount } from './service';
+import { parseNumber } from './setup';
+
+type Interval = components['schemas']['Interval'];
+type IntervalOption = components['schemas']['IntervalOption'];
+type ServiceKind = components['schemas']['ServiceKind'];
+type ServiceRule = components['schemas']['ServiceRule'];
+type UpdateRule = components['schemas']['UpdateRule'];
+
+export type IntervalSource = components['schemas']['IntervalSource'];
+
+/** The intervals of a rule or of one of its options. */
+type Intervals = Pick<
+	IntervalOption,
+	'interval_distance' | 'interval_moving_time' | 'interval_days'
+>;
+
+export const sourceLabels: Record<IntervalSource, string> = {
+	manufacturer: 'Manufacturer',
+	partcycle: 'PartCycle',
+	own: 'Your own'
+};
+
+const fields = {
+	distance: 'interval_distance',
+	moving_time: 'interval_moving_time',
+	days: 'interval_days'
+} as const satisfies Record<Interval, keyof Intervals>;
+
+function valueOf(intervals: Intervals, unit: Interval): number | null {
+	return intervals[fields[unit]] ?? null;
+}
+
+function same(a: Intervals, b: Intervals): boolean {
+	return (Object.keys(fields) as Interval[]).every((unit) => valueOf(a, unit) === valueOf(b, unit));
+}
+
+function optionOf(rule: ServiceRule, source: IntervalSource): IntervalOption | undefined {
+	return rule.options.find((o) => o.source === source);
+}
+
+/** "Every 400 km, manufacturer", "Every 10,000 km, PartCycle". */
+export function ruleEvery(rule: ServiceRule, units: UnitSystem): string {
+	const label = sourceLabels[rule.interval_source];
+	const from = rule.interval_source === 'partcycle' ? label : label.toLowerCase();
+	return `Every ${ruleInterval(rule, units)}, ${from}`;
+}
+
+export interface Choice {
+	source: IntervalSource;
+	label: string;
+	/** "Silca", "Our recommendation", "Set by you" */
+	note: string;
+	/** "400 km"; `null` where the source has no interval. */
+	value: string | null;
+}
+
+/**
+ * What the open card lists. The user's own is always there, to be set. That
+ * a maker gives nothing is only said next to a recommendation of ours.
+ */
+export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
+	const choices: Choice[] = [];
+	const outdated = newerGuidance(rule) !== null;
+	for (const source of ['manufacturer', 'partcycle', 'own'] as const) {
+		const active = source === rule.interval_source;
+		const option = optionOf(rule, source);
+		const label = sourceLabels[source];
+		if (option === undefined && !active) {
+			if (source === 'own') {
+				choices.push({ source, label, note: 'Not set yet', value: null });
+			} else if (source === 'manufacturer' && optionOf(rule, 'partcycle') !== undefined) {
+				choices.push({ source, label, note: 'No interval given', value: null });
+			}
+			continue;
+		}
+		const note =
+			source === 'own'
+				? 'Set by you'
+				: active && (outdated || option === undefined)
+					? 'Earlier value'
+					: source === 'partcycle'
+						? 'Our recommendation'
+						: [option?.maker, formOf(option)].filter(Boolean).join(', ');
+		// The rule keeps the values it was given.
+		const intervals = active ? rule : (option ?? {});
+		choices.push({ source, label, note, value: ruleInterval(intervals, units) });
+	}
+	return choices;
+}
+
+/** "drip wax" where an interval is only for that form of the product. */
+function formOf(option: IntervalOption | undefined): string {
+	return option?.product_subtype?.replaceAll('_', ' ') ?? '';
+}
+
+/** "Silca recommends every 160 km for drip wax." */
+export function guidanceText(option: IntervalOption, units: UnitSystem): string {
+	const form = formOf(option);
+	const every = `${option.maker ?? 'PartCycle'} recommends every ${ruleInterval(option, units)}`;
+	return form === '' ? `${every}.` : `${every} for ${form}.`;
+}
+
+/** What the active source says now, where that is not what the rule has. */
+export function newerGuidance(rule: ServiceRule): IntervalOption | null {
+	const option = optionOf(rule, rule.interval_source);
+	return option === undefined || same(option, rule) ? null : option;
+}
+
+export interface Mark {
+	source: IntervalSource;
+	/** Share of the scale, 0 to 1. */
+	at: number;
+	active: boolean;
+	/** Whether there is room for the source's icon above it. */
+	icon: boolean;
+}
+
+export interface Scale {
+	/** Used up since the last service, as a share of the scale. */
+	used: number;
+	/** Where the active interval ends; beyond it the scale goes on to the longest. */
+	due: number;
+	marks: Mark[];
+}
+
+/** Counted since the last service, and what the rule was pushed back by since. */
+function counted(
+	{ status }: ServiceRule,
+	unit: Interval,
+	now: Date
+): { used: number; deferred: number } {
+	const { deferred } = status;
+	switch (unit) {
+		case 'distance':
+			return { used: status.distance, deferred: deferred.distance };
+		case 'moving_time':
+			return { used: status.moving_time, deferred: deferred.moving_time };
+		case 'days':
+			return {
+				used: Math.max(daysBetween(new Date(status.counted_from), now), 0),
+				deferred: deferred.days
+			};
+	}
+}
+
+/** Closer marks would have their icons on top of each other. */
+const iconRoom = 0.1;
+
+/**
+ * The bar of a rule, in the unit that comes due first. Intervals in another
+ * unit have no place on it. The active mark moves with what it was pushed back.
+ */
+export function ruleScale(rule: ServiceRule, now: Date): Scale | null {
+	const unit = rule.status.limiting;
+	const interval = valueOf(rule, unit);
+	if (interval === null) {
+		return null;
+	}
+	const { used, deferred } = counted(rule, unit, now);
+	const due = interval + deferred;
+	const others = rule.options.flatMap((option) => {
+		const value = option.source === rule.interval_source ? null : valueOf(option, unit);
+		return value === null ? [] : [{ source: option.source, value }];
+	});
+	const end = Math.max(due, used, ...others.map((o) => o.value));
+	const marks: Mark[] = [{ source: rule.interval_source, at: due / end, active: true, icon: true }];
+	for (const { source, value } of others) {
+		const at = value / end;
+		const icon = marks.every((mark) => !mark.icon || Math.abs(mark.at - at) >= iconRoom);
+		marks.push({ source, at, active: false, icon });
+	}
+	return { used: used / end, due: due / end, marks };
+}
+
+/** "Wax now every 400 km" */
+export function switchedText(rule: ServiceRule, units: UnitSystem): string {
+	return `${ruleAction(rule.kind)} now every ${ruleInterval(rule, units)}`;
+}
+
+/**
+ * The request that takes a change back to `before`; `null` where there is
+ * none, as a source only hands out its newest values.
+ */
+export function undoChange(before: ServiceRule): UpdateRule | null {
+	if (before.interval_source === 'own') {
+		return keepActive(before);
+	}
+	const option = optionOf(before, before.interval_source);
+	return option !== undefined && same(option, before)
+		? { interval_source: before.interval_source }
+		: null;
+}
+
+/** The request that makes the active interval the user's own, whatever its source says later. */
+export function keepActive(rule: ServiceRule): UpdateRule {
+	return ownIntervals({
+		distance: rule.interval_distance ?? null,
+		moving_time: rule.interval_moving_time ?? null,
+		days: rule.interval_days ?? null
+	});
+}
+
+/** The request that sets the user's own interval; units left empty are removed. */
+export function ownIntervals(values: Partial<Record<Interval, number | null>>): UpdateRule {
+	return {
+		interval_distance: values.distance ?? null,
+		interval_moving_time: values.moving_time ?? null,
+		interval_days: values.days ?? null
+	};
+}
+
+/** The units a kind of service counts in, the main one first (as the API checks them). */
+export function kindUnits(kind: ServiceKind): Interval[] {
+	switch (kind) {
+		case 'sealant_refresh':
+		case 'brake_bleed':
+			return ['days'];
+		case 'truing':
+		case 'hub_service':
+		case 'freehub_service':
+			return ['distance', 'days'];
+		case 'lower_leg_service':
+		case 'air_can_service':
+		case 'damper_service':
+			return ['moving_time', 'days'];
+		case 'wax':
+		case 'lube':
+		case 'clean':
+		case 'pad_check':
+		case 'check':
+		case 'replace':
+		case 'overhaul':
+			return ['distance'];
+	}
+}
+
+const metresPerMile = 1609.344;
+
+/** What the field for the user's own interval starts with: theirs, or the active one. */
+export function ownText(rule: ServiceRule, unit: Interval, units: UnitSystem): string {
+	const value = valueOf(optionOf(rule, 'own') ?? rule, unit);
+	if (value === null) {
+		return '';
+	}
+	switch (unit) {
+		case 'distance':
+			return String(Math.round(value / (units === 'imperial' ? metresPerMile : 1000)));
+		case 'moving_time':
+			return String(Math.round(value / 3600));
+		case 'days':
+			return String(value);
+	}
+}
+
+/** Reads the field: metres, seconds or days, `null` when empty, `NaN` when not above zero. */
+export function parseOwn(text: string, unit: Interval, units: UnitSystem): number | null {
+	if (text.trim() === '') {
+		return null;
+	}
+	const amount = customAmount(unit, parseNumber(text) ?? 0, units);
+	return amount > 0 ? amount : Number.NaN;
+}
+
+/** "500 km", "50 h", "3 months" */
+export function amountText(amount: number, unit: Interval, units: UnitSystem): string {
+	switch (unit) {
+		case 'distance':
+			return formatDistance(amount, units);
+		case 'moving_time':
+			return formatHours(amount);
+		case 'days':
+			return formatDays(amount);
+	}
+}
+
+/** Four round values around `start` (the field's text), as texts for the field. */
+export function shortcuts(start: string, unit: Interval): string[] {
+	if (unit === 'days') {
+		return ['30', '90', '180', '365'];
+	}
+	const around = parseNumber(start) ?? 0;
+	const base = around > 0 ? around : unit === 'distance' ? 500 : 50;
+	const power = 10 ** Math.floor(Math.log10(base / 4));
+	const steps = base / 4 / power;
+	const step = power * (steps < 1.5 ? 1 : steps < 3.5 ? 2 : steps < 7.5 ? 5 : 10);
+	const middle = Math.round(base / step) * step;
+	return [-1, 0, 1, 2].map((n) => String(Math.round(middle + n * step)));
+}
+
+/** "Due in 180 km" with a new interval; what was ridden since the last service counts. */
+export function nextText(
+	rule: ServiceRule,
+	amount: number,
+	unit: Interval,
+	units: UnitSystem,
+	now: Date
+): string {
+	const { used, deferred } = counted(rule, unit, now);
+	const left = amount + deferred - used;
+	return left > 0 ? `Due in ${amountText(left, unit, units)}` : 'Due at once';
+}

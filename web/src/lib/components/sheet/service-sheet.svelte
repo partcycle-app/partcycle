@@ -1,9 +1,10 @@
 <!--
 	Log service: what was done (the due kind preselected), an optional
 	measurement, date and note. Rules that may be pushed back have a second tab
-	with presets in the rule's unit.
+	once they are soon or due, with presets in the rule's unit.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { ArrowsLeftRightIcon, ClockClockwiseIcon, MinusIcon, PlusIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
@@ -20,6 +21,7 @@
 		deferralPresets,
 		defaultKind,
 		kindLabel,
+		lastWax,
 		latestMeasurement,
 		nextDue,
 		parseMeasurement,
@@ -27,7 +29,8 @@
 		stepValue,
 		stepperOf,
 		type Done,
-		type SheetKind
+		type SheetKind,
+		type WaxForm
 	} from '#lib/service.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -49,6 +52,7 @@
 		rules,
 		stock,
 		requested,
+		pushBack: checkedFirst = false,
 		units,
 		ondone
 	}: {
@@ -57,6 +61,8 @@
 		rules: ServiceRule[];
 		stock: Component[];
 		requested: string | null;
+		/** Starts on the "Push back" tab. */
+		pushBack?: boolean;
 		units: UnitSystem;
 		ondone: (done: Done) => void;
 	} = $props();
@@ -66,7 +72,7 @@
 	// The preselection is read once; the user changes it from there.
 	// svelte-ignore state_referenced_locally
 	let kind: SheetKind = $state(defaultKind(kinds, rules, requested));
-	let mode = $state<'serviced' | 'checked'>('serviced');
+	let mode = $state<'serviced' | 'checked'>(untrack(() => (checkedFirst ? 'checked' : 'serviced')));
 
 	const rule = $derived(rules.find((r) => r.kind === kind));
 	const pushable = $derived(kind !== 'measure' && canPushBack(rule));
@@ -83,6 +89,24 @@
 	// Chain rotation: swap to the spare chain while logging the wax.
 	const spare = $derived(subject.type === 'chain' && subject.mounted ? stock[0] : undefined);
 	let swap = $state(false);
+
+	// Hot and drip wax last differently, so the makers' interval depends on it.
+	const knownWax = untrack(() => lastWax(rules));
+	let wax: WaxForm | '' = $state(knownWax?.form ?? '');
+
+	/** The catalog entry of the wax; just the kind of wax unless it is the one used last. */
+	async function waxProduct(): Promise<string | null> {
+		if (kind !== 'wax' || wax === '') {
+			return null;
+		}
+		if (wax === knownWax?.form && knownWax.product !== null) {
+			return knownWax.product;
+		}
+		const found = await api.GET('/v1/catalog/items', {
+			params: { query: { type: 'lubricant', q: 'Generic', limit: 200 } }
+		});
+		return found.data?.items.find((item) => item.generic && item.subtype === wax)?.id ?? null;
+	}
 
 	let when: string | null = $state(null);
 
@@ -212,6 +236,7 @@
 				component_id: subject.id,
 				kind,
 				performed_at: performedAt,
+				product_id: await waxProduct(),
 				notes: noteText(),
 				measurements:
 					measurement === null || measured === null ? [] : [{ kind: measurement, value: measured }]
@@ -340,6 +365,20 @@
 				label="Service type"
 				options={kinds.map((k) => ({ value: k, label: kindLabel(k) }))}
 				bind:value={kind}
+			/>
+		</div>
+	{/if}
+
+	{#if kind === 'wax' && !checking}
+		<div class="flex flex-col gap-2">
+			<p class="px-4 text-small font-medium text-muted-foreground">Which wax?</p>
+			<Chips
+				label="Which wax"
+				options={[
+					{ value: 'hot_wax' as const, label: 'Hot wax' },
+					{ value: 'drip_wax' as const, label: 'Drip wax' }
+				]}
+				bind:value={wax}
 			/>
 		</div>
 	{/if}

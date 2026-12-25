@@ -20,6 +20,8 @@ export interface PaneForm {
 	action: PartAction;
 	/** The service to preselect. */
 	kind: string | null;
+	/** Opens the service form on its "Push back" tab. */
+	pushBack?: boolean;
 }
 
 /** The form for a new part, open in the pane. */
@@ -39,7 +41,9 @@ export async function loadPartAction(
 	action: PartAction,
 	/** The service to preselect. */
 	kind: string | null,
-	units: UnitSystem
+	units: UnitSystem,
+	/** Opens the service form on its "Push back" tab. */
+	pushBack = false
 ) {
 	const path = { id };
 	const [component, rules, bikes, parts, types] = await Promise.all([
@@ -89,7 +93,8 @@ export async function loadPartAction(
 				stock: [],
 				children: [],
 				places: [],
-				kind
+				kind,
+				pushBack
 			};
 		}
 		const problem = problemOf(component);
@@ -143,7 +148,8 @@ export async function loadPartAction(
 		stock: stockFor(part, parts),
 		children: buildSubtree(part.id, parts, rules, units, new Date()),
 		places: action === 'mount' ? mountPlaces(part.type, bikes, parts, types) : [],
-		kind
+		kind,
+		pushBack
 	};
 }
 
