@@ -174,9 +174,12 @@ sender only says what is in it. It is the phone layout without the app around
 it: the page title, a segmented list, the amber main action, other actions
 tonal.
 
-- Mail apps know little CSS: tables, inline styles, no images, no web fonts
-  (Google Sans Flex only where it is installed). Light is the base; dark mode
-  is swapped in where the mail app follows the device.
+- Mail apps know little CSS: tables, inline styles, no web fonts (Google Sans
+  Flex only where it is installed).
+- The only image is the app icon, loaded from the web app. Mail apps often
+  block images, so the name next to it is text.
+- Light is the base; dark mode is swapped in where the mail app follows the
+  device.
 - The colours are copied into `server/crates/api/src/mail/theme.rs`; a test
   fails when they differ from the tokens.
 - What each email looks like: `server/crates/api/tests/snapshots/*.html`.

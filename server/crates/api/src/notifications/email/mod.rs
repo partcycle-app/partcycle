@@ -161,7 +161,12 @@ impl Transport for EmailTransport {
         // The id makes a stable Message-ID, so a resend after a crash is a
         // duplicate.
         self.mailer
-            .send(Email::new(to.email.clone(), Some(id), &message)?)
+            .send(Email::new(
+                to.email.clone(),
+                Some(id),
+                &message,
+                self.web_url.as_deref(),
+            )?)
             .await
     }
 }

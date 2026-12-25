@@ -36,13 +36,20 @@ pub struct Email {
 }
 
 impl Email {
-    /// Renders `message` for `to`; for `id` see [`Email::id`].
-    pub fn new(to: String, id: Option<uuid::Uuid>, message: &Message) -> anyhow::Result<Self> {
+    /// Renders `message` for `to`; for `id` see [`Email::id`]. The logo
+    /// comes from the web app at `web_url` (without a trailing slash);
+    /// without one there is only the product's name.
+    pub fn new(
+        to: String,
+        id: Option<uuid::Uuid>,
+        message: &Message,
+        web_url: Option<&str>,
+    ) -> anyhow::Result<Self> {
         Ok(Self {
             to,
             subject: one_line(&message.subject),
             text: text::render(message),
-            html: html::render(message)?,
+            html: html::render(message, web_url)?,
             id,
         })
     }
@@ -125,7 +132,7 @@ mod tests {
             footer: None,
         };
         let id = uuid::Uuid::nil();
-        let email = Email::new("rider@example.com".into(), Some(id), &message).unwrap();
+        let email = Email::new("rider@example.com".into(), Some(id), &message, None).unwrap();
         let from = "App <noreply@example.com>".parse().unwrap();
         let raw = String::from_utf8(mime(email, from).unwrap().formatted()).unwrap();
 

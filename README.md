@@ -95,7 +95,7 @@ Settings:
 | `SMTP_URL` | required | e.g. `smtps://user:pass@smtp.example.com:465` |
 | `LOG_EMAILS` | `false` | Development only, instead of `SMTP_URL`: `true` writes emails, login codes included, to the log |
 | `MAIL_FROM` | `PartCycle <noreply@localhost>` | Sender of outgoing email |
-| `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there. If the API has another address (`api.example.com`), this is also the only one whose pages may call it from the browser. Unset: emails carry no links, and the web app must share the API's address |
+| `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there, and their logo is loaded from it. If the API has another address (`api.example.com`), this is also the only one whose pages may call it from the browser. Unset: emails carry no links and no logo, and the web app must share the API's address |
 | `ALLOWED_EMAILS` | unset | Only these email addresses, separated by commas, can sign in; e.g. for a closed test. Unset: everybody |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
 | `CLIENT_IP_HEADER` | unset | Behind a proxy: the header in which it passes the client's IP address, e.g. `X-Forwarded-For` (the last address counts). Limits how many login codes one client can request; use a header the proxy always sets itself, as clients could make it up otherwise |

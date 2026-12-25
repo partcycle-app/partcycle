@@ -14,6 +14,9 @@ use crate::PRODUCT_NAME;
 struct Layout<'a> {
     product: &'static str,
     message: &'a Message,
+    /// The logo's address. Mail apps often block images, so the name next to
+    /// it is text.
+    logo: Option<String>,
     /// Goes into the elements themselves, for mail apps that drop style
     /// sheets.
     light: Palette,
@@ -21,10 +24,12 @@ struct Layout<'a> {
     dark: Palette,
 }
 
-pub(super) fn render(message: &Message) -> anyhow::Result<String> {
+pub(super) fn render(message: &Message, web_url: Option<&str>) -> anyhow::Result<String> {
     Layout {
         product: PRODUCT_NAME,
         message,
+        // The app icon: its dark tile works on both grounds.
+        logo: web_url.map(|web| format!("{web}/icons/icon-192.png")),
         light: LIGHT,
         dark: DARK,
     }
@@ -89,14 +94,18 @@ mod tests {
 
     #[test]
     fn escapes_what_users_typed() {
-        let html = render(&message(vec![item(r#"<img src=x onerror="a()">"#)])).unwrap();
+        let html = render(&message(vec![item(r#"<img src=x onerror="a()">"#)]), None).unwrap();
         assert!(!html.contains("<img"), "{html}");
         assert!(!html.contains(r#"onerror=""#), "{html}");
     }
 
     #[test]
     fn stays_below_the_size_gmail_cuts_off() {
-        let html = render(&message(vec![item(&"x".repeat(200)); 500])).unwrap();
+        let html = render(
+            &message(vec![item(&"x".repeat(200)); 500]),
+            Some("https://app.example"),
+        )
+        .unwrap();
         assert!(html.len() < 102_000, "{} bytes", html.len());
         assert!(html.contains(&format!("and {} more", 500 - MAX_ITEMS)));
     }

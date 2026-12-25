@@ -106,7 +106,12 @@ async fn create_login_code(
 
     state
         .mailer
-        .send(Email::new(email, None, &code_message(&code))?)
+        .send(Email::new(
+            email,
+            None,
+            &code_message(&code),
+            state.web_url.as_deref(),
+        )?)
         .await?;
 
     Ok((

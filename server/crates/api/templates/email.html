@@ -1,7 +1,7 @@
 {#- The layout of every email. Mail apps know little CSS, so:
     - tables for the layout, and all styles in the elements themselves,
     - the style sheet only swaps the colours in dark mode, through classes,
-    - no images, no web fonts and nothing else to load.
+    - no web fonts, and no image but the logo, which may be missing.
     The font is quoted nowhere, so it can go into style attributes. -#}
 {%- let font = "font-family:Google Sans Flex,Google Sans,Roboto,system-ui,-apple-system,Segoe UI,Arial,sans-serif;" -%}
 <!doctype html>
@@ -37,7 +37,14 @@
 <!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
 <tr>
-<td class="foreground" align="left" style="padding:0 4px 24px;{{ font }}font-size:18px;line-height:24px;font-weight:600;color:{{ light.foreground }};">{{ product }}</td>
+<td align="left" style="padding:0 4px 24px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+{%- if let Some(logo) = logo %}
+<td width="40" style="padding:0 12px 0 0;"><img src="{{ logo }}" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border:0;border-radius:10px;"></td>
+{%- endif %}
+<td class="foreground" align="left" style="{{ font }}font-size:18px;line-height:24px;font-weight:600;color:{{ light.foreground }};">{{ product }}</td>
+</tr></table>
+</td>
 </tr>
 <tr>
 <td align="left" style="padding:0 4px 20px;"><h1 class="foreground" style="margin:0;{{ font }}font-size:28px;line-height:34px;font-weight:600;color:{{ light.foreground }};">{{ message.heading }}</h1></td>
