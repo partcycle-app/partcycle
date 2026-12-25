@@ -351,6 +351,15 @@ export function canPushBack(rule: ServiceRule | undefined): rule is ServiceRule 
 	return rule !== undefined && rule.deferral !== 'measure_instead' && statusOf(rule) !== 'ok';
 }
 
+/** Why a `datetime-local` value cannot be when something was done, `null` if it can. */
+export function momentProblem(value: string, now: Date): string | null {
+	const at = new Date(value);
+	if (Number.isNaN(at.getTime()) || at.getFullYear() < 1900) {
+		return 'Enter the date with its full year and the time.';
+	}
+	return at > now ? 'That time is still to come.' : null;
+}
+
 /** A `datetime-local` value for `date` in the device's time zone. */
 export function toLocalInput(date: Date): string {
 	const pad = (n: number): string => String(n).padStart(2, '0');

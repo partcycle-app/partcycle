@@ -121,7 +121,8 @@ async fn get_service(
 #[derive(Debug, Deserialize, ToSchema)]
 struct UpdateService {
     kind: Option<ServiceKind>,
-    /// Measurements taken at the service keep their own time.
+    /// Measurements taken at the service move along, unless they have been
+    /// given a time of their own.
     performed_at: Option<Timestamp>,
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Uuid>)]
@@ -166,7 +167,7 @@ async fn update_service(
     if let Some(notes) = req.notes {
         service.notes = fields::optional_text(notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
     }
-    store::update(&mut tx, &service).await?;
+    store::update(&mut tx, &mut service).await?;
     tx.commit().await?;
     Ok(Json(service))
 }

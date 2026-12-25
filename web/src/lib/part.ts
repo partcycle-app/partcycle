@@ -141,12 +141,33 @@ export function serviceText(
 	return `${done}, measured ${measured}`;
 }
 
+/** A service as its form edits it. */
+export interface LoggedService {
+	id: string;
+	at: Date;
+	/** "Waxed, measured 0.25 %" */
+	text: string;
+	/** Empty without one. */
+	note: string;
+}
+
+function loggedService(service: Service): LoggedService {
+	return {
+		id: service.id,
+		at: new Date(service.performed_at),
+		text: serviceText(service.kind, service.measurements),
+		note: service.notes ?? ''
+	};
+}
+
 export interface HistoryEntry {
 	id: string;
 	at: Date;
 	/** "Dec 10" */
 	date: string;
 	text: string;
+	/** The service it stands for; `null` for anything else. */
+	service: LoggedService | null;
 }
 
 /**
@@ -162,12 +183,9 @@ export function buildHistory(
 	now: Date
 ): HistoryEntry[] {
 	const entries: Omit<HistoryEntry, 'date'>[] = [];
-	for (const service of services) {
-		entries.push({
-			id: `service-${service.id}`,
-			at: new Date(service.performed_at),
-			text: serviceText(service.kind, service.measurements)
-		});
+	for (const entry of services) {
+		const service = loggedService(entry);
+		entries.push({ id: `service-${service.id}`, at: service.at, text: service.text, service });
 	}
 	for (const m of measurements) {
 		if (m.service_id !== null && m.service_id !== undefined) {
@@ -176,7 +194,8 @@ export function buildHistory(
 		entries.push({
 			id: `measurement-${m.id}`,
 			at: new Date(m.measured_at),
-			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${formatMeasurement(m.kind, m.value)}`
+			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${formatMeasurement(m.kind, m.value)}`,
+			service: null
 		});
 	}
 	for (const mount of mounts) {
@@ -184,13 +203,15 @@ export function buildHistory(
 		entries.push({
 			id: `mount-${mount.id}`,
 			at: new Date(mount.mounted_at),
-			text: `Mounted on ${parent}`
+			text: `Mounted on ${parent}`,
+			service: null
 		});
 		if (mount.unmounted_at !== null && mount.unmounted_at !== undefined) {
 			entries.push({
 				id: `unmount-${mount.id}`,
 				at: new Date(mount.unmounted_at),
-				text: `Unmounted from ${parent}`
+				text: `Unmounted from ${parent}`,
+				service: null
 			});
 		}
 	}
@@ -213,6 +234,8 @@ export interface BikeLogEntry {
 	 * "on Commuter" or "in stock"; `null` on this bike.
 	 */
 	elsewhere: string | null;
+	/** The service it stands for; `null` for anything else. */
+	service: LoggedService | null;
 }
 
 /**
@@ -226,7 +249,8 @@ export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEnt
 		id: `${entry.kind}-${entry.id}`,
 		at,
 		date: formatShortDate(at, now),
-		elsewhere: where === null ? 'in stock' : where.id === bikeId ? null : `on ${where.name}`
+		elsewhere: where === null ? 'in stock' : where.id === bikeId ? null : `on ${where.name}`,
+		service: null
 	};
 	const part = {
 		id: entry.component.id,
@@ -235,8 +259,10 @@ export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEnt
 		isBike: entry.component.type === 'bike'
 	};
 	switch (entry.kind) {
-		case 'service':
-			return { ...base, part, text: serviceText(entry.service.kind, entry.service.measurements) };
+		case 'service': {
+			const service = loggedService(entry.service);
+			return { ...base, part, text: service.text, service };
+		}
 		case 'measurement': {
 			const { kind, value } = entry.measurement;
 			return {

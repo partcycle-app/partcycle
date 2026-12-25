@@ -5,12 +5,19 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowSquareOutIcon, CaretLeftIcon, TrashIcon, XIcon } from 'phosphor-svelte';
+	import {
+		ArrowSquareOutIcon,
+		CaretLeftIcon,
+		PencilSimpleIcon,
+		TrashIcon,
+		XIcon
+	} from 'phosphor-svelte';
 	import SidePane from '#lib/components/app/side-pane.svelte';
 	import AddPartForm from '#lib/components/add-part/add-part-form.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
 	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
 	import ActionForm from '#lib/components/sheet/action-form.svelte';
+	import EditServiceSheet from '#lib/components/sheet/edit-service-sheet.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Kbd from '#lib/components/ui/kbd.svelte';
 	import Select from '#lib/components/ui/select.svelte';
@@ -67,6 +74,9 @@
 		ondone: (done: Done) => void;
 		ondelete?: (entry: LogLine) => void;
 	} = $props();
+
+	/** The entry whose service is being corrected. */
+	let correcting = $state.raw<LogLine | null>(null);
 
 	let pane: HTMLElement | undefined = $state();
 
@@ -290,15 +300,21 @@
 			{/if}
 		{/if}
 		{#if !failed && form === null && line !== null && line.kind !== 'parts' && ondelete}
-			<Button
-				variant="tonal"
-				class="mt-auto w-full"
-				onclick={() => {
-					ondelete(line);
-				}}
-			>
-				<TrashIcon aria-hidden="true" />Delete entry
-			</Button>
+			<div class="mt-auto grid auto-cols-fr grid-flow-col gap-2">
+				{#if line.service !== null}
+					<Button variant="tonal" onclick={() => (correcting = line)}>
+						<PencilSimpleIcon aria-hidden="true" />Edit entry
+					</Button>
+				{/if}
+				<Button
+					variant="tonal"
+					onclick={() => {
+						ondelete(line);
+					}}
+				>
+					<TrashIcon aria-hidden="true" />Delete entry
+				</Button>
+			</div>
 		{/if}
 	</div>
 
@@ -321,3 +337,11 @@
 		{/if}
 	</p>
 </SidePane>
+
+{#if correcting?.service}
+	<EditServiceSheet
+		service={correcting.service}
+		partName={correcting.part.name}
+		onclose={() => (correcting = null)}
+	/>
+{/if}

@@ -1,10 +1,13 @@
 <!--
   Entries of a bike's log, newest first: what happened, to which part, when.
+  A part's entry leads to the part, a service on the bike itself to its form.
   Either one list (`entries`) or a list per month (`months`).
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { PencilSimpleIcon } from 'phosphor-svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import EditServiceSheet from '#lib/components/sheet/edit-service-sheet.svelte';
 	import type { BikeLogEntry, LogMonth } from '#lib/part.js';
 
 	let {
@@ -14,6 +17,12 @@
 		entries?: BikeLogEntry[];
 		months?: LogMonth[];
 	} = $props();
+
+	/** A service on the bike itself, being corrected. */
+	let correcting = $state.raw<Pick<BikeLogEntry, 'service' | 'part'> | null>(null);
+
+	const row = 'flex min-w-0 flex-1 items-center gap-3.5 px-4 py-2.5';
+	const active = '-outline-offset-2 hover:bg-raised';
 </script>
 
 {#snippet line(entry: BikeLogEntry)}
@@ -33,13 +42,19 @@
 	<ol class="segments">
 		{#each items as entry (entry.id)}
 			<li class="flex overflow-hidden desktop:min-h-row-dense">
-				{#if entry.part.isBike}
-					<div class="flex flex-1 items-center gap-3.5 px-4 py-2.5">{@render line(entry)}</div>
-				{:else}
-					<a
-						href={resolve('/(app)/parts/[id]', { id: entry.part.id })}
-						class="flex min-w-0 flex-1 items-center gap-3.5 px-4 py-2.5 -outline-offset-2 hover:bg-raised"
+				{#if entry.part.isBike && entry.service !== null}
+					<button
+						type="button"
+						class={[row, active, 'cursor-pointer text-left']}
+						onclick={() => (correcting = entry)}
 					>
+						{@render line(entry)}
+						<PencilSimpleIcon size={16} aria-label="Edit" class="flex-none text-muted-foreground" />
+					</button>
+				{:else if entry.part.isBike}
+					<div class={row}>{@render line(entry)}</div>
+				{:else}
+					<a href={resolve('/(app)/parts/[id]', { id: entry.part.id })} class={[row, active]}>
 						{@render line(entry)}
 					</a>
 				{/if}
@@ -59,4 +74,12 @@
 			</section>
 		{/each}
 	</div>
+{/if}
+
+{#if correcting?.service}
+	<EditServiceSheet
+		service={correcting.service}
+		partName={correcting.part.name}
+		onclose={() => (correcting = null)}
+	/>
 {/if}
