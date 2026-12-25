@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
 import {
 	buildHistory,
+	byMonth,
 	formatDays,
 	formatMeasurement,
 	logEntry,
-	ruleButton,
 	ruleTitle,
-	wearGauge
+	wearRow
 } from './part';
 
 type ServiceRule = components['schemas']['ServiceRule'];
@@ -54,20 +54,6 @@ describe('formatDays', () => {
 		expect(formatDays(365)).toBe('1 year');
 		expect(formatDays(14)).toBe('2 weeks');
 		expect(formatDays(10)).toBe('10 days');
-	});
-});
-
-describe('ruleButton', () => {
-	it('offers measuring where a measurement decides', () => {
-		expect(
-			ruleButton(
-				rule({ kind: 'replace', deferral: 'measure_instead', measured_by: 'chain_elongation' })
-			)
-		).toEqual({ label: 'Measure', measure: true });
-		expect(ruleButton(rule({ kind: 'sealant_refresh' }))).toEqual({
-			label: 'Top up',
-			measure: false
-		});
 	});
 });
 
@@ -162,7 +148,7 @@ describe('logEntry', () => {
 		expect(entry).toMatchObject({
 			date: 'Dec 1',
 			text: 'Replaced Chain B on Gravel',
-			part: { id: 'new', name: 'Chain C', isBike: false },
+			part: { id: 'new', name: 'Chain C', type: 'chain' as const, isBike: false },
 			elsewhere: null
 		});
 	});
@@ -184,7 +170,7 @@ describe('logEntry', () => {
 	});
 });
 
-describe('wearGauge', () => {
+describe('wearRow', () => {
 	const chain = {
 		kind: 'chain_elongation' as const,
 		unit: 'percent' as const,
@@ -196,13 +182,12 @@ describe('wearGauge', () => {
 		worn: false
 	};
 
-	it('fills the bar from a new part to the limit', () => {
-		expect(wearGauge(chain, now)).toEqual({
+	it('says what is left between a new part and the limit', () => {
+		expect(wearRow(chain, now)).toEqual({
 			label: 'Elongation',
-			value: '0.25 % / 0.50 %',
-			note: 'Measured Dec 10 · warn at 0.40 %',
-			used: 0.5,
-			warnAt: 0.8,
+			value: '0.25 %',
+			note: 'Limit 0.50 %, Dec 10',
+			left: 0.5,
 			status: 'ok'
 		});
 	});
@@ -218,14 +203,46 @@ describe('wearGauge', () => {
 			first: { value: 4, measured_at: '2026-06-01T10:00:00Z' },
 			latest: { value: 1, measured_at: '2026-12-10T10:00:00Z' }
 		};
-		expect(wearGauge(pads, now)).toMatchObject({ used: 3 / 3.5, status: 'soon' });
+		expect(wearRow(pads, now)).toMatchObject({
+			left: 1 - 3 / 3.5,
+			status: 'soon'
+		});
 	});
 
-	it('has no bar without a limit and an empty one before measuring', () => {
-		expect(wearGauge({ ...chain, kind: 'tread_depth', limit: null }, now)).toBeNull();
-		expect(wearGauge({ ...chain, first: null, latest: null }, now)).toMatchObject({
-			used: 0,
-			note: 'Not measured yet'
+	it('has no bar without a limit or a measurement', () => {
+		expect(wearRow({ ...chain, kind: 'tread_depth', limit: null }, now)).toMatchObject({
+			left: null,
+			note: 'Dec 10'
 		});
+		expect(wearRow({ ...chain, first: null, latest: null }, now)).toMatchObject({
+			left: null,
+			value: 'Not measured',
+			note: 'Limit 0.50 %'
+		});
+	});
+});
+
+describe('byMonth', () => {
+	const entry = (id: string, at: string) => ({
+		id,
+		at: new Date(at),
+		date: '',
+		text: 'Waxed',
+		part: { id: 'chain', name: 'Chain B', type: 'chain' as const, isBike: false },
+		elsewhere: null
+	});
+
+	it('puts entries under one heading per month, newest first', () => {
+		const months = byMonth([
+			entry('a', '2026-12-14T12:00:00Z'),
+			entry('b', '2026-12-02T12:00:00Z'),
+			entry('c', '2026-11-28T12:00:00Z'),
+			entry('d', '2025-12-20T12:00:00Z')
+		]);
+		expect(months.map((m) => [m.label, m.entries.map((e) => e.id)])).toEqual([
+			['December 2026', ['a', 'b']],
+			['November 2026', ['c']],
+			['December 2025', ['d']]
+		]);
 	});
 });

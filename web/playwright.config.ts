@@ -1,12 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
-import { apiUrl, webUrl } from './e2e/support/env.ts';
+import { apiUrl, intervalsUrl, webUrl } from './e2e/support/env.ts';
 
 // End-to-end tests: the built web app against the real API.
 //
 // Postgres and Mailpit must already run (`docker compose --profile e2e up -d
 // db mailpit` in the repository root). Playwright starts the API with
-// `cargo run` and serves the web build with `vite preview`, which proxies
-// `/v1` to the API like the dev server does.
+// `cargo run` and serves the web build like Cloudflare does in production,
+// with the same headers, and with the API at another address.
 
 const ci = process.env.CI !== undefined;
 
@@ -30,6 +30,11 @@ export default defineConfig({
 	],
 	webServer: [
 		{
+			command: 'node e2e/support/fake-intervals.ts',
+			url: intervalsUrl,
+			reuseExistingServer: !ci
+		},
+		{
 			command: 'cargo run --quiet --manifest-path ../server/Cargo.toml -p api',
 			url: `${apiUrl}/readyz`,
 			reuseExistingServer: !ci,
@@ -37,22 +42,29 @@ export default defineConfig({
 			timeout: 10 * 60_000,
 			env: {
 				DATABASE_URL:
-					process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/flint',
+					process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/partcycle',
 				SMTP_URL: process.env.SMTP_URL ?? 'smtp://localhost:1025',
-				MAIL_FROM: 'Flint <noreply@flint.test>',
+				MAIL_FROM: 'PartCycle <noreply@partcycle.test>',
 				WEB_URL: webUrl,
 				COOKIE_SECURE: 'false',
 				// Reminders within seconds instead of the hourly check.
 				REMINDER_CHECK_SECS: '2',
+				// Only for this database: seals the made-up accounts below.
+				TOKEN_ENCRYPTION_KEY: 'e2'.repeat(32),
+				INTERVALS_BASE_URL: intervalsUrl,
+				INTERVALS_CLIENT_ID: 'partcycle-e2e',
+				INTERVALS_CLIENT_SECRET: 'e2e',
+				INTERVALS_REDIRECT_URI: `${webUrl}/integrations/intervals/callback`,
+				INTERVALS_ALLOW_API_KEY: 'true',
 				RUST_LOG: 'warn'
 			}
 		},
 		{
-			command: 'pnpm build && pnpm preview --port 4173 --strictPort',
+			command: 'pnpm build && pnpm exec wrangler dev --port 4173',
 			url: webUrl,
 			reuseExistingServer: !ci,
 			timeout: 3 * 60_000,
-			env: { API_URL: apiUrl }
+			env: { VITE_API_URL: apiUrl, WRANGLER_SEND_METRICS: 'false' }
 		}
 	]
 });

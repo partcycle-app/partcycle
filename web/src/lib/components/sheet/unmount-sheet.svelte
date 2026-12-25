@@ -5,19 +5,15 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import {
-		ArchiveIcon,
-		ArrowsLeftRightIcon,
-		MinusCircleIcon,
-		PackageIcon,
-		StackIcon,
-		WarningIcon
-	} from 'phosphor-svelte';
+	import { MinusCircleIcon, WarningIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import { partLabel, type SubtreeRow } from '#lib/bike.js';
-	import { formatDistance, formatMonthYear, type UnitSystem } from '#lib/format.js';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import type { Done } from '#lib/service.js';
+	import { onPlainClick } from '#lib/utils.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
 
@@ -28,31 +24,22 @@
 		subject,
 		bikeName,
 		children,
-		units,
-		ondone
+		ondone,
+		onswap
 	}: {
 		subject: {
 			id: string;
 			name: string;
 			type: ComponentType;
-			usage: { distance: number };
 			mount: CurrentMount | null;
 		};
 		bikeName: string | null;
 		children: SubtreeRow[];
-		units: UnitSystem;
 		ondone: (done: Done) => void;
+		onswap?: () => void;
 	} = $props();
 
-	const where = $derived.by(() => {
-		const km = formatDistance(subject.usage.distance, units);
-		if (subject.mount === null) {
-			return `In stock · ${km}`;
-		}
-		const since = formatMonthYear(new Date(subject.mount.mounted_at));
-		return `${bikeName === null ? 'Mounted' : `On ${bikeName}`} since ${since} · ${km}`;
-	});
-	const slot = $derived(partLabel(subject.type, subject.mount?.slot ?? null).toLowerCase());
+	const name = $derived(partLabel(subject.type, null).toLowerCase());
 
 	let goesTo: 'stock' | 'retired' = $state('stock');
 	let when: string | null = $state(null);
@@ -79,106 +66,86 @@
 			if (result.data === undefined) {
 				const problem = problemOf(result);
 				failure = problem.detail ?? problem.title;
+				saving = false;
 				return;
 			}
+			// Stays locked while the sheet closes and the page behind it loads.
 			ondone({
 				message: goesTo === 'retired' ? `${subject.name} retired` : `${subject.name} is in stock`
 			});
 		} catch {
 			failure = offline.detail ?? offline.title;
-		} finally {
 			saving = false;
 		}
 	}
 </script>
 
-<form onsubmit={save} class="flex flex-col gap-4.5" novalidate>
-	<div class="flex items-center gap-2.5">
-		<span
-			aria-hidden="true"
-			class="flex size-9 flex-none items-center justify-center rounded-full border-[1.5px] border-border-strong text-muted-foreground"
-		>
-			<StackIcon size={18} />
-		</span>
-		<p class="min-w-0 flex-1">
-			<span class="block font-semibold">{subject.name}</span>
-			<span class="text-small text-muted-foreground">{where}</span>
-		</p>
-	</div>
-
+<form onsubmit={save} class="flex flex-col gap-5" novalidate>
 	{#if subject.mount === null}
-		<p class="text-muted-foreground">{subject.name} is already in stock.</p>
+		<p class="px-4 text-muted-foreground">{subject.name} is already in stock.</p>
 	{:else}
 		{#if children.length > 0}
-			<section aria-labelledby="along" class="flex flex-col gap-1.5">
-				<h3
-					id="along"
-					class="font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase"
-				>
-					{goesTo === 'retired' ? 'Go to stock' : 'Comes along'} · {children.length}
-					{children.length === 1 ? 'part' : 'parts'}
+			<section aria-labelledby="along" class="flex flex-col gap-2">
+				<h3 id="along" class="px-4 text-small font-medium text-muted-foreground">
+					{goesTo === 'retired' ? 'These parts go to stock' : 'These parts come along'}
 				</h3>
-				<ul class="rounded-lg border bg-card px-3 py-1">
+				<ul class="segments">
 					{#each children as row (row.id)}
-						<li class="flex min-h-9 items-center gap-3 border-b text-small last:border-b-0">
-							<span class="flex-1 font-semibold">{row.name}</span>
-							<span class="text-muted-foreground">{row.label}</span>
+						<li class="flex min-h-row-dense! items-center gap-3.5 px-4 py-2">
+							<PartIcon type={row.type} />
+							<span class="min-w-0 flex-1 font-medium wrap-anywhere">{row.name}</span>
+							<span class="text-small text-muted-foreground">{row.label}</span>
 						</li>
 					{/each}
 				</ul>
 			</section>
 		{/if}
 
-		<div class="flex flex-col gap-1.5">
-			<p class="font-semibold">Goes to</p>
+		<div class="flex flex-col gap-2">
+			<p class="px-4 text-small font-medium text-muted-foreground">The {name} goes to</p>
 			<Segmented
-				label={`${subject.name} goes to`}
+				label={`The ${name} goes to`}
 				options={[
-					{ value: 'stock', label: 'Stock', icon: PackageIcon },
-					{ value: 'retired', label: 'Retired', icon: ArchiveIcon }
+					{ value: 'stock', label: 'Stock' },
+					{ value: 'retired', label: 'Retired' }
 				]}
 				bind:value={goesTo}
 			/>
 		</div>
 
-		<p class="flex items-start gap-2 text-small text-muted-foreground">
-			<WarningIcon size={16} aria-hidden="true" class="mt-0.5 flex-none" />
+		<div class="segments"><WhenField bind:value={when} /></div>
+
+		<p class="flex items-start gap-2.5 px-2 text-small">
+			<WarningIcon size={20} aria-hidden="true" class="flex-none" />
 			<span>
-				The {slot} slot{bikeName === null ? '' : ` on ${bikeName}`} stays empty.
 				{#if goesTo === 'stock'}
-					Rides don’t count for {children.length > 0 ? 'these parts' : 'it'} until {children.length >
-					0
-						? 'they’re'
-						: 'it’s'} mounted again.
+					Rides{bikeName === null ? '' : ` on ${bikeName}`} don’t count for {children.length > 0
+						? 'these parts'
+						: 'it'} until you mount {children.length > 0 ? 'them' : 'it'} again.
 				{:else}
-					A retired part keeps its km and history but leaves your stock.
+					A retired part keeps its distance and history but leaves your stock.
 				{/if}
 			</span>
 		</p>
 
-		<WhenField bind:value={when} />
-
 		{#if failure !== null}
-			<p role="alert" class="flex items-start gap-2 text-small text-destructive">
-				<WarningIcon size={16} weight="bold" aria-hidden="true" class="mt-0.5 flex-none" />{failure}
-			</p>
+			<FormError message={failure} />
 		{/if}
 
-		<div class="grid grid-cols-2 gap-2">
-			<a
+		<div class="flex flex-col gap-1">
+			<Button type="submit" size="lg" loading={saving}>
+				<MinusCircleIcon aria-hidden="true" />Unmount
+			</Button>
+			<Button
+				variant="ghost"
+				size="lg"
+				class="text-body font-semibold"
 				href={resolve('/(app)/parts/[id]/[action=action]', { id: subject.id, action: 'swap' })}
 				data-sveltekit-replacestate
-				class="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg border font-semibold hover:bg-accent"
+				onclick={onswap && onPlainClick(onswap)}
 			>
-				<ArrowsLeftRightIcon size={20} aria-hidden="true" />Swap instead
-			</a>
-			<button
-				type="submit"
-				disabled={saving}
-				class="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-primary text-lead font-semibold text-primary-foreground hover:bg-primary/80 disabled:opacity-50"
-			>
-				<MinusCircleIcon size={20} aria-hidden="true" />Unmount
-			</button>
+				Swap instead
+			</Button>
 		</div>
 	{/if}
 </form>

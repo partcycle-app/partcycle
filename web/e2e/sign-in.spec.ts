@@ -21,7 +21,7 @@ test('signs in with an emailed code', async ({ page }) => {
 
 	await field.fill(code);
 	await expect(page.getByRole('heading', { name: 'Garage' })).toBeVisible();
-	await expect(page.getByText('No bikes yet')).toBeVisible();
+	await expect(page.getByText('Add your first bike')).toBeVisible();
 
 	// The session survives a reload.
 	await page.reload();

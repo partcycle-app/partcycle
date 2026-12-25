@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { buildGarage, ruleDetail, taskTitle } from './garage';
+import { buildGarage, ruleDetail, taskAction, taskTitle } from './garage';
 
 type Bike = components['schemas']['Bike'];
 type Component = components['schemas']['Component'];
@@ -81,15 +81,39 @@ describe('taskTitle', () => {
 
 describe('ruleDetail', () => {
 	it('says what is left or overdue', () => {
-		expect(ruleDetail(rule('r', 'c', 'wax', 1.02, -10), 'metric', now)).toBe('10 km overdue');
-		expect(ruleDetail(rule('r', 'c', 'wax', 0.9, 300), 'metric', now)).toBe('~300 km left');
-		expect(ruleDetail(rule('r', 'c', 'wax', 0.9, 300), 'imperial', now)).toBe('~186 mi left');
+		expect(ruleDetail(rule('r', 'c', 'wax', 1.02, -10), 'metric', now)).toBe('10 km over');
+		expect(ruleDetail(rule('r', 'c', 'wax', 0.9, 300), 'metric', now)).toBe('300 km left');
+		expect(ruleDetail(rule('r', 'c', 'wax', 0.9, 300), 'imperial', now)).toBe('186 mi left');
 	});
 
-	it('falls back to days', () => {
+	it('names the interval that comes due first', () => {
 		const byDate = rule('r', 'c', 'sealant_refresh', 1.1, null);
 		byDate.status.due_by = '2026-12-14T12:00:00Z';
-		expect(ruleDetail(byDate, 'metric', now)).toBe('5 days overdue');
+		byDate.status.limiting = 'days';
+		byDate.status.remaining_distance = 300_000;
+		expect(ruleDetail(byDate, 'metric', now)).toBe('5 days over');
+		byDate.status.due_by = '2026-12-20T13:00:00Z';
+		expect(ruleDetail(byDate, 'metric', now)).toBe('1 day left');
+		byDate.status.due_by = '2026-12-19T13:00:00Z';
+		expect(ruleDetail(byDate, 'metric', now)).toBe('due today');
+	});
+});
+
+describe('taskAction', () => {
+	it('logs a service, measures or swaps', () => {
+		expect(taskAction(rule('r', 'c', 'wax', 1, 0))).toEqual({
+			label: 'Log wax',
+			sheet: 'service',
+			kind: 'wax'
+		});
+		expect(taskAction(rule('r', 'c', 'replace', 1, 0))).toMatchObject({ sheet: 'swap' });
+		expect(
+			taskAction({
+				...rule('r', 'c', 'replace', 1, 0),
+				deferral: 'measure_instead',
+				measured_by: 'chain_elongation'
+			})
+		).toEqual({ label: 'Measure', sheet: 'service', kind: 'measure' });
 	});
 });
 
@@ -122,18 +146,24 @@ describe('buildGarage', () => {
 			{
 				id: 'b1',
 				name: 'Gravel',
-				model: 'Canyon Grail',
+				type: null,
 				distance: '12,480 km',
-				tasks: 2,
-				status: 'due'
+				due: 2,
+				soon: 0,
+				status: 'due',
+				tracked: true,
+				drawn: [{ id: 'c1', drawn: 'chain', status: 'due' }]
 			},
 			{
 				id: 'b2',
 				name: 'MTB',
-				model: 'Canyon Grail',
+				type: null,
 				distance: '6,210 km',
-				tasks: 1,
-				status: 'soon'
+				due: 0,
+				soon: 1,
+				status: 'soon',
+				tracked: true,
+				drawn: []
 			}
 		]);
 	});

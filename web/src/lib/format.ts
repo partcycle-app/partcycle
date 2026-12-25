@@ -13,6 +13,18 @@ export function formatDistance(metres: number, units: UnitSystem): string {
 	return `${whole.format(Math.round(value))} ${unit}`;
 }
 
+const tenths = new Intl.NumberFormat('en-US', {
+	minimumFractionDigits: 1,
+	maximumFractionDigits: 1
+});
+
+/** Distance of one ride, e.g. "64.2 km": two recordings often differ only in the decimals. */
+export function formatRideDistance(metres: number, units: UnitSystem): string {
+	return units === 'imperial'
+		? `${tenths.format(metres / metresPerMile)} mi`
+		: `${tenths.format(metres / 1000)} km`;
+}
+
 /** Moving time in whole hours, e.g. "12 h". */
 export function formatHours(seconds: number): string {
 	return `${whole.format(Math.round(seconds / 3600))} h`;
@@ -51,4 +63,11 @@ export function formatShortDate(date: Date, now: Date = new Date()): string {
 /** "Mar 2026", e.g. for a purchase date. */
 export function formatMonthYear(date: Date): string {
 	return monthYear.format(date);
+}
+
+const longMonthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+
+/** "December 2026", e.g. for a heading over a month of log entries. */
+export function formatLongMonthYear(date: Date): string {
+	return longMonthYear.format(date);
 }

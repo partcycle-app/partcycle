@@ -14,6 +14,7 @@ export interface NavItem {
 	activeWeight: 'fill' | 'bold';
 }
 
+/** The tab bar of phones and tablets; wide screens have the sidebar. */
 export const navItems: NavItem[] = [
 	{
 		route: '/(app)',

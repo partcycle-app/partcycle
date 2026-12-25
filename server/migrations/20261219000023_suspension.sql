@@ -1,7 +1,7 @@
 -- Suspension: forks and rear shocks as parts of the bike, with the service
 -- kinds their makers ask for. Suspension wears with riding time, so these
 -- kinds count moving time (makers give ride hours); see ServiceKind in
--- crates/api/src/services.rs.
+-- crates/domain/src/service.rs.
 
 INSERT INTO component_type (key, counted_activity_types) VALUES
     ('fork',       '{ride,gravel_ride,mtb_ride,e_bike_ride,e_mtb_ride}'),
@@ -27,7 +27,7 @@ ALTER TABLE component
         FOREIGN KEY (type, subtype) REFERENCES catalog_subtype (catalog_type, key);
 
 -- Bike slots that exist only on some bike types (NULL = on every type).
--- Mirrors BikeType (crates/api/src/bikes.rs); only for parent_type 'bike'.
+-- Mirrors BikeType (crates/domain/src/part.rs); only for parent_type 'bike'.
 -- A bike without a type has none of these slots.
 ALTER TABLE slot
     ADD COLUMN bike_types text[],

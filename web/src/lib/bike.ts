@@ -1,12 +1,27 @@
 import type { components } from './api/schema';
 import { formatDistance, type UnitSystem } from './format';
-import { ruleDetail, statusOf, taskTitle, worst, type Status } from './garage';
+import { drawnAs, type PartOnBike } from './drawn';
+import {
+	placesOf,
+	ruleAction,
+	ruleDetail,
+	shareLeft,
+	statusOf,
+	taskAction,
+	taskTitle,
+	worst,
+	type Status,
+	type TaskAction,
+	type WithStatus
+} from './garage';
+import { stockFor } from './service';
 
+type Bike = components['schemas']['Bike'];
 type BikeDetail = components['schemas']['BikeDetail'];
 type Component = components['schemas']['Component'];
 type ComponentNode = components['schemas']['ComponentNode'];
 type ComponentType = components['schemas']['ComponentType'];
-type ServiceKind = components['schemas']['ServiceKind'];
+type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 /** Groups of the part tree, in their default order (docs/design-system.md). */
@@ -73,41 +88,75 @@ const slotSuffixes: Record<string, string> = {
 	pads_rear: 'rear'
 };
 
+/** "left", "front" for slots a part type has twice, else `null`. */
+export function slotSuffix(slot: string): string | null {
+	return slotSuffixes[slot] ?? null;
+}
+
 /** Type label with the side where a part type sits twice: "Bearing, left". */
 export function partLabel(type: ComponentType, slot: string | null): string {
 	const suffix = slot === null ? undefined : slotSuffixes[slot];
 	return suffix === undefined ? typeLabel(type) : `${typeLabel(type)}, ${suffix}`;
 }
 
-/** What a rule asks for, short: "Wax", "Top up sealant", "Bleed brakes". */
-export function ruleAction(kind: ServiceKind): string {
-	return taskTitle(kind, null);
-}
-
 export interface PartRow {
 	id: string;
 	name: string;
+	type: ComponentType;
 	/** "Chain", "Bearing, left" */
 	label: string;
 	status: Status;
-	/** "Wax · 10 km overdue" for a due part, "Rotor · 7,310 km" otherwise. */
-	detail: string;
-	/** The rule that decides the status, `null` for parts without rules. */
-	ruleId: string | null;
-	/** Service kind of that rule, for "Log service" with it preselected. */
-	kind: ServiceKind | null;
+	/** "Tire: replace" when something is due or soon, "Tire" otherwise. */
+	note: string;
+	/** "10 km over" or "2,790 km left"; "7,310 km ridden" for parts without rules. */
+	value: string;
+	/** Share left of the most urgent interval, `null` for parts without rules. */
+	left: number | null;
+	/** The bike's name in a list over several bikes; `null` in stock. */
+	bike?: string | null;
+	/** What comes up next, short: "Wax"; `null` for parts without rules. */
+	next: string | null;
+	/** Metres until the first distance interval is due, `null` without one. */
+	remaining: number | null;
+	/** Metres ridden on the part. */
+	distance: number;
+	/** The latest service that one of its rules counts from. */
+	lastService: Date | null;
+	/** The most urgent rule as a task: "Wax Chain B". */
+	task: { title: string; action: TaskAction } | null;
+	/** On a bike or wheel, so it can be swapped and unmounted; unset: yes. */
+	mounted?: boolean;
 	/** The bike itself (rules on the frame) has no part page of its own. */
 	isBike: boolean;
 	/** Gets maintenance; a rigid fork only has swap and unmount. */
 	serviceable: boolean;
+	/** In stock and not retired, so it can go on a bike. */
+	mountable?: boolean;
+}
+
+/** A spot on the bike where a part is missing. */
+export interface FreeSlot {
+	/** The bike, or the wheel or fork the slot belongs to. */
+	parent: string;
+	slot: string;
+	type: ComponentType;
+	/** "Tire", "Brake pads, front" */
+	label: string;
 }
 
 export interface PartGroup {
 	key: GroupKey;
 	label: string;
-	/** "DT 1800" for a wheel, "3 parts" otherwise. */
+	/** "2 parts" */
+	count: string;
+	/** The part that comes up first and the count: "Chain B, 2 parts". */
 	summary: string;
+	/** What is left on that part; "Due" or "2 due" once something is. */
+	value: string | null;
+	left: number | null;
 	rows: PartRow[];
+	/** Spots without a part, to fill. */
+	free: FreeSlot[];
 	status: Status;
 	due: number;
 	soon: number;
@@ -115,40 +164,27 @@ export interface PartGroup {
 	open: boolean;
 }
 
-export type MarkerTarget = { part: string } | { group: GroupKey };
-
-export interface Marker {
-	/** Anchor name on the drawing, see drawings.ts. */
-	anchor: Anchor;
-	status: Status;
-	/** Pill text for Soon and Due: "Chain due", "Tire soon +1". */
-	text: string;
-	/** "Chain B: due, wax", read out instead of the pill. */
-	label: string;
-	target: MarkerTarget;
-}
-
-export type Anchor =
-	| 'chain'
-	| 'bottom_bracket'
-	| 'headset'
-	| 'pads_front'
-	| 'pads_rear'
-	| 'front_wheel'
-	| 'rear_wheel'
-	| 'fork'
-	| 'rear_shock';
-
 export interface BikeOverview {
 	groups: PartGroup[];
-	markers: Marker[];
+	/** What the drawing can light up. */
+	drawn: PartOnBike[];
+	/** The most urgent due part, for the due card. */
+	next: PartRow | null;
 	parts: number;
 }
 
 const rank: Record<Status, number> = { ok: 0, soon: 1, due: 2 };
 
-function byUrgency(a: ServiceRule, b: ServiceRule): number {
+/** Orders rules: due, soon, the rest, and the most used up first within each. */
+export function byUrgency(a: WithStatus, b: WithStatus): number {
 	return rank[statusOf(b)] - rank[statusOf(a)] || b.status.progress - a.status.progress;
+}
+
+/** Parts with rules, what comes up first on top. */
+function byLeft<Row extends PartRow>(rows: Row[]): Row[] {
+	return rows
+		.filter((r) => r.left !== null)
+		.toSorted((a, b) => rank[b.status] - rank[a.status] || (a.left ?? 0) - (b.left ?? 0));
 }
 
 type RowOf = (
@@ -161,7 +197,7 @@ type RowOf = (
 ) => PartRow;
 
 /** Makes part rows: status and detail from the part's most urgent rule. */
-function rowBuilder(
+export function rowBuilder(
 	rules: ServiceRule[],
 	units: UnitSystem,
 	now: Date
@@ -182,20 +218,39 @@ function rowBuilder(
 		serviceable = true
 	): PartRow {
 		const label = partLabel(type, slot);
-		const top = (rulesByPart.get(id) ?? []).toSorted(byUrgency)[0];
+		const own = (rulesByPart.get(id) ?? []).toSorted(byUrgency);
+		const top = own[0];
+		const remaining = own.flatMap((r) => r.status.remaining_distance ?? []);
+		const services = own.flatMap((r) =>
+			(r.status.last_service_id ?? null) === null ? [] : Date.parse(r.status.counted_from)
+		);
 		const status = top === undefined ? 'ok' : statusOf(top);
-		const detail =
-			top !== undefined && status !== 'ok'
-				? `${ruleAction(top.kind)} · ${ruleDetail(top, units, now)}`
-				: `${label} · ${formatDistance(distance, units)}`;
 		return {
 			id,
 			name,
+			type,
 			label,
 			status,
-			detail,
-			ruleId: top?.id ?? null,
-			kind: top?.kind ?? null,
+			note:
+				top !== undefined && status !== 'ok'
+					? `${label}: ${ruleAction(top.kind).toLowerCase()}`
+					: label,
+			value:
+				top === undefined
+					? `${formatDistance(distance, units)} ridden`
+					: ruleDetail(top, units, now),
+			left: top === undefined ? null : shareLeft(top),
+			next: top === undefined ? null : ruleAction(top.kind),
+			remaining: remaining.length === 0 ? null : Math.min(...remaining),
+			distance,
+			lastService: services.length === 0 ? null : new Date(Math.max(...services)),
+			task:
+				top === undefined
+					? null
+					: {
+							title: taskTitle(top.kind, type === 'bike' ? null : name),
+							action: taskAction(top)
+						},
 			isBike: type === 'bike',
 			serviceable
 		};
@@ -258,21 +313,61 @@ export function buildSubtree(
 
 /**
  * Builds the bike overview: the part tree in groups (urgent groups first,
- * urgent parts first within a group) and the markers on the drawing.
- * `rules` may contain rules of other bikes; they are ignored.
+ * urgent parts first within a group) and where the drawing shows each part.
+ * `rules` may contain rules of other bikes; they are ignored. `types` says
+ * which slots there are, so the ones without a part can be offered.
  */
 export function buildOverview(
 	bike: BikeDetail,
 	rules: ServiceRule[],
 	units: UnitSystem,
-	now: Date
+	now: Date,
+	types: ComponentTypeEntry[] = []
 ): BikeOverview {
 	const { row, hasRules } = rowBuilder(rules, units, now);
 
 	const rowsByGroup = new Map<GroupKey, PartRow[]>();
-	const summaries = new Map<GroupKey, string>();
-	const markers: Marker[] = [];
+	const drawn: PartOnBike[] = [];
+	const freeByGroup = new Map<GroupKey, FreeSlot[]>();
 	let parts = 0;
+
+	/** Notes the slots of a parent that have no part; `key` is the parent's group. */
+	function addFree(
+		parent: string,
+		parentType: ComponentType,
+		mounted: ComponentNode[],
+		key: GroupKey | null
+	): void {
+		for (const slot of types.find((type) => type.key === parentType)?.slots ?? []) {
+			const fitsBike =
+				slot.bike_types === null ||
+				slot.bike_types === undefined ||
+				slot.bike_types.some((type) => type === bike.bike_type);
+			if (
+				!fitsBike ||
+				// Few riders track wheel bearings one by one, so a missing one is no gap.
+				slot.component_type === 'bearing' ||
+				mounted.some((node) => node.mount?.slot === slot.key)
+			) {
+				continue;
+			}
+			const rigid = bike.bike_type !== 'hardtail' && bike.bike_type !== 'full_suspension';
+			const own =
+				slot.key === 'front_wheel' || slot.key === 'rear_wheel'
+					? slot.key
+					: slot.key === 'fork' && rigid
+						? 'frame'
+						: (key ?? groupBySlot[slot.key] ?? 'frame');
+			const list = freeByGroup.get(own) ?? [];
+			list.push({
+				parent,
+				slot: slot.key,
+				type: slot.component_type,
+				label: partLabel(slot.component_type, slot.key)
+			});
+			freeByGroup.set(own, list);
+		}
+	}
 
 	/**
 	 * Adds a part and everything on it to group `key`. A wheel starts its
@@ -285,10 +380,15 @@ export function buildOverview(
 		rows.push(own);
 		rowsByGroup.set(key, rows);
 		parts += 1;
+		const side = key === 'front_wheel' ? 'front' : key === 'rear_wheel' ? 'rear' : null;
+		const place = drawnAs(node.type, slot, side);
+		if (place !== null) {
+			drawn.push({ id: node.id, drawn: place, status: own.status });
+		}
+		addFree(node.id, node.type, node.components, key);
 		for (const child of node.components) {
 			const childSlot = child.mount?.slot ?? '';
 			if (childSlot === 'front_wheel' || childSlot === 'rear_wheel') {
-				summaries.set(childSlot, child.name);
 				add(child, childSlot);
 			} else {
 				add(child, key);
@@ -297,17 +397,12 @@ export function buildOverview(
 		return own;
 	}
 
+	addFree(bike.id, 'bike', bike.components, null);
 	for (const node of bike.components) {
 		const slot = node.mount?.slot ?? '';
 		// Parts without maintenance (a rigid fork) belong to the frame.
 		const key = node.serviceable ? (groupBySlot[slot] ?? 'frame') : 'frame';
-		if (key === 'front_wheel' || key === 'rear_wheel') {
-			summaries.set(key, node.name);
-		}
-		const own = add(node, key);
-		if (isAnchor(slot) && slot !== 'front_wheel' && slot !== 'rear_wheel' && own.serviceable) {
-			markers.push(partMarker(slot, own));
-		}
+		add(node, key);
 	}
 
 	// Rules on the bike itself (e.g. bleeding brakes) sit in the frame group.
@@ -319,8 +414,9 @@ export function buildOverview(
 
 	const groups: PartGroup[] = [];
 	for (const key of groupOrder) {
-		const rows = rowsByGroup.get(key);
-		if (rows === undefined || rows.length === 0) {
+		const rows = rowsByGroup.get(key) ?? [];
+		const free = freeByGroup.get(key) ?? [];
+		if (rows.length + free.length === 0) {
 			continue;
 		}
 		const indexed = rows.map((r, i) => ({ r, i }));
@@ -329,21 +425,28 @@ export function buildOverview(
 		const due = rows.filter((r) => r.status === 'due').length;
 		const soon = rows.filter((r) => r.status === 'soon').length;
 		const status = rows.reduce<Status>((acc, r) => worst(acc, r.status), 'ok');
-		const count = `${String(rows.length)} ${rows.length === 1 ? 'part' : 'parts'}`;
+		const count = [
+			rows.length === 0 ? '' : `${String(rows.length)} ${rows.length === 1 ? 'part' : 'parts'}`,
+			free.length === 0 ? '' : `${String(free.length)} free`
+		]
+			.filter(Boolean)
+			.join(', ');
+		const first = byLeft(rows)[0];
 		const group: PartGroup = {
 			key,
 			label: groupLabels[key],
-			summary: summaries.get(key) ?? count,
+			count,
+			summary: first === undefined ? count : `${first.name}, ${count}`,
+			value: due === 0 ? (first?.value ?? null) : due === 1 ? 'Due' : `${String(due)} due`,
+			left: first?.left ?? null,
 			rows: sorted,
+			free,
 			status,
 			due,
 			soon,
 			open: status !== 'ok'
 		};
 		groups.push(group);
-		if (key === 'front_wheel' || key === 'rear_wheel') {
-			markers.push(groupMarker(key, group));
-		}
 	}
 
 	const order = new Map(groupOrder.map((key, i) => [key, i]));
@@ -351,69 +454,57 @@ export function buildOverview(
 		(a, b) => rank[b.status] - rank[a.status] || (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0)
 	);
 
-	return { groups, markers, parts };
+	const next = byLeft(groups.flatMap((g) => g.rows).filter((r) => r.status === 'due'))[0] ?? null;
+
+	return { groups, drawn, next, parts };
 }
 
-const anchors = new Set<string>([
-	'chain',
-	'bottom_bracket',
-	'headset',
-	'pads_front',
-	'pads_rear',
-	'front_wheel',
-	'rear_wheel',
-	'fork',
-	'rear_shock'
-]);
-
-function isAnchor(slot: string): slot is Anchor {
-	return anchors.has(slot);
+/** A part in the garage's list of what comes up next. */
+export interface NextRow extends PartRow {
+	bikeId: string | null;
+	/** Parts of the same type in stock, for a part to replace soon; else `null`. */
+	spares: number | null;
 }
 
-const statusWords: Record<Status, string> = { ok: 'OK', soon: 'soon', due: 'due' };
-
-/** Short name for a pill: "Chain", "Pads" ("Brake pads" is too long). */
-function pillName(label: string): string {
-	return label.replace(/^Brake pads/, 'Pads').replace(/, .*$/, '');
-}
-
-function partMarker(anchor: Anchor, row: PartRow): Marker {
-	const action =
-		row.kind === null || row.status === 'ok' ? '' : `, ${ruleAction(row.kind).toLowerCase()}`;
-	return {
-		anchor,
-		status: row.status,
-		text: `${pillName(row.label)} ${statusWords[row.status]}`,
-		label: `${row.name}: ${statusWords[row.status]}${action}`,
-		target: { part: row.id }
-	};
-}
-
-function groupMarker(key: 'front_wheel' | 'rear_wheel', group: PartGroup): Marker {
-	const urgent = group.rows.filter((r) => r.status !== 'ok');
-	const first = urgent[0];
-	if (first === undefined) {
-		return {
-			anchor: key,
-			status: 'ok',
-			text: `${group.label} OK`,
-			label: `${group.label}: OK`,
-			target: { group: key }
-		};
+/**
+ * Every part with rules on any bike, what comes up first on top. A part in
+ * stock is only listed while it needs attention.
+ */
+export function buildNextUp(
+	bikes: Bike[],
+	parts: Component[],
+	rules: ServiceRule[],
+	units: UnitSystem,
+	now: Date
+): NextRow[] {
+	const { row, hasRules } = rowBuilder(rules, units, now);
+	const placeOf = placesOf(bikes, parts);
+	const rows: NextRow[] = [];
+	for (const part of parts) {
+		if (!hasRules(part.id)) {
+			continue;
+		}
+		const { bike } = placeOf(part.id);
+		const slot = part.mount?.slot ?? null;
+		const own = row(part.id, part.name, part.type, slot, part.usage.distance, part.serviceable);
+		if (bike === null && own.status === 'ok') {
+			continue;
+		}
+		const replace = own.status !== 'ok' && own.task?.action.sheet === 'swap';
+		rows.push({
+			...own,
+			bike: bike?.name ?? null,
+			bikeId: bike?.id ?? null,
+			mounted: (part.mount ?? null) !== null,
+			mountable: (part.mount ?? null) === null,
+			spares: replace ? stockFor(part, parts).length : null
+		});
 	}
-	const more = urgent.length - 1;
-	const name = pillName(first.label);
-	return {
-		anchor: key,
-		status: group.status,
-		text:
-			more > 0
-				? `${name} ${statusWords[first.status]} +${String(more)}`
-				: `${name} ${statusWords[first.status]}`,
-		label:
-			`${group.label}: ${name.toLowerCase()} ${statusWords[first.status]}` +
-			(more > 0 ? ` and ${String(more)} more ${more === 1 ? 'part' : 'parts'}` : '') +
-			'. Jumps to it in the parts list',
-		target: { group: key }
-	};
+	for (const bike of bikes) {
+		if (hasRules(bike.id)) {
+			const own = row(bike.id, 'Frame', 'bike', null, bike.usage.distance);
+			rows.push({ ...own, bike: bike.name, bikeId: bike.id, spares: null });
+		}
+	}
+	return byLeft(rows);
 }

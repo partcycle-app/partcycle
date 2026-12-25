@@ -46,7 +46,7 @@ CREATE INDEX component_catalog_item_idx ON component (catalog_item_id)
     WHERE catalog_item_id IS NOT NULL;
 
 -- Fixed vocabularies, mirrored by the Rust enums ServiceKind and
--- MeasurementKind (crates/api/src/services.rs); change both together.
+-- MeasurementKind (crates/domain/src/measurement.rs); change both together.
 CREATE TABLE service_kind (key text PRIMARY KEY);
 
 INSERT INTO service_kind (key) VALUES

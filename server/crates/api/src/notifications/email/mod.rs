@@ -8,7 +8,10 @@ mod service_due;
 
 use uuid::Uuid;
 
-use super::{Actions, Channel, Notification, Recipient, Transport};
+use super::{
+    content::{Channel, Notification},
+    transport::{Actions, Recipient, Transport},
+};
 use crate::mail::{Email, Mailer};
 
 /// Sends notifications as email.

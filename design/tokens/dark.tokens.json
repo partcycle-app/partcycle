@@ -6,354 +6,286 @@
         "colorSpace": "srgb",
         "components": [
           0.051,
-          0.0627,
-          0.0784
+          0.0667,
+          0.0824
         ],
-        "hex": "#0D1014"
+        "hex": "#0D1115"
       },
-      "$description": "App ground behind cards"
+      "$description": "App ground"
+    },
+    "panel": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0784,
+          0.098,
+          0.1216
+        ],
+        "hex": "#14191F"
+      },
+      "$description": "Navigation bar, side menu, detail pane, sheets, nested rows"
     },
     "surface": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.0863,
-          0.1059,
-          0.1333
+          0.102,
+          0.1255,
+          0.1529
         ],
-        "hex": "#161B22"
+        "hex": "#1A2027"
       },
-      "$description": "Cards, sheets, inputs"
+      "$description": "List segments, tiles, search fields, hovered table rows"
+    },
+    "raised": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1412,
+          0.1725,
+          0.2078
+        ],
+        "hex": "#242C35"
+      },
+      "$description": "Tonal buttons, unselected segments of a button group, menus"
     },
     "selected": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.1176,
-          0.1451,
-          0.1882
+          0.1725,
+          0.2196,
+          0.2627
         ],
-        "hex": "#1E2530"
+        "hex": "#2C3843"
       },
-      "$description": "Selected row, active nav item, pressed surface"
+      "$description": "Current nav item, selected table row"
     },
     "border": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
           0.1647,
-          0.1922,
-          0.2314
+          0.2,
+          0.2392
         ],
-        "hex": "#2A313B"
+        "hex": "#2A333D"
       },
-      "$description": "Hairlines, card and input borders"
+      "$description": "Decorative hairlines, key caps. Never the only outline of a control"
     },
     "border-strong": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.4,
-          0.4471,
-          0.498
+          0.6392,
+          0.6863,
+          0.7333
         ],
-        "hex": "#66727F"
+        "hex": "#A3AFBB"
       },
-      "$description": "Input outlines, switch track when off, dashed placeholders (≥ 3:1 against surface and background)"
+      "$description": "Outlines of inputs, radios and checkboxes, sheet handle (>= 3:1 everywhere)"
     },
     "foreground": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.9333,
-          0.9451,
-          0.9608
+          0.9373,
+          0.9529,
+          0.9647
         ],
-        "hex": "#EEF1F5"
+        "hex": "#EFF3F6"
       },
-      "$description": "Body and heading text"
+      "$description": "Text and icons; also the fill of anything selected, switched on or focused"
     },
     "muted": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.6039,
-          0.6431,
-          0.698
+          0.6392,
+          0.6863,
+          0.7333
         ],
-        "hex": "#9AA4B2"
+        "hex": "#A3AFBB"
       },
-      "$description": "Secondary text, labels, inactive icons"
-    },
-    "brand": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9608,
-          0.6471,
-          0.1412
-        ],
-        "hex": "#F5A524"
-      },
-      "$description": "Amber. Brand marks, FAB, active tab, key figures. Never a status."
-    },
-    "on-brand": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.051,
-          0.0627,
-          0.0784
-        ],
-        "hex": "#0D1014"
-      },
-      "$description": "Text/icons on brand"
+      "$description": "Secondary text, labels, inactive nav items"
     },
     "primary": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
           0.9608,
-          0.6471,
-          0.1412
+          0.651,
+          0.1373
         ],
-        "hex": "#F5A524"
+        "hex": "#F5A623"
       },
-      "$description": "Primary button fill"
+      "$description": "Amber fill: the one main action of a screen. Same in both modes"
     },
     "on-primary": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.051,
-          0.0627,
-          0.0784
+          0.1059,
+          0.0706,
+          0.0078
         ],
-        "hex": "#0D1014"
+        "hex": "#1B1202"
       },
-      "$description": "Text on primary button"
+      "$description": "Text and icons on amber"
     },
     "track": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.1647,
-          0.1922,
-          0.2314
+          0.1961,
+          0.2353,
+          0.2784
         ],
-        "hex": "#2A313B"
+        "hex": "#323C47"
       },
-      "$description": "Empty part of gauges and progress bars"
+      "$description": "Empty part of bars, switch when off"
     },
     "gauge": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.6039,
-          0.6431,
-          0.698
+          0.6392,
+          0.6863,
+          0.7333
         ],
-        "hex": "#9AA4B2"
+        "hex": "#A3AFBB"
       },
-      "$description": "Filled part of gauges and progress bars"
+      "$description": "Filled part of bars"
     },
-    "status": {
-      "ok": {
-        "$description": "Part is fine. Solid outline, check icon.",
-        "fg": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              0.5765,
-              0.7569,
-              0.9608
-            ],
-            "hex": "#93C1F5"
-          }
-        },
-        "bg": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              0.0784,
-              0.1333,
-              0.2
-            ],
-            "hex": "#142233"
-          }
-        },
-        "border": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              0.1647,
-              0.2627,
-              0.3804
-            ],
-            "hex": "#2A4361"
-          }
-        }
+    "danger": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.6078,
+          0.5608
+        ],
+        "hex": "#FF9B8F"
       },
-      "soon": {
-        "$description": "Attention soon (e.g. >= 80 % of a limit). Dashed coral outline, clock icon.",
-        "fg": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              1.0,
-              0.5608,
-              0.5176
-            ],
-            "hex": "#FF8F84"
-          }
-        },
-        "bg": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              0.051,
-              0.0627,
-              0.0784
-            ],
-            "hex": "#0D1014",
-            "alpha": 0
-          },
-          "$description": "Transparent: Soon is an outline only"
-        },
-        "border": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              1.0,
-              0.4196,
-              0.3686
-            ],
-            "hex": "#FF6B5E"
-          }
-        }
-      },
-      "due": {
-        "$description": "Due or over limit. Solid coral fill, warning icon.",
-        "fg": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              0.0784,
-              0.0314,
-              0.0392
-            ],
-            "hex": "#14080A"
-          }
-        },
-        "bg": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              1.0,
-              0.4196,
-              0.3686
-            ],
-            "hex": "#FF6B5E"
-          }
-        },
-        "border": {
-          "$value": {
-            "colorSpace": "srgb",
-            "components": [
-              1.0,
-              0.4196,
-              0.3686
-            ],
-            "hex": "#FF6B5E"
-          }
-        }
-      }
+      "$description": "Error text and invalid fields only. Never for wear"
     },
     "scrim": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          0.0235,
-          0.0314,
-          0.0431
+          0.0,
+          0.0,
+          0.0
         ],
-        "hex": "#06080B"
+        "hex": "#000000",
+        "alpha": 0.66
       },
-      "$description": "Backdrop behind sheets and dialogs (use with opacity)"
+      "$description": "Backdrop behind sheets"
     },
-    "link": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.5765,
-          0.7569,
-          0.9608
-        ],
-        "hex": "#93C1F5"
+    "status": {
+      "soon": {
+        "$description": "Due soon: amber text with a clock icon, no fill",
+        "fg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              0.7529,
+              0.3608
+            ],
+            "hex": "#FFC05C"
+          }
+        }
       },
-      "$description": "Text links and back links"
+      "due": {
+        "$description": "Due or over the limit: amber fill with a warning icon",
+        "fg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.1059,
+              0.0706,
+              0.0078
+            ],
+            "hex": "#1B1202"
+          },
+          "$description": "Text on the due fill; also the fill of the button on a due card"
+        },
+        "bg": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.9608,
+              0.651,
+              0.1373
+            ],
+            "hex": "#F5A623"
+          },
+          "$description": "Pill and due card"
+        },
+        "muted": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.2902,
+              0.1961,
+              0.0157
+            ],
+            "hex": "#4A3204"
+          },
+          "$description": "Secondary text on the due fill"
+        },
+        "action": {
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "hex": "#FFFFFF"
+          },
+          "$description": "Label of the button on a due card"
+        }
+      }
     },
     "illustration": {
-      "$description": "Generic bike drawings on the bike overview; status markers sit on top in status colours",
+      "$description": "Bike drawing. Due parts are redrawn on top in color.primary, the selected part in color.foreground",
       "frame": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.3529,
-            0.4039,
-            0.4706
-          ],
-          "hex": "#5A6778"
-        },
-        "$description": "Bike drawing: frame and fork tubes"
-      },
-      "wheel": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.2196,
-            0.2588,
-            0.3098
-          ],
-          "hex": "#38424F"
-        },
-        "$description": "Bike drawing: tyres and rims"
-      },
-      "detail": {
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [
-            0.4314,
-            0.4784,
+            0.4275,
+            0.4824,
             0.5373
           ],
-          "hex": "#6E7A89"
+          "hex": "#6D7B89"
         },
-        "$description": "Bike drawing: spokes, hubs, small parts"
+        "$description": "Frame, fork, crank arm"
       },
-      "leader": {
+      "component": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.4902,
-            0.5333,
-            0.5922
+            0.2627,
+            0.3098,
+            0.3569
           ],
-          "hex": "#7D8897"
+          "hex": "#434F5B"
         },
-        "$description": "Bike drawing: leader lines, hidden parts and empty-slot rings"
+        "$description": "Tyres, drivetrain, cockpit, saddle"
       },
-      "ground": {
+      "rim": {
         "$value": {
           "colorSpace": "srgb",
           "components": [
-            0.0667,
-            0.0824,
-            0.1059
+            0.1569,
+            0.1922,
+            0.2275
           ],
-          "hex": "#11151B"
+          "hex": "#28313A"
         },
-        "$description": "Card behind a bike drawing"
+        "$description": "Rims and spokes"
       }
     }
   }

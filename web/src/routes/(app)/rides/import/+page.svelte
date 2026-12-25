@@ -1,33 +1,43 @@
 <!--
   Import rides: single FIT/GPX/TCX files, or the Strava bulk export once for
-  the history. The export is read in the background; its id is kept in
-  localStorage so the rider can leave and come back to map the bikes.
+  the history. The export is read in the background, so the rider can leave
+  and come back to map the bikes, also on another device. Files can also be
+  dropped anywhere on the page.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import {
-		ArrowsClockwiseIcon,
-		CaretLeftIcon,
+		BicycleIcon,
+		CaretRightIcon,
 		CheckIcon,
+		ClockCounterClockwiseIcon,
+		PathIcon,
 		StackIcon,
-		UploadSimpleIcon
+		UploadSimpleIcon,
+		WarningIcon
 	} from 'phosphor-svelte';
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import SidePane from '#lib/components/app/side-pane.svelte';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import PageHeader from '#lib/components/app/page-header.svelte';
+	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
+	import { IntervalsRow } from '#lib/components/intervals/index.js';
+	import BikeMatch from '#lib/components/ride/bike-match.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import Select from '#lib/components/ui/select.svelte';
 	import { formatDistance, formatShortDate } from '#lib/format.js';
 	import {
-		clearPendingImport,
 		defaultChoices,
-		failedFiles,
+		mapping,
 		mappings,
-		readPendingImport,
-		reportLine,
-		savePendingImport,
+		reportRows,
 		uploadForm,
 		type Choice
 	} from '#lib/import.js';
+	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 
 	type ImportReport = components['schemas']['ImportReport'];
@@ -42,10 +52,8 @@
 	);
 	const defaultBike = $derived(bikes.find((b) => b.is_default));
 
-	const sectionTitle =
-		'font-mono text-label font-medium tracking-[0.08em] text-muted-foreground uppercase';
-	const select =
-		'h-11 w-full rounded-lg border border-input bg-surface px-3 text-body outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+	// Wide screens with a mouse: the ways in are a pane with a field to drop files on.
+	const wide = new MediaQuery('min-width: 80rem');
 
 	// ---- Files (FIT, GPX, TCX) ----
 
@@ -56,13 +64,10 @@
 	let fileError = $state<string | null>(null);
 	let lastUpload = $state<{ files: number; report: ImportReport } | null>(null);
 
-	async function uploadFiles(): Promise<void> {
-		const files = fileInput?.files;
-		if (files === undefined || files === null || files.length === 0) {
+	async function uploadFiles(files: File[]): Promise<void> {
+		if (files.length === 0 || uploadShare !== null) {
 			return;
 		}
-		// Clearing the input below empties this list too.
-		const fileCount = files.length;
 		const form = new FormData();
 		for (const file of files) {
 			form.append('files', file);
@@ -78,27 +83,32 @@
 			uploadShare = share;
 		});
 		uploadShare = null;
-		if (fileInput !== undefined) {
-			fileInput.value = '';
-		}
 		if ('problem' in result) {
 			fileError =
 				result.problem.status === 413
-					? 'Too much at once: upload at most 100 MB per batch.'
-					: (result.problem.detail ?? result.problem.title);
+					? 'Too much at once: upload at most 100 MB and 2,000 files per batch.'
+					: result.problem.code === 'uploads_busy'
+						? 'Many riders are uploading right now. Try again in a minute.'
+						: (result.problem.detail ?? result.problem.title);
 			return;
 		}
-		lastUpload = { files: fileCount, report: result.data as ImportReport };
+		applied = null;
+		lastUpload = { files: files.length, report: result.data as ImportReport };
 	}
 
 	// ---- Strava bulk export ----
 
 	let stravaInput = $state<HTMLInputElement>();
+	/** The import on this page, `strava` once it is loaded. */
+	let importId = $state<string | null>(null);
 	let strava = $state<StravaImport | null>(null);
+	/** Asking for `strava` failed; the next try follows. */
+	let stalled = $state(false);
+	let checks = $state(0);
 	let stravaShare = $state<number | null>(null);
 	let stravaError = $state<string | null>(null);
 	let choices = $state<Record<string, Choice>>({});
-	let withoutGear = $state('');
+	let withoutGear = $state<Choice | undefined>('unassigned');
 	let applying = $state(false);
 	let applied = $state<StravaImportResult | null>(null);
 
@@ -106,52 +116,76 @@
 		not_a_zip: 'That file is not a ZIP. Upload the export as Strava sent it.',
 		no_activities_csv: 'The ZIP has no activities.csv. Is it the export from Strava?',
 		unknown_csv_layout: 'We could not read this export’s activities.csv.',
+		export_too_large: 'The export holds more rides or files than we can read.',
 		upload_lost: 'The upload got lost on our side. Please upload it again.',
 		internal: 'Reading the export failed on our side.'
+	};
+
+	const uploadErrors: Record<string, string> = {
+		import_running: 'An export is still being uploaded or read. Wait for it to finish.',
+		payload_too_large:
+			'The export is over 1 GB. Photos and videos usually make up most of it: delete the media folder from the ZIP and try again.',
+		import_storage_full:
+			'There is no room for another export right now. Try again in a few minutes.'
 	};
 
 	async function refresh(id: string): Promise<void> {
 		try {
 			const result = await api.GET('/v1/strava-imports/{id}', { params: { path: { id } } });
-			if (result.data === undefined) {
-				// Applied, discarded or expired meanwhile.
-				clearPendingImport(localStorage);
-				strava = null;
+			if (importId !== id) {
 				return;
 			}
+			if (result.data === undefined) {
+				if (result.response.status === 404) {
+					// Applied, discarded or expired meanwhile.
+					forget();
+				} else {
+					stalled = true;
+				}
+				return;
+			}
+			stalled = false;
 			const was = strava?.status;
 			strava = result.data;
 			if (result.data.status === 'ready' && was !== 'ready' && result.data.summary) {
 				choices = defaultChoices(result.data.summary, bikes, new Date());
-				withoutGear = defaultBike?.id ?? '';
+				withoutGear = defaultBike === undefined ? 'unassigned' : `bike:${defaultBike.id}`;
 			}
 		} catch {
-			stravaError = offline.detail ?? offline.title;
+			stalled = importId === id;
+		} finally {
+			checks += 1;
 		}
 	}
 
+	function forget(): void {
+		importId = null;
+		strava = null;
+		stalled = false;
+	}
+
 	onMount(() => {
-		const pending = readPendingImport(localStorage);
-		if (pending !== null) {
-			void refresh(pending);
+		importId = data.pendingImport;
+		if (importId !== null) {
+			void refresh(importId);
 		}
 	});
 
-	// Poll while the export is read.
+	// Poll until the export is read, slower while the server does not answer.
 	$effect(() => {
-		const current = strava;
-		if (current?.status !== 'processing') {
+		const id = importId;
+		if (checks === 0 || id === null || (strava !== null && strava.status !== 'processing')) {
 			return;
 		}
-		const timer = setTimeout(() => void refresh(current.id), 1500);
+		const timer = setTimeout(() => void refresh(id), stalled ? 5000 : 1500);
 		return () => {
 			clearTimeout(timer);
 		};
 	});
 
-	async function uploadStrava(): Promise<void> {
-		const file = stravaInput?.files?.[0];
-		if (file === undefined) {
+	async function uploadStrava(file: File): Promise<void> {
+		if (importId !== null || stravaShare !== null) {
+			stravaError = uploadErrors.import_running ?? null;
 			return;
 		}
 		const form = new FormData();
@@ -163,19 +197,15 @@
 			stravaShare = share;
 		});
 		stravaShare = null;
-		if (stravaInput !== undefined) {
-			stravaInput.value = '';
-		}
 		if ('problem' in result) {
 			stravaError =
-				result.problem.code === 'import_running'
-					? 'An export is still being read. Wait for it to finish.'
-					: (result.problem.detail ?? result.problem.title);
+				uploadErrors[result.problem.code ?? ''] ?? result.problem.detail ?? result.problem.title;
 			return;
 		}
 		const created = result.data as StravaImport;
-		savePendingImport(localStorage, created.id);
+		importId = created.id;
 		strava = created;
+		checks += 1;
 	}
 
 	async function apply(): Promise<void> {
@@ -190,7 +220,7 @@
 				params: { path: { id: current.id } },
 				body: {
 					bikes: mappings(current.summary, choices),
-					without_gear: withoutGear === '' ? null : withoutGear
+					without_gear: mapping('', withoutGear ?? 'unassigned').bike_id ?? null
 				}
 			});
 			if (result.data === undefined) {
@@ -198,8 +228,7 @@
 				stravaError = problem.detail ?? problem.title;
 				return;
 			}
-			clearPendingImport(localStorage);
-			strava = null;
+			forget();
 			applied = result.data;
 		} catch {
 			stravaError = offline.detail ?? offline.title;
@@ -213,16 +242,80 @@
 		if (current === null) {
 			return;
 		}
+		stravaError = null;
 		try {
-			await api.DELETE('/v1/strava-imports/{id}', { params: { path: { id: current.id } } });
+			const result = await api.DELETE('/v1/strava-imports/{id}', {
+				params: { path: { id: current.id } }
+			});
+			if (result.response.ok || result.response.status === 404) {
+				forget();
+				return;
+			}
+			stravaError = problemOf(result).title;
 		} catch {
-			// Gone either way: unapplied imports expire after a day.
+			stravaError = offline.detail ?? offline.title;
 		}
-		clearPendingImport(localStorage);
-		strava = null;
+	}
+
+	/** A ZIP is the Strava export, everything else single rides. */
+	function add(list: FileList | null | undefined): void {
+		const files = [...(list ?? [])];
+		const zip = files.find((file) => file.name.toLowerCase().endsWith('.zip'));
+		if (zip !== undefined) {
+			void uploadStrava(zip);
+		}
+		void uploadFiles(files.filter((file) => !file.name.toLowerCase().endsWith('.zip')));
+	}
+
+	/** From a file dialog; emptied so that the same file can be chosen again. */
+	function chosen(event: Event & { currentTarget: HTMLInputElement }): void {
+		add(event.currentTarget.files);
+		event.currentTarget.value = '';
+	}
+
+	// ---- Dropping files ----
+
+	let dragging = $state(false);
+
+	function dragOver(event: DragEvent): void {
+		if (event.dataTransfer?.types.includes('Files') === true) {
+			event.preventDefault();
+			dragging = true;
+		}
+	}
+
+	function drop(event: DragEvent): void {
+		dragging = false;
+		if (event.dataTransfer?.types.includes('Files') === true) {
+			event.preventDefault();
+			add(event.dataTransfer.files);
+		}
 	}
 
 	const conflicts = $derived(applied?.conflicts ?? lastUpload?.report.conflicts ?? 0);
+
+	const newBikes = $derived(applied?.bikes.filter((b) => b.created).length ?? 0);
+	const rows = $derived(
+		applied !== null
+			? reportRows(applied, 'the Strava export')
+			: lastUpload !== null
+				? reportRows(
+						lastUpload.report,
+						lastUpload.files === 1 ? '1 file' : `${String(lastUpload.files)} files`
+					)
+				: []
+	);
+	const stravaSteps = [
+		'In Strava’s settings on the web, open “My Account” and then “Download or Delete Your Account”.',
+		'Request your archive. Strava sends the link by email, often after a few hours.',
+		'Drop the ZIP on this page as it is.'
+	];
+	const rowIcons = {
+		added: CheckIcon,
+		there: StackIcon,
+		other: PathIcon,
+		failed: WarningIcon
+	} as const;
 
 	const percent = (done: number, total: number): number =>
 		total === 0 ? 0 : Math.floor((done / total) * 100);
@@ -232,256 +325,372 @@
 	<title>Import</title>
 </svelte:head>
 
-<main class="mx-auto flex max-w-3xl flex-col gap-4 px-5 pt-6 pb-6">
-	<a
-		href={resolve('/(app)/rides')}
-		class="-ml-2 flex min-h-11 w-fit items-center gap-1 rounded-lg px-2 text-link hover:bg-accent"
-	>
-		<CaretLeftIcon size={18} weight="bold" aria-hidden="true" /> Rides
-	</a>
-	<h1 class="text-heading font-heading tracking-tight">Import</h1>
+<svelte:window
+	ondragover={dragOver}
+	ondragleave={(event: DragEvent) => {
+		// Only when it leaves the window, not from one element to the next.
+		dragging = event.relatedTarget !== null;
+	}}
+	ondrop={drop}
+/>
+
+{#snippet busyCard()}
+	{const share = $derived(
+		stravaShare !== null
+			? Math.floor(stravaShare * 100)
+			: percent(strava?.progress?.files_done ?? 0, strava?.progress?.files_total ?? 0)
+	)}
+	<section class="flex flex-col gap-3 rounded-xl bg-card px-4 py-4.5" aria-label="Strava export">
+		<div class="flex items-baseline gap-3 text-lead font-semibold">
+			<h2 class="flex-1">
+				{stravaShare !== null ? 'Uploading Strava export' : 'Reading Strava export'}
+			</h2>
+			<span>{share} %</span>
+		</div>
+		<svg
+			role="progressbar"
+			aria-valuemin={0}
+			aria-valuemax={100}
+			aria-valuenow={share}
+			aria-label="Strava export"
+			viewBox="0 0 100 2"
+			preserveAspectRatio="none"
+			class="h-2 w-full overflow-hidden rounded-full"
+		>
+			<rect width="100" height="2" class="fill-track" />
+			<rect width={share} height="2" class="fill-foreground" />
+		</svg>
+		<p class="text-small text-muted-foreground">
+			{#if stravaShare !== null}
+				Keep this page open until the upload is done.
+			{:else if (strava?.progress?.files_total ?? 0) > 0}
+				{strava?.progress?.files_done.toLocaleString('en-US')} of {strava?.progress?.files_total.toLocaleString(
+					'en-US'
+				)} files. You can leave and come back.
+			{:else}
+				Unpacking. You can leave and come back.
+			{/if}
+		</p>
+	</section>
+{/snippet}
+
+{#snippet destination()}
+	<Select id="ride-bike" class="min-w-0 flex-1" bind:value={target}>
+		<option value="default">
+			{defaultBike === undefined ? 'No bike' : `${defaultBike.name} (default)`}
+		</option>
+		{#each bikes.filter((b) => !b.is_default) as bike (bike.id)}
+			<option value={bike.id}>{bike.name}</option>
+		{/each}
+		{#if defaultBike !== undefined}
+			<option value="none">No bike</option>
+		{/if}
+	</Select>
+{/snippet}
+
+{#snippet intervals()}
+	<IntervalsRow integration={data.intervals} />
+{/snippet}
+
+<!-- The file dialogs; the buttons that open them are below. -->
+<input
+	bind:this={stravaInput}
+	id="strava-file"
+	type="file"
+	accept=".zip,application/zip"
+	class="hidden"
+	onchange={chosen}
+/>
+<input
+	bind:this={fileInput}
+	id="ride-files"
+	type="file"
+	multiple
+	accept={wide.current ? '.fit,.gpx,.tcx,.gz,.zip' : '.fit,.gpx,.tcx,.gz'}
+	class="hidden"
+	onchange={chosen}
+/>
+
+<main
+	class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 xl:mx-0 xl:max-w-none xl:px-7 xl:pt-5 xl:pr-93 2xl:pr-105"
+>
+	<PageHeader
+		title="Import"
+		back={{ href: resolve('/(app)/rides'), label: 'Rides', phone: true }}
+	/>
 
 	{#if stravaShare !== null || strava?.status === 'processing'}
-		{@const share =
-			stravaShare !== null
-				? Math.floor(stravaShare * 100)
-				: percent(strava?.progress?.files_done ?? 0, strava?.progress?.files_total ?? 0)}
-		<section class="flex flex-col gap-2 rounded-lg border bg-card p-4" aria-label="Strava export">
-			<div class="flex items-center gap-2">
-				<ArrowsClockwiseIcon size={20} aria-hidden="true" />
-				<span class="flex-1 text-lead font-semibold">
-					{stravaShare !== null ? 'Uploading Strava export' : 'Reading Strava export'}
-				</span>
-				<span class="font-mono font-bold tabular-nums">{share} %</span>
-			</div>
-			<svg
-				role="progressbar"
-				aria-valuemin={0}
-				aria-valuemax={100}
-				aria-valuenow={share}
-				aria-label="Strava export"
-				viewBox="0 0 100 2"
-				preserveAspectRatio="none"
-				class="h-2 w-full overflow-hidden rounded-full"
-			>
-				<rect width="100" height="2" class="fill-border" />
-				<rect width={share} height="2" class="fill-brand" />
-			</svg>
-			<p class="text-small text-muted-foreground">
-				{#if stravaShare !== null}
-					Keep this page open until the upload is done.
-				{:else if (strava?.progress?.files_total ?? 0) > 0}
-					<span class="font-mono tabular-nums">
-						{strava?.progress?.files_done.toLocaleString('en-US')} of {strava?.progress?.files_total.toLocaleString(
-							'en-US'
-						)} files
-					</span> · you can leave and come back.
-				{:else}
-					Unpacking · you can leave and come back.
-				{/if}
-			</p>
-		</section>
+		{@render busyCard()}
 	{:else if strava?.status === 'failed'}
-		<section role="alert" class="flex flex-col gap-2 rounded-lg border border-destructive p-4">
-			<p class="font-semibold">The Strava export could not be read</p>
-			<p class="text-small text-muted-foreground">
+		<section role="alert" class="flex flex-col gap-1 rounded-xl bg-card px-4 py-4">
+			<h2 class="text-lead font-semibold text-destructive">The Strava export could not be read</h2>
+			<p class="text-muted-foreground">
 				{stravaErrors[strava.error ?? ''] ?? 'Something went wrong.'}
 			</p>
-			<Button variant="outline" onclick={discard} class="w-fit">Dismiss</Button>
+			<Button variant="tonal" onclick={discard} class="mt-2 w-fit">Dismiss</Button>
 		</section>
 	{:else if strava?.status === 'ready' && strava.summary}
-		{@const summary = strava.summary}
-		<section
-			class="flex flex-col gap-3 rounded-lg border bg-card p-4"
-			aria-labelledby="strava-ready"
-		>
-			<h2 id="strava-ready" class="text-lead font-bold">Strava export: {summary.rides} rides</h2>
-			<p class="-mt-2 text-small text-muted-foreground">
-				{[
-					summary.already_imported > 0 ? `${String(summary.already_imported)} already here` : '',
-					summary.conflicts > 0 ? `${String(summary.conflicts)} overlap other rides` : '',
-					summary.not_rides > 0 ? `${String(summary.not_rides)} other sports left out` : ''
-				]
-					.filter(Boolean)
-					.join(' · ') || 'Choose where each bike’s rides go.'}
-			</p>
-			{#each summary.bikes.filter((b) => b.rides > 0) as bike (bike.key)}
-				<div class="flex flex-col gap-1.5 border-t pt-3">
-					<label for={`map-${bike.key}`} class="font-semibold">{bike.key}</label>
-					<p class="-mt-1 text-small text-muted-foreground">
-						{bike.rides}
-						{bike.rides === 1 ? 'ride' : 'rides'} · {formatDistance(
-							bike.distance,
-							units
-						)}{bike.last_ride_at ? ` · last ${formatShortDate(new Date(bike.last_ride_at))}` : ''}
-					</p>
-					<select
+		{const summary = $derived(strava.summary)}
+		<section class="flex flex-col gap-3" aria-labelledby="strava-ready">
+			<div class="px-4">
+				<h2 id="strava-ready" class="text-lead font-semibold">
+					Strava export: {summary.rides.toLocaleString('en-US')}
+					{summary.rides === 1 ? 'ride' : 'rides'}
+				</h2>
+				<p class="text-small text-muted-foreground">
+					{[
+						'Choose where the rides of each bike go.',
+						summary.already_imported > 0 ? `${String(summary.already_imported)} already here.` : '',
+						summary.conflicts > 0 ? `${String(summary.conflicts)} overlap other rides.` : '',
+						summary.not_rides > 0 ? `${String(summary.not_rides)} other sports left out.` : '',
+						summary.implausible > 0
+							? `${String(summary.implausible)} with impossible values left out.`
+							: ''
+					]
+						.filter(Boolean)
+						.join(' ')}
+				</p>
+			</div>
+			<div class="segments">
+				{#each summary.bikes.filter((b) => b.rides > 0) as bike (bike.key)}
+					<BikeMatch
 						id={`map-${bike.key}`}
-						class={select}
-						value={choices[bike.key]}
-						onchange={(e) => (choices[bike.key] = e.currentTarget.value as Choice)}
-					>
-						<option value="create">Add as new bike</option>
-						<option value="create_retired">Add as retired bike (gone)</option>
-						{#each bikes as own (own.id)}
-							<option value={`bike:${own.id}`}>Rides go to {own.name}</option>
-						{/each}
-						<option value="unassigned">Import without a bike</option>
-					</select>
-				</div>
-			{/each}
-			{#if summary.without_gear > 0}
-				<div class="flex flex-col gap-1.5 border-t pt-3">
-					<label for="map-without-gear" class="font-semibold">Rides without a bike</label>
-					<p class="-mt-1 text-small text-muted-foreground">
-						{summary.without_gear}
-						{summary.without_gear === 1 ? 'ride' : 'rides'} had no bike in Strava
-					</p>
-					<select id="map-without-gear" class={select} bind:value={withoutGear}>
-						<option value="">Leave without a bike</option>
-						{#each bikes as own (own.id)}
-							<option value={own.id}>Rides go to {own.name}</option>
-						{/each}
-					</select>
-				</div>
-			{/if}
-			<p class="text-small text-muted-foreground">
-				New bikes come without parts; add them on the bike page later.
-			</p>
+						name={bike.key}
+						note={[
+							bike.rides === 1 ? '1 ride' : `${bike.rides.toLocaleString('en-US')} rides`,
+							formatDistance(bike.distance, units),
+							bike.last_ride_at ? `last ${formatShortDate(new Date(bike.last_ride_at))}` : ''
+						]
+							.filter(Boolean)
+							.join(', ')}
+						{bikes}
+						create
+						bind:value={choices[bike.key]}
+					/>
+				{/each}
+				{#if summary.without_gear > 0}
+					<BikeMatch
+						id="map-without-gear"
+						name="Rides without a bike"
+						note={summary.without_gear === 1
+							? '1 ride had no bike in Strava'
+							: `${summary.without_gear.toLocaleString('en-US')} rides had no bike in Strava`}
+						{bikes}
+						perRide
+						bind:value={withoutGear}
+					/>
+				{/if}
+			</div>
+			<p class="px-4 text-small text-muted-foreground">New bikes come without parts.</p>
 			<div class="flex gap-2">
-				<Button onclick={apply} disabled={applying} class="flex-1">
+				<Button
+					size="lg"
+					onclick={apply}
+					loading={applying}
+					class="flex-1 sm:flex-none desktop:h-dense desktop:text-small"
+				>
 					<CheckIcon aria-hidden="true" />
-					{applying ? 'Importing…' : 'Import rides'}
+					Import rides
 				</Button>
-				<Button variant="outline" onclick={discard} disabled={applying}>Discard</Button>
+				<Button
+					size="lg"
+					variant="tonal"
+					onclick={discard}
+					disabled={applying}
+					class="desktop:h-dense desktop:text-small"
+				>
+					Discard
+				</Button>
 			</div>
 		</section>
 	{/if}
+	{#if stalled}
+		<p role="status" class="px-4 text-small text-muted-foreground">
+			No answer from the server about your Strava export. Trying again…
+		</p>
+	{/if}
 	{#if stravaError !== null}
-		<p role="alert" class="text-small text-destructive">{stravaError}</p>
+		<FormError message={stravaError} />
 	{/if}
 
-	<h2 class={`${sectionTitle} mt-2`}>Add rides</h2>
-
-	<section
-		class="flex items-center gap-3 rounded-lg border bg-card p-4"
-		aria-labelledby="strava-title"
-	>
-		<div class="min-w-0 flex-1">
-			<h3 id="strava-title" class="text-lead font-semibold">Strava bulk export</h3>
-			<p class="text-small text-muted-foreground">
-				The .zip from Strava’s “Download your account data” · your whole history once · bikes from
-				bikes.csv
-			</p>
-		</div>
-		<input
-			bind:this={stravaInput}
-			id="strava-file"
-			type="file"
-			accept=".zip,application/zip"
-			class="sr-only"
-			onchange={uploadStrava}
-			disabled={strava !== null || stravaShare !== null}
-		/>
-		<Button
-			variant="outline"
-			onclick={() => stravaInput?.click()}
-			disabled={strava !== null || stravaShare !== null}
-			aria-label="Upload Strava export"
-		>
-			<UploadSimpleIcon aria-hidden="true" /> Upload
-		</Button>
-	</section>
-
-	<section class="flex flex-col gap-3 rounded-lg border bg-card p-4" aria-labelledby="files-title">
-		<div class="flex items-center gap-3">
-			<div class="min-w-0 flex-1">
-				<h3 id="files-title" class="text-lead font-semibold">FIT, GPX or TCX files</h3>
-				<p class="text-small text-muted-foreground">Single rides from a device or app</p>
-			</div>
-			<input
-				bind:this={fileInput}
-				id="ride-files"
-				type="file"
-				multiple
-				accept=".fit,.gpx,.tcx,.gz"
-				class="sr-only"
-				onchange={uploadFiles}
-			/>
-			<Button
-				variant="outline"
-				onclick={() => fileInput?.click()}
-				disabled={uploadShare !== null}
-				aria-label="Upload ride files"
+	{#if wide.current}
+		<SidePane aria-labelledby="add-rides" class="gap-4 p-6 text-small">
+			<h2 id="add-rides" class="text-title font-semibold">Add rides</h2>
+			<div
+				class={cn(
+					'flex flex-col items-center rounded-xl border-2 border-dashed border-border-strong px-6 py-10 text-center',
+					dragging && 'border-foreground bg-raised'
+				)}
 			>
-				<UploadSimpleIcon aria-hidden="true" />
-				{uploadShare === null ? 'Upload' : `${String(Math.floor(uploadShare * 100))} %`}
-			</Button>
-		</div>
-		{#if bikes.length > 0}
-			<div class="flex items-center gap-2">
-				<label for="ride-bike" class="flex-none text-small text-muted-foreground">
-					Rides go to
-				</label>
-				<select id="ride-bike" class={select} bind:value={target}>
-					<option value="default">
-						{defaultBike === undefined
-							? 'No bike (no default bike)'
-							: `${defaultBike.name} (default)`}
-					</option>
-					{#each bikes.filter((b) => !b.is_default) as bike (bike.id)}
-						<option value={bike.id}>{bike.name}</option>
-					{/each}
-					<option value="none">No bike</option>
-				</select>
+				<UploadSimpleIcon size={32} aria-hidden="true" />
+				<p class="mt-2.5 text-lead font-semibold">Drop files here</p>
+				<p class="mt-1 mb-4.5 text-muted-foreground">FIT, GPX, TCX or a Strava ZIP</p>
+				<Button
+					variant={strava?.status === 'ready' ? 'tonal' : 'default'}
+					onclick={() => fileInput?.click()}
+					loading={uploadShare !== null}
+				>
+					{uploadShare === null
+						? 'Choose files'
+						: `Uploading ${String(Math.floor(uploadShare * 100))} %`}
+				</Button>
 			</div>
-		{/if}
-		{#if fileError !== null}
-			<p role="alert" class="text-small text-destructive">{fileError}</p>
-		{/if}
-	</section>
+			{#if bikes.length > 0}
+				<div class="flex items-center gap-3">
+					<label for="ride-bike" class="text-muted-foreground">Rides go to</label>
+					{@render destination()}
+				</div>
+			{/if}
+			{#if fileError !== null}
+				<FormError message={fileError} />
+			{/if}
 
-	<p class="text-small text-muted-foreground">
-		Rides that are already here are skipped, so uploading the same files twice is harmless.
-	</p>
+			<p class="text-muted-foreground">
+				Rides that are already here are skipped. We keep the numbers of each ride, not the track.
+			</p>
 
-	{#if lastUpload !== null || applied !== null}
-		<h2 class={`${sectionTitle} mt-2`}>Last import</h2>
-		<section class="flex flex-col gap-1.5 rounded-lg border bg-card p-4" aria-label="Last import">
-			{#if applied !== null}
-				<p class="font-semibold">Strava export</p>
-				<p class="flex items-center gap-1.5 text-small text-muted-foreground">
-					<CheckIcon size={16} weight="bold" aria-hidden="true" />
-					{reportLine(applied)}
-				</p>
-				{#if applied.bikes.some((b) => b.created)}
-					<a href={resolve('/(app)')} class="text-small font-semibold text-link">
-						{applied.bikes.filter((b) => b.created).length} new bikes in the garage
+			<section aria-labelledby="automatic">
+				<h3 id="automatic" class="pb-2 font-medium">Automatic</h3>
+				<div class="segments">{@render intervals()}</div>
+			</section>
+		</SidePane>
+	{:else}
+		<section aria-labelledby="add-rides">
+			<h2 id="add-rides" class="px-4 pt-1.5 pb-2 text-small font-medium text-muted-foreground">
+				Add rides
+			</h2>
+			<div class="segments">
+				<button
+					type="button"
+					onclick={() => stravaInput?.click()}
+					disabled={importId !== null || stravaShare !== null}
+					class="flex items-center gap-3.5 px-4 py-2.5 text-left -outline-offset-2 hover:bg-raised disabled:opacity-50"
+				>
+					<UploadSimpleIcon size={24} aria-hidden="true" class="flex-none" />
+					<span class="min-w-0 flex-1">
+						<span class="block font-medium">Strava export (ZIP)</span>
+						<span class="block text-small text-muted-foreground">
+							All past rides and bikes, once
+						</span>
+					</span>
+					<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+				</button>
+				<button
+					type="button"
+					onclick={() => fileInput?.click()}
+					disabled={uploadShare !== null}
+					class="flex items-center gap-3.5 px-4 py-2.5 text-left -outline-offset-2 hover:bg-raised"
+				>
+					<PathIcon size={24} aria-hidden="true" class="flex-none" />
+					<span class="min-w-0 flex-1">
+						<span class="block font-medium">FIT, GPX or TCX files</span>
+						<span class="block text-small text-muted-foreground">
+							{uploadShare === null
+								? 'Single rides from a device'
+								: `Uploading ${String(Math.floor(uploadShare * 100))} %`}
+						</span>
+					</span>
+					<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+				</button>
+				{#if bikes.length > 0}
+					<div class="flex items-center gap-3.5 px-4 py-2">
+						<BicycleIcon size={24} aria-hidden="true" class="flex-none" />
+						<label for="ride-bike" class="flex-none font-medium">Rides go to</label>
+						{@render destination()}
+					</div>
+				{/if}
+				{@render intervals()}
+			</div>
+			{#if fileError !== null}
+				<div class="px-4 pt-2"><FormError message={fileError} /></div>
+			{/if}
+			<p class="px-4 pt-2 text-small text-muted-foreground">
+				Get the export in Strava under “Download your account data”. Rides that are already here are
+				skipped.
+			</p>
+		</section>
+	{/if}
+
+	{#if wide.current && rows.length === 0 && importId === null && stravaShare === null}
+		<section aria-labelledby="strava-steps">
+			<h2 id="strava-steps" class="px-4 text-lead font-semibold">Bring your Strava history</h2>
+			<p class="px-4 pb-3 text-small text-muted-foreground">
+				Once, with all past rides. You choose where the rides of each bike go.
+			</p>
+			<ol class="segments text-small">
+				{#each stravaSteps as step, i (step)}
+					<li class="flex min-h-row-dense! items-center gap-4 px-4 py-2.5">
+						<span class="w-4 flex-none text-center font-semibold" aria-hidden="true">{i + 1}</span>
+						{step}
+					</li>
+				{/each}
+			</ol>
+		</section>
+	{/if}
+
+	{#if rows.length > 0}
+		<section aria-labelledby="last-import">
+			<h2 id="last-import" class="px-4 pt-1.5 pb-2 text-small font-medium text-muted-foreground">
+				Last import
+			</h2>
+			<div class="segments">
+				{#each rows as row (row.kind)}
+					{const RowIcon = $derived(rowIcons[row.kind])}
+					<div class="flex items-center gap-3.5 px-4 py-2.5">
+						<RowIcon size={24} aria-hidden="true" class="flex-none" />
+						<div class="min-w-0">
+							<p class="font-medium">{row.title}</p>
+							<p
+								class={[
+									'text-small wrap-anywhere whitespace-pre-line',
+									row.kind === 'failed' ? 'text-destructive' : 'text-muted-foreground'
+								]}
+							>
+								{row.note}
+							</p>
+						</div>
+					</div>
+				{/each}
+				{#if newBikes > 0}
+					<a
+						href={resolve('/(app)')}
+						class="flex items-center gap-3.5 px-4 py-2.5 -outline-offset-2 hover:bg-raised"
+					>
+						<BicycleIcon size={24} aria-hidden="true" class="flex-none" />
+						<span class="min-w-0 flex-1 font-medium">
+							{newBikes === 1 ? '1 new bike' : `${String(newBikes)} new bikes`} in the garage
+						</span>
+						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
 					</a>
 				{/if}
-			{:else if lastUpload !== null}
-				<p class="font-semibold">
-					File upload · {lastUpload.files}
-					{lastUpload.files === 1 ? 'file' : 'files'}
-				</p>
-				<p class="flex items-center gap-1.5 text-small text-muted-foreground">
-					<CheckIcon size={16} weight="bold" aria-hidden="true" />
-					{reportLine(lastUpload.report)}
-				</p>
-				{#each failedFiles(lastUpload.report) as line (line)}
-					<p class="text-small text-destructive">{line}</p>
-				{/each}
-			{/if}
-			{#if conflicts > 0}
-				<a
-					href={resolve('/(app)/rides')}
-					class="flex min-h-11 items-center gap-1.5 font-semibold text-link"
-				>
-					<StackIcon size={18} aria-hidden="true" />
-					{conflicts}
-					{conflicts === 1 ? 'ride' : 'rides'} to resolve
-				</a>
-			{/if}
+				{#if conflicts > 0}
+					<a
+						href={resolve('/(app)/rides')}
+						class="flex items-center gap-3.5 px-4 py-2.5 -outline-offset-2 hover:bg-raised"
+					>
+						<PathIcon size={24} aria-hidden="true" class="flex-none" />
+						<span class="min-w-0 flex-1 font-medium">
+							{conflicts === 1
+								? 'Same ride twice, pick one'
+								: `${String(conflicts)} rides recorded twice`}
+						</span>
+						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+					</a>
+				{/if}
+			</div>
+		</section>
+	{/if}
+
+	{#if wide.current}
+		<section aria-labelledby="earlier-imports">
+			<h2 id="earlier-imports" class="px-4 pt-1.5 pb-2 text-lead font-semibold">Earlier imports</h2>
+			<div class="segments text-small">
+				<ComingSoonRow
+					icon={ClockCounterClockwiseIcon}
+					title="What each import brought"
+					note="Files, added and skipped rides"
+				/>
+			</div>
 		</section>
 	{/if}
 </main>

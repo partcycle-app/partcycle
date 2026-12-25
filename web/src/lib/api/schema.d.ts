@@ -35,11 +35,12 @@ export interface paths {
 		put?: never;
 		/**
 		 * Log in with a login code.
-		 * @description Creates the account on first login. The token is returned in the body for
-		 *     apps and set as an HttpOnly cookie for the web.
+		 * @description Creates the account on first login. The token is returned in the body, or
+		 *     set as an HttpOnly cookie if `token_in` says so.
 		 */
 		post: operations['create_session'];
-		delete?: never;
+		/** Log out on all devices: delete all of the user's sessions. */
+		delete: operations['delete_sessions'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -511,7 +512,8 @@ export interface paths {
 		 *     are reported as duplicates and left alone, so uploading the same files
 		 *     again is harmless. Rides that overlap other activities otherwise go to the
 		 *     "to resolve" list (`/v1/activity-conflicts`). Files are parsed and
-		 *     discarded; only the summaries are stored.
+		 *     discarded; only the summaries are stored. A user's uploads are worked one
+		 *     after the other.
 		 */
 		post: operations['import_files'];
 		delete?: never;
@@ -569,6 +571,27 @@ export interface paths {
 		 * @description Deletes the activities it overlaps and stores it as an activity.
 		 */
 		post: operations['accept_conflict'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/activities/{id}/effects': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * What an activity did to the parts of its bike.
+		 * @description Every part that was mounted when it started, with what it counted and
+		 *     its service rules before and after, all as of the activity.
+		 */
+		get: operations['get_activity_effects'];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -814,6 +837,31 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/strava-imports': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List the imports that wait to be read or applied, newest first.
+		 * @description Applied, discarded and expired imports are gone. Always one page.
+		 */
+		get: operations['list_imports'];
+		put?: never;
+		/**
+		 * Upload a Strava bulk export.
+		 * @description Answers `202` right away; the export is read in the background. Poll
+		 *     `GET /v1/strava-imports/{id}` until `status` is `ready`, then apply it.
+		 */
+		post: operations['create_import'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/strava-imports/{id}': {
 		parameters: {
 			query?: never;
@@ -848,27 +896,6 @@ export interface paths {
 		 *     default, so later uploads have a home.
 		 */
 		post: operations['apply_import'];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	'/v1/strava-imports': {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/**
-		 * Upload a Strava bulk export.
-		 * @description Answers `202` right away; the export is read in the background. Poll
-		 *     `GET /v1/strava-imports/{id}` until `status` is `ready`, then apply it.
-		 */
-		post: operations['create_import'];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -1140,6 +1167,15 @@ export interface components {
 			/** @description Where the rides came from. */
 			source: components['schemas']['Source'];
 			items: components['schemas']['ConflictItem'][];
+		};
+		/** @description What an activity did to the parts of its bike. */
+		ActivityEffects: {
+			/**
+			 * @description The bike and every part mounted on it when the activity started, at
+			 *     any depth, also those that hang elsewhere today; parents come before
+			 *     their parts. Empty while the activity has no bike.
+			 */
+			parts: components['schemas']['PartEffect'][];
 		};
 		/**
 		 * @description Kind of ride. Decides which components count it, e.g. tyres ignore
@@ -1683,6 +1719,7 @@ export interface components {
 			login_code_id: string;
 			code: string;
 			unit_system?: components['schemas']['UnitSystem'] | null;
+			token_in?: components['schemas']['TokenIn'];
 		};
 		/** @description A new deferral with the rule's state after it. */
 		CreatedDeferral: components['schemas']['Deferral'] & {
@@ -2861,6 +2898,41 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
 		};
+		Page_StravaImportEntry: {
+			items: {
+				/** Format: uuid */
+				id: string;
+				status: components['schemas']['ImportStatus'];
+				created_at: components['schemas']['Timestamp'];
+				/** @description Unapplied imports are dropped after this. */
+				expires_at: components['schemas']['Timestamp'];
+			}[];
+			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
+			next_cursor?: string | null;
+		};
+		/** @description What an activity did to one part. */
+		PartEffect: {
+			/** Format: uuid */
+			id: string;
+			type: components['schemas']['ComponentType'];
+			name: string;
+			/**
+			 * Format: uuid
+			 * @description What it was mounted on; `null` for the bike.
+			 */
+			parent_id?: string | null;
+			/** @description The slot it was in; `null` for the bike. */
+			slot?: string | null;
+			counted?: components['schemas']['Usage'] | null;
+			/** @description Usage of the part up to and including the activity. */
+			usage_after: components['schemas']['Usage'];
+			/**
+			 * @description Its service rules that count distance or moving time, closest to due
+			 *     first. Without rules that count days only, those that started after
+			 *     the activity, and all rules of parts that did not count it.
+			 */
+			rules: components['schemas']['RuleEffect'][];
+		};
 		/** @description One or more parts of a user that reached their wear limit. */
 		PartWorn: {
 			items: components['schemas']['WornItem'][];
@@ -2959,6 +3031,42 @@ export interface components {
 			replaced: components['schemas']['Component'];
 			/** @description The component now in its place. */
 			replacement: components['schemas']['Component'];
+		};
+		/** @description The service that reset a rule. */
+		ResetBy: {
+			/** Format: uuid */
+			service_id: string;
+			performed_at: components['schemas']['Timestamp'];
+		};
+		/** @description A service rule before and after an activity. */
+		RuleEffect: {
+			/** Format: uuid */
+			id: string;
+			kind: components['schemas']['ServiceKind'];
+			/**
+			 * Format: int64
+			 * @description Metres, as set today.
+			 * @example 400000
+			 */
+			interval_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds, as set today.
+			 */
+			interval_moving_time?: number | null;
+			/**
+			 * Format: int32
+			 * @description Days, as set today.
+			 */
+			interval_days?: number | null;
+			/** @description The state without the activity. */
+			before: components['schemas']['RuleStatus'];
+			/**
+			 * @description The state with it. Days count up to the start of the activity in
+			 *     both, so they differ only by the activity.
+			 */
+			after: components['schemas']['RuleStatus'];
+			reset_by?: components['schemas']['ResetBy'] | null;
 		};
 		/** @description How far a rule is towards being due. */
 		RuleStatus: {
@@ -3165,7 +3273,8 @@ export interface components {
 			/** Format: uuid */
 			id: string;
 			user: components['schemas']['User'];
-			token: string;
+			/** @description `null` with `token_in: cookie`. */
+			token?: string | null;
 			/** Format: date-time */
 			expires_at: string;
 		};
@@ -3270,7 +3379,9 @@ export interface components {
 			status: components['schemas']['ImportStatus'];
 			/**
 			 * @description When `failed`: `not_a_zip`, `no_activities_csv`, `unknown_csv_layout`,
-			 *     `upload_lost` (the server restarted before reading it; upload again)
+			 *     `export_too_large` (more than 50,000 rides, 1,000 bikes or 20 GiB
+			 *     unpacked), `upload_lost` (the server restarted before reading it;
+			 *     upload again)
 			 *     or `internal` (reading it crashed the server twice or took over 30
 			 *     minutes).
 			 */
@@ -3280,6 +3391,15 @@ export interface components {
 			/** @description Unapplied imports are dropped after this. */
 			expires_at: components['schemas']['Timestamp'];
 			summary?: components['schemas']['StravaSummary'] | null;
+		};
+		/** @description An import as the list shows it, without what the export holds. */
+		StravaImportEntry: {
+			/** Format: uuid */
+			id: string;
+			status: components['schemas']['ImportStatus'];
+			created_at: components['schemas']['Timestamp'];
+			/** @description Unapplied imports are dropped after this. */
+			expires_at: components['schemas']['Timestamp'];
 		};
 		StravaImportResult: {
 			/** @description Rides stored. */
@@ -3315,6 +3435,12 @@ export interface components {
 			 * @description Rows that could not be read.
 			 */
 			unreadable: number;
+			/**
+			 * Format: int32
+			 * @description Rides with impossible values (a distance of 200 000 km, a start in
+			 *     the year 9999), not counted in `rides` and not imported.
+			 */
+			implausible: number;
 			bikes: components['schemas']['StravaBike'][];
 		};
 		/** @description A subtype whose maintenance differs from its type's. */
@@ -3329,6 +3455,11 @@ export interface components {
 		 * @example 2027-03-01T10:00:00Z
 		 */
 		Timestamp: string;
+		/**
+		 * @description Where a client gets the session token.
+		 * @enum {string}
+		 */
+		TokenIn: 'body' | 'cookie';
 		/**
 		 * @description How distances are shown to the user. The API is always metric; this is
 		 *     for clients' display and for texts the server writes, such as emails.
@@ -3558,6 +3689,15 @@ export interface operations {
 					'application/json': components['schemas']['LoginCode'];
 				};
 			};
+			/** @description `not_invited`: this server only lets in certain addresses, and this is none of them */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
 			/** @description `invalid_email` */
 			422: {
 				headers: {
@@ -3567,7 +3707,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Too many codes for this address; see `Retry-After` */
+			/** @description Too many codes for this address or from this client, or on the server altogether; see `Retry-After` */
 			429: {
 				headers: {
 					/** @description Seconds until a new code can be requested */
@@ -3605,7 +3745,7 @@ export interface operations {
 			/** @description Logged in */
 			201: {
 				headers: {
-					/** @description Session cookie */
+					/** @description Session cookie, with `token_in: cookie` */
 					'Set-Cookie'?: string;
 					[name: string]: unknown;
 				};
@@ -3614,6 +3754,42 @@ export interface operations {
 				};
 			};
 			/** @description `invalid_code` or `code_expired` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_sessions: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Logged out everywhere, cookie cleared */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Missing or invalid session */
 			401: {
 				headers: {
 					[name: string]: unknown;
@@ -5565,7 +5741,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `payload_too_large`: more than 100 MiB in one upload */
+			/** @description `payload_too_large`: more than 100 MiB, 2000 files or 2 GiB unpacked in one upload */
 			413: {
 				headers: {
 					[name: string]: unknown;
@@ -5585,6 +5761,15 @@ export interface operations {
 			};
 			/** @description `no_files`, `unknown_bike` or `invalid_body` (bad `bike_id`/`unassigned`) */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `uploads_busy`: too many uploads at the moment; try again later */
+			503: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -5772,6 +5957,56 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['Activity'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_activity_effects: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Activity id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The effects */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ActivityEffects'];
 				};
 			};
 			/** @description Missing or invalid session */
@@ -6866,6 +7101,140 @@ export interface operations {
 			};
 		};
 	};
+	list_imports: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The imports */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_StravaImportEntry'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_import: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'multipart/form-data': components['schemas']['UploadExport'];
+			};
+		};
+		responses: {
+			/** @description Accepted, being read */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['StravaImport'];
+				};
+			};
+			/** @description `malformed_body` */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `import_running`: another export of this user is still being uploaded or read */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `payload_too_large`: more than the server's limit (1 GiB by default) */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `unsupported_media_type`: not `multipart/form-data` */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `no_files`: no `file` part */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `import_storage_full`: no room for the export at the moment; try again later */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	get_import: {
 		parameters: {
 			query?: never;
@@ -7017,93 +7386,6 @@ export interface operations {
 				};
 			};
 			/** @description `missing_bike_mapping`, `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`) */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description Any other error, as problem details (RFC 9457) */
-			default: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-		};
-	};
-	create_import: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				'multipart/form-data': components['schemas']['UploadExport'];
-			};
-		};
-		responses: {
-			/** @description Accepted, being read */
-			202: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/json': components['schemas']['StravaImport'];
-				};
-			};
-			/** @description `malformed_body` */
-			400: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description Missing or invalid session */
-			401: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description `import_running`: another export of this user is still being read */
-			409: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description `payload_too_large`: more than the server's limit (4 GiB by default) */
-			413: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description `unsupported_media_type`: not `multipart/form-data` */
-			415: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['Problem'];
-				};
-			};
-			/** @description `no_files`: no `file` part */
 			422: {
 				headers: {
 					[name: string]: unknown;

@@ -10,6 +10,10 @@ blockExoticSubdeps: true
 engineStrict: true
 # No package may run install scripts. If one ever needs to, list it under
 # allowBuilds with a comment why.
+allowBuilds:
+  # Both only replace a launcher script with the binary that is installed anyway.
+  esbuild: false
+  workerd: false
 
 overrides:
   # openapi-typescript 7 declares typescript ^5 as peer but generates fine with 6.

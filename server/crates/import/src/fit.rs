@@ -12,7 +12,7 @@
 
 use time::OffsetDateTime;
 
-use crate::{FileError, Point, RideType, Summary};
+use crate::{FileError, MAX_RIDES_PER_FILE, Point, RideType, Summary};
 
 /// A FIT file has `.FIT` at bytes 8..12 of its header.
 pub fn is_fit(bytes: &[u8]) -> bool {
@@ -217,12 +217,12 @@ fn read_number(raw: &[u8], base: u8, big_endian: bool) -> Option<f64> {
 
 /// Calls `visit` for every data message of the given global types, with
 /// its definition, its content and its timestamp (explicit or from a
-/// compressed timestamp header). Chained FIT files are walked one after
-/// the other.
+/// compressed timestamp header), until it fails. Chained FIT files are
+/// walked one after the other.
 fn walk(
     bytes: &[u8],
     globals: &[u16],
-    mut visit: impl FnMut(&Definition, &[u8], Option<u32>),
+    mut visit: impl FnMut(&Definition, &[u8], Option<u32>) -> Result<(), FileError>,
 ) -> Result<(), FileError> {
     let mut rest = bytes;
     while is_fit(rest) {
@@ -248,7 +248,7 @@ fn walk(
 fn walk_records(
     mut data: &[u8],
     globals: &[u16],
-    visit: &mut impl FnMut(&Definition, &[u8], Option<u32>),
+    visit: &mut impl FnMut(&Definition, &[u8], Option<u32>) -> Result<(), FileError>,
 ) -> Result<(), FileError> {
     // Local message types 0..15, each redefinable at any point.
     let mut defs: [Option<Definition>; 16] = Default::default();
@@ -278,7 +278,7 @@ fn walk_records(
             };
             data = tail;
             if globals.contains(&def.global) {
-                visit(def, content, ts);
+                visit(def, content, ts)?;
             }
         } else if header & 0x40 != 0 {
             // Definition message.
@@ -305,7 +305,8 @@ fn walk_records(
             };
             for &[num, size, base] in field_defs.as_chunks::<3>().0 {
                 let base = base & 0x1F;
-                if wanted(global, num) {
+                // At most one each, so that looking one up stays cheap.
+                if wanted(global, num) && def.field(num).is_none() {
                     def.fields.push(Field {
                         num,
                         offset: u16::try_from(def.size).map_err(|_| FileError::Invalid)?,
@@ -351,7 +352,7 @@ fn walk_records(
                 last_timestamp = ts;
             }
             if globals.contains(&def.global) {
-                visit(def, content, ts);
+                visit(def, content, ts)?;
             }
         }
     }
@@ -388,47 +389,41 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Summary>, FileError> {
     let mut summaries = Vec::new();
     let mut missing_start = false;
     walk(bytes, &[SESSION], |def, data, _| {
+        if summaries.len() >= MAX_RIDES_PER_FILE {
+            return Err(FileError::TooLarge);
+        }
         let n = |num| def.number(data, num);
-        let started_at = def.uint(data, START_TIME).and_then(datetime);
+        let started_at = def
+            .uint(data, START_TIME)
+            .and_then(datetime)
+            .ok_or(FileError::NoTimestamps)?;
         let timer = n(TIMER_TIME).map(|t| t / 1000.0);
         let elapsed = n(ELAPSED_TIME).map(|t| t / 1000.0);
         let start = point(n(START_LAT), n(START_LON));
         missing_start |= start.is_none();
-        summaries.push((
+        summaries.push(Summary {
             started_at,
-            Summary {
-                // Placeholder until the start time is checked below.
-                started_at: OffsetDateTime::UNIX_EPOCH,
-                distance: n(DISTANCE).map_or(0.0, |d| d / 100.0),
-                moving_time: n(MOVING_TIME)
-                    .map(|t| t / 1000.0)
-                    .or(timer)
-                    .or(elapsed)
-                    .unwrap_or(0.0),
-                elapsed_time: elapsed.or(timer).unwrap_or(0.0),
-                elevation_gain: n(ASCENT),
-                elevation_loss: n(DESCENT),
-                start,
-                r#type: activity_type(
-                    def.uint(data, SPORT).and_then(|s| u8::try_from(s).ok()),
-                    def.uint(data, SUB_SPORT).and_then(|s| u8::try_from(s).ok()),
-                ),
-                name: None,
-            },
-        ));
+            distance: n(DISTANCE).map_or(0.0, |d| d / 100.0),
+            moving_time: n(MOVING_TIME)
+                .map(|t| t / 1000.0)
+                .or(timer)
+                .or(elapsed)
+                .unwrap_or(0.0),
+            elapsed_time: elapsed.or(timer).unwrap_or(0.0),
+            elevation_gain: n(ASCENT),
+            elevation_loss: n(DESCENT),
+            start,
+            r#type: activity_type(
+                def.uint(data, SPORT).and_then(|s| u8::try_from(s).ok()),
+                def.uint(data, SUB_SPORT).and_then(|s| u8::try_from(s).ok()),
+            ),
+            name: None,
+        });
+        Ok(())
     })?;
     if summaries.is_empty() {
         return Err(FileError::Invalid);
     }
-    let mut summaries = summaries
-        .into_iter()
-        .map(|(started_at, s)| {
-            Ok(Summary {
-                started_at: started_at.ok_or(FileError::NoTimestamps)?,
-                ..s
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
 
     if missing_start {
         fill_start_from_track(bytes, &mut summaries)?;
@@ -450,15 +445,16 @@ fn fill_start_from_track(bytes: &[u8], summaries: &mut [Summary]) -> Result<(), 
         })
         .collect();
     walk(bytes, &[RECORD], |def, data, ts| {
-        let Some(ts) = ts else { return };
+        let Some(ts) = ts else { return Ok(()) };
         let Some(p) = point(def.number(data, record::LAT), def.number(data, record::LON)) else {
-            return;
+            return Ok(());
         };
         for (start, slot) in &mut open {
             if slot.is_none() && i64::from(ts) >= *start {
                 **slot = Some(p);
             }
         }
+        Ok(())
     })
 }
 

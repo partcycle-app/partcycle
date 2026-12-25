@@ -1,5 +1,5 @@
 {
-	"name": "flint-web",
+	"name": "partcycle-web",
 	"version": "0.0.1",
 	"private": true,
 	"type": "module",
@@ -9,7 +9,7 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build",
+		"build": "vite build && node scripts/headers.ts",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
@@ -30,7 +30,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/node": "^26",
-		"bits-ui": "^2.24.1",
+		"bits-ui": "^2.24.3",
 		"clsx": "^2.1.1",
 		"eslint": "^10.15.0",
 		"eslint-config-prettier": "^10.1.8",
@@ -41,7 +41,7 @@
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",
 		"prettier-plugin-tailwindcss": "^0.8.1",
-		"svelte": "^5.61.1",
+		"svelte": "^5.63.0",
 		"svelte-check": "^4.8.1",
 		"tailwind-merge": "^3.7.3",
 		"tailwind-variants": "^4.1.0",
@@ -50,15 +50,15 @@
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.72.2",
 		"vite": "^8.4.4",
-		"vitest": "^5.1.0"
+		"vitest": "^5.1.0",
+		"wrangler": "^4.176.2"
 	},
 	"packageManager": "pnpm@12.29.0",
 	"engines": {
 		"node": ">=26.15.1"
 	},
 	"dependencies": {
-		"@fontsource-variable/inter": "^5.3.2",
-		"@fontsource-variable/jetbrains-mono": "^5.3.1",
+		"@fontsource-variable/google-sans-flex": "^5.3.5",
 		"openapi-fetch": "^0.17.0"
 	}
 }

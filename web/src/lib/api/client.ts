@@ -3,13 +3,22 @@ import { toProblem, type Problem } from './problem.js';
 import type { paths } from './schema';
 
 /**
- * Typed client for the flint API. Paths, parameters and bodies come from
+ * Where the API runs, from `VITE_API_URL` at build time, without a slash at
+ * the end. Empty: at the app's own address (the dev server proxies `/v1`).
+ */
+export const apiUrl = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(
+	/\/$/,
+	''
+);
+
+/**
+ * Typed client for the PartCycle API. Paths, parameters and bodies come from
  * docs/openapi.json (`pnpm api:types` regenerates them).
  *
- * The app is served from the same origin as the API (the dev server proxies
- * `/v1`), so the HttpOnly session cookie goes along with every request.
+ * The HttpOnly session cookie goes along with every request, also to an API
+ * with an address of its own.
  */
-export const api = createClient<paths>({ baseUrl: '', credentials: 'same-origin' });
+export const api = createClient<paths>({ baseUrl: apiUrl, credentials: 'include' });
 
 /** What openapi-fetch returns for a failed request, as a problem. */
 export function problemOf(result: { error?: unknown; response: Response }): Problem {

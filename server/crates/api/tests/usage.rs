@@ -7,7 +7,7 @@
     reason = "tests and their helpers fail by panicking"
 )]
 
-use api::usage::{self, Usage};
+use api::components::usage::{self, Usage};
 use sqlx::PgPool;
 use time::{OffsetDateTime, macros::datetime};
 use uuid::Uuid;
@@ -50,8 +50,8 @@ async fn mount(
     until: Option<OffsetDateTime>,
 ) -> sqlx::Result<()> {
     sqlx::query(
-        "INSERT INTO mount (child_id, parent_id, slot, mounted_at, unmounted_at)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ((SELECT user_id FROM component WHERE id = $1), $1, $2, $3, $4, $5)",
     )
     .bind(child)
     .bind(parent)
@@ -326,15 +326,10 @@ fn assert_constraint(err: sqlx::Error, name: &str) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn bulk_usage_matches_single_queries(db: PgPool) {
     let f = setup(&db).await;
-    let user_id: Uuid = sqlx::query_scalar("SELECT user_id FROM component WHERE id = $1")
-        .bind(f.gravel)
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    let all = usage::for_user(&db, user_id).await.unwrap();
     let ids = [
         f.gravel, f.mtb, f.wheel, f.cassette, f.tire, f.chain_a, f.chain_b,
     ];
+    let all = usage::for_components(&db, &ids).await.unwrap();
     assert_eq!(all.len(), ids.len());
     for id in ids {
         let single = usage::for_component(&db, id).await.unwrap().unwrap();

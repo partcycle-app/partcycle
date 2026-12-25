@@ -6,10 +6,13 @@
 
 use axum::{
     Json,
-    extract::{FromRequest, FromRequestParts, Request, rejection::JsonRejection},
+    extract::{
+        FromRequest, FromRequestParts, Request, multipart::MultipartError, rejection::JsonRejection,
+    },
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
+use domain::error::Violation;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use utoipa::ToSchema;
@@ -73,6 +76,37 @@ impl ApiError {
     /// 409 with the given code.
     pub fn conflict(code: &'static str) -> Self {
         Self::new(StatusCode::CONFLICT, code)
+    }
+
+    /// 413: more than one request may hold.
+    pub fn payload_too_large() -> Self {
+        Self::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large")
+    }
+
+    /// A multipart body that cannot be read, or is larger than allowed.
+    pub fn multipart(err: MultipartError) -> Self {
+        if err.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            Self::payload_too_large()
+        } else {
+            Self::new(StatusCode::BAD_REQUEST, "malformed_body")
+        }
+    }
+
+    /// A broken rule of the domain: 409 where the request is fine but the
+    /// rule's state or kind forbids it, else 422.
+    pub fn violation(v: Violation) -> Self {
+        match v {
+            Violation::DeferralLimit => Self::conflict(v.code()),
+            Violation::KindNotAllowed
+            | Violation::InvalidValue
+            | Violation::NoInterval
+            | Violation::InvalidInterval
+            | Violation::UnitIntervalMissing
+            | Violation::NoExtension
+            | Violation::WrongUnit
+            | Violation::InvalidExtension
+            | Violation::IntervalNotOnRule => Self::invalid(v.code()),
+        }
     }
 
     /// 503: this server is not set up for the feature (missing

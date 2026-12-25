@@ -1,5 +1,5 @@
 import type { components } from './api/schema';
-import { offline } from './api/client';
+import { apiUrl, offline } from './api/client';
 import { toProblem, type Problem } from './api/problem';
 
 type Bike = components['schemas']['Bike'];
@@ -12,22 +12,47 @@ function count(n: number, one: string, many: string): string {
 	return `${String(n)} ${n === 1 ? one : many}`;
 }
 
-/** "3 rides added · 1 duplicate skipped · 1 to resolve · 1 file failed" */
-export function reportLine(report: ImportReport | StravaImportResult): string {
-	const parts = [count(report.created, 'ride added', 'rides added')];
+/** One row of "Last import": what happened to a number of rides. */
+export interface ReportRow {
+	kind: 'added' | 'there' | 'other' | 'failed';
+	title: string;
+	note: string;
+}
+
+/**
+ * What an import did, only what happened; `from` names what was imported
+ * ("5 files"). Rides to resolve are not in it, they need a link.
+ */
+export function reportRows(report: ImportReport | StravaImportResult, from: string): ReportRow[] {
+	const rows: ReportRow[] = [
+		{
+			kind: 'added',
+			title: count(report.created, 'ride added', 'rides added'),
+			note: `From ${from}`
+		}
+	];
 	if (report.duplicates > 0) {
-		parts.push(count(report.duplicates, 'duplicate skipped', 'duplicates skipped'));
-	}
-	if (report.conflicts > 0) {
-		parts.push(`${String(report.conflicts)} to resolve`);
+		rows.push({
+			kind: 'there',
+			title: count(report.duplicates, 'ride already there', 'rides already there'),
+			note: 'Skipped'
+		});
 	}
 	if ('skipped' in report && report.skipped > 0) {
-		parts.push(count(report.skipped, 'not a ride', 'not rides'));
+		rows.push({
+			kind: 'other',
+			title: count(report.skipped, 'other activity', 'other activities'),
+			note: 'Not a ride, left out'
+		});
 	}
 	if ('failed' in report && report.failed > 0) {
-		parts.push(count(report.failed, 'file failed', 'files failed'));
+		rows.push({
+			kind: 'failed',
+			title: count(report.failed, 'file not imported', 'files not imported'),
+			note: failedFiles(report).join('\n')
+		});
 	}
-	return parts.join(' · ');
+	return rows;
 }
 
 const fileErrors: Record<components['schemas']['FileCode'], string> = {
@@ -40,7 +65,7 @@ const fileErrors: Record<components['schemas']['FileCode'], string> = {
 };
 
 /** "morning.fit: could not be read", one per file that failed. */
-export function failedFiles(report: ImportReport): string[] {
+function failedFiles(report: ImportReport): string[] {
 	return report.results
 		.filter((r) => r.outcome === 'failed')
 		.map(
@@ -48,7 +73,7 @@ export function failedFiles(report: ImportReport): string[] {
 		);
 }
 
-/** What happens to the rides of one Strava bike, as the select shows it. */
+/** What happens to the rides of one bike of another service, as the select shows it. */
 export type Choice = 'create' | 'create_retired' | 'unassigned' | `bike:${string}`;
 
 const yearMs = 365 * 86_400_000;
@@ -83,46 +108,34 @@ export function defaultChoices(
 export function mappings(summary: StravaSummary, choices: Record<string, Choice>): BikeMapping[] {
 	return summary.bikes
 		.filter((bike) => bike.rides > 0)
-		.map((bike): BikeMapping => {
-			const choice = choices[bike.key] ?? 'create';
-			if (choice.startsWith('bike:')) {
-				return { key: bike.key, action: 'assign', bike_id: choice.slice('bike:'.length) };
-			}
-			if (choice === 'unassigned') {
-				return { key: bike.key, action: 'unassigned' };
-			}
-			return { key: bike.key, action: 'create', retired: choice === 'create_retired' };
-		});
+		.map((bike) => mapping(bike.key, choices[bike.key] ?? 'create'));
 }
 
-/** The Strava import being read or waiting to be applied, kept across visits. */
-const pendingKey = 'strava-import';
-
-export function readPendingImport(storage: Pick<Storage, 'getItem'>): string | null {
-	return storage.getItem(pendingKey);
-}
-
-export function savePendingImport(storage: Pick<Storage, 'setItem'>, id: string): void {
-	storage.setItem(pendingKey, id);
-}
-
-export function clearPendingImport(storage: Pick<Storage, 'removeItem'>): void {
-	storage.removeItem(pendingKey);
+/** What was chosen for one bike of another service, as the API takes it. */
+export function mapping(key: string, choice: Choice): BikeMapping {
+	if (choice.startsWith('bike:')) {
+		return { key, action: 'assign', bike_id: choice.slice('bike:'.length) };
+	}
+	if (choice === 'unassigned') {
+		return { key, action: 'unassigned' };
+	}
+	return { key, action: 'create', retired: choice === 'create_retired' };
 }
 
 /**
  * POSTs a form with upload progress (0..1), which fetch cannot report. An
- * export can be gigabytes, so the bar matters. Resolves with the parsed
+ * export can be gigabytes, so the bar matters. `path` is one of the API's,
+ * starting with `/v1`. Resolves with the parsed
  * body (typed by the caller, as the API documents it), or a problem.
  */
 export function uploadForm(
-	url: string,
+	path: string,
 	form: FormData,
 	onProgress: (share: number) => void
 ): Promise<{ data: unknown } | { problem: Problem }> {
 	return new Promise((resolve) => {
 		const xhr = new XMLHttpRequest();
-		xhr.open('POST', url);
+		xhr.open('POST', `${apiUrl}${path}`);
 		xhr.withCredentials = true;
 		xhr.responseType = 'json';
 		xhr.upload.onprogress = (event) => {

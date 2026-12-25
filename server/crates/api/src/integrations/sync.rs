@@ -9,28 +9,33 @@
 //! queues incremental ones, which reread a few days before the last sync so
 //! late uploads and edits are seen.
 //!
-//! The bike follows the gear mapping (`bike_profile.<provider>_gear_id`):
+//! The bike follows the gear mapping (table `gear_mapping`):
 //! mapped gear → that bike, no gear → the link's `without_gear` bike,
 //! unmapped gear → no bike until the user maps it. A ride the user moved to
 //! another bike by hand keeps it.
 
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
+use domain::activity::Provider;
 use riverqueue::{
     BoxError, Job, JobArgs, WorkCancelled, WorkContext, WorkOutcome, Worker, WorkerTimeout,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{AssertSqlSafe, PgConnection, PgPool, types::Json as SqlJson};
-use time::{Date, Duration, OffsetDateTime};
+use sqlx::{PgConnection, PgPool};
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{ConnectionStatus, Integrations, Provider, Service, UpstreamError, linked};
+use super::{
+    provider::{Remote, Service, UpstreamError},
+    registry::Integrations,
+    store::{self, ConnectionStatus},
+};
 use crate::{
-    activities::{self, Clash, NewActivity},
-    conflicts,
+    activities::{
+        conflicts::store as conflicts,
+        store::{self as activities, Clash, NewActivity},
+    },
+    bikes::mapping,
     error::ApiError,
     notifications::{
         Notification, Notifier,
@@ -46,36 +51,6 @@ pub const SYNC_EVERY: Duration = Duration::hours(6);
 
 /// An incremental sync rereads this far before the last one.
 const OVERLAP: Duration = Duration::days(3);
-
-/// A bike as the provider knows it, stored for the mapping screen.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RemoteBike {
-    pub id: String,
-    pub name: Option<String>,
-    pub retired: bool,
-    /// Metres, as the provider counts them.
-    pub distance: Option<f64>,
-}
-
-/// One entry of the provider's activity list, read for us.
-#[derive(Debug, Clone)]
-pub enum Remote {
-    /// A ride: `bike_id` empty, `source`, `external_id` and
-    /// `source_gear_id` set. Checked with [`NewActivity::validated`] here.
-    Ride(NewActivity),
-    /// The provider has it but may not pass it on (Intervals: rides it got
-    /// from Strava).
-    Withheld {
-        id: String,
-        /// Where the provider got it, e.g. `STRAVA`.
-        origin: Option<String>,
-        started_on: Option<Date>,
-    },
-    /// Another sport.
-    NotRide,
-    /// Missing or impossible values.
-    Invalid,
-}
 
 /// Job: sync one user's rides from one provider.
 #[derive(Debug, Clone, Serialize, Deserialize, JobArgs)]
@@ -169,14 +144,7 @@ impl Worker<IntegrationSync> for SyncWorker {
             )),
             Some(UpstreamError::Unauthorized) => {
                 // Revoked at the provider: nothing to retry until the user relinks.
-                sqlx::query(
-                    "UPDATE integration SET sync_error = 'unauthorized'
-                     WHERE user_id = $1 AND provider = $2",
-                )
-                .bind(user_id)
-                .bind(provider.as_str())
-                .execute(&self.db)
-                .await?;
+                store::set_unauthorized(&self.db, provider, user_id).await?;
                 Ok(WorkOutcome::Complete)
             }
             _ => Err(err.into()),
@@ -188,21 +156,11 @@ impl Worker<SyncDue> for SyncDueWorker {
     type Error = anyhow::Error;
 
     async fn work(&self, context: WorkContext, _job: Job<SyncDue>) -> anyhow::Result<WorkOutcome> {
-        let due: Vec<(String, Uuid)> = sqlx::query_as(
-            "SELECT provider, user_id FROM integration
-             WHERE status = 'active' AND sync_error IS NULL
-               AND (synced_at IS NULL OR synced_at < now() - $1::interval)",
-        )
-        .bind(format!("{} seconds", SYNC_EVERY.whole_seconds()))
-        .fetch_all(&self.db)
-        .await?;
+        let due = store::due(&self.db, SYNC_EVERY).await?;
         let client = context
             .client()
             .ok_or_else(|| anyhow::anyhow!("job context without client"))?;
         for (provider, user_id) in due {
-            let Some(provider) = Provider::from_source(&provider) else {
-                continue;
-            };
             client
                 .insert(IntegrationSync {
                     provider,
@@ -261,49 +219,29 @@ async fn sync_from(
     };
     let started = OffsetDateTime::now_utc();
     let mut conn = db.acquire().await?;
-    let Some(linked) = linked(&mut conn, cipher, provider, user_id).await? else {
+    let Some(linked) = store::credentials(&mut conn, cipher, provider, user_id).await? else {
         return Ok(None);
     };
-    let (status, history_from, without_gear, synced_at): (
-        ConnectionStatus,
-        Option<Date>,
-        Option<Uuid>,
-        Option<OffsetDateTime>,
-    ) = sqlx::query_as(
-        "SELECT status, history_from, without_gear_bike_id, synced_at
-         FROM integration WHERE user_id = $1 AND provider = $2",
-    )
-    .bind(user_id)
-    .bind(provider.as_str())
-    .fetch_one(&mut *conn)
-    .await?;
+    let link = store::sync_state(&mut conn, provider, user_id).await?;
     drop(conn);
 
     let gear = service.gear(&linked).await?;
-    store_gear(db, provider, user_id, &gear).await?;
-    if status != ConnectionStatus::Active {
+    store::set_gear(db, provider, user_id, &gear).await?;
+    if link.status != ConnectionStatus::Active {
         // Waiting for the mapping: only the gear is needed.
         return Ok(Some(Report::default()));
     }
 
-    let from = match (full, synced_at) {
+    let from = match (full, link.synced_at) {
         (false, Some(last)) => Some((last - OVERLAP).date()),
-        _ => history_from,
+        _ => link.history_from,
     };
     let list = service.activities(&linked, from).await?;
 
     let mut tx = db.begin().await?;
     activities::lock_user(&mut tx, user_id).await.map_err(api)?;
-    let mapping = gear_mapping(&mut tx, provider, user_id).await?;
-    let dismissed: HashSet<String> = sqlx::query_scalar(
-        "SELECT external_id FROM integration_dismissed WHERE user_id = $1 AND provider = $2",
-    )
-    .bind(user_id)
-    .bind(provider.as_str())
-    .fetch_all(&mut *tx)
-    .await?
-    .into_iter()
-    .collect();
+    let mapping = mapping::by_gear(&mut tx, user_id, provider.source()).await?;
+    let dismissed = store::dismissed(&mut tx, provider, user_id).await?;
     let mut rides = Vec::with_capacity(list.len());
     let mut report = Report::default();
     for remote in list {
@@ -322,17 +260,14 @@ async fn sync_from(
                 origin,
                 started_on,
             } => {
-                sqlx::query(
-                    "INSERT INTO integration_withheld
-                         (user_id, provider, external_id, origin, started_on)
-                     VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+                store::withhold(
+                    &mut tx,
+                    provider,
+                    user_id,
+                    &id,
+                    origin.as_deref(),
+                    started_on,
                 )
-                .bind(user_id)
-                .bind(provider.as_str())
-                .bind(&id)
-                .bind(&origin)
-                .bind(started_on)
-                .execute(&mut *tx)
                 .await?;
                 report.withheld += 1;
             }
@@ -344,11 +279,11 @@ async fn sync_from(
     rides.sort_by_key(|r| r.started_at);
     let rule = Mapping {
         gear: &mapping,
-        without_gear,
+        without_gear: link.without_gear,
     };
     let mut parked = Vec::new();
     for ride in rides {
-        if let Some(item) = store(&mut tx, user_id, provider, ride, &rule, &mut report).await? {
+        if let Some(item) = take_in(&mut tx, user_id, ride, &rule, &mut report).await? {
             parked.push(item);
         }
     }
@@ -359,52 +294,9 @@ async fn sync_from(
         });
         Notifier::create(&mut tx, jobs, user_id, &notification).await?;
     }
-    sqlx::query(
-        "UPDATE integration SET synced_at = $3, sync_error = NULL
-         WHERE user_id = $1 AND provider = $2",
-    )
-    .bind(user_id)
-    .bind(provider.as_str())
-    .bind(started)
-    .execute(&mut *tx)
-    .await?;
+    store::synced(&mut tx, provider, user_id, started).await?;
     tx.commit().await?;
     Ok(Some(report))
-}
-
-/// Keeps the account's bikes for the mapping screen.
-pub(super) async fn store_gear(
-    db: &PgPool,
-    provider: Provider,
-    user_id: Uuid,
-    gear: &[RemoteBike],
-) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE integration SET gear = $3 WHERE user_id = $1 AND provider = $2")
-        .bind(user_id)
-        .bind(provider.as_str())
-        .bind(SqlJson(gear))
-        .execute(db)
-        .await?;
-    Ok(())
-}
-
-/// The provider's gear id → app bike.
-pub(super) async fn gear_mapping(
-    db: &mut PgConnection,
-    provider: Provider,
-    user_id: Uuid,
-) -> Result<HashMap<String, Uuid>, sqlx::Error> {
-    // A fixed column name per provider, never user input.
-    let column = provider.gear_column();
-    let rows: Vec<(String, Uuid)> = sqlx::query_as(AssertSqlSafe(format!(
-        "SELECT bp.{column}, c.id
-         FROM component c JOIN bike_profile bp ON bp.component_id = c.id
-         WHERE c.user_id = $1 AND bp.{column} IS NOT NULL"
-    )))
-    .bind(user_id)
-    .fetch_all(db)
-    .await?;
-    Ok(rows.into_iter().collect())
 }
 
 /// Where rides go by their gear.
@@ -425,10 +317,9 @@ impl Mapping<'_> {
 
 /// Stores or updates one ride. Returns the conflict entry if it parked the
 /// ride anew.
-async fn store(
+async fn take_in(
     db: &mut PgConnection,
     user_id: Uuid,
-    provider: Provider,
     mut ride: NewActivity,
     mapping: &Mapping<'_>,
     report: &mut Report,
@@ -439,15 +330,8 @@ async fn store(
         return Ok(None);
     };
 
-    let existing: Option<(Uuid, Option<Uuid>, Option<String>)> = sqlx::query_as(
-        "SELECT id, bike_id, source_gear_id FROM activity
-         WHERE user_id = $1 AND source = $2 AND external_id = $3",
-    )
-    .bind(user_id)
-    .bind(provider.source().as_str())
-    .bind(&ride.external_id)
-    .fetch_optional(&mut *db)
-    .await?;
+    let existing =
+        activities::find_external(db, user_id, ride.source, ride.external_id.as_deref()).await?;
     if let Some((id, bike_id, old_gear)) = existing {
         update(db, user_id, id, bike_id, old_gear, &ride, mapping).await?;
         report.updated += 1;
@@ -504,48 +388,6 @@ async fn update(
             .map_err(api)?,
         Clash::None
     );
-    sqlx::query(
-        "UPDATE activity
-         SET bike_id = $2, type = $3, name = $4, distance = $5, moving_time = $6,
-             elevation_gain = $7, source_gear_id = $8, origin = $12, device_name = $13,
-             elevation_loss = $14,
-             started_at = CASE WHEN $9 THEN $10 ELSE started_at END,
-             ended_at = CASE WHEN $9 THEN $11 ELSE ended_at END
-         WHERE id = $1",
-    )
-    .bind(id)
-    .bind(bike)
-    .bind(new.r#type)
-    .bind(&new.name)
-    .bind(new.distance)
-    .bind(new.moving_time)
-    .bind(new.elevation_gain)
-    .bind(&new.source_gear_id)
-    .bind(times_fit)
-    .bind(new.started_at)
-    .bind(new.ended_at())
-    .bind(&new.origin)
-    .bind(&new.device_name)
-    .bind(new.elevation_loss)
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
-/// Remembers the provider rides among `ids` as thrown away, so a sync does
-/// not bring them back. Run before deleting them.
-pub async fn dismiss(db: &mut PgConnection, user_id: Uuid, ids: &[Uuid]) -> Result<(), ApiError> {
-    let providers: Vec<&str> = Provider::ALL.iter().map(|p| p.as_str()).collect();
-    sqlx::query(
-        "INSERT INTO integration_dismissed (user_id, provider, external_id)
-         SELECT user_id, source, external_id FROM activity
-         WHERE user_id = $1 AND id = ANY ($2) AND source = ANY ($3)
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(user_id)
-    .bind(ids)
-    .bind(&providers)
-    .execute(db)
-    .await?;
+    activities::refresh(db, id, bike, new, times_fit).await?;
     Ok(())
 }

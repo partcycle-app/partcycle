@@ -10,7 +10,7 @@ use std::{sync::Arc, time::Duration};
 use reqwest::{StatusCode, Url, header};
 use serde::{Deserialize, Serialize};
 
-pub use crate::integrations::{Credentials, UpstreamError as Error};
+pub use crate::integrations::provider::{Credentials, UpstreamError as Error};
 
 /// The athlete behind a token or key.
 #[derive(Debug, Clone, Deserialize)]
@@ -122,8 +122,8 @@ impl Activity {
 pub const ACTIVITY_FIELDS: &str = "id,start_date,type,name,distance,moving_time,elapsed_time,\
 total_elevation_gain,total_elevation_loss,trainer,gear,source,device_name,_note";
 
-/// OAuth app registered with Intervals.icu.
-#[derive(Debug, Clone)]
+/// OAuth app registered with Intervals.icu. No `Debug`, as it holds a secret.
+#[derive(Clone)]
 pub struct OAuthApp {
     pub client_id: String,
     pub client_secret: String,
@@ -155,7 +155,7 @@ impl Client {
     pub fn new(base: Url) -> anyhow::Result<Self> {
         let http = reqwest::Client::builder()
             .tls_backend_preconfigured(tls_config()?)
-            .user_agent(concat!("flint/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("partcycle/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_mins(1))
             .build()?;

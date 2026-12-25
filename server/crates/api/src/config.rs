@@ -3,25 +3,40 @@ use std::{net::SocketAddr, path::PathBuf};
 use anyhow::Context;
 
 use crate::{
+    auth::AllowedEmails,
     crypto::Cipher,
     integrations::{
         Integrations,
         intervals::{self, Intervals, client::OAuthApp},
     },
+    strava_imports::Bucket,
 };
 
-#[derive(Debug, Clone)]
+// No `Debug`: it holds secrets (database and SMTP passwords, keys).
+#[derive(Clone)]
 pub struct Config {
     pub database_url: String,
     pub listen_addr: SocketAddr,
     /// SMTP server, e.g. `smtps://user:pass@smtp.example.com:465`.
-    /// Unset: emails (including login codes) are only written to the log.
+    /// `None` only with `LOG_EMAILS=true`: emails, login codes included, are
+    /// then written to the log instead.
     pub smtp_url: Option<String>,
     pub mail_from: String,
     /// Where the web app runs (`WEB_URL`, e.g. `https://app.example.com`),
-    /// for links in emails. Unset: emails carry no links.
-    pub web_url: Option<String>,
+    /// for links in emails, and the only other address whose pages may call
+    /// the API. Unset: emails carry no links, and the web app must share the
+    /// API's address.
+    pub web_url: Option<WebUrl>,
+    /// Who can log in (`ALLOWED_EMAILS`, separated by commas). Unset:
+    /// everybody.
+    pub allowed_emails: Option<AllowedEmails>,
+    /// Ends the app after this time without requests and jobs
+    /// (`IDLE_EXIT_SECS`). Unset: never.
+    pub idle_exit: Option<std::time::Duration>,
     pub cookie_secure: bool,
+    /// Header in which the proxy in front passes the client's IP address
+    /// (`CLIENT_IP_HEADER`), for rate limits. Unset: no proxy.
+    pub client_ip_header: Option<axum::http::HeaderName>,
     /// How long running jobs get to finish when the app stops, before they
     /// are cancelled and handed out again. Keep it below the platform's
     /// kill timeout.
@@ -33,40 +48,91 @@ pub struct Config {
     pub integrations: Integrations,
 }
 
+/// The web app's address.
+#[derive(Debug, Clone)]
+pub struct WebUrl {
+    /// Without a slash at the end.
+    pub url: String,
+    /// Its scheme, host and port, as browsers send them in `Origin`.
+    pub origin: axum::http::HeaderValue,
+}
+
+impl std::str::FromStr for WebUrl {
+    type Err = anyhow::Error;
+
+    fn from_str(url: &str) -> anyhow::Result<Self> {
+        let url = url.trim().trim_end_matches('/');
+        let parsed: reqwest::Url = url.parse()?;
+        anyhow::ensure!(
+            matches!(parsed.scheme(), "http" | "https"),
+            "not an http(s) URL"
+        );
+        Ok(Self {
+            url: url.to_owned(),
+            origin: parsed.origin().ascii_serialization().parse()?,
+        })
+    }
+}
+
 /// Limits and storage for imports that run as background jobs.
 #[derive(Debug, Clone)]
 pub struct ImportConfig {
-    /// Where uploaded exports wait for their job. Must be on the machine
-    /// that runs the jobs; with several app machines, use one shared volume.
+    /// Where uploaded exports wait for their job. With several app machines,
+    /// use one shared volume or a bucket.
     pub spool_dir: PathBuf,
+    /// Where exports wait instead, if set. `spool_dir` then only holds the
+    /// one being read.
+    pub bucket: Option<Bucket>,
     /// Largest Strava export accepted, in bytes.
     pub max_export_bytes: u64,
+    /// How much may wait in `spool_dir` or the bucket altogether, in bytes.
+    pub max_spool_bytes: u64,
+    /// How much memory uploads of single ride files may take altogether on
+    /// this machine, in bytes.
+    pub max_upload_memory_bytes: u64,
     /// Exports read at the same time on this machine. Each one uses all
     /// cores while it parses, so more than a few gains nothing.
     pub workers: usize,
 }
 
 impl ImportConfig {
-    pub const DEFAULT_MAX_EXPORT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+    pub const DEFAULT_MAX_EXPORT_BYTES: u64 = 1024 * 1024 * 1024;
+    pub const DEFAULT_MAX_SPOOL_BYTES: u64 = 10 * 1024 * 1024 * 1024;
+    pub const DEFAULT_MAX_UPLOAD_MEMORY_BYTES: u64 = 512 * 1024 * 1024;
 
-    /// Defaults: a folder in the system's temp dir, 4 GiB, 2 workers.
+    /// Defaults: a folder in the system's temp dir, 1 GiB per export and
+    /// 10 GiB altogether, 512 MiB of memory for ride files, 2 workers.
     pub fn with_spool_dir(spool_dir: PathBuf) -> Self {
         Self {
             spool_dir,
+            bucket: None,
             max_export_bytes: Self::DEFAULT_MAX_EXPORT_BYTES,
+            max_spool_bytes: Self::DEFAULT_MAX_SPOOL_BYTES,
+            max_upload_memory_bytes: Self::DEFAULT_MAX_UPLOAD_MEMORY_BYTES,
             workers: 2,
         }
     }
 
     fn from_env() -> anyhow::Result<Self> {
-        let mut config = Self::with_spool_dir(
-            std::env::var_os("SPOOL_DIR")
-                .map_or_else(|| std::env::temp_dir().join("flint-spool"), PathBuf::from),
-        );
+        let mut config = Self::with_spool_dir(std::env::var_os("SPOOL_DIR").map_or_else(
+            || std::env::temp_dir().join("partcycle-spool"),
+            PathBuf::from,
+        ));
+        config.bucket = bucket_from_env()?;
         if let Ok(v) = std::env::var("STRAVA_IMPORT_MAX_BYTES") {
             config.max_export_bytes = v
                 .parse()
                 .context("STRAVA_IMPORT_MAX_BYTES must be a number of bytes")?;
+        }
+        if let Ok(v) = std::env::var("SPOOL_MAX_BYTES") {
+            config.max_spool_bytes = v
+                .parse()
+                .context("SPOOL_MAX_BYTES must be a number of bytes")?;
+        }
+        if let Ok(v) = std::env::var("UPLOAD_MEMORY_MAX_BYTES") {
+            config.max_upload_memory_bytes = v
+                .parse()
+                .context("UPLOAD_MEMORY_MAX_BYTES must be a number of bytes")?;
         }
         if let Ok(v) = std::env::var("IMPORT_WORKERS") {
             config.workers = v
@@ -87,21 +153,41 @@ impl Config {
             .parse()
             .context("LISTEN_ADDR is not a valid socket address")?;
 
-        let smtp_url = std::env::var("SMTP_URL").ok().filter(|v| !v.is_empty());
-        let mail_from =
-            std::env::var("MAIL_FROM").unwrap_or_else(|_| "Flint <noreply@localhost>".to_owned());
-        let web_url = match env("WEB_URL") {
-            None => None,
-            Some(url) if url.starts_with("https://") || url.starts_with("http://") => {
-                Some(url.trim().trim_end_matches('/').to_owned())
-            }
-            Some(other) => anyhow::bail!("WEB_URL must be an http(s) URL, got {other:?}"),
+        let smtp_url = env("SMTP_URL");
+        let log_emails = match env("LOG_EMAILS").as_deref() {
+            None | Some("false" | "0") => false,
+            Some("true" | "1") => true,
+            Some(other) => anyhow::bail!("LOG_EMAILS must be true or false, got {other:?}"),
         };
+        match (&smtp_url, log_emails) {
+            (None, false) => anyhow::bail!(
+                "SMTP_URL is not set. For development, LOG_EMAILS=true writes emails (login codes included) to the log"
+            ),
+            (Some(_), true) => anyhow::bail!("set either SMTP_URL or LOG_EMAILS=true, not both"),
+            _ => {}
+        }
+        let mail_from = std::env::var("MAIL_FROM")
+            .unwrap_or_else(|_| "PartCycle <noreply@localhost>".to_owned());
+        let web_url = env("WEB_URL")
+            .map(|url| {
+                url.parse()
+                    .with_context(|| format!("WEB_URL must be an http(s) URL, got {url:?}"))
+            })
+            .transpose()?;
+        let allowed_emails = env("ALLOWED_EMAILS")
+            .map(|list| list.parse())
+            .transpose()
+            .context("ALLOWED_EMAILS must be email addresses, separated by commas")?;
         let cookie_secure = match std::env::var("COOKIE_SECURE").as_deref() {
             Err(_) | Ok("true" | "1") => true,
             Ok("false" | "0") => false,
             Ok(other) => anyhow::bail!("COOKIE_SECURE must be true or false, got {other:?}"),
         };
+
+        let client_ip_header = env("CLIENT_IP_HEADER")
+            .map(|name| name.trim().parse())
+            .transpose()
+            .context("CLIENT_IP_HEADER is not a valid header name")?;
 
         let job_stop_timeout = match env("JOB_STOP_TIMEOUT_SECS") {
             None => std::time::Duration::from_secs(15),
@@ -113,7 +199,7 @@ impl Config {
         };
 
         let reminder_check_every = match env("REMINDER_CHECK_SECS") {
-            None => crate::reminders::DEFAULT_CHECK_EVERY,
+            None => crate::maintenance::reminders::DEFAULT_CHECK_EVERY,
             Some(v) => {
                 let secs = v.trim().parse().ok().filter(|secs| *secs > 0);
                 std::time::Duration::from_secs(
@@ -122,13 +208,27 @@ impl Config {
             }
         };
 
+        let idle_exit = env("IDLE_EXIT_SECS")
+            .map(|v| {
+                v.trim()
+                    .parse()
+                    .ok()
+                    .filter(|secs| *secs > 0)
+                    .map(std::time::Duration::from_secs)
+                    .context("IDLE_EXIT_SECS must be a positive whole number")
+            })
+            .transpose()?;
+
         Ok(Self {
             database_url,
             listen_addr,
             smtp_url,
             mail_from,
             web_url,
+            allowed_emails,
+            idle_exit,
             cookie_secure,
+            client_ip_header,
             job_stop_timeout,
             reminder_check_every,
             imports: ImportConfig::from_env()?,
@@ -139,6 +239,28 @@ impl Config {
 
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+/// Storage with an S3 API: `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and
+/// `S3_SECRET_ACCESS_KEY`, plus `S3_REGION` where the provider has regions.
+fn bucket_from_env() -> anyhow::Result<Option<Bucket>> {
+    match (
+        env("S3_BUCKET"),
+        env("S3_ENDPOINT"),
+        env("S3_ACCESS_KEY_ID"),
+        env("S3_SECRET_ACCESS_KEY"),
+    ) {
+        (Some(name), Some(endpoint), Some(key_id), Some(secret)) => {
+            let region = env("S3_REGION").unwrap_or_else(|| "auto".to_owned());
+            Bucket::new(&name, &endpoint, &region, &key_id, &secret)
+                .context("the S3_ settings are not valid")
+                .map(Some)
+        }
+        (None, None, None, None) => Ok(None),
+        _ => anyhow::bail!(
+            "set all of S3_BUCKET, S3_ENDPOINT, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, or none"
+        ),
+    }
 }
 
 /// Linking accounts: `TOKEN_ENCRYPTION_KEY` (64 hex digits) is needed for
@@ -193,4 +315,34 @@ fn intervals_from_env() -> anyhow::Result<Intervals> {
         allow_api_key,
         webhook_secret: env("INTERVALS_WEBHOOK_SECRET"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn web_url_knows_its_origin() {
+        let web = |url: &str| {
+            let web: WebUrl = url.parse().unwrap();
+            (web.url, web.origin.to_str().unwrap().to_owned())
+        };
+        let pair = |url: &str, origin: &str| (url.to_owned(), origin.to_owned());
+        assert_eq!(
+            web("https://app.example.com/"),
+            pair("https://app.example.com", "https://app.example.com")
+        );
+        // Browsers leave out the usual port and never send a path.
+        assert_eq!(
+            web("https://Example.com:443/bikes"),
+            pair("https://Example.com:443/bikes", "https://example.com")
+        );
+        assert_eq!(
+            web("http://localhost:5173"),
+            pair("http://localhost:5173", "http://localhost:5173")
+        );
+        for url in ["app.example.com", "ftp://example.com", "*"] {
+            assert!(url.parse::<WebUrl>().is_err(), "{url}");
+        }
+    }
 }

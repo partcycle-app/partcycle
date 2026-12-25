@@ -5,11 +5,12 @@
 
 pub mod fit;
 pub mod intervals;
+pub mod s3;
 
 use std::sync::{Arc, Mutex};
 
 use api::{
-    AppState,
+    AppParts, AppState,
     config::ImportConfig,
     integrations::Integrations,
     mail::{Email, Mailer},
@@ -82,15 +83,17 @@ impl Client {
         let spool = tempfile::tempdir().unwrap();
         let mut imports = ImportConfig::with_spool_dir(spool.path().to_owned());
         change(&mut imports);
-        let state = AppState::new(
-            db.clone(),
+        let state = AppState::new(AppParts {
+            db: db.clone(),
             mailer,
-            true,
+            cookie_secure: true,
+            client_ip_header: None,
+            allowed_emails: None,
             imports,
             integrations,
-            Some(WEB_URL.to_owned()),
-            api::reminders::DEFAULT_CHECK_EVERY,
-        )
+            web_url: Some(WEB_URL.parse().unwrap()),
+            reminder_check_every: api::maintenance::reminders::DEFAULT_CHECK_EVERY,
+        })
         .unwrap();
         Self {
             app: routes::router(state.clone()),
@@ -240,14 +243,30 @@ impl Client {
             body.extend(b"\r\n");
         }
         body.extend(format!("--{BOUNDARY}--\r\n").bytes());
+        let length = body.len();
+        self.upload_body(path, BOUNDARY, Some(length), Body::from(body))
+            .await
+    }
+
+    /// Sends a multipart body as is, announcing its `length` if there is one.
+    pub async fn upload_body(
+        &self,
+        path: &str,
+        boundary: &str,
+        length: Option<usize>,
+        body: Body,
+    ) -> Reply {
         let mut req = Request::builder().method(Method::POST).uri(path).header(
             header::CONTENT_TYPE,
-            format!("multipart/form-data; boundary={BOUNDARY}"),
+            format!("multipart/form-data; boundary={boundary}"),
         );
         if let Some(token) = &self.token {
             req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
         }
-        self.send(req.body(Body::from(body)).unwrap()).await
+        if let Some(length) = length {
+            req = req.header(header::CONTENT_LENGTH, length);
+        }
+        self.send(req.body(body).unwrap()).await
     }
 
     pub async fn get(&self, path: &str) -> Reply {

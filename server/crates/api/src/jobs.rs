@@ -13,10 +13,12 @@ use riverqueue::{
 use sqlx::PgPool;
 
 use crate::{
+    cleanup,
     config::ImportConfig,
     integrations::{Integrations, sync},
     mail::Mailer,
-    notifications, reminders, strava_imports,
+    maintenance::reminders,
+    notifications, strava_imports,
 };
 
 /// Queue of the import jobs. Its worker count caps how many imports run at
@@ -33,16 +35,29 @@ pub async fn migrate(db: &PgPool) -> Result<(), riverqueue::migrate::Error> {
     Ok(())
 }
 
+/// What the workers need.
+pub struct JobParts {
+    pub db: PgPool,
+    pub imports: Arc<ImportConfig>,
+    pub integrations: Arc<Integrations>,
+    pub mailer: Mailer,
+    /// Where the web app runs, for links in emails.
+    pub web_url: Option<String>,
+    /// How often service rules are checked for reminders.
+    pub reminder_check_every: std::time::Duration,
+}
+
 /// The job client with every worker. Insert jobs through it; call
 /// [`Client::start`] to also work them.
-pub fn client(
-    db: PgPool,
-    imports: Arc<ImportConfig>,
-    integrations: Arc<Integrations>,
-    mailer: Mailer,
-    web_url: Option<String>,
-    reminder_check_every: std::time::Duration,
-) -> Result<Client, riverqueue::Error> {
+pub fn client(parts: JobParts) -> Result<Client, riverqueue::Error> {
+    let JobParts {
+        db,
+        imports,
+        integrations,
+        mailer,
+        web_url,
+        reminder_check_every,
+    } = parts;
     let mut workers = Workers::new();
     workers.add(strava_imports::ReadExportWorker {
         db: db.clone(),
@@ -64,7 +79,11 @@ pub fn client(
             ],
         ),
     })?;
-    workers.add(notifications::ResurfaceWorker { db: db.clone() })?;
+    workers.add(crate::resurface::ResurfaceWorker { db: db.clone() })?;
+    workers.add(cleanup::CleanupWorker {
+        db: db.clone(),
+        imports: imports.clone(),
+    })?;
     Client::builder(db)
         .workers(workers)
         // Jobs running when the app died stay `running` until rescued and
@@ -80,6 +99,14 @@ pub fn client(
             || sync::SyncDue {},
             PeriodicJobOpts::new()
                 .with_id("integration_sync_due")
+                .with_run_on_start(true),
+        ))
+        .queue(cleanup::QUEUE, QueueConfig::new(1))
+        .periodic_job(PeriodicJob::with_options(
+            IntervalSchedule::new(cleanup::EVERY)?,
+            || cleanup::Cleanup {},
+            PeriodicJobOpts::new()
+                .with_id("cleanup")
                 .with_run_on_start(true),
         ))
         .periodic_job(PeriodicJob::with_options(

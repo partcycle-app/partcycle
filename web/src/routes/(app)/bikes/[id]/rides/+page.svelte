@@ -1,7 +1,13 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
+	import { refreshAll } from '$app/navigation';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import WideBikeRides from '#lib/components/bike/wide-bike-rides.svelte';
+	import RideList from '#lib/components/ride/ride-list.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatDistance, formatDuration, formatShortDate } from '#lib/format.js';
+	import { formatDuration } from '#lib/format.js';
+	import { hiddenRides } from '#lib/hidden.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -12,7 +18,10 @@
 	let loading = $state(false);
 	let failure = $state<string | null>(null);
 
-	const rides = $derived([...data.rides, ...more]);
+	// Wide screens: a table of the rides and a pane with the selected one.
+	const wide = new MediaQuery('min-width: 80rem');
+
+	const rides = $derived([...data.rides, ...more].filter((r) => !hiddenRides.ids.includes(r.id)));
 	const units = $derived(data.user.unit_system);
 
 	async function loadMore(): Promise<void> {
@@ -44,33 +53,35 @@
 	<title>{data.bike.name} · Rides</title>
 </svelte:head>
 
-{#if rides.length === 0}
-	<div class="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
-		No rides on this bike yet.
-	</div>
+{#if wide.current}
+	<!-- Another bike starts over: its own selection. -->
+	{#key data.bike.id}
+		<WideBikeRides
+			bike={data.bike}
+			overview={data.overview}
+			{units}
+			{rides}
+			recent={data.recent.filter((r) => !hiddenRides.ids.includes(r.id))}
+			bikes={data.bikes}
+			more={next === null ? null : () => void loadMore()}
+			{loading}
+			{failure}
+			source={data.rides}
+			onchanged={() => refreshAll()}
+		/>
+	{/key}
+{:else if rides.length === 0}
+	<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No rides on this bike yet.</p>
 {:else}
-	<ul class="rounded-lg border bg-card">
-		{#each rides as ride (ride.id)}
-			<li class="flex items-center gap-3 border-b p-3 last:border-b-0">
-				<div class="min-w-0 flex-1">
-					<p class="truncate font-semibold">{ride.name ?? 'Ride'}</p>
-					<p class="font-mono text-small text-muted-foreground tabular-nums">
-						{formatShortDate(new Date(ride.started_at))}
-					</p>
-				</div>
-				<div class="flex-none text-right font-mono tabular-nums">
-					<p class="font-semibold">{formatDistance(ride.distance, units)}</p>
-					<p class="text-small text-muted-foreground">{formatDuration(ride.moving_time)}</p>
-				</div>
-			</li>
-		{/each}
-	</ul>
+	<RideList
+		{rides}
+		{units}
+		note={(ride: (typeof rides)[number]) => formatDuration(ride.moving_time)}
+	/>
 	{#if next !== null}
-		<Button variant="outline" onclick={() => void loadMore()} disabled={loading}>
-			{loading ? 'Loading…' : 'Load more'}
-		</Button>
+		<Button variant="tonal" onclick={() => void loadMore()} {loading}>Load more</Button>
 	{/if}
 	{#if failure !== null}
-		<p role="alert" class="text-small text-status-soon">{failure}</p>
+		<FormError message={failure} />
 	{/if}
 {/if}

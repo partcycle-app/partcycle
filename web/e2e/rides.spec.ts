@@ -17,16 +17,16 @@ test('imported rides count for the bike and its parts', async ({ page, user }) =
 
 	// 24 km + 12 km.
 	await page.goto('/');
-	const bikeLink = page.getByRole('link', { name: new RegExp(bike.name) });
+	const bikeLink = page.getByRole('main').getByRole('link', { name: new RegExp(`^${bike.name}`) });
 	await expect(bikeLink).toContainText('36 km');
 
 	await bikeLink.click();
 	await expect(page.getByRole('heading', { name: bike.name })).toBeVisible();
 	await page.getByRole('navigation', { name: 'Bike' }).getByRole('link', { name: 'Rides' }).click();
-	await expect(page.getByText('Morning loop')).toBeVisible();
-	await expect(page.getByText('Evening spin')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Morning loop' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Evening spin' })).toBeVisible();
 
 	await page.goto(`/parts/${chain.id}`);
 	await expect(page.getByRole('heading', { name: chain.name })).toBeVisible();
-	await expect(page.getByRole('main')).toContainText(/km on this part\s*36\b/);
+	await expect(page.getByRole('main')).toContainText(/Ridden on this part\s*.*36 km/);
 });

@@ -12,11 +12,15 @@ anyhow = "1"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
 axum = { version = "0.8", features = ["multipart"] }
 csv = "1"
+domain = { path = "crates/domain" }
 fitparser = "0.12"
-flate2 = "1"
+# zlib-rs instead of the default miniz_oxide: unpacks faster, also pure Rust.
+# `runtime_detection` picks its SIMD code for the CPU it runs on.
+flate2 = { version = "1", default-features = false, features = ["runtime_detection", "zlib-rs"] }
 hex = "0.4"
 import = { path = "crates/import" }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+object_store = { version = "0.14", default-features = false, features = ["aws"] }
 quick-xml = "0.42"
 rayon = "1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "form", "query", "rustls-no-provider", "http2"] }
@@ -30,7 +34,7 @@ sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio",
 tempfile = "3"
 time = { version = "0.3", features = ["macros", "serde"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
-tower-http = { version = "0.7", features = ["trace"] }
+tower-http = { version = "0.7", features = ["catch-panic", "cors", "timeout", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
@@ -73,5 +77,10 @@ unimplemented = "warn"
 unwrap_used = "warn"
 
 [profile.release]
+# Speed over build time: one optimization unit across all crates.
+lto = "fat"
+codegen-units = 1
+# `panic` stays at "unwind": a panic must fail one request (CatchPanicLayer)
+# or one job, not stop the server.
 # Overflow panics instead of wrapping silently; the cost is negligible here.
 overflow-checks = true

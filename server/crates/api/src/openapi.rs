@@ -14,12 +14,12 @@ use utoipa::{
     },
 };
 
-use crate::{auth::SESSION_COOKIE, error::Problem};
+use crate::{auth::cookie_name, error::Problem};
 
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "Flint API",
+        title = "PartCycle API",
         description = "Track bike components, their usage and wear. \
                        Conventions: see docs/api.md in the repository.",
         license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only"),
@@ -57,7 +57,7 @@ impl Modify for Security {
         );
         components.add_security_scheme(
             "cookie",
-            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(SESSION_COOKIE))),
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(cookie_name(true)))),
         );
         openapi.security = Some(vec![
             SecurityRequirement::new("bearer", Vec::<String>::new()),

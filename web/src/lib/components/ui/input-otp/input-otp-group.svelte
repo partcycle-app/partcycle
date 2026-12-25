@@ -14,7 +14,7 @@
 	bind:this={ref}
 	data-slot="input-otp-group"
 	aria-hidden="true"
-	class={cn('flex items-center gap-2', className)}
+	class={cn('flex items-center gap-1.5', className)}
 	{...restProps}
 >
 	{@render children?.()}

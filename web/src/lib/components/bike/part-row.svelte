@@ -1,95 +1,56 @@
-<!-- One part in a tree: status, name and what needs doing, the row menu as shortcut. -->
+<!-- One part in a list: name, what it is or needs, what is left. It opens the part page. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import {
-		ArrowRightIcon,
-		ArrowsLeftRightIcon,
-		DotsThreeIcon,
-		MinusCircleIcon,
-		WrenchIcon
-	} from 'phosphor-svelte';
+	import { CaretRightIcon } from 'phosphor-svelte';
 	import type { PartRow } from '#lib/bike.js';
-	import { StatusIcon } from '#lib/components/status/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { cn } from '#lib/utils.js';
+	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import { RemainingValue } from '#lib/components/status/index.js';
+	import { cn, onPlainClick } from '#lib/utils.js';
 
-	let { row, class: className }: { row: PartRow; class?: string } = $props();
+	let {
+		row,
+		icon = false,
+		depth = 0,
+		onselect
+	}: {
+		row: PartRow;
+		/** With its icon, where no group header above has one. */
+		icon?: boolean;
+		/** Mounted on the part above it: one step further in. */
+		depth?: number;
+		/** Selects the part in place instead of opening its page. */
+		onselect?: (id: string) => void;
+	} = $props();
+
+	// The bike itself has no part page; its row logs the service right away.
+	const href = $derived(
+		row.isBike
+			? resolve('/(app)/parts/[id]/[action=action]', { id: row.id, action: 'service' })
+			: resolve('/(app)/parts/[id]', { id: row.id })
+	);
 </script>
 
-<li class={cn('flex items-center gap-3 border-b py-1', className)}>
-	<StatusIcon status={row.status} />
-	{#if row.isBike}
-		<div class="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
-			<p class="truncate font-semibold">{row.name}</p>
-			<p class="truncate text-small text-muted-foreground">{row.detail}</p>
-		</div>
-	{:else}
-		<a
-			href={resolve('/(app)/parts/[id]', { id: row.id })}
-			class="flex min-h-11 min-w-0 flex-1 flex-col justify-center hover:underline"
-		>
-			<span class="truncate font-semibold">{row.name}</span>
-			<span class="truncate text-small text-muted-foreground">{row.detail}</span>
-		</a>
-	{/if}
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger
-			aria-label={`Actions: ${row.name}`}
-			class="flex size-11 flex-none items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-selected data-[state=open]:text-foreground"
-		>
-			<DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end">
-			{#if row.serviceable}
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a
-							{...props}
-							href={resolve('/(app)/parts/[id]/[action=action]', {
-								id: row.id,
-								action: 'service'
-							})}
-						>
-							<WrenchIcon aria-hidden="true" />Log service
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-			{/if}
-			{#if !row.isBike}
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a
-							{...props}
-							href={resolve('/(app)/parts/[id]/[action=action]', {
-								id: row.id,
-								action: 'swap'
-							})}
-						>
-							<ArrowsLeftRightIcon aria-hidden="true" />Swap part
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a
-							{...props}
-							href={resolve('/(app)/parts/[id]/[action=action]', {
-								id: row.id,
-								action: 'unmount'
-							})}
-						>
-							<MinusCircleIcon aria-hidden="true" />Unmount
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a {...props} href={resolve('/(app)/parts/[id]', { id: row.id })}>
-							<ArrowRightIcon aria-hidden="true" />Open part
-						</a>
-					{/snippet}
-				</DropdownMenu.Item>
-			{/if}
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+<li class="flex min-h-row-dense items-center rounded-xs bg-panel">
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- both paths are resolve()d above -->
+	<a
+		{href}
+		onclick={onselect &&
+			onPlainClick(() => {
+				onselect(row.id);
+			})}
+		class={cn(
+			'flex min-w-0 flex-1 items-center gap-3 self-stretch py-1.5 pr-4 pl-13.5 -outline-offset-2 hover:bg-raised',
+			icon && 'gap-3.5 pl-4',
+			depth > 0 && 'pl-13.5'
+		)}
+	>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{#if icon}<PartIcon type={row.type} />{/if}
+		<span class="min-w-0 flex-1">
+			<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">{row.name}</span>
+			<span class="block text-small text-muted-foreground">{row.note}</span>
+		</span>
+		<RemainingValue status={row.status} value={row.value} left={row.left} />
+		<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+	</a>
 </li>

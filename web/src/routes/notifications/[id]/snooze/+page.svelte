@@ -13,6 +13,8 @@
 	import Chips from '#lib/components/sheet/chips.svelte';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
 	import { StatusIcon } from '#lib/components/status/index.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { toLocalInput } from '#lib/service.js';
 	import {
@@ -131,18 +133,20 @@
 </svelte:head>
 
 {#if snoozedFor !== null}
-	<main class="mx-auto flex max-w-md flex-col gap-4 px-5 pt-11">
-		<h1 class="text-heading font-heading tracking-tight">Reminding you {snoozedFor}</h1>
+	<main class="mx-auto flex max-w-md flex-col gap-3 px-4 pt-7">
+		<h1 class="pt-3 text-heading leading-tight font-semibold tracking-tight">
+			Reminding you {snoozedFor}
+		</h1>
 		<p class="text-muted-foreground">
 			You’ll get the email again then, with what still needs attention.
 		</p>
-		<Button href={resolve('/sign-in')} class="w-fit">Sign in</Button>
+		<Button href={resolve('/sign-in')} size="lg" class="mt-2">Sign in</Button>
 	</main>
 {:else}
 	<!-- What the sheet opens over, for orientation. -->
 	<div
 		aria-hidden="true"
-		class="mx-auto max-w-3xl px-5 pt-11 text-heading font-heading tracking-tight"
+		class="mx-auto max-w-3xl px-4 pt-10 text-heading font-semibold tracking-tight"
 	>
 		Garage
 	</div>
@@ -150,28 +154,26 @@
 	<Sheet title="Remind me later" label="Remind me later" onclose={close}>
 		{#if blocked !== null || notification === null}
 			<p>{blocked}</p>
-			<Button href={resolve('/(app)')} variant="outline" class="w-fit">Open garage</Button>
+			<Button href={resolve('/(app)')} variant="tonal" class="w-fit">Open garage</Button>
 		{:else}
 			{#if items.length > 1}
 				<fieldset class="flex flex-col gap-2">
 					<legend class="mb-2 font-semibold">{itemsQuestion(notification.content)}</legend>
-					<ul class="rounded-lg border bg-card">
+					<ul class="segments">
 						{#each items as item (item.id)}
-							<li class="border-b last:border-b-0">
-								<label
-									class="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent"
-								>
+							<li>
+								<label class="flex min-h-row cursor-pointer items-center gap-3 px-4 py-2">
 									<input
 										type="checkbox"
 										checked={selected.includes(item.id)}
 										onchange={(event) => {
 											toggle(item.id, event.currentTarget.checked);
 										}}
-										class="size-5 flex-none accent-primary"
+										class="size-5.5 flex-none accent-foreground"
 									/>
 									<StatusIcon status="due" class="size-7" />
 									<span class="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
-									<span class="font-mono text-small text-muted-foreground tabular-nums">
+									<span class="text-small text-muted-foreground">
 										{item.detail}
 									</span>
 								</label>
@@ -181,10 +183,10 @@
 				</fieldset>
 			{:else}
 				{#each items as item (item.id)}
-					<div class="flex items-center gap-3 rounded-lg border bg-card px-3 py-2">
+					<div class="flex min-h-row items-center gap-3 rounded-xl bg-card px-4 py-2">
 						<StatusIcon status="due" class="size-7" />
 						<span class="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
-						<span class="font-mono text-small text-muted-foreground tabular-nums">
+						<span class="text-small text-muted-foreground">
 							{item.detail}
 						</span>
 					</div>
@@ -203,20 +205,19 @@
 				/>
 				{#if preset === 'custom'}
 					<label for="until" class="sr-only">Remind me at</label>
-					<input
+					<Input
 						id="until"
 						type="datetime-local"
 						min={toLocalInput(new Date(now.getTime() + minAhead))}
 						max={toLocalInput(new Date(now.getTime() + maxAhead))}
 						bind:value={custom}
-						class="min-h-11 rounded-lg border border-border-strong bg-background px-3 font-mono tabular-nums"
 					/>
 				{/if}
 			</div>
 
 			<p class="text-muted-foreground">
 				{#if untilValid}
-					<span class="font-mono tabular-nums">{formatWhen(until, now)}</span> · {staysNote(
+					<span class="font-semibold text-foreground">{formatWhen(until, now)}</span>, {staysNote(
 						notification.content
 					)}
 				{:else}
@@ -231,10 +232,15 @@
 			{/if}
 
 			{#if problem !== null}
-				<p role="alert" class="text-destructive">{problem}</p>
+				<FormError message={problem} />
 			{/if}
 
-			<Button size="lg" disabled={busy || !untilValid || selected.length === 0} onclick={remind}>
+			<Button
+				size="lg"
+				loading={busy}
+				disabled={!untilValid || selected.length === 0}
+				onclick={remind}
+			>
 				<BellZIcon size={20} aria-hidden="true" />Remind me
 			</Button>
 		{/if}

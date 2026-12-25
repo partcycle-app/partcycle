@@ -49,10 +49,10 @@ mod tests {
             component_id: uuid::Uuid::nil(),
             component: "Front pads".into(),
             bike: Some("Gravel".into()),
-            measurement: crate::services::MeasurementKind::PadThickness,
+            measurement: domain::measurement::MeasurementKind::PadThickness,
             value: 0.4,
             limit: 0.5,
-            unit: crate::services::MeasurementUnit::Mm,
+            unit: domain::measurement::MeasurementUnit::Mm,
         };
         let mail = mail(&PartWorn { items: vec![item] }, None);
         assert_eq!(mail.subject, "Worn out: Front pads");

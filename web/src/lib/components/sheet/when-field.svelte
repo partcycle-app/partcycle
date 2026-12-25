@@ -1,6 +1,8 @@
-<!-- "When": now by default, a date and time picker on request. -->
+<!-- Row of a sheet for when it happened: today (now) by default, a picker on request. -->
 <script lang="ts">
-	import { CalendarBlankIcon, CaretDownIcon } from 'phosphor-svelte';
+	import { CalendarBlankIcon } from 'phosphor-svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { toLocalInput } from '#lib/service.js';
 
 	/** `null` = now; otherwise a `datetime-local` value. */
@@ -9,25 +11,20 @@
 	const max = toLocalInput(new Date());
 </script>
 
-<div class="flex min-h-11 items-center justify-between gap-3 text-small">
+<div class="flex items-center gap-3.5 py-1 pr-1.5 pl-4">
+	<CalendarBlankIcon size={24} aria-hidden="true" class="flex-none" />
 	{#if value === null}
-		<span class="text-muted-foreground">When</span>
-		<button
-			type="button"
+		<span class="flex-1 font-medium">Date</span>
+		<Button
+			variant="ghost"
+			class="px-3 font-normal text-muted-foreground"
+			aria-label="Date: today. Change"
 			onclick={() => (value = max)}
-			class="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-3 font-semibold hover:bg-accent"
 		>
-			<CalendarBlankIcon size={16} weight="bold" aria-hidden="true" />Now
-			<CaretDownIcon size={16} weight="bold" aria-hidden="true" />
-		</button>
+			Today
+		</Button>
 	{:else}
-		<label for="when" class="text-muted-foreground">When</label>
-		<input
-			id="when"
-			type="datetime-local"
-			{max}
-			bind:value
-			class="min-h-11 rounded-lg border border-border-strong bg-background px-3 font-mono tabular-nums"
-		/>
+		<label for="when" class="flex-1 font-medium">Date</label>
+		<Input id="when" type="datetime-local" {max} bind:value class="h-touch w-auto px-3" />
 	{/if}
 </div>

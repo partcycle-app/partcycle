@@ -1,0 +1,235 @@
+//! Reminders for service rules that became due.
+//!
+//! A periodic job checks every rule with `notify` on components that are not
+//! retired. Each user gets at most one notification per run (see
+//! [`crate::notifications`]), listing every rule that is due and was not
+//! reminded in its current cycle. A rule's cycle
+//! starts when a service resets it (or its intervals change), so it is
+//! reminded once per cycle, however long it stays overdue.
+//!
+//! A user who snoozes the reminder gets it again later for the rules that
+//! are still due then ([`still_due`]).
+
+use domain::rule::RuleStatus;
+use std::collections::BTreeMap;
+
+use riverqueue::{Job, JobArgs, WorkContext, WorkOutcome, Worker, WorkerTimeout};
+use serde::{Deserialize, Serialize};
+use sqlx::{PgPool, Postgres, Transaction};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::{
+    components::store::places,
+    maintenance::rules::store::{self as rules, Filter, RuleRow},
+    notifications::{Notification, Notifier, ServiceDue, service_due::DueItem},
+};
+
+pub const QUEUE: &str = "reminders";
+
+/// How often due rules are checked, unless configured otherwise.
+pub const DEFAULT_CHECK_EVERY: std::time::Duration = std::time::Duration::from_hours(1);
+
+/// How many users are checked with one query. Keeps the rules held in memory
+/// and the length of a query independent of the number of users.
+const USERS_PER_BLOCK: i64 = 1000;
+
+/// Job: find due rules and notify their users. Periodic, so a failed run is
+/// not retried for long: the next one comes within the hour.
+#[derive(Debug, Clone, Serialize, Deserialize, JobArgs)]
+#[river(kind = "service_reminders", queue = "reminders", max_attempts = 3)]
+pub struct ServiceReminders {}
+
+pub struct ReminderWorker {
+    pub db: PgPool,
+}
+
+impl Worker<ServiceReminders> for ReminderWorker {
+    type Error = anyhow::Error;
+
+    fn timeout(&self, _job: &Job<ServiceReminders>) -> WorkerTimeout {
+        // Only database work; sending is up to the notification jobs.
+        WorkerTimeout::After(std::time::Duration::from_mins(5))
+    }
+
+    async fn work(
+        &self,
+        context: WorkContext,
+        _job: Job<ServiceReminders>,
+    ) -> anyhow::Result<WorkOutcome> {
+        let jobs = context
+            .client()
+            .ok_or_else(|| anyhow::anyhow!("job context without client"))?;
+        let queued = queue_due(&self.db, jobs, OffsetDateTime::now_utc()).await?;
+        if queued > 0 {
+            tracing::info!(notifications = queued, "service reminders queued");
+        }
+        Ok(WorkOutcome::Complete)
+    }
+}
+
+/// A due rule as shown in the notification.
+struct DueRule {
+    status: RuleStatus,
+    row: RuleRow,
+}
+
+/// Creates one notification per user with rules that became due, and marks
+/// those rules as reminded in the same transaction. Runs that overlap (a
+/// rescued job next to a new one, several machines) cannot notify twice:
+/// the mark is claimed row by row, and a rule another run claimed first is
+/// left out. Returns the number of notifications created.
+pub async fn queue_due(
+    db: &PgPool,
+    jobs: &riverqueue::Client,
+    now: OffsetDateTime,
+) -> anyhow::Result<usize> {
+    let mut queued = 0;
+    let mut after = None;
+    loop {
+        let mut conn = db.acquire().await?;
+        let users = rules::users_with_reminders(&mut conn, after, USERS_PER_BLOCK).await?;
+        let Some(&last) = users.last() else {
+            return Ok(queued);
+        };
+        let rows = rules::load(&mut conn, Filter::NewReminders(&users)).await?;
+        drop(conn);
+        after = Some(last);
+
+        let mut by_user: BTreeMap<Uuid, Vec<DueRule>> = BTreeMap::new();
+        for row in rows {
+            let status = row.status(now);
+            if status.due {
+                by_user
+                    .entry(row.user_id)
+                    .or_default()
+                    .push(DueRule { status, row });
+            }
+        }
+        for (user_id, rules) in by_user {
+            if remind(db, jobs, user_id, rules, now).await? {
+                queued += 1;
+            }
+        }
+    }
+}
+
+/// Claims `rules` and creates the user's notification, all or nothing.
+/// `false` if another run claimed every rule first.
+async fn remind(
+    db: &PgPool,
+    jobs: &riverqueue::Client,
+    user_id: Uuid,
+    rules: Vec<DueRule>,
+    now: OffsetDateTime,
+) -> anyhow::Result<bool> {
+    let mut tx = db.begin().await?;
+    let rule_ids: Vec<Uuid> = rules.iter().map(|r| r.row.id).collect();
+    let cycles: Vec<OffsetDateTime> = rules.iter().map(|r| r.row.counted_from).collect();
+    // A concurrent run waits here for the row locks and then sees our mark.
+    let claimed: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE service_rule r SET reminded_from = c.counted_from
+         FROM unnest($1::uuid[], $2::timestamptz[]) AS c (id, counted_from)
+         WHERE r.id = c.id AND r.reminded_from IS DISTINCT FROM c.counted_from
+         RETURNING r.id",
+    )
+    .bind(&rule_ids)
+    .bind(&cycles)
+    .fetch_all(&mut *tx)
+    .await?;
+    let rules: Vec<DueRule> = rules
+        .into_iter()
+        .filter(|r| claimed.contains(&r.row.id))
+        .collect();
+    if rules.is_empty() {
+        return Ok(false);
+    }
+
+    let items = due_items(&mut tx, &rules, now).await?;
+    Notifier::create(
+        &mut tx,
+        jobs,
+        user_id,
+        &Notification::ServiceDue(ServiceDue { items }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The notification items for `rules`.
+async fn due_items(
+    tx: &mut Transaction<'_, Postgres>,
+    rules: &[DueRule],
+    now: OffsetDateTime,
+) -> sqlx::Result<Vec<DueItem>> {
+    let ids: Vec<Uuid> = rules.iter().map(|r| r.row.component_id).collect();
+    let names = places(tx, &ids).await?;
+    Ok(rules
+        .iter()
+        .map(|r| {
+            let (component, bike) = names.get(&r.row.component_id).cloned().unwrap_or_default();
+            let deferred = r.status.deferred;
+            DueItem {
+                rule_id: r.row.id,
+                component_id: r.row.component_id,
+                component,
+                bike,
+                kind: r.row.kind,
+                counted_from: r.row.counted_from.into(),
+                distance: r.status.distance,
+                moving_time: r.status.moving_time,
+                days: (now - r.row.counted_from).whole_days().max(0),
+                interval_distance: r
+                    .row
+                    .interval_distance
+                    .map(|d| d.saturating_add(deferred.distance)),
+                interval_moving_time: r
+                    .row
+                    .interval_moving_time
+                    .map(|t| i64::from(t).saturating_add(deferred.moving_time)),
+                interval_days: r
+                    .row
+                    .interval_days
+                    .map(|d| i64::from(d).saturating_add(deferred.days)),
+            }
+        })
+        .collect())
+}
+
+/// A snoozed reminder as it would be at `now`: the rules of `due` (only
+/// those in `only`, if given) that still send reminders and are still due,
+/// with their usage by then. `None` if none is (serviced, deferred, muted
+/// or deleted meanwhile).
+pub async fn still_due(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    due: &ServiceDue,
+    only: Option<&[Uuid]>,
+    now: OffsetDateTime,
+) -> sqlx::Result<Option<ServiceDue>> {
+    let wanted: Vec<Uuid> = due
+        .items
+        .iter()
+        .map(|i| i.rule_id)
+        .filter(|id| only.is_none_or(|only| only.contains(id)))
+        .collect();
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    let rules: Vec<DueRule> = rules::load(tx, Filter::UserReminders(user_id))
+        .await?
+        .into_iter()
+        .filter(|row| wanted.contains(&row.id))
+        .map(|row| DueRule {
+            status: row.status(now),
+            row,
+        })
+        .filter(|r| r.status.due)
+        .collect();
+    if rules.is_empty() {
+        return Ok(None);
+    }
+    let items = due_items(tx, &rules, now).await?;
+    Ok(Some(ServiceDue { items }))
+}

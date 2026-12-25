@@ -88,8 +88,11 @@ export default defineConfig(
 		}
 	},
 	{
-		// Button renders a link when given `href`; callers build it with resolve().
-		files: ['src/lib/components/ui/button/button.svelte'],
+		// Button and MenuItem render a link from `href`; callers build it with resolve().
+		files: [
+			'src/lib/components/ui/button/button.svelte',
+			'src/lib/components/app/menu-item.svelte'
+		],
 		rules: { 'svelte/no-navigation-without-resolve': 'off' }
 	},
 	{

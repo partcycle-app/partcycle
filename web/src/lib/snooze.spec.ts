@@ -50,8 +50,8 @@ describe('snoozeItems', () => {
 			now
 		);
 		expect(items).toEqual([
-			{ id: 'r1', title: 'Chain B · Wax', detail: '10 km over' },
-			{ id: 'r2', title: 'Rear tire · Top up sealant', detail: '10 km over' }
+			{ id: 'r1', title: 'Chain B, wax', detail: '10 km over' },
+			{ id: 'r2', title: 'Rear tire, top up sealant', detail: '10 km over' }
 		]);
 	});
 
@@ -74,7 +74,7 @@ describe('snoozeItems', () => {
 			'metric',
 			now
 		);
-		expect(item).toEqual({ id: 'c1', title: 'Chain B · Replace', detail: 'Elongation 0.75 %' });
+		expect(item).toEqual({ id: 'c1', title: 'Chain B, replace', detail: 'Elongation 0.75 %' });
 	});
 });
 

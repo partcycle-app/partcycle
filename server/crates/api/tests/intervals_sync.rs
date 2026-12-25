@@ -10,12 +10,10 @@ mod common;
 
 use std::time::Duration;
 
-use api::integrations::{
-    Provider,
-    sync::{self, Report},
-};
+use api::integrations::sync::{self, Report};
 use axum::http::StatusCode;
 use common::{Client, intervals::FakeIntervals};
+use domain::activity::Provider;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -551,4 +549,19 @@ async fn webhooks_trigger_a_sync(db: PgPool) {
         )
         .await;
     assert_eq!(off.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn two_gears_may_stand_for_one_bike(db: PgPool) {
+    let s = Setup::new(db).await;
+    let gravel = s.bike("Gravel").await;
+    let res = s
+        .setup(json!({ "bikes": [
+            { "key": "b1", "action": "assign", "bike_id": gravel },
+            { "key": "b2", "action": "assign", "bike_id": gravel },
+        ] }))
+        .await;
+    for gear in res.body["gear"].as_array().unwrap() {
+        assert_eq!(gear["bike_id"], json!(gravel), "{gear}");
+    }
 }

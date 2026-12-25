@@ -19,7 +19,7 @@ export function resolveTheme(choice: ThemeChoice, systemDark: boolean): 'dark' |
 	}
 }
 
-/** Stores the choice and applies it to <html> right away. */
+/** Stores the choice and applies it right away. */
 export function setThemeChoice(choice: ThemeChoice): void {
 	if (choice === 'system') {
 		localStorage.removeItem(storageKey);
@@ -32,10 +32,16 @@ export function setThemeChoice(choice: ThemeChoice): void {
 function apply(): void {
 	const theme = resolveTheme(readThemeChoice(localStorage), matchMedia(darkQuery).matches);
 	document.documentElement.dataset.theme = theme;
+	// The phone's status bar; app.html has the colour for each theme.
+	const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+	const color = bar?.dataset[theme];
+	if (bar && color !== undefined) {
+		bar.content = color;
+	}
 }
 
 /**
- * Keeps <html data-theme> in step with the device setting and with other tabs.
+ * Keeps <html data-theme> and the status bar colour in step with the device setting and with other tabs.
  * Returns a function that stops listening.
  */
 export function watchTheme(): () => void {

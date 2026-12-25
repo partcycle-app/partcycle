@@ -7,15 +7,22 @@
 	import { XIcon } from 'phosphor-svelte';
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
+	import Scrollbar from '#lib/components/app/scrollbar.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	let {
 		title,
+		subtitle,
+		icon,
 		label,
 		onclose,
 		children
 	}: {
-		/** Visible title, e.g. "Log service · Chain B". */
+		/** What the sheet does, e.g. "Log service". */
 		title: string;
+		/** What it is about, e.g. "Chain B". */
+		subtitle?: string;
+		icon?: Snippet;
 		/** Accessible name, e.g. "Log service for Chain B". */
 		label: string;
 		onclose: () => void;
@@ -49,23 +56,28 @@
 	tabindex="-1"
 	oncancel={cancel}
 	onclick={backdrop}
-	class="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-surface p-0 text-foreground outline-none backdrop:bg-scrim sm:m-auto sm:max-w-md sm:rounded-2xl"
+	class="m-0 mt-auto max-h-[92dvh] w-full max-w-none scroll-area overflow-y-auto rounded-t-2xl bg-panel p-0 text-foreground outline-none view-transition-sheet backdrop:bg-scrim focus-visible:outline-none sm:m-auto sm:max-w-md sm:rounded-2xl"
 >
-	<div class="flex flex-col gap-4.5 px-5 pt-3 pb-8 sm:pt-5">
+	<!-- Inside, as the rest of the page is out of reach; it stays while the sheet scrolls. -->
+	<div class="sticky top-0 z-10 h-0">
+		<Scrollbar target={dialog} class="absolute top-0 right-0" />
+	</div>
+	<div class="flex flex-col gap-5 px-4 pt-3 pb-6 sm:px-6 sm:pt-5">
 		<div
 			aria-hidden="true"
-			class="h-1 w-10 self-center rounded-full bg-border-strong sm:hidden"
+			class="h-1 w-8 self-center rounded-full bg-muted-foreground sm:hidden"
 		></div>
-		<div class="flex items-center justify-between gap-3">
-			<h2 class="text-title font-heading tracking-tight">{title}</h2>
-			<button
-				type="button"
-				aria-label="Close"
-				onclick={onclose}
-				class="-mr-2 flex size-11 flex-none items-center justify-center rounded-lg hover:bg-accent"
-			>
-				<XIcon size={22} aria-hidden="true" />
-			</button>
+		<div class="flex items-center gap-3.5 pl-2">
+			{@render icon?.()}
+			<div class="min-w-0 flex-1">
+				<h2 class="text-title leading-tight font-semibold">{title}</h2>
+				{#if subtitle !== undefined}
+					<p class="truncate text-small text-muted-foreground">{subtitle}</p>
+				{/if}
+			</div>
+			<Button variant="ghost" size="icon" aria-label="Close" onclick={onclose}>
+				<XIcon class="size-6" aria-hidden="true" />
+			</Button>
 		</div>
 		{@render children()}
 	</div>

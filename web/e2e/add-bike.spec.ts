@@ -2,20 +2,20 @@ import { expect, ok, test } from './support/fixtures.ts';
 
 test('adds a bike from a build with its parts and reminders', async ({ page, user }) => {
 	await page.goto('/');
-	await expect(page.getByText('No bikes yet')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Add your first bike' })).toBeVisible();
 	await page.getByRole('link', { name: 'Add bike' }).click();
 
-	// Step 1: name, kind of bike, distance already ridden.
-	await expect(page.getByRole('heading', { name: 'Add a bike' })).toBeVisible();
+	// Step 1: the kind of bike.
+	await expect(page.getByRole('heading', { name: 'What kind of bike?' })).toBeVisible();
+	await page.getByText('MTB hardtail').click();
+	await page.getByRole('button', { name: 'Continue' }).click();
+
+	// Step 2: name and distance; untick the headset, add one wheel bearing.
+	await expect(page.getByRole('heading', { name: 'Check the parts' })).toBeVisible();
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(page.getByText('Give the bike a name.')).toBeVisible();
 	await page.getByLabel('Name').fill('Trail');
-	await page.getByText('MTB hardtail').click();
 	await page.getByLabel('Already ridden').fill('1,200');
-	await page.getByRole('button', { name: 'Continue' }).click();
-
-	// Step 2: untick the headset, add one wheel bearing.
-	await expect(page.getByRole('heading', { name: 'Check the parts' })).toBeVisible();
 	await page.getByRole('checkbox', { name: /^Headset/ }).uncheck();
 	await page.getByRole('checkbox', { name: /^Front bearing, left/ }).check();
 	await page.getByRole('button', { name: 'Continue' }).click();
@@ -53,7 +53,7 @@ test('the garage offers to add another bike', async ({ page, user }) => {
 	ok(await user.api.POST('/v1/bikes', { body: { name: 'Old' } }));
 	await page.goto('/');
 	await page.getByRole('link', { name: 'Add bike' }).click();
-	await expect(page.getByRole('heading', { name: 'Add a bike' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What kind of bike?' })).toBeVisible();
 	await page.getByRole('link', { name: 'Garage' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Garage' })).toBeVisible();
 });

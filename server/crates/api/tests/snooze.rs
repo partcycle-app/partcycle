@@ -9,10 +9,8 @@ mod common;
 
 use api::{
     mail::Mailer,
-    notifications::{
-        Channel, EmailTransport, Notifier,
-        snooze::{Resurface, resurface},
-    },
+    notifications::{Channel, EmailTransport, Notifier, snooze::Resurface},
+    resurface::resurface,
 };
 use axum::http::StatusCode;
 use common::{Client, WEB_URL};
@@ -76,7 +74,7 @@ async fn reminded(client: &Client, db: &PgPool) -> (Value, Uuid, String) {
         .await;
     ride(db, &id(&bike), "2025-06-02T10:00:00Z", 520).await;
     let now = OffsetDateTime::now_utc();
-    api::reminders::queue_due(db, client.jobs(), now)
+    api::maintenance::reminders::queue_due(db, client.jobs(), now)
         .await
         .unwrap();
     let notification: Uuid = sqlx::query_scalar("SELECT id FROM notification")
@@ -327,4 +325,19 @@ async fn single_parts_and_undo(db: PgPool) {
         StatusCode::CONFLICT,
         "came back already"
     );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn links_stop_working_after_60_days(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_, notification, token) = reminded(&client, &db).await;
+    let link = format!("/v1/notifications/{notification}?token={token}");
+    for (days, status) in [(59, StatusCode::OK), (60, StatusCode::UNAUTHORIZED)] {
+        sqlx::query("UPDATE notification SET created_at = now() - make_interval(days => $1)")
+            .bind(days)
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(client.anonymous().get(&link).await.status, status);
+    }
 }

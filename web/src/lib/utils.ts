@@ -5,13 +5,38 @@ import { extendTailwindMerge } from 'tailwind-merge';
 // as a size and keeps it next to a colour such as `text-primary-foreground`.
 const twMerge = extendTailwindMerge({
 	extend: {
-		theme: { text: ['label', 'small', 'body', 'lead', 'title', 'heading', 'figure'] }
+		theme: {
+			text: [
+				'label',
+				'caption',
+				'small',
+				'body',
+				'lead',
+				'card-title',
+				'title',
+				'figure',
+				'heading'
+			]
+		}
 	}
 });
 
 /** Joins class names and lets later Tailwind classes win over earlier ones. */
 export function cn(...inputs: ClassValue[]): string {
 	return twMerge(clsx(inputs));
+}
+
+/**
+ * A click handler for links that do something in place. Ctrl, Cmd, Shift and
+ * middle clicks still open the link in a new tab.
+ */
+export function onPlainClick(run: () => void): (event: MouseEvent) => void {
+	return (event) => {
+		if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
+			event.preventDefault();
+			run();
+		}
+	};
 }
 
 // Prop helpers used by the shadcn-svelte components in components/ui.

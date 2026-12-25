@@ -68,7 +68,7 @@ impl Mailer {
                     .context("SMTP delivery failed")?;
             }
             Self::Log => {
-                tracing::info!(to = %email.to, subject = %email.subject, body = %email.body, "email (not sent, SMTP_URL is unset)");
+                tracing::info!(to = %email.to, subject = %email.subject, body = %email.body, "email (not sent, LOG_EMAILS is on)");
             }
             Self::Memory(outbox) => {
                 outbox.lock().expect("outbox lock poisoned").push(email);

@@ -1,24 +1,16 @@
 <!--
-	Log service: what was done (type chips, the due one preselected), an
-	optional measurement with a stepper, and for rules that may be pushed back
-	a second tab "Checked, still ok" with presets in the rule's unit.
+	Log service: what was done (the due kind preselected), an optional
+	measurement, date and note. Rules that may be pushed back have a second tab
+	with presets in the rule's unit.
 -->
 <script lang="ts">
-	import {
-		ArrowsLeftRightIcon,
-		CheckIcon,
-		ClockClockwiseIcon,
-		MinusIcon,
-		PencilSimpleIcon,
-		PlusIcon,
-		WarningIcon
-	} from 'phosphor-svelte';
+	import { ArrowsLeftRightIcon, ClockClockwiseIcon, MinusIcon, PlusIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
-	import { StatusChip } from '#lib/components/status/index.js';
-	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
-	import { ruleDetail, statusOf } from '#lib/garage.js';
-	import { formatMeasurement, measurementLabels, ruleTitle } from '#lib/part.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { formatDistance, formatHours, formatShortDate, type UnitSystem } from '#lib/format.js';
+	import { logLabels } from '#lib/garage.js';
+	import { formatMeasurement, measurementLabels, ruleInterval } from '#lib/part.js';
 	import {
 		canPushBack,
 		customAmount,
@@ -37,7 +29,11 @@
 		type Done,
 		type SheetKind
 	} from '#lib/service.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import Chips from './chips.svelte';
+	import DistanceRow from './distance-row.svelte';
+	import NoteField from './note-field.svelte';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
 
@@ -114,8 +110,46 @@
 		preset = allowed === -1 ? presets.findIndex((p) => !p.disabled) : allowed;
 	});
 
+	const amountText = $derived.by(() => {
+		if (rule === undefined || amount === null) {
+			return '';
+		}
+		return preset === 'custom'
+			? `${custom.trim()} ${customUnit(rule.push_back_unit, units)}`
+			: (presets[preset]?.label ?? '');
+	});
+
+	function budgetText(of: ServiceRule, left: number): string {
+		switch (of.push_back_unit) {
+			case 'distance':
+				return formatDistance(left, units);
+			case 'moving_time':
+				return formatHours(left);
+			case 'days':
+				return `${String(left)} days`;
+		}
+	}
+
+	/** What saving does to the rule. */
+	const hint = $derived.by(() => {
+		if (rule === undefined || kind === 'measure') {
+			return '';
+		}
+		const name = kindLabel(kind).toLowerCase();
+		const interval = ruleInterval(rule, units);
+		if (checking) {
+			return `The ${name} interval stays at ${interval}`;
+		}
+		// Counted from an earlier date, part of the interval is already used up.
+		return when === null ? `Next ${name} in ${interval}` : '';
+	});
+
 	let saving = $state(false);
 	let failure: string | null = $state(null);
+
+	function noteText(): string | null {
+		return note.trim() === '' ? null : note.trim();
+	}
 
 	function at(): string {
 		return (when === null ? new Date() : new Date(when)).toISOString();
@@ -137,13 +171,15 @@
 		try {
 			const done = checking ? await pushBack() : await logService(measured);
 			if (done !== null) {
+				// Stays locked while the sheet closes, or a slow page behind it
+				// would leave time to save twice.
 				ondone(done);
+				return;
 			}
 		} catch {
 			failure = offline.detail ?? offline.title;
-		} finally {
-			saving = false;
 		}
+		saving = false;
 	}
 
 	async function logService(measured: number | null): Promise<Done | null> {
@@ -157,7 +193,8 @@
 					component_id: subject.id,
 					kind: measurement,
 					value: measured,
-					measured_at: performedAt
+					measured_at: performedAt,
+					notes: noteText()
 				}
 			});
 			if (result.data === undefined) {
@@ -175,6 +212,7 @@
 				component_id: subject.id,
 				kind,
 				performed_at: performedAt,
+				notes: noteText(),
 				measurements:
 					measurement === null || measured === null ? [] : [{ kind: measurement, value: measured }]
 			}
@@ -197,7 +235,7 @@
 				swap = false;
 				return null;
 			}
-			return { message: `${logged} · now on ${spare.name}` };
+			return { message: `${logged}, now on ${spare.name}`, part: spare.id };
 		}
 		return {
 			message: logged,
@@ -212,7 +250,7 @@
 		}
 		const result = await api.POST('/v1/service-rules/{id}/deferrals', {
 			params: { path: { id: rule.id } },
-			body: { ...deferralBody(rule, amount), notes: note.trim() === '' ? null : note.trim() }
+			body: { ...deferralBody(rule, amount), notes: noteText() }
 		});
 		if (result.data === undefined) {
 			return fail(result);
@@ -223,7 +261,7 @@
 			message:
 				rule.push_back_unit === 'days'
 					? `Pushed back to ${next.value}`
-					: `Pushed back · ${next.value} left`,
+					: `Pushed back, ${next.value} left`,
 			undo: () => api.DELETE('/v1/service-rule-deferrals/{id}', { params: { path: { id } } })
 		};
 	}
@@ -235,187 +273,160 @@
 	}
 </script>
 
-<form onsubmit={save} class="flex flex-col gap-4.5" novalidate>
-	{#if pushable && rule !== undefined}
+<form onsubmit={save} class="flex flex-col gap-5" novalidate>
+	{#if pushable}
 		<Segmented
 			label="What you did"
 			options={[
-				{ value: 'serviced', label: 'Serviced' },
-				{ value: 'checked', label: 'Checked, still ok' }
+				{ value: 'serviced', label: 'Log service' },
+				{ value: 'checked', label: 'Push back' }
 			]}
 			bind:value={mode}
 		/>
 	{/if}
 
 	{#if checking && rule !== undefined}
-		{@const status = statusOf(rule)}
-		<p class="flex flex-wrap items-center gap-2 text-small">
-			{#if status !== 'ok'}<StatusChip {status} />{/if}
-			<span class="text-muted-foreground">
-				{ruleTitle(rule, units)} ·
-				<span class="font-mono tabular-nums">{ruleDetail(rule, units, now)}</span>
-			</span>
-		</p>
-
-		<fieldset class="flex flex-col gap-2">
-			<legend class="mb-2 font-semibold">Push back by</legend>
+		<div class="flex flex-col gap-2">
+			<p class="px-4 text-small font-medium text-muted-foreground">
+				Still fine? Push the {kindLabel(kind).toLowerCase()} back by
+			</p>
 			<Chips
 				label="Push back by"
 				options={[
 					...presets.map((p, i) => ({ value: i, label: p.label, disabled: p.disabled })),
-					{ value: 'custom' as const, label: 'Custom', ariaLabel: 'Custom', icon: PencilSimpleIcon }
+					{ value: 'custom' as const, label: 'Other' }
 				]}
 				bind:value={preset}
-			></Chips>
+			/>
 			{#if preset === 'custom'}
-				<div class="flex items-center gap-2">
+				<div class="flex items-center gap-3 pt-1">
 					<label for="custom" class="sr-only">
 						Push back by, in {customUnit(rule.push_back_unit, units)}
 					</label>
-					<input
+					<Input
 						id="custom"
 						inputmode="decimal"
 						bind:value={custom}
 						placeholder="0"
-						class="min-h-12 w-28 rounded-lg border-[1.5px] border-border-strong bg-background px-3 text-center font-mono text-lead font-bold tabular-nums"
+						class="w-28 text-center text-lead font-semibold"
 					/>
 					<span class="text-muted-foreground">{customUnit(rule.push_back_unit, units)}</span>
 				</div>
 			{/if}
 			{#if budget !== null}
-				<p class="text-small text-muted-foreground">
-					Brakes can be pushed back by at most half an interval per cycle:
-					<span class="font-mono tabular-nums">
-						{rule.push_back_unit === 'distance'
-							? formatDistance(budget, units)
-							: rule.push_back_unit === 'days'
-								? `${String(budget)} days`
-								: `${String(Math.round(budget / 3600))} h`}
-					</span>
-					left.
+				<p class="px-4 text-small text-muted-foreground">
+					Brakes can wait half an interval at most, {budgetText(rule, budget)} left.
 				</p>
 			{/if}
-		</fieldset>
+		</div>
 
-		{#if amount !== null && !overBudget}
-			{@const next = nextDue(rule, amount, units, now)}
-			<div class="flex items-center justify-between gap-3 rounded-lg border bg-card p-4">
-				<span class="flex items-center gap-2.5 font-semibold">
-					<ClockClockwiseIcon size={20} aria-hidden="true" />Next due
-				</span>
-				<span class="text-right">
-					<span class="block font-mono text-title font-bold tabular-nums">{next.value}</span>
-					<span class="text-small text-muted-foreground">{next.detail}</span>
-				</span>
-			</div>
-		{/if}
-
-		<div class="flex flex-col gap-1.5">
-			<label for="note" class="font-semibold">Note (optional)</label>
-			<input
-				id="note"
-				bind:value={note}
-				placeholder="What did you check?"
-				class="min-h-12 rounded-lg border-[1.5px] border-border-strong bg-background px-3"
-			/>
+		<div class="segments">
+			{#if amount !== null && !overBudget}
+				{const next = $derived(nextDue(rule, amount, units, now))}
+				<p class="flex items-center gap-3.5 px-4 py-2.5">
+					<ClockClockwiseIcon size={24} aria-hidden="true" class="flex-none" />
+					<span class="flex-1 font-medium">Due again</span>
+					<span class="font-semibold">
+						{rule.push_back_unit === 'days' ? next.value : `in ${next.value}`}
+					</span>
+				</p>
+			{/if}
+			<NoteField bind:value={note} />
 		</div>
 	{:else}
-		<fieldset>
-			<legend class="mb-2 font-semibold">What did you do?</legend>
+		<div class="flex flex-col gap-2">
+			<p class="px-4 text-small font-medium text-muted-foreground">What did you do?</p>
 			<Chips
 				label="Service type"
 				options={kinds.map((k) => ({ value: k, label: kindLabel(k) }))}
 				bind:value={kind}
 			/>
-		</fieldset>
+		</div>
 	{/if}
 
 	{#if showMeasurement && measurement !== null}
-		{@const stepper = stepperOf(measurement)}
-		<div class="flex flex-col gap-1.5">
-			<label for="measured" class="font-semibold">
+		{const stepper = $derived(stepperOf(measurement))}
+		<div class="flex flex-col gap-2">
+			<label for="measured" class="px-4 text-small font-medium text-muted-foreground">
 				{measurementLabels[measurement]}{kind === 'measure' ? '' : ' (optional)'}
 			</label>
 			<div class="flex items-center gap-2">
-				<button
-					type="button"
+				<Button
+					variant="tonal"
+					size="icon"
+					class="size-action desktop:size-action desktop:rounded-full"
 					aria-label="Less"
 					onclick={() => (value = stepValue(measurement, value, -1, latest?.value ?? null))}
-					class="flex h-13 w-14 flex-none items-center justify-center rounded-lg border hover:bg-accent"
 				>
-					<MinusIcon size={20} aria-hidden="true" />
-				</button>
-				<input
+					<MinusIcon aria-hidden="true" />
+				</Button>
+				<Input
 					id="measured"
 					inputmode="decimal"
 					bind:value
 					placeholder={latest === null
 						? (0).toFixed(stepper.decimals)
 						: latest.value.toFixed(stepper.decimals)}
-					class="h-13 w-0 min-w-0 flex-1 rounded-lg border-[1.5px] border-border-strong bg-background text-center font-mono text-[1.5rem] font-bold tabular-nums placeholder:text-muted-foreground/60"
+					class="w-0 flex-1 text-center text-figure font-semibold"
 				/>
 				<span class="w-6 text-muted-foreground">
 					{measurement === 'chain_elongation' ? '%' : 'mm'}
 				</span>
-				<button
-					type="button"
+				<Button
+					variant="tonal"
+					size="icon"
+					class="size-action desktop:size-action desktop:rounded-full"
 					aria-label="More"
 					onclick={() => (value = stepValue(measurement, value, 1, latest?.value ?? null))}
-					class="flex h-13 w-14 flex-none items-center justify-center rounded-lg border hover:bg-accent"
 				>
-					<PlusIcon size={20} aria-hidden="true" />
-				</button>
+					<PlusIcon aria-hidden="true" />
+				</Button>
 			</div>
 			{#if latest !== null}
-				<p class="text-small text-muted-foreground">
-					Last <span class="font-mono tabular-nums">
-						{formatMeasurement(measurement, latest.value)}
-					</span>
-					·
-					{formatShortDate(latest.at, now)}
+				<p class="px-4 text-small text-muted-foreground">
+					Last {formatMeasurement(measurement, latest.value)}, {formatShortDate(latest.at, now)}
 				</p>
 			{/if}
 		</div>
 	{/if}
 
-	{#if spare !== undefined && !checking && kind !== 'measure'}
-		<label
-			class="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border bg-card p-4"
-		>
-			<span class="flex items-center gap-3">
-				<ArrowsLeftRightIcon size={20} aria-hidden="true" />
-				<span>
-					<span class="block font-semibold">Swap to {spare.name}</span>
-					<span class="text-small text-muted-foreground">
-						In stock · <span class="font-mono tabular-nums">
-							{formatDistance(spare.usage.distance, units)}
+	{#if !checking}
+		<div class="segments">
+			<WhenField bind:value={when} />
+			{#if subject.mounted}<DistanceRow />{/if}
+			{#if spare !== undefined && kind !== 'measure'}
+				<label class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 hover:bg-raised">
+					<ArrowsLeftRightIcon size={24} aria-hidden="true" class="flex-none" />
+					<span class="min-w-0 flex-1">
+						<span class="block font-medium">Swap to {spare.name}</span>
+						<span class="block text-small text-muted-foreground">
+							In stock, {spare.usage.distance === 0
+								? 'new'
+								: `${formatDistance(spare.usage.distance, units)} ridden`}
 						</span>
 					</span>
-				</span>
-			</span>
-			<input type="checkbox" bind:checked={swap} class="size-6 accent-primary" />
-		</label>
-	{/if}
-
-	{#if !checking}
-		<WhenField bind:value={when} />
+					<input type="checkbox" bind:checked={swap} class="size-5.5 flex-none accent-foreground" />
+				</label>
+			{/if}
+			<NoteField bind:value={note} />
+		</div>
 	{/if}
 
 	{#if failure !== null}
-		<p role="alert" class="flex items-start gap-2 text-small text-destructive">
-			<WarningIcon size={16} weight="bold" aria-hidden="true" class="mt-0.5 flex-none" />{failure}
-		</p>
+		<FormError message={failure} />
 	{/if}
 
-	<button
-		type="submit"
-		disabled={saving || (checking && (amount === null || overBudget))}
-		class="inline-flex min-h-13 items-center justify-center gap-2 rounded-lg bg-primary text-lead font-semibold text-primary-foreground hover:bg-primary/80 disabled:opacity-50"
-	>
-		{#if checking}
-			<ClockClockwiseIcon size={20} aria-hidden="true" />Push back
-		{:else}
-			<CheckIcon size={20} aria-hidden="true" />Save
+	<div class="flex flex-col gap-2.5">
+		<Button
+			type="submit"
+			size="lg"
+			loading={saving}
+			disabled={checking && (amount === null || overBudget)}
+		>
+			{checking ? `Push back ${amountText}`.trim() : kind === 'replace' ? 'Save' : logLabels[kind]}
+		</Button>
+		{#if hint !== ''}
+			<p class="text-center text-small text-muted-foreground">{hint}</p>
 		{/if}
-	</button>
+	</div>
 </form>

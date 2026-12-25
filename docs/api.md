@@ -68,12 +68,13 @@ Errors:
 | `429` | Rate limited; with `Retry-After` in seconds |
 | `500` | Internal error; details only in the server log |
 | `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`provider_unavailable`) |
-| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server |
+| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server. Or no room for the moment (`import_storage_full`, `uploads_busy`); try again later |
 
 ## Bodies
 
 - JSON only, `snake_case` field names.
 - Timestamps are RFC 3339 strings in UTC (`2027-03-01T10:00:00Z`).
+  Years outside of 1900 to 2199 are refused (`422 invalid_body`).
 - Calendar days without a time (e.g. a purchase date) are `YYYY-MM-DD`.
 - Units are SI as in the database: distances in metres, durations in seconds.
   Clients convert for display, following the user's `unit_system`.
@@ -114,10 +115,22 @@ A running server also serves it at `GET /v1/openapi.json`.
 ## Authentication
 
 - `POST /v1/login-codes {email}` mails a one-time code → `201 {id, expires_at}`.
-- `POST /v1/sessions {login_code_id, code, unit_system?}` →
-  `201 {id, user, token, expires_at}` and an HttpOnly session cookie.
+  Per hour there are 5 codes for an address and client, 15 for an address,
+  30 for a client (an IPv4 address or IPv6 /64) and 500 altogether; beyond
+  that `429` with `Retry-After`. Codes already sent keep working. A server
+  for a closed group (`ALLOWED_EMAILS`) answers other addresses with `403`
+  `not_invited`.
+- `POST /v1/sessions {login_code_id, code, unit_system?, token_in?}` →
+  `201 {id, user, token, expires_at}`. With `token_in: cookie` (web pages)
+  the token comes in an HttpOnly cookie instead and `token` is `null`, so
+  scripts never see it.
 - Clients send `Authorization: Bearer <token>` (apps) or the cookie (web).
-- `DELETE /v1/sessions/current` logs out → `204`.
+- Web pages at another address cannot call the API, except the web app's
+  (`WEB_URL`), whose requests carry the cookie (CORS). The cookie is
+  `SameSite=Lax`, so both must share a domain, like `app.example.com` and
+  `api.example.com`.
+- `DELETE /v1/sessions/current` logs out → `204`; `DELETE /v1/sessions` does
+  so on all devices.
 - `GET /v1/users/me` returns the logged-in user.
 
 ### User settings
@@ -220,7 +233,7 @@ The snooze lives in the core; channels only offer the action. An email
 links to `WEB_URL/notifications/{id}/snooze?token=...`, a web page that
 shows the parts (`GET` with `?token=`) and posts the choice with `token`
 instead of a session. The token is random per delivery (only its hash is
-stored) and works only for that notification. Push will offer the same as
+stored), works only for that notification and for 60 days. Push will offer the same as
 an action.
 
 ## Bikes and components
@@ -612,11 +625,37 @@ others:
   `POST` with `replace_overlapping: true` keeps the new activity and deletes
   the ones it overlaps.
 
+### What a ride did to the parts
+
+`GET /v1/activities/{id}/effects` answers `{"parts": [...]}`: the bike and
+every part mounted on it when the ride started, at any depth, also those that
+hang elsewhere today. The bike comes first and parents before their parts
+(`parent_id`, `slot`). A ride without a bike has no parts. Each part has
+
+- `counted`: the distance and moving time it counted, `null` if its type does
+  not count this type of ride (tyres on a `virtual_ride`),
+- `usage_after`: its usage up to and including the ride,
+- `rules`: its service rules that count distance or moving time, closest to
+  due first, each with its status `before` and `after` the ride (the `status`
+  of a service rule). A ride made a service due if `due` is false before and
+  true after.
+
+Everything is as of the ride: an old ride shows the cycle it was in, with the
+services and push-backs made up to its start. `reset_by` is the service that
+ended that cycle later. Days are counted up to the start of the ride in both
+states, so they differ only by the ride. Rules that count days only, rules that
+started after the ride and rules of parts that did not count it are left out.
+Intervals are today's, earlier ones are not kept. Nothing of this is stored, so
+moving a ride to another bike or correcting it needs no recalculation.
+
 ### Importing files
 
 `POST /v1/activities/import` takes `multipart/form-data` with one `files`
-part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`), up to 100 MiB per
-request. The format is detected from the content, not the name. Optional parts:
+part per file: FIT, GPX or TCX, plain or gzipped (`.fit.gz`). A request
+holds up to 100 MiB, 2000 files and 2 GiB unpacked (`413` beyond that); a file
+up to 64 MiB unpacked and 100 rides (`file_too_large`). A user's uploads are
+worked one after the other. When many users upload at once, a request waits up
+to 30 seconds for its turn, then gets `503 uploads_busy`. The format is detected from the content, not the name. Optional parts:
 `bike_id` puts every ride of the upload on that bike, `unassigned=true` leaves
 them without one; otherwise they go to the default bike.
 
@@ -657,21 +696,28 @@ account data"), imported once; the Strava API is not used. Later rides come
 from files or other services. A second export later only adds what is new.
 
 1. `POST /v1/strava-imports` with `multipart/form-data`, part `file`: the
-   export ZIP as is (up to 4 GiB by default, else `413 payload_too_large`).
-   It is spooled to the server's spool folder and read by a background job;
-   the answer is `202` with `status: processing`. One import per user is read
-   at a time: another upload meanwhile gets `409 import_running`.
+   export ZIP as is (up to 1 GiB by default, else `413 payload_too_large`).
+   The server stores it until a background job has read it;
+   the answer is `202` with `status: processing`. One import per user is
+   uploaded and read at a time: another upload meanwhile gets
+   `409 import_running`. Room is set aside when an upload
+   starts (its `Content-Length`, else the largest size allowed); without
+   enough of it, the upload gets `503 import_storage_full`: try again later.
+   `GET /v1/strava-imports` lists the user's imports that wait to be read or
+   applied, newest first, so a client can pick one up again.
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,
-   `unknown_csv_layout`, `upload_lost` (upload again), `internal` (the
+   `unknown_csv_layout`, `export_too_large` (more than 50,000 rides, 1,000
+   bikes or 20 GiB unpacked), `upload_lost` (upload again), `internal` (the
    server could not finish reading it: it crashed while reading it twice,
    or it took over 30 minutes). The
    `summary` lists the bikes of the export (`bikes.csv` plus gear seen on
    rides) with ride count, distance, first and last ride and a
    `suggested_bike_id` (same Strava gear id as before, or the same name), and
    counts rides, `already_imported`, `conflicts`, `without_gear`,
-   `not_rides`, `unreadable` (original files that could not be read).
+   `not_rides`, `unreadable` (original files that could not be read) and
+   `implausible` (rides with impossible values, left out).
    Reading the export ends with an `import_finished` notification (off by
    default), so the user may leave meanwhile.
 3. `POST /v1/strava-imports/{id}/apply` with one mapping per Strava bike that
@@ -712,7 +758,8 @@ A user links one account per provider, and an account links to one user
    state, expires_at}`. The client opens `authorize_url`; the flow is valid
    for ten minutes.
 2. The provider redirects to the server's configured redirect URI (a page
-   of the web app) with `code` and `state`. The page passes both on:
+   of the web app, `/integrations/intervals/callback`) with `code` and
+   `state`. The page passes both on:
    `PUT /v1/integrations/{provider} {"method": "oauth", "state", "code"}` →
    `200` with the connection. `state` is single use and belongs to the user
    and provider that started the flow (`422 invalid_state` otherwise); a
@@ -749,7 +796,8 @@ The mapping has the same shape as the Strava import's: `key` is the bike's
 turns `active` and a full sync from `history_from` (`null`: everything) runs
 in the background. Mapping again later, e.g. for a new bike, moves the rides
 that sit where the old mapping put them or nowhere; rides moved by hand
-stay. A ride's bike: mapped gear → that bike, no gear → `without_gear`,
+stay. A ride's bike: mapped gear → that bike (several gears
+may share one), no gear → `without_gear`,
 unmapped gear → none (the bike's `unassigned_rides` counts them). Codes:
 `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`.
 

@@ -43,7 +43,7 @@ async fn ride(db: &PgPool, bike: &str, at: &str, km: i64) {
 /// Queues the due reminders and delivers them by email, as the jobs would.
 /// Returns the number of notifications queued.
 async fn send_due(client: &Client, db: &PgPool, mailer: &Mailer, now: OffsetDateTime) -> usize {
-    let queued = api::reminders::queue_due(db, client.jobs(), now)
+    let queued = api::maintenance::reminders::queue_due(db, client.jobs(), now)
         .await
         .unwrap();
     for id in pending(db).await {
@@ -216,7 +216,7 @@ async fn delivers_each_notification_once(db: PgPool) {
     due_chain(&client, &db).await;
     let now = datetime!(2027-03-20 08:00 UTC);
     assert_eq!(
-        api::reminders::queue_due(&db, client.jobs(), now)
+        api::maintenance::reminders::queue_due(&db, client.jobs(), now)
             .await
             .unwrap(),
         1
@@ -263,11 +263,38 @@ async fn overlapping_runs_notify_once(db: PgPool) {
     due_chain(&client, &db).await;
     let now = datetime!(2027-03-20 08:00 UTC);
     let (a, b) = tokio::join!(
-        api::reminders::queue_due(&db, client.jobs(), now),
-        api::reminders::queue_due(&db, client.jobs(), now),
+        api::maintenance::reminders::queue_due(&db, client.jobs(), now),
+        api::maintenance::reminders::queue_due(&db, client.jobs(), now),
     );
     assert_eq!(a.unwrap() + b.unwrap(), 1);
     assert_eq!(pending(&db).await.len(), 1);
+}
+
+/// Users are checked in blocks; one in the second block is reached too.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn reminds_users_of_every_block(db: PgPool) {
+    sqlx::raw_sql(
+        "WITH u AS (
+             INSERT INTO app_user (email)
+             SELECT 'user' || n || '@example.com' FROM generate_series(1, 1000) n
+             RETURNING id
+         ), c AS (
+             INSERT INTO component (user_id, type, name) SELECT id, 'chain', 'Chain' FROM u
+             RETURNING id
+         )
+         INSERT INTO service_rule (component_id, kind, interval_distance, starts_at)
+         SELECT id, 'wax', 500000, '2027-03-01' FROM c",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // User ids ascend, so this one comes after the first 1000.
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    due_chain(&client, &db).await;
+    let now = datetime!(2027-03-20 08:00 UTC);
+    let queued = api::maintenance::reminders::queue_due(&db, client.jobs(), now).await;
+    assert_eq!(queued.unwrap(), 1);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -276,7 +303,7 @@ async fn jobs_send_the_email(db: PgPool) {
     client.start_jobs().await;
     due_chain(&client, &db).await;
     let before = client.sent().len();
-    api::reminders::queue_due(&db, client.jobs(), OffsetDateTime::now_utc())
+    api::maintenance::reminders::queue_due(&db, client.jobs(), OffsetDateTime::now_utc())
         .await
         .unwrap();
     // The job hands the email over before it marks the delivery done, so
@@ -325,7 +352,7 @@ async fn turning_a_kind_off_drops_queued_emails(db: PgPool) {
     let now = datetime!(2027-03-20 08:00 UTC);
 
     assert_eq!(
-        api::reminders::queue_due(&db, client.jobs(), now)
+        api::maintenance::reminders::queue_due(&db, client.jobs(), now)
             .await
             .unwrap(),
         1

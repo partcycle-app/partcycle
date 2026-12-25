@@ -6,7 +6,7 @@ CREATE TABLE catalog_build (
     id         uuid    PRIMARY KEY DEFAULT uuidv7(),
     name       text    NOT NULL CHECK (btrim(name) <> ''),
     brand      text    NOT NULL CHECK (btrim(brand) <> ''),
-    -- Mirrors BikeType (crates/api/src/bikes.rs).
+    -- Mirrors BikeType (crates/domain/src/part.rs).
     bike_type  text    NOT NULL
         CHECK (bike_type IN ('road', 'gravel', 'hardtail', 'full_suspension')),
     generic    boolean NOT NULL DEFAULT false,
