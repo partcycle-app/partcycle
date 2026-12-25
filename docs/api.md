@@ -465,32 +465,56 @@ largest share of an interval used up, `1.0` = due) and `due`.
 - `POST /v1/service-rules`, `GET`/`PATCH`/`DELETE /v1/service-rules/{id}`.
   `notify` (default `true`) sends a reminder when the rule becomes due.
 
-**Templates.** `GET /v1/service-rule-templates` (filter `component_type`)
-lists suggested rules from maker guidance, each with its `source_url`, e.g.
-`chain_wax` (every 400 km), `tire_sealant` (every 90 days),
-`pads_check` (every 500 km, our own estimate: pads wear with braking, not
-time; recorded as a `pad_check` service, with a `pad_thickness`
-measurement where the user measures) and `bike_brake_bleed` (yearly). Clients offer them when a part is added;
-nothing is created automatically. `POST /v1/service-rules` with
-`"template": "chain_wax"` takes `kind` and the intervals from it; intervals
-in the request replace all of the template's (`unknown_template`,
-`template_mismatch` for another component type). Wheels get
-`*_wheel_true` (kind `truing`: check spoke tension and true, every 3,200 km) and
-`*_wheel_hub_service` (every 10,000 km, DT Swiss for hub bearings), freehubs
-`freehub_service` (every 5,000 km, half of it, as DT Swiss halves the time
-interval). Wheels wear by riding, not standing, so these count distance
-only. Forks get `fork_lower_leg_service` (every 50 ride hours, RockShox)
-and `fork_damper_service` (every 125 hours, FOX; RockShox says 100 or 200
-by model year), rear shocks `rear_shock_air_can_service` (50 hours,
-RockShox) and `rear_shock_damper_service` (125 hours, FOX). These count
-moving time only; the makers' "or yearly" can be added as `interval_days`.
+**Interval sources.** A rule has up to three intervals to choose from, listed
+in `options`, each with its `source`:
 
-With `component_id` the list holds the templates for that component, with
-the intervals its [catalog](#catalog) entries give: the product of its
-latest service of the template's kind (the drip wax used last) wins over
-the component's own catalog entry, which wins over the template.
-`based_on` names that entry, and `source_url` is then the maker's. A rule
-created from a template uses the same intervals.
+- `manufacturer`: a maker's guidance, with `maker`, `source_url` and, where it
+  is the maker of the very product, `based_on` (a [catalog](#catalog) entry:
+  the product of the latest service of the kind, e.g. the drip wax used last,
+  wins over the component's own model, which wins over general guidance).
+- `partcycle`: our recommendation, `source_url` says what it is based on.
+- `own`: set by the user.
+
+Not every rule has all three. Exactly one is active, `interval_source`, and
+only it makes the rule due. `PATCH` with `{"interval_source": "partcycle"}`
+switches (`422 source_without_interval` if there is none); the user's own
+interval is kept to switch back to with `own`. Sending `interval_*` makes
+them the user's own; fields left out keep their active value, so to replace
+the interval send all three, `null` for those not wanted. Values together
+with another source than `own` are `422 intervals_not_own`. Changing `kind`
+alone makes the intervals the user's own too.
+
+A rule keeps the values it was given: guidance that changes later, or a new
+product, never moves it. Its `interval_*` then differ from the active
+source's option, which clients offer as an update; sending the same
+`interval_source` again takes it.
+
+**Templates.** `GET /v1/service-rule-templates` (filter `component_type`)
+lists suggested rules with their `options`. The template's own `interval_*`
+and `interval_source` are what a new rule starts with: the manufacturer's,
+unless only ours counts in the kind's main unit (hubs wear by riding, but
+makers give months).
+
+| Template | Manufacturer | PartCycle |
+| --- | --- | --- |
+| `chain_wax` | 400 km (Silca) | |
+| `tire_sealant` | 90 days (Stan's) | |
+| `bike_brake_bleed` | 365 days (SRAM) | |
+| `pads_check` | | 500 km: pads wear with braking, not time |
+| `*_wheel_true` (check spoke tension and true) | 3,200 km (Halo) | |
+| `*_wheel_hub_service` | 365 days (DT Swiss) | 10,000 km |
+| `freehub_service` | 180 days (DT Swiss) | 5,000 km, half the hub's like the maker's time |
+| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox) | |
+| `fork_damper_service`, `rear_shock_damper_service` | 125 ride hours (FOX; RockShox says 100 or 200 by model year) | |
+
+The makers' "or yearly" for suspension can be added as `interval_days`.
+Clients offer templates when a part is added; nothing is created
+automatically. `POST /v1/service-rules` with `"template": "chain_wax"` takes
+`kind` and the intervals from it; `interval_source` picks another option, and
+intervals in the request replace the template's as the user's own
+(`unknown_template`, `template_mismatch` for another component type). With
+`component_id` the list holds the templates for that component, with the
+intervals its catalog entries give.
 
 **Checked, still fine (deferrals).** When the user inspects a part and it
 is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's

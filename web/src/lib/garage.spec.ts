@@ -50,6 +50,8 @@ function rule(
 		id,
 		component_id: componentId,
 		kind,
+		interval_source: 'own',
+		options: [],
 		interval_distance: remainingKm === null ? null : 400_000,
 		notify: true,
 		deferral: 'allowed',

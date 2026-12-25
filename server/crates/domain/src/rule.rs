@@ -1,7 +1,7 @@
 //! Service rules: when recurring maintenance is due, and whether its due
 //! point may be pushed back.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -129,6 +129,36 @@ impl Interval {
     pub const ALL: [Self; 3] = [Self::Distance, Self::MovingTime, Self::Days];
 }
 
+/// Where a rule's interval comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum IntervalSource {
+    /// A maker's guidance, for this product or in general.
+    Manufacturer,
+    /// Our recommendation.
+    Partcycle,
+    /// Set by the user.
+    Own,
+}
+
+impl IntervalSource {
+    /// What a new rule of `kind` starts with, given what each source
+    /// offers: the manufacturer's interval, unless only ours counts in the
+    /// kind's main unit (hubs wear by riding, but makers give months).
+    pub fn default_for(
+        kind: ServiceKind,
+        offered: impl Fn(Self) -> Option<Intervals>,
+    ) -> Option<Self> {
+        let main = kind.push_back_units().first().copied();
+        let sources = [Self::Manufacturer, Self::Partcycle];
+        sources
+            .into_iter()
+            .find(|&s| offered(s).is_some_and(|i| i.push_back_unit(kind) == main))
+            .or_else(|| sources.into_iter().find(|&s| offered(s).is_some()))
+    }
+}
+
 /// Intervals of a rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Intervals {
@@ -138,6 +168,16 @@ pub struct Intervals {
 }
 
 impl Intervals {
+    pub const NONE: Self = Self {
+        distance: None,
+        moving_time: None,
+        days: None,
+    };
+
+    pub fn is_empty(self) -> bool {
+        self == Self::NONE
+    }
+
     /// The interval in `unit`, if the rule has one.
     pub fn get(self, unit: Interval) -> Option<i64> {
         match unit {
@@ -168,7 +208,7 @@ impl Intervals {
     }
 
     fn validate(self) -> Result<Self, Violation> {
-        if self.distance.is_none() && self.moving_time.is_none() && self.days.is_none() {
+        if self.is_empty() {
             return Err(Violation::NoInterval);
         }
         let ok = self
@@ -390,6 +430,34 @@ mod tests {
             DeferralPolicy::of(ComponentType::Cassette, ServiceKind::Replace),
             (DeferralPolicy::Allowed, None)
         );
+    }
+
+    #[test]
+    fn manufacturer_first_unless_only_ours_counts_in_the_main_unit() {
+        let km = Intervals {
+            distance: Some(10_000_000),
+            ..Intervals::NONE
+        };
+        let days = Intervals {
+            days: Some(365),
+            ..Intervals::NONE
+        };
+        let pick = |kind, maker: Option<Intervals>, ours: Option<Intervals>| {
+            IntervalSource::default_for(kind, |s| match s {
+                IntervalSource::Manufacturer => maker,
+                IntervalSource::Partcycle => ours,
+                IntervalSource::Own => None,
+            })
+        };
+        let (maker, ours) = (IntervalSource::Manufacturer, IntervalSource::Partcycle);
+        assert_eq!(pick(ServiceKind::Wax, Some(km), Some(km)), Some(maker));
+        assert_eq!(pick(ServiceKind::PadCheck, None, Some(km)), Some(ours));
+        assert_eq!(
+            pick(ServiceKind::HubService, Some(days), Some(km)),
+            Some(ours)
+        );
+        assert_eq!(pick(ServiceKind::HubService, Some(days), None), Some(maker));
+        assert_eq!(pick(ServiceKind::Replace, None, None), None);
     }
 
     #[test]

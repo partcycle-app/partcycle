@@ -127,8 +127,9 @@ describe('remindersFor', () => {
 			key: 'fork_lower_leg_service',
 			component_type: 'fork',
 			kind: 'lower_leg_service',
+			interval_source: 'manufacturer',
 			interval_moving_time: 180_000,
-			source_url: ''
+			options: []
 		}
 	];
 

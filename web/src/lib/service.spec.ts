@@ -24,6 +24,8 @@ function rule(patch: Partial<ServiceRule>, status: Partial<RuleStatus> = {}): Se
 		id: 'r',
 		component_id: 'c',
 		kind: 'wax',
+		interval_source: 'own',
+		options: [],
 		notify: true,
 		deferral: 'allowed',
 		push_back_unit: 'distance',

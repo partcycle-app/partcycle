@@ -112,9 +112,9 @@ pub struct CatalogItem {
     /// Interface standards: the part's own (`slot` is `null`) and those it
     /// offers to parts mounted in its slots. Several of one kind mean "any of".
     pub interfaces: Vec<Interface>,
-    /// Default service intervals from the maker. They replace the template's
-    /// when a rule is created from it for a component of this model, or for
-    /// one last serviced with this product.
+    /// The maker's service intervals. In rules and templates they take the
+    /// place of the general manufacturer's guidance for a component of this
+    /// model, or for one last serviced with this product.
     pub service_intervals: Vec<ServiceInterval>,
 }
 

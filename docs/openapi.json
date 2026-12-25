@@ -3895,7 +3895,7 @@
           "service-rules"
         ],
         "summary": "Create a service rule.",
-        "description": "At least one interval is needed; the rule is due at whichever is reached\nfirst. One rule per component and kind. With `template`, intervals sent\nin the request replace all of the template's.",
+        "description": "At least one interval is needed; the rule is due at whichever is reached\nfirst. One rule per component and kind. With `template`, intervals sent\nin the request replace all of the template's and are the user's own\n(`interval_source` `own`).",
         "operationId": "create_rule",
         "requestBody": {
           "content": {
@@ -3939,7 +3939,7 @@
             }
           },
           "422": {
-            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)",
+            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `source_without_interval` (the source has none for this kind and part), `intervals_not_own` (intervals sent with another source than `own`), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4147,7 +4147,7 @@
             }
           },
           "422": {
-            "description": "`kind_not_allowed`, `no_interval`, `invalid_interval` or `unit_interval_missing`",
+            "description": "`kind_not_allowed`, `no_interval`, `invalid_interval`, `unit_interval_missing`, `source_without_interval` or `intervals_not_own`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6551,7 +6551,7 @@
             "items": {
               "$ref": "#/components/schemas/ServiceInterval"
             },
-            "description": "Default service intervals from the maker. They replace the template's\nwhen a rule is created from it for a component of this model, or for\none last serviced with this product."
+            "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
           }
         }
       },
@@ -7348,6 +7348,17 @@
             ],
             "format": "int32",
             "minimum": 1
+          },
+          "interval_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IntervalSource",
+                "description": "Take the intervals of `manufacturer` or `partcycle` instead of\nsending any. Default with a template: the one it suggests."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notify": {
             "type": [
@@ -8304,6 +8315,73 @@
           "distance",
           "moving_time",
           "days"
+        ]
+      },
+      "IntervalOption": {
+        "type": "object",
+        "description": "An interval a rule can use.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/IntervalSource"
+          },
+          "maker": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose guidance it is, only with source `manufacturer`.",
+            "example": "Silca"
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres."
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds."
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The maker's guidance, or what our recommendation is based on; `null`\nfor the user's own."
+          },
+          "based_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The catalog entry the maker's interval belongs to: the product of the\ncomponent's latest service of this kind (e.g. the drip wax used) or\nelse its own model. `null` for general guidance."
+          }
+        }
+      },
+      "IntervalSource": {
+        "type": "string",
+        "description": "Where a rule's interval comes from.",
+        "enum": [
+          "manufacturer",
+          "partcycle",
+          "own"
         ]
       },
       "KindChannels": {
@@ -9504,7 +9582,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ServiceInterval"
                   },
-                  "description": "Default service intervals from the maker. They replace the template's\nwhen a rule is created from it for a component of this model, or for\none last serviced with this product."
+                  "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
                 }
               }
             }
@@ -10153,12 +10231,13 @@
             "type": "array",
             "items": {
               "type": "object",
-              "description": "A suggested rule for a component type, from maker guidance.",
+              "description": "A suggested rule for a component type. Its intervals are those a new rule\nstarts with, one of `options`.",
               "required": [
                 "key",
                 "component_type",
                 "kind",
-                "source_url"
+                "interval_source",
+                "options"
               ],
               "properties": {
                 "key": {
@@ -10171,6 +10250,10 @@
                 },
                 "kind": {
                   "$ref": "#/components/schemas/ServiceKind"
+                },
+                "interval_source": {
+                  "$ref": "#/components/schemas/IntervalSource",
+                  "description": "Where the intervals below come from."
                 },
                 "interval_distance": {
                   "type": [
@@ -10196,8 +10279,11 @@
                   "format": "int32"
                 },
                 "source_url": {
-                  "type": "string",
-                  "description": "Where the interval comes from, e.g. the maker's service guide."
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The maker's guidance, or what our recommendation is based on."
                 },
                 "based_on": {
                   "type": [
@@ -10205,7 +10291,14 @@
                     "null"
                   ],
                   "format": "uuid",
-                  "description": "The catalog entry whose maker intervals replace the template's for\nthis component: the product of its latest service of this kind\n(e.g. the drip wax used) or else the component's own model. Only\nwith `component_id`."
+                  "description": "The catalog entry the intervals belong to, only with `component_id`\n(see `based_on` of the options)."
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IntervalOption"
+                  },
+                  "description": "All intervals on offer, manufacturer first."
                 }
               }
             }
@@ -10305,6 +10398,8 @@
                 "id",
                 "component_id",
                 "kind",
+                "interval_source",
+                "options",
                 "notify",
                 "starts_at",
                 "created_at",
@@ -10325,6 +10420,10 @@
                 "kind": {
                   "$ref": "#/components/schemas/ServiceKind",
                   "description": "The service kind that resets it."
+                },
+                "interval_source": {
+                  "$ref": "#/components/schemas/IntervalSource",
+                  "description": "Where the active intervals below come from."
                 },
                 "interval_distance": {
                   "type": [
@@ -10349,6 +10448,13 @@
                     "null"
                   ],
                   "format": "int32"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IntervalOption"
+                  },
+                  "description": "The intervals the rule can use: the manufacturer's, PartCycle's and\nthe user's own, where there are any. Those of the first two are as of\nnow. The rule keeps the values it was given: where they differ from\nits source's option, there is newer guidance to offer."
                 },
                 "notify": {
                   "type": "boolean",
@@ -10845,12 +10951,13 @@
       },
       "RuleTemplate": {
         "type": "object",
-        "description": "A suggested rule for a component type, from maker guidance.",
+        "description": "A suggested rule for a component type. Its intervals are those a new rule\nstarts with, one of `options`.",
         "required": [
           "key",
           "component_type",
           "kind",
-          "source_url"
+          "interval_source",
+          "options"
         ],
         "properties": {
           "key": {
@@ -10863,6 +10970,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/ServiceKind"
+          },
+          "interval_source": {
+            "$ref": "#/components/schemas/IntervalSource",
+            "description": "Where the intervals below come from."
           },
           "interval_distance": {
             "type": [
@@ -10888,8 +10999,11 @@
             "format": "int32"
           },
           "source_url": {
-            "type": "string",
-            "description": "Where the interval comes from, e.g. the maker's service guide."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The maker's guidance, or what our recommendation is based on."
           },
           "based_on": {
             "type": [
@@ -10897,7 +11011,14 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The catalog entry whose maker intervals replace the template's for\nthis component: the product of its latest service of this kind\n(e.g. the drip wax used) or else the component's own model. Only\nwith `component_id`."
+            "description": "The catalog entry the intervals belong to, only with `component_id`\n(see `based_on` of the options)."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntervalOption"
+            },
+            "description": "All intervals on offer, manufacturer first."
           }
         }
       },
@@ -11068,6 +11189,8 @@
           "id",
           "component_id",
           "kind",
+          "interval_source",
+          "options",
           "notify",
           "starts_at",
           "created_at",
@@ -11088,6 +11211,10 @@
           "kind": {
             "$ref": "#/components/schemas/ServiceKind",
             "description": "The service kind that resets it."
+          },
+          "interval_source": {
+            "$ref": "#/components/schemas/IntervalSource",
+            "description": "Where the active intervals below come from."
           },
           "interval_distance": {
             "type": [
@@ -11112,6 +11239,13 @@
               "null"
             ],
             "format": "int32"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntervalOption"
+            },
+            "description": "The intervals the rule can use: the manufacturer's, PartCycle's and\nthe user's own, where there are any. Those of the first two are as of\nnow. The rule keeps the values it was given: where they differ from\nits source's option, there is newer guidance to offer."
           },
           "notify": {
             "type": "boolean",
@@ -11979,13 +12113,24 @@
               }
             ]
           },
+          "interval_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IntervalSource",
+                "description": "Switch to the intervals this source offers now (see `options`). The\nuser's own are kept to switch back to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "interval_distance": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "`null` removes the interval; at least one must remain."
+            "description": "Changing an interval makes the rule's intervals the user's own.\n`null` removes the interval; at least one must remain."
           },
           "interval_moving_time": {
             "type": [

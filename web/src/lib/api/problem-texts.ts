@@ -19,11 +19,13 @@ const byCode: Record<string, string> = {
 
 	// Services, measurements and reminders.
 	deferral_limit: 'This cannot wait any longer. Log the service instead.',
+	intervals_not_own: 'Only your own interval can be changed.',
 	invalid_value: 'That value cannot be right. Check the number.',
 	kind_not_allowed: 'This service does not fit the part.',
 	measure_instead: 'This depends on the wear. Measure the part instead.',
 	rule_exists: 'The part has this reminder already.',
 	rule_not_started: 'This reminder has not started yet.',
+	source_without_interval: 'There is no interval from this source any more. Reload the page.',
 	already_resurfaced: 'This reminder is back already.',
 
 	// Rides and imports.

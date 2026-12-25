@@ -19,6 +19,8 @@ function rule(patch: Partial<ServiceRule>): ServiceRule {
 		id: 'r',
 		component_id: 'c',
 		kind: 'wax',
+		interval_source: 'own',
+		options: [],
 		notify: true,
 		deferral: 'allowed',
 		push_back_unit: 'distance',
