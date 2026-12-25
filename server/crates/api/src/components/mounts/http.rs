@@ -40,6 +40,11 @@ struct CreateMount {
     /// Omit for a mount that is still in place.
     #[serde(default)]
     unmounted_at: Option<Timestamp>,
+    /// The part was on the bike before the one it hangs on, e.g. a front wheel
+    /// that got a new fork: rides from `mounted_at` until that one was first
+    /// mounted count for it, too.
+    #[serde(default)]
+    before_parent: bool,
 }
 
 const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)";
@@ -71,6 +76,7 @@ async fn create_mount(
         slot: req.slot,
         from: req.mounted_at.0,
         until: req.unmounted_at.map(|t| t.0),
+        before_parent: req.before_parent,
     };
     let mount = store::insert(&mut tx, auth.user_id, plan)
         .await
@@ -115,6 +121,10 @@ struct UpdateMount {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Timestamp>)]
     unmounted_at: Option<Option<Timestamp>>,
+    /// The part was on the bike before the one it hangs on, e.g. a front wheel
+    /// that got a new fork: rides from `mounted_at` until that one was first
+    /// mounted count for it, too.
+    before_parent: Option<bool>,
     /// For a corrected `mounted_at`: the part this one replaced (same place,
     /// off at the moment this one went on) also comes off at the new time.
     #[serde(default)]
@@ -154,6 +164,7 @@ async fn update_mount(
         slot: req.slot.unwrap_or(stored.slot),
         from: req.mounted_at.unwrap_or(stored.mounted_at).0,
         until: req.unmounted_at.unwrap_or(stored.unmounted_at).map(|t| t.0),
+        before_parent: req.before_parent.unwrap_or(stored.before_parent),
     };
     let mount = if req.move_replaced {
         store::update_with_replaced(&mut tx, auth.user_id, id, &plan, stored.mounted_at.0).await?

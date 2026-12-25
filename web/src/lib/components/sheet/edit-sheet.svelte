@@ -62,6 +62,14 @@
 	const later = $derived(
 		edit.parent !== null && toDayInput(new Date(edit.parent.at)) > day ? edit.parent : null
 	);
+	/** What was picked for a part older than that one, `null` until then. */
+	let picked = $state<boolean | null>(null);
+	/** Whether it was on the bike before: usually why an earlier day is entered. */
+	const beforeParent = $derived(
+		later === null || bikeName === null
+			? (subject.mount?.before_parent ?? false)
+			: (picked ?? (subject.mount?.before_parent === true || day !== before.day))
+	);
 
 	// When each reminder's service was last done. `replace` has none: the
 	// mounting day says it.
@@ -161,10 +169,21 @@
 		saving = true;
 		try {
 			// First, as only this can be refused for what else hung there.
-			if (subject.mount !== null && day !== before.day) {
+			if (
+				subject.mount !== null &&
+				(day !== before.day || beforeParent !== subject.mount.before_parent)
+			) {
 				const moved = await api.PATCH('/v1/mounts/{id}', {
 					params: { path: { id: subject.mount.id } },
-					body: { mounted_at: startOfDay(day).toISOString(), move_replaced: true, move_parts: true }
+					body:
+						day === before.day
+							? { before_parent: beforeParent }
+							: {
+									mounted_at: startOfDay(day).toISOString(),
+									before_parent: beforeParent,
+									move_replaced: true,
+									move_parts: true
+								}
 				});
 				if (moved.data === undefined) {
 					const problem = problemOf(moved);
@@ -271,15 +290,27 @@
 				/>
 				<span class="-ml-2 text-muted-foreground">{unit}</span>
 			</label>
+			{#if later !== null && bikeName !== null}
+				<label class={[row, 'cursor-pointer']}>
+					<span class="flex-1 font-medium">On {bikeName} before the {later.name}</span>
+					<input
+						type="checkbox"
+						checked={beforeParent}
+						onchange={(event) => (picked = event.currentTarget.checked)}
+						aria-describedby={`${uid}-hint`}
+						class="size-5.5 flex-none accent-foreground"
+					/>
+				</label>
+			{/if}
 		</div>
 		{@render problem('day')}
 		{@render problem('ridden')}
 		<p id={`${uid}-hint`} class="px-4 text-small text-muted-foreground">
 			{#if subject.mount === null}
 				What it had ridden before its first ride here. It is added to the rides.
-			{:else if later !== null}
-				The {later.name} it is on was mounted {formatShortDate(new Date(later.at), now)}. For rides
-				before that, change the day there, or add them as ridden before.
+			{:else if later !== null && !beforeParent}
+				Only rides since the {later.name} was mounted, {formatShortDate(new Date(later.at), now)},
+				count, plus what it had ridden before.
 			{:else}
 				Rides{bikeName === null ? '' : ` on ${bikeName}`} from that day on count, plus what it had ridden
 				before.

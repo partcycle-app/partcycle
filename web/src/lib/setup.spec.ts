@@ -7,7 +7,6 @@ import {
 	isAdded,
 	keepRules,
 	lastServiceProblem,
-	laterParent,
 	mountedDay,
 	parseDistance,
 	setupParts,
@@ -160,10 +159,7 @@ describe('when parts were mounted', () => {
 		});
 		expect(mountedDay(find(parts, 'chain'), parts)).toBe('');
 		expect(mountedDay(find(parts, 'rear_wheel/tire'), parts)).toBe('2026-06-01');
-		expect(laterParent(find(parts, 'rear_wheel/tire'), parts)).toBeNull();
 		expect(mountedDay(find(parts, 'rear_wheel/cassette'), parts)).toBe('2025-01-10');
-		expect(laterParent(find(parts, 'rear_wheel/cassette'), parts)?.path).toBe('rear_wheel');
-		expect(laterParent(find(parts, 'rear_wheel/rotor'), parts)).toBeNull();
 	});
 
 	it('sends only parts that differ and are added', () => {

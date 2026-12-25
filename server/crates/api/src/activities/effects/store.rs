@@ -31,7 +31,8 @@ pub struct PartEffect {
     pub id: Uuid,
     pub r#type: ComponentType,
     pub name: String,
-    /// What it was mounted on; `null` for the bike.
+    /// What it was mounted on, for a part older than the one it hangs on
+    /// the next one up that was there; `null` for the bike.
     pub parent_id: Option<Uuid>,
     /// The slot it was in; `null` for the bike.
     pub slot: Option<String>,
@@ -88,6 +89,10 @@ struct PartRow {
 
 /// The bike and everything mounted on it at `at`. The depth limit only
 /// guards against corrupt data, mounting rejects cycles.
+///
+/// Parts that came to the bike before the one they hang on (`before_parent`,
+/// see [`usage`]) are found through that one, though it was not `there` yet.
+/// Their parent is then the next part up that was.
 async fn parts_at(
     db: &mut PgConnection,
     bike_id: Uuid,
@@ -95,21 +100,30 @@ async fn parts_at(
     activity: &Activity,
 ) -> sqlx::Result<Vec<PartRow>> {
     sqlx::query_as(
-        "WITH RECURSIVE tree (id, parent_id, slot, depth) AS (
-             SELECT $1::uuid, NULL::uuid, NULL::text, 0
+        "WITH RECURSIVE tree (id, mounted_on, parent_id, slot, there, depth) AS (
+             SELECT $1::uuid, NULL::uuid, NULL::uuid, NULL::text, true, 0
            UNION ALL
-             SELECT m.child_id, m.parent_id, m.slot, tree.depth + 1
+             SELECT m.child_id, m.parent_id,
+                    CASE WHEN tree.there THEN tree.id ELSE tree.parent_id END,
+                    m.slot,
+                    m.mounted_at <= $2 AND (tree.there OR m.before_parent),
+                    tree.depth + 1
              FROM tree
              JOIN mount m ON m.parent_id = tree.id
-             WHERE tstzrange(m.mounted_at, m.unmounted_at) @> $2 AND tree.depth < 16
+             WHERE tree.depth < 16
+               AND (m.unmounted_at IS NULL OR m.unmounted_at > $2)
+               AND (m.mounted_at <= $2 OR NOT EXISTS (
+                   SELECT 1 FROM mount e
+                   WHERE e.child_id = m.child_id AND e.mounted_at < m.mounted_at))
          )
          SELECT c.id, c.type, c.name, tree.parent_id, tree.slot,
                 $3 = ANY (t.counted_activity_types) AS counts
          FROM tree
          JOIN component c ON c.id = tree.id
          JOIN component_type t ON t.key = c.type
-         LEFT JOIN component p ON p.id = tree.parent_id
+         LEFT JOIN component p ON p.id = tree.mounted_on
          LEFT JOIN slot s ON s.parent_type = p.type AND s.key = tree.slot
+         WHERE tree.there
          ORDER BY tree.depth, s.position, c.id",
     )
     .bind(bike_id)

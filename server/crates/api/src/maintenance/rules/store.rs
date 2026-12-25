@@ -18,7 +18,10 @@ use super::{
     options::{self, IntervalOption, Offered},
     templates,
 };
-use crate::{components::store::part_kind, error::ApiError};
+use crate::{
+    components::{store::part_kind, usage::STEP_UP_SQL},
+    error::ApiError,
+};
 
 /// A recurring maintenance task with its current state.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -199,7 +202,7 @@ pub(super) const CYCLE_SQL: &str = r"
 ";
 
 /// Rules with their usage and deferrals since `counted_from`, in one query.
-/// The path walk is the one of [`crate::components::usage`], starting at
+/// The path walk is the one of [`crate::components::usage`] (`{step_up}`), starting at
 /// `counted_from` instead of the beginning of time. Usage is summed up once
 /// for all rules, not per rule: that would read the whole `path` for each.
 /// `{cycle}` is [`CYCLE_SQL`]; `{filter}` is a condition on `r` (service_rule)
@@ -236,15 +239,12 @@ WITH RECURSIVE base AS (
     ) df
     WHERE {filter}
 ),
-path (rule_id, ancestor_id, valid) AS (
+path (rule_id, ancestor_id, valid, before_parent) AS (
     SELECT b.id, b.component_id,
-           tstzrange(CASE WHEN NOT b.whole_life THEN b.counted_from END, NULL)
+           tstzrange(CASE WHEN NOT b.whole_life THEN b.counted_from END, NULL), false
     FROM base b
   UNION ALL
-    SELECT p.rule_id, m.parent_id, p.valid * tstzrange(m.mounted_at, m.unmounted_at)
-    FROM path p
-    JOIN mount m ON m.child_id = p.ancestor_id
-    WHERE p.valid && tstzrange(m.mounted_at, m.unmounted_at)
+    {step_up}
 ) CYCLE ancestor_id SET is_cycle USING visited
 SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_source,
        b.interval_distance, b.interval_moving_time, b.interval_days,
@@ -295,6 +295,7 @@ pub(crate) async fn load(db: &mut PgConnection, filter: Filter<'_>) -> sqlx::Res
     };
     let sql = RULES_SQL
         .replace("{cycle}", CYCLE_SQL)
+        .replace("{step_up}", &STEP_UP_SQL.replace("{key}", "rule_id"))
         .replace("{filter}", condition);
     let query = sqlx::query_as(AssertSqlSafe(sql));
     let query = match filter {

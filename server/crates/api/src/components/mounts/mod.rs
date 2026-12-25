@@ -18,4 +18,4 @@ mod http;
 pub mod store;
 
 pub use http::router;
-pub(crate) use store::{close_all, mount};
+pub(crate) use store::{Planned, close_all, insert, mount};

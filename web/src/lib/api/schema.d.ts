@@ -1859,6 +1859,12 @@ export interface components {
 			slot: string;
 			mounted_at: components['schemas']['Timestamp'];
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description The part was on the bike before the one it hangs on, e.g. a front wheel
+			 *     that got a new fork: rides from `mounted_at` until that one was first
+			 *     mounted count for it, too.
+			 */
+			before_parent?: boolean;
 		};
 		CreateRule: {
 			/**
@@ -1930,6 +1936,12 @@ export interface components {
 			/** @example bearing_left */
 			slot: string;
 			mounted_at: components['schemas']['Timestamp'];
+			/**
+			 * @description The part was on the bike before the one it hangs on, e.g. a front wheel
+			 *     that got a new fork: rides from `mounted_at` until that one was first
+			 *     mounted count for it, too.
+			 */
+			before_parent: boolean;
 		};
 		/**
 		 * Format: date
@@ -2530,6 +2542,12 @@ export interface components {
 			slot: string;
 			mounted_at: components['schemas']['Timestamp'];
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description The part was on the bike before the one it hangs on, e.g. a front wheel
+			 *     that got a new fork: rides from `mounted_at` until that one was first
+			 *     mounted count for it, too.
+			 */
+			before_parent: boolean;
 		};
 		MountComponent: {
 			/**
@@ -3027,6 +3045,12 @@ export interface components {
 				slot: string;
 				mounted_at: components['schemas']['Timestamp'];
 				unmounted_at?: components['schemas']['Timestamp'] | null;
+				/**
+				 * @description The part was on the bike before the one it hangs on, e.g. a front wheel
+				 *     that got a new fork: rides from `mounted_at` until that one was first
+				 *     mounted count for it, too.
+				 */
+				before_parent: boolean;
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -3165,7 +3189,8 @@ export interface components {
 			name: string;
 			/**
 			 * Format: uuid
-			 * @description What it was mounted on; `null` for the bike.
+			 * @description What it was mounted on, for a part older than the one it hangs on
+			 *     the next one up that was there; `null` for the bike.
 			 */
 			parent_id?: string | null;
 			/** @description The slot it was in; `null` for the bike. */
@@ -3868,6 +3893,12 @@ export interface components {
 			slot?: string | null;
 			mounted_at?: components['schemas']['Timestamp'] | null;
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description The part was on the bike before the one it hangs on, e.g. a front wheel
+			 *     that got a new fork: rides from `mounted_at` until that one was first
+			 *     mounted count for it, too.
+			 */
+			before_parent?: boolean | null;
 			/**
 			 * @description For a corrected `mounted_at`: the part this one replaced (same place,
 			 *     off at the moment this one went on) also comes off at the new time.

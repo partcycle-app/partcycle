@@ -55,7 +55,8 @@ pub struct PartStart {
     pub path: String,
     /// When it was mounted. Absent: like the part it hangs on, else like
     /// the other parts. Rides before that don't count for it, nor what the
-    /// bike had ridden before its first ride here.
+    /// bike had ridden before its first ride here. Those after it do, also
+    /// where the part it hangs on is newer.
     #[serde(default)]
     pub mounted_at: Option<Timestamp>,
     /// Metres it had ridden before, on top of the rides that count. Absent:
@@ -334,13 +335,17 @@ async fn mount_all(
         .bind(initial.moving_time)
         .fetch_one(&mut *db)
         .await?;
-        mounts::mount(
+        mounts::insert(
             &mut *db,
             user_id,
-            id,
-            parent,
-            part.slot().to_owned(),
-            begins.mounted_at,
+            mounts::Planned {
+                child: id,
+                parent,
+                slot: part.slot().to_owned(),
+                from: begins.mounted_at,
+                until: None,
+                before_parent: parent != bike_id,
+            },
         )
         .await?;
         ids.insert(part.path.clone(), id);

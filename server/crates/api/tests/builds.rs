@@ -503,8 +503,8 @@ async fn parts_can_be_older_or_newer_than_the_others(db: PgPool) {
     assert_eq!(parts["rear_wheel/tire"]["mount"]["mounted_at"], june);
     assert_eq!(distance("rear_wheel/tire"), 30_000);
     assert_eq!(distance("rear_wheel/bearing_left"), 30_000);
-    // On the wheel before the wheel was on the bike.
-    assert_eq!(distance("rear_wheel/cassette"), 70_000);
+    // On the bike before the wheel was: both rides count.
+    assert_eq!(distance("rear_wheel/cassette"), 100_000);
     assert_eq!(parts["rear_wheel/cassette"]["initial_moving_time"], 5000);
 
     // Never serviced, so each reminder counts all its part has ridden.
@@ -593,4 +593,93 @@ async fn rules_of_an_older_part_among_new_ones(db: PgPool) {
             "{rule}"
         );
     }
+}
+
+/// The fork is new, the front wheel in it is not: the wheel counts from its
+/// own day on, everywhere the rides of a part are looked at.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    let id = imported_bike(&client).await;
+    let reply = client
+        .post(
+            &format!("/v1/bikes/{id}/build"),
+            json!({ "id": gravel["id"], "since": "first_ride", "starts": [
+                { "path": "fork", "mounted_at": "2026-06-01T00:00:00Z" },
+                { "path": "fork/front_wheel", "mounted_at": "2025-01-01T00:00:00Z" },
+                { "path": "fork/front_wheel/rotor", "mounted_at": "2026-06-01T00:00:00Z" },
+            ] }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    let mut parts = HashMap::new();
+    tree(&reply.body["components"], "", &mut parts);
+    let distance = |path: &str| parts[path]["usage"]["distance"].as_i64().unwrap();
+    assert_eq!(distance("fork"), 30_000);
+    assert_eq!(distance("fork/front_wheel"), 60_000);
+    // It came with the wheel, a level further down.
+    assert_eq!(distance("fork/front_wheel/tire"), 60_000);
+    assert_eq!(distance("fork/front_wheel/rotor"), 30_000);
+
+    // The reminders count the same.
+    let of: HashMap<&str, &Value> = parts
+        .values()
+        .map(|part| (part["id"].as_str().unwrap(), part))
+        .collect();
+    let rules = client.get("/v1/service-rules").await.body;
+    for rule in items(&rules) {
+        if let Some(part) = of.get(rule["component_id"].as_str().unwrap()) {
+            assert_eq!(rule["status"]["distance"], part["usage"]["distance"]);
+        }
+    }
+
+    // The first ride names the wheel and its tyre, not the fork and the rotor.
+    let rides = client.get("/v1/activities").await.body;
+    let first = items(&rides).last().unwrap()["id"].as_str().unwrap();
+    let effects = client
+        .get(&format!("/v1/activities/{first}/effects"))
+        .await
+        .body;
+    let effect = |path: &str| {
+        effects["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == parts[path]["id"])
+    };
+    assert!(effect("fork").is_none());
+    assert!(effect("fork/front_wheel/rotor").is_none());
+    let wheel = effect("fork/front_wheel").unwrap();
+    assert_eq!(wheel["parent_id"], id.as_str());
+    assert_eq!(wheel["usage_after"]["distance"], 30_000);
+    let tire = effect("fork/front_wheel/tire").unwrap();
+    assert_eq!(tire["parent_id"], wheel["id"]);
+
+    // The log knows the bike it was on.
+    let log = client
+        .get(&format!("/v1/bikes/{id}/log?limit=200"))
+        .await
+        .body;
+    let mounted = items(&log)
+        .iter()
+        .find(|e| e["component"]["id"] == wheel["id"])
+        .unwrap();
+    assert_eq!(mounted["bike"]["id"], id.as_str());
+
+    // Without `before_parent` it was on a fork in stock until June.
+    let mount = parts["fork/front_wheel"]["mount"]["id"].as_str().unwrap();
+    assert_eq!(parts["fork/front_wheel"]["mount"]["before_parent"], true);
+    let reply = client
+        .patch(
+            &format!("/v1/mounts/{mount}"),
+            json!({ "before_parent": false }),
+        )
+        .await;
+    assert_eq!(reply.body["before_parent"], false);
+    let wheel = client
+        .get(&format!("/v1/components/{}", wheel["id"].as_str().unwrap()))
+        .await
+        .body;
+    assert_eq!(wheel["usage"]["distance"], 30_000);
 }

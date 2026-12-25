@@ -328,6 +328,13 @@ retired in that swap), so the two neither overlap nor leave a gap. With
 depth, move to the new time too, as the tyre came with the wheel. A part that
 was elsewhere in between, or whose place was taken, keeps its time.
 
+A part can be older than the one it hangs on: the front wheel stays when the
+fork is renewed, and nobody has to enter the old fork. With
+`before_parent: true` on its mount, the rides of the bike from its own
+`mounted_at` on count for it, although its parent was first mounted later.
+Without it, it counts as mounted on a part that was still in stock, e.g. a
+tyre on a spare wheel.
+
 Every mount names a slot of the parent. Slots are defined per parent type
 (table `slot`, listed by `GET /v1/component-types`): a bike has
 `rear_wheel`, `chain`, `bottom_bracket`, `headset`, `pads_front`, `pads_rear`,
@@ -408,7 +415,8 @@ services point to (`catalog_item_id`, `product_id`).
   `initial_moving_time`) counts for its parts too.
   Parts that are older or newer than the others go into `starts`, a list of
   `{path, mounted_at, initial_distance, initial_moving_time}`: a part counts
-  the rides from its own `mounted_at` on, plus what it had ridden before.
+  the rides from its own `mounted_at` on, plus what it had ridden before,
+  also if the part it hangs on is newer (`before_parent`, see Mounts).
   Parts mounted on it start with it unless they are listed themselves.
 - `POST /v1/bikes/{id}/build {id, omit, include, rules, starts, since}` does the same
   for a bike that has no parts, e.g. one from an import, and sets its

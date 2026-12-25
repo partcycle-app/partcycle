@@ -70,7 +70,7 @@ export interface PartEdit {
 	initial: { distance: number; movingTime: number };
 	/** Models to suggest. */
 	catalog: CatalogItem[];
-	/** Of the parts it hangs on, the one mounted last: rides before that don't count. */
+	/** Of the parts it hangs on, the one mounted last, see `before_parent` of a mount. */
 	parent: { name: string; at: string } | null;
 	/** Parts on it went on together with it: a new day counts for them too. */
 	carries: boolean;

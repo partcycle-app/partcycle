@@ -27,6 +27,10 @@ pub struct CurrentMount {
     #[schema(example = "bearing_left")]
     pub slot: String,
     pub mounted_at: Timestamp,
+    /// The part was on the bike before the one it hangs on, e.g. a front wheel
+    /// that got a new fork: rides from `mounted_at` until that one was first
+    /// mounted count for it, too.
+    pub before_parent: bool,
 }
 
 /// A component with its current mount and usage.
@@ -71,7 +75,8 @@ pub(crate) const COMPONENT_COLUMNS: &str = "c.id, c.type, c.name, c.brand, c.mod
      c.catalog_item_id, c.subtype, c.purchased_at, c.price::text AS price, c.initial_distance, \
      c.initial_moving_time, c.retired_at, c.notes, c.created_at, \
      m.id AS mount_id, m.parent_id AS mount_parent_id, m.slot AS mount_slot, \
-     m.mounted_at AS mount_mounted_at";
+     m.mounted_at AS mount_mounted_at, \
+     COALESCE(m.before_parent, false) AS mount_before_parent";
 
 /// Components joined with their open mount, if any.
 pub(crate) const COMPONENT_FROM: &str =
@@ -97,6 +102,7 @@ pub(crate) struct ComponentRow {
     pub mount_parent_id: Option<Uuid>,
     pub mount_slot: Option<String>,
     pub mount_mounted_at: Option<OffsetDateTime>,
+    pub mount_before_parent: bool,
 }
 
 impl ComponentRow {
@@ -112,6 +118,7 @@ impl ComponentRow {
                 parent_id,
                 slot,
                 mounted_at: mounted_at.into(),
+                before_parent: self.mount_before_parent,
             }),
             _ => None,
         };

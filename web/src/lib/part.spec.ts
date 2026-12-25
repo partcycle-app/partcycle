@@ -111,6 +111,7 @@ describe('buildHistory', () => {
 					parent_id: 'bike',
 					slot: 'chain',
 					mounted_at: '2025-11-02T10:00:00Z',
+					before_parent: false,
 					unmounted_at: '2026-10-01T10:00:00Z'
 				}
 			],

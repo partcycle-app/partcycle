@@ -35,7 +35,13 @@ function part(id: string, name: string, parent: string | null): Component {
 		mount:
 			parent === null
 				? null
-				: { id: `m-${id}`, parent_id: parent, slot: 'chain', mounted_at: '2026-01-01T00:00:00Z' }
+				: {
+						id: `m-${id}`,
+						parent_id: parent,
+						slot: 'chain',
+						mounted_at: '2026-01-01T00:00:00Z',
+						before_parent: false
+					}
 	};
 }
 

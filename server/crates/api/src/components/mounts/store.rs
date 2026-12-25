@@ -22,6 +22,10 @@ pub struct Mount {
     pub mounted_at: Timestamp,
     /// `null` while the component is still mounted.
     pub unmounted_at: Option<Timestamp>,
+    /// The part was on the bike before the one it hangs on, e.g. a front wheel
+    /// that got a new fork: rides from `mounted_at` until that one was first
+    /// mounted count for it, too.
+    pub before_parent: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -32,6 +36,7 @@ struct MountRow {
     slot: String,
     mounted_at: OffsetDateTime,
     unmounted_at: Option<OffsetDateTime>,
+    before_parent: bool,
 }
 
 impl From<MountRow> for Mount {
@@ -43,12 +48,13 @@ impl From<MountRow> for Mount {
             slot: row.slot,
             mounted_at: row.mounted_at.into(),
             unmounted_at: row.unmounted_at.map(Timestamp),
+            before_parent: row.before_parent,
         }
     }
 }
 
-const MOUNT_COLUMNS: &str =
-    "m.id, m.child_id AS component_id, m.parent_id, m.slot, m.mounted_at, m.unmounted_at";
+const MOUNT_COLUMNS: &str = "m.id, m.child_id AS component_id, m.parent_id, m.slot, m.mounted_at, m.unmounted_at, \
+     m.before_parent";
 
 /// Loads a mount of the user's components, with `lock` locking it.
 pub async fn load(
@@ -102,6 +108,8 @@ pub struct Planned {
     pub slot: String,
     pub from: OffsetDateTime,
     pub until: Option<OffsetDateTime>,
+    /// See [`Mount::before_parent`].
+    pub before_parent: bool,
 }
 
 /// Checks everything the database cannot. The child must already be known to
@@ -174,9 +182,11 @@ pub async fn insert(
 ) -> Result<Mount, ApiError> {
     validate(db, user_id, &plan).await?;
     let row: MountRow = sqlx::query_as(
-        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at",
+        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at,
+                            before_parent)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at,
+                   before_parent",
     )
     .bind(user_id)
     .bind(plan.child)
@@ -184,6 +194,7 @@ pub async fn insert(
     .bind(&plan.slot)
     .bind(plan.from)
     .bind(plan.until)
+    .bind(plan.before_parent)
     .fetch_one(&mut *db)
     .await
     .map_err(mount_error)?;
@@ -208,6 +219,7 @@ pub(crate) async fn mount(
             slot,
             from: at,
             until: None,
+            before_parent: false,
         },
     )
     .await
@@ -269,13 +281,16 @@ pub async fn update(
 ) -> Result<Mount, ApiError> {
     validate(&mut *db, user_id, plan).await?;
     let row: MountRow = sqlx::query_as(
-        "UPDATE mount SET slot = $2, mounted_at = $3, unmounted_at = $4 WHERE id = $1
-         RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at",
+        "UPDATE mount SET slot = $2, mounted_at = $3, unmounted_at = $4, before_parent = $5
+         WHERE id = $1
+         RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at,
+                   before_parent",
     )
     .bind(id)
     .bind(&plan.slot)
     .bind(plan.from)
     .bind(plan.until)
+    .bind(plan.before_parent)
     .fetch_one(db)
     .await
     .map_err(mount_error)?;

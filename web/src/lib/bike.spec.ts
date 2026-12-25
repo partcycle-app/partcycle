@@ -27,7 +27,13 @@ function node(
 		initial_moving_time: 0,
 		created_at: '2026-01-01T00:00:00Z',
 		usage: { distance: 7_310_000, moving_time: 0 },
-		mount: { id: `m-${id}`, parent_id: 'p', slot, mounted_at: '2026-01-01T00:00:00Z' },
+		mount: {
+			id: `m-${id}`,
+			parent_id: 'p',
+			slot,
+			mounted_at: '2026-01-01T00:00:00Z',
+			before_parent: false
+		},
 		components: children
 	};
 }
@@ -276,7 +282,8 @@ describe('buildSubtree', () => {
 					id: `m-${n.id}`,
 					parent_id: parent,
 					slot: n.mount?.slot ?? '',
-					mounted_at: '2026-01-01T00:00:00Z'
+					mounted_at: '2026-01-01T00:00:00Z',
+					before_parent: false
 				}
 			},
 			...n.components.flatMap((c) => flat(c, n.id))
@@ -298,7 +305,13 @@ describe('buildNextUp', () => {
 		mount:
 			parent === null
 				? null
-				: { id: `m-${id}`, parent_id: parent, slot: type, mounted_at: '2026-01-01T00:00:00Z' }
+				: {
+						id: `m-${id}`,
+						parent_id: parent,
+						slot: type,
+						mounted_at: '2026-01-01T00:00:00Z',
+						before_parent: false
+					}
 	});
 	const parts = [
 		part('chain', 'chain', 'bike'),

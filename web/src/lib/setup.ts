@@ -78,16 +78,6 @@ export function mountedDay(part: SetupPart, parts: SetupPart[]): string {
 	return withParents(part, parts).find((p) => p.mountedOn !== '')?.mountedOn ?? '';
 }
 
-/** The part it hangs on, if that came to the bike later: rides before don't count. */
-export function laterParent(part: SetupPart, parts: SetupPart[]): SetupPart | null {
-	const own = mountedDay(part, parts);
-	const later = withParents(part, parts)
-		.slice(1)
-		.filter((p) => p.mountedOn > own)
-		.sort((a, b) => b.mountedOn.localeCompare(a.mountedOn));
-	return own === '' ? null : (later[0] ?? null);
-}
-
 /** What is wrong with a part's own start. */
 export function startProblem(
 	part: SetupPart,

@@ -7743,6 +7743,10 @@
                 "type": "null"
               }
             ]
+          },
+          "before_parent": {
+            "type": "boolean",
+            "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
           }
         }
       },
@@ -7933,7 +7937,8 @@
           "id",
           "parent_id",
           "slot",
-          "mounted_at"
+          "mounted_at",
+          "before_parent"
         ],
         "properties": {
           "id": {
@@ -7950,6 +7955,10 @@
           },
           "mounted_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "before_parent": {
+            "type": "boolean",
+            "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
           }
         }
       },
@@ -9276,7 +9285,8 @@
           "component_id",
           "parent_id",
           "slot",
-          "mounted_at"
+          "mounted_at",
+          "before_parent"
         ],
         "properties": {
           "id": {
@@ -9310,6 +9320,10 @@
                 "type": "null"
               }
             ]
+          },
+          "before_parent": {
+            "type": "boolean",
+            "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
           }
         }
       },
@@ -10623,7 +10637,8 @@
                 "component_id",
                 "parent_id",
                 "slot",
-                "mounted_at"
+                "mounted_at",
+                "before_parent"
               ],
               "properties": {
                 "id": {
@@ -10657,6 +10672,10 @@
                       "type": "null"
                     }
                   ]
+                },
+                "before_parent": {
+                  "type": "boolean",
+                  "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
                 }
               }
             }
@@ -11027,7 +11046,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "What it was mounted on; `null` for the bike."
+            "description": "What it was mounted on, for a part older than the one it hangs on\nthe next one up that was there; `null` for the bike."
           },
           "slot": {
             "type": [
@@ -11076,7 +11095,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Timestamp",
-                "description": "When it was mounted. Absent: like the part it hangs on, else like\nthe other parts. Rides before that don't count for it, nor what the\nbike had ridden before its first ride here."
+                "description": "When it was mounted. Absent: like the part it hangs on, else like\nthe other parts. Rides before that don't count for it, nor what the\nbike had ridden before its first ride here. Those after it do, also\nwhere the part it hangs on is newer."
               },
               {
                 "type": "null"
@@ -12651,6 +12670,13 @@
                 "type": "null"
               }
             ]
+          },
+          "before_parent": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
           },
           "move_replaced": {
             "type": "boolean",

@@ -126,8 +126,27 @@ test('moves the parts that came with a wheel along', async ({ page, user }) => {
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByText('rear_wheel saved')).toBeVisible();
 
+	const moved = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(dayInput(new Date(moved.mount?.mounted_at ?? ''))).toBe(day);
+
+	// The tyre stays on when the wheel is newer: its rides before that count.
+	const older = dayInput(hoursAgo(24 * 60));
+	await page.goto(`/parts/${tire.id}/edit`);
+	const before = page.getByLabel(/^On Grinder before the/);
+	await expect(before).toHaveCount(0);
+	await page.getByLabel('Mounted on').fill(older);
+	await expect(before).toBeChecked();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('tire saved')).toBeVisible();
+	const changed = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(dayInput(new Date(changed.mount?.mounted_at ?? ''))).toBe(older);
+	expect(changed.mount?.before_parent).toBe(true);
+
 	const mounted = async (id: string) =>
 		ok(await user.api.GET('/v1/components/{id}', { params: { path: { id } } })).mount?.mounted_at;
-	expect(dayInput(new Date((await mounted(tire.id)) ?? ''))).toBe(day);
 	expect(await mounted(cassette.id)).toBe(cassette.mount?.mounted_at);
 });
