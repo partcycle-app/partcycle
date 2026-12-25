@@ -1,6 +1,7 @@
 import { expect, test } from './support/fixtures.ts';
 
-test('has a manifest for the home screen', async ({ page }) => {
+test('has a manifest for the home screen', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'Only Chromium tells how it read the manifest.');
 	await page.goto('/sign-in');
 	const browser = await page.context().newCDPSession(page);
 	const { url, errors, data } = await browser.send('Page.getAppManifest');
