@@ -11,11 +11,15 @@ on:
       - 'server/**'
       - 'web/**'
       - '.github/workflows/**'
+      - '!**/*.md'
+      - '!server/.env.example'
   pull_request:
     paths:
       - 'server/**'
       - 'web/**'
       - '.github/workflows/**'
+      - '!**/*.md'
+      - '!server/.env.example'
   schedule:
     # Weekly, like the default setup: new queries find old code too.
     - cron: '27 4 * * 1'
@@ -43,13 +47,18 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
+          # Lets `!` leave files out; by default it would match all others.
+          predicate-quantifier: some-with-excludes
           filters: |
             actions:
               - '.github/workflows/**'
             javascript-typescript:
               - 'web/**'
+              - '!**/*.md'
             rust:
               - 'server/**'
+              - '!**/*.md'
+              - '!server/.env.example'
 
   analyze:
     name: Analyze (${{ matrix.language }})
