@@ -34,6 +34,26 @@ export function sourceLabel(source: Source, origin?: string | null): string {
 	return `${label}, from ${origins[origin] ?? origin}`;
 }
 
+/**
+ * The rides to list, newest first: the first page as the server has it now,
+ * then the older ones that were loaded before. The first page is right about
+ * all it covers, so a ride that slid up into it is not there twice, and one
+ * that slid out of it (`loaded` holds the first page of back then) stays.
+ */
+export function withOlder(first: Activity[], loaded: Activity[]): Activity[] {
+	const last = first.at(-1);
+	if (last === undefined) {
+		return [];
+	}
+	return [...first, ...loaded.filter((ride) => isOlder(ride, last))];
+}
+
+/** In the order of the API: by start, then by id. */
+function isOlder(ride: Activity, than: Activity): boolean {
+	const [a, b] = [Date.parse(ride.started_at), Date.parse(than.started_at)];
+	return a === b ? ride.id < than.id : a < b;
+}
+
 const monthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
 const month = new Intl.DateTimeFormat('en-US', { month: 'long' });
 

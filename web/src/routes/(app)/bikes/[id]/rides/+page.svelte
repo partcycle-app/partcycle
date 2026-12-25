@@ -28,12 +28,17 @@
 		if (next === null) {
 			return;
 		}
+		const bikeId = data.bike.id;
 		loading = true;
 		failure = null;
 		try {
 			const result = await api.GET('/v1/activities', {
-				params: { query: { bike_id: data.bike.id, limit: 50, cursor: next } }
+				params: { query: { bike_id: bikeId, limit: 50, cursor: next } }
 			});
+			// The rider went on to another bike meanwhile.
+			if (data.bike.id !== bikeId) {
+				return;
+			}
 			if (result.data === undefined) {
 				const problem = problemOf(result);
 				failure = problem.detail ?? problem.title;

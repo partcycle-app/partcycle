@@ -193,14 +193,22 @@ export function buildRequest(
 	};
 }
 
-/** Metres from what the rider typed in their unit; `null` for nonsense. */
+/**
+ * Metres from what the rider typed in their unit; `null` for nonsense. Commas
+ * and points work both ways, as in "1,200.5" and "1.200,5": a separator
+ * before exactly three digits groups thousands, any other is the decimal one.
+ */
 export function parseDistance(value: string, units: UnitSystem): number | null {
-	const trimmed = value.trim().replace(/[,\s]/g, '');
+	const trimmed = value.replace(/\s/g, '');
 	if (trimmed === '') {
 		return 0;
 	}
-	const number = Number(trimmed);
-	if (!Number.isFinite(number) || number < 0) {
+	const grouped = /^([1-9]\d{0,2}(?:([.,])\d{3})(?:\2\d{3})*)(?:(?!\2)[.,](\d*))?$/.exec(trimmed);
+	const plain = /^(\d*)(?:[.,](\d*))?$/.exec(trimmed);
+	const [whole, decimals] =
+		grouped === null ? [plain?.[1], plain?.[2]] : [grouped[1]?.replace(/[.,]/g, ''), grouped[3]];
+	const number = Number.parseFloat(`${whole ?? ''}.${decimals ?? ''}`);
+	if (!Number.isFinite(number)) {
 		return null;
 	}
 	return Math.round(number * (units === 'imperial' ? 1609.344 : 1000));

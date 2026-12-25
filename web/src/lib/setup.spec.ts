@@ -116,4 +116,26 @@ describe('parseDistance', () => {
 		expect(parseDistance('-1', 'metric')).toBeNull();
 		expect(parseDistance('abc', 'metric')).toBeNull();
 	});
+
+	it.each([
+		['12,5', 12.5],
+		['12.5', 12.5],
+		['1.200', 1200],
+		['1,200', 1200],
+		['1 200', 1200],
+		['1.200,5', 1200.5],
+		['1,200.5', 1200.5],
+		['12,345,678', 12_345_678],
+		['1200,75', 1200.75],
+		['0.500', 0.5],
+		['0,5', 0.5],
+		[',5', 0.5],
+		['5,', 5]
+	])('reads "%s" as %d km', (typed, km) => {
+		expect(parseDistance(typed, 'metric')).toBe(Math.round(km * 1000));
+	});
+
+	it.each(['1,2,3', '1.200.5', '1,20,300', '.', '1e3', '12 km'])('refuses "%s"', (typed) => {
+		expect(parseDistance(typed, 'metric')).toBeNull();
+	});
 });
