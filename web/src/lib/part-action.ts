@@ -72,6 +72,8 @@ export interface PartEdit {
 	catalog: CatalogItem[];
 	/** Of the parts it hangs on, the one mounted last: rides before that don't count. */
 	parent: { name: string; at: string } | null;
+	/** Parts on it went on together with it: a new day counts for them too. */
+	carries: boolean;
 }
 
 /** What a form for `action` needs to know. Throws `PartLoadError`. */
@@ -230,7 +232,11 @@ export async function loadPartAction(
 						model: part.model ?? null,
 						initial: { distance: part.initial_distance, movingTime: part.initial_moving_time },
 						catalog,
-						parent: latest
+						parent: latest,
+						carries: parts.some(
+							({ mount }) =>
+								mount?.parent_id === part.id && mount.mounted_at === part.mount?.mounted_at
+						)
 					}
 				: null,
 		places: action === 'mount' ? mountPlaces(part.type, bikes, parts, types) : [],

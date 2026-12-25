@@ -2,7 +2,7 @@
 	Corrects a part: its name and model, the day it was mounted where it hangs
 	now, what it had ridden before, and when it was last
 	serviced, which its reminders count from. If it replaced another part, that one
-	comes off on the new day too.
+	comes off on the new day too, and the parts that came with it move along.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -164,7 +164,7 @@
 			if (subject.mount !== null && day !== before.day) {
 				const moved = await api.PATCH('/v1/mounts/{id}', {
 					params: { path: { id: subject.mount.id } },
-					body: { mounted_at: startOfDay(day).toISOString(), move_replaced: true }
+					body: { mounted_at: startOfDay(day).toISOString(), move_replaced: true, move_parts: true }
 				});
 				if (moved.data === undefined) {
 					const problem = problemOf(moved);
@@ -283,6 +283,9 @@
 			{:else}
 				Rides{bikeName === null ? '' : ` on ${bikeName}`} from that day on count, plus what it had ridden
 				before.
+			{/if}
+			{#if edit.carries}
+				Parts that came with it get the same day.
 			{/if}
 		</p>
 	</div>

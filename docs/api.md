@@ -323,7 +323,10 @@ time counts once, for the new place.
 `GET /v1/components/{id}/mounts` lists it, newest first. Correcting the
 `mounted_at` of a part that replaced another one with `move_replaced: true`
 moves the end of the replaced part's mount along (and its retirement, if it was
-retired in that swap), so the two neither overlap nor leave a gap.
+retired in that swap), so the two neither overlap nor leave a gap. With
+`move_parts: true` the parts on it that went on at the same moment, at any
+depth, move to the new time too, as the tyre came with the wheel. A part that
+was elsewhere in between, or whose place was taken, keeps its time.
 
 Every mount names a slot of the parent. Slots are defined per parent type
 (table `slot`, listed by `GET /v1/component-types`): a bike has

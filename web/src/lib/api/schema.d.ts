@@ -3873,6 +3873,12 @@ export interface components {
 			 *     off at the moment this one went on) also comes off at the new time.
 			 */
 			move_replaced?: boolean;
+			/**
+			 * @description For a corrected `mounted_at`: the parts on this one that went on at the
+			 *     same moment (they came with it, e.g. the tyre with the wheel) move to
+			 *     the new time too. Those that were elsewhere then stay as they are.
+			 */
+			move_parts?: boolean;
 		};
 		/**
 		 * @description Changes to the notification settings (JSON merge patch). `null` resets a
