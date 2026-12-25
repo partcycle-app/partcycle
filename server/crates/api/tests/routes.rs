@@ -25,6 +25,7 @@ fn app(db: PgPool, web_url: Option<&str>) -> Router {
             imports: api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
             integrations: api::integrations::Integrations::disabled(),
             web_url: web_url.map(|url| url.parse().unwrap()),
+            api_url: None,
             reminder_check_every: api::maintenance::reminders::DEFAULT_CHECK_EVERY,
         })
         .unwrap(),

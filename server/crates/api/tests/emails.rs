@@ -35,14 +35,17 @@ use uuid::Uuid;
 /// The email for `notification`, with links if there is a web app.
 async fn email(notification: Notification, web_url: Option<&str>) -> Email {
     let (mailer, outbox) = Mailer::memory();
-    let transport = EmailTransport::new(mailer).with_web_url(web_url.map(str::to_owned));
+    let transport = EmailTransport::new(mailer)
+        .with_web_url(web_url.map(str::to_owned))
+        .with_api_url(web_url.map(|_| "https://api.example/".to_owned()));
     let to = Recipient {
         user_id: Uuid::nil(),
         email: "rider@example.com".into(),
         unit_system: UnitSystem::Metric,
     };
     let actions = Actions {
-        snooze_token: notification.kind().snoozable().then(|| "token".to_owned()),
+        token: Some("token".to_owned()),
+        snoozable: notification.kind().snoozable(),
     };
     transport
         .send(Uuid::nil(), &to, &notification, &actions)
@@ -105,6 +108,7 @@ async fn without_a_web_app_there_are_no_links() {
     let items = vec![due("Chain B", Some("Gravel"), ServiceKind::Wax)];
     let email = email(Notification::ServiceDue(ServiceDue { items }), None).await;
     assert!(!email.html.contains("href"), "{}", email.html);
+    assert_eq!(email.unsubscribe, None);
     snapshot("without_links", email);
 }
 
@@ -167,6 +171,8 @@ async fn login_code(db: PgPool) {
         .post("/v1/login-codes", json!({"email": "rider@example.com"}))
         .await;
     let mut email = client.sent().remove(0);
+    // Nothing to unsubscribe from.
+    assert_eq!(email.unsubscribe, None);
     let code = email.subject.rsplit(' ').next().unwrap().to_owned();
     for text in [&mut email.subject, &mut email.text, &mut email.html] {
         assert!(text.contains(&code), "{text}");

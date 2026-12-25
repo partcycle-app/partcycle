@@ -46,6 +46,7 @@ export default defineConfig({
 				SMTP_URL: process.env.SMTP_URL ?? 'smtp://localhost:1025',
 				MAIL_FROM: 'PartCycle <noreply@partcycle.test>',
 				WEB_URL: webUrl,
+				API_URL: apiUrl,
 				COOKIE_SECURE: 'false',
 				// Reminders within seconds instead of the hourly check.
 				REMINDER_CHECK_SECS: '2',

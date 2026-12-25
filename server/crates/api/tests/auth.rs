@@ -60,6 +60,7 @@ impl TestApp {
                 imports: api::config::ImportConfig::with_spool_dir(std::env::temp_dir()),
                 integrations: api::integrations::Integrations::disabled(),
                 web_url: None,
+                api_url: None,
                 reminder_check_every: api::maintenance::reminders::DEFAULT_CHECK_EVERY,
             })
             .unwrap(),

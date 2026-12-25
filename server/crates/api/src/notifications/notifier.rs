@@ -102,11 +102,8 @@ impl Notifier {
             unit_system: delivery.unit_system,
         };
         let actions = Actions {
-            snooze_token: if notification.kind().snoozable() {
-                Some(snooze::new_link_token(&self.db, notification_id, channel).await?)
-            } else {
-                None
-            },
+            token: Some(snooze::new_link_token(&self.db, notification_id, channel).await?),
+            snoozable: notification.kind().snoozable(),
         };
         transport
             .send(notification_id, &to, &notification, &actions)

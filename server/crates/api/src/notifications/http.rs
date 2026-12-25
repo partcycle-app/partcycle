@@ -1,7 +1,7 @@
-//! Notifications through the HTTP API: reading one and "remind me later"
-//! (see [`super::snooze`]).
+//! Notifications through the HTTP API: reading one, "remind me later" (see
+//! [`super::snooze`]) and unsubscribing from a kind.
 
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{Json, extract::State, http::StatusCode, response::Redirect};
 use domain::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::{
     content::{Kind, Notification},
+    settings,
     snooze::{self, SnoozeError},
     store,
 };
@@ -24,6 +25,11 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_notification))
         .routes(routes!(snooze_notification, unsnooze_notification))
+        .routes(routes!(
+            open_unsubscribe_page,
+            unsubscribe,
+            undo_unsubscribe
+        ))
 }
 
 /// The user behind a request: the link `token` of the notification `id`
@@ -227,4 +233,101 @@ async fn snooze_notification(
         snoozed_until: snoozed.until.into(),
         snoozed_items: snoozed.items,
     }))
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+struct LinkQuery {
+    /// The token from a link in the delivered message.
+    token: String,
+}
+
+/// Unsubscribe from a kind of notification.
+///
+/// Turns off the notification's kind (e.g. `service_due`) on the channel
+/// it came on, like the switch in the notification settings. Needs no
+/// session, only the `token` from the delivered message, and works again
+/// and again. Mail apps call it for their own unsubscribe button (RFC 8058);
+/// what they send in the body does not matter.
+#[utoipa::path(
+    post,
+    path = "/notifications/{id}/unsubscribe",
+    tag = "notifications",
+    security(()),
+    params(("id" = Uuid, Path, description = "Notification id"), LinkQuery),
+    responses(
+        (status = 204, description = "Turned off"),
+        (status = 401, description = "No valid `token`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn unsubscribe(
+    State(state): State<AppState>,
+    IdPath(id): IdPath,
+    QueryParams(query): QueryParams<LinkQuery>,
+) -> Result<StatusCode, ApiError> {
+    set_subscribed(&state, id, &query.token, false).await
+}
+
+/// Undo unsubscribing: turns the kind on again.
+#[utoipa::path(
+    delete,
+    path = "/notifications/{id}/unsubscribe",
+    tag = "notifications",
+    security(()),
+    params(("id" = Uuid, Path, description = "Notification id"), LinkQuery),
+    responses(
+        (status = 204, description = "Turned on"),
+        (status = 401, description = "No valid `token`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn undo_unsubscribe(
+    State(state): State<AppState>,
+    IdPath(id): IdPath,
+    QueryParams(query): QueryParams<LinkQuery>,
+) -> Result<StatusCode, ApiError> {
+    set_subscribed(&state, id, &query.token, true).await
+}
+
+async fn set_subscribed(
+    state: &AppState,
+    id: Uuid,
+    token: &str,
+    subscribed: bool,
+) -> Result<StatusCode, ApiError> {
+    let mut tx = state.db.begin().await?;
+    let (user_id, kind, channel) = store::link_token_subscription(&mut tx, id, token)
+        .await?
+        .ok_or(ApiError::Unauthenticated)?;
+    settings::set_kind(&mut tx, user_id, kind, channel, Some(Some(subscribed))).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Open the unsubscribe page.
+///
+/// For mail apps that open the unsubscribe address in a browser instead of
+/// calling it. Changes nothing, as scanners follow links in emails: the web
+/// app's page asks first.
+#[utoipa::path(
+    get,
+    path = "/notifications/{id}/unsubscribe",
+    tag = "notifications",
+    security(()),
+    params(("id" = Uuid, Path, description = "Notification id"), LinkQuery),
+    responses(
+        (status = 303, description = "To the page in the web app"),
+        (status = 404, description = "`not_found`: the server knows no web app (`WEB_URL`)", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn open_unsubscribe_page(
+    State(state): State<AppState>,
+    IdPath(id): IdPath,
+    QueryParams(query): QueryParams<LinkQuery>,
+) -> Result<Redirect, ApiError> {
+    let web = state.web_url.as_deref().ok_or_else(ApiError::not_found)?;
+    let mut page = format!("{web}/notifications/{id}/unsubscribe")
+        .parse::<reqwest::Url>()
+        .map_err(anyhow::Error::from)?;
+    page.query_pairs_mut().append_pair("token", &query.token);
+    Ok(Redirect::to(page.as_str()))
 }

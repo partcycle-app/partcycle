@@ -25,6 +25,9 @@ pub struct EmailTransport {
     /// Where the web app runs, for links in emails (`WEB_URL`, without a
     /// trailing slash). Without it, emails carry no links.
     web_url: Option<String>,
+    /// Where the API runs, for the unsubscribe address in the email's
+    /// headers. Without it, there is none.
+    api_url: Option<String>,
 }
 
 impl EmailTransport {
@@ -32,6 +35,7 @@ impl EmailTransport {
         Self {
             mailer,
             web_url: None,
+            api_url: None,
         }
     }
 
@@ -42,13 +46,30 @@ impl EmailTransport {
         self
     }
 
+    /// Mail apps unsubscribe through the API at `api_url`.
+    #[must_use]
+    pub fn with_api_url(mut self, api_url: Option<String>) -> Self {
+        self.api_url = api_url.map(|u| u.trim_end_matches('/').to_owned());
+        self
+    }
+
+    /// Where mail apps unsubscribe the user from this kind of email.
+    fn unsubscribe(&self, id: Uuid, actions: &Actions) -> Option<String> {
+        let (api, token) = (self.api_url.as_deref()?, actions.token.as_deref()?);
+        Some(format!(
+            "{api}/v1/notifications/{id}/unsubscribe?token={token}"
+        ))
+    }
+
     fn links(&self, id: Uuid, actions: &Actions) -> Links<'_> {
+        let page = |name: &str| {
+            let token = actions.token.as_deref()?;
+            Some(format!("/notifications/{id}/{name}?token={token}"))
+        };
         Links {
             web: self.web_url.as_deref(),
-            snooze: actions
-                .snooze_token
-                .as_deref()
-                .map(|token| format!("/notifications/{id}/snooze?token={token}")),
+            snooze: page("snooze").filter(|_| actions.snoozable),
+            unsubscribe: page("unsubscribe"),
         }
     }
 }
@@ -60,6 +81,8 @@ struct Links<'a> {
     /// The page that lets the user pick when to be reminded again, if the
     /// notification can be put off.
     snooze: Option<String>,
+    /// The page that turns off this kind of email.
+    unsubscribe: Option<String>,
 }
 
 impl Links<'_> {
@@ -100,6 +123,7 @@ impl Links<'_> {
                     )
                 }
             },
+            unsubscribe: self.unsubscribe.as_deref().and_then(|path| self.page(path)),
             settings,
         }
     }
@@ -160,14 +184,12 @@ impl Transport for EmailTransport {
         };
         // The id makes a stable Message-ID, so a resend after a crash is a
         // duplicate.
-        self.mailer
-            .send(Email::new(
-                to.email.clone(),
-                Some(id),
-                &message,
-                self.web_url.as_deref(),
-            )?)
-            .await
+        let web_url = self.web_url.as_deref();
+        let email = Email {
+            unsubscribe: self.unsubscribe(id, actions),
+            ..Email::new(to.email.clone(), Some(id), &message, web_url)?
+        };
+        self.mailer.send(email).await
     }
 }
 

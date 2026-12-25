@@ -19,11 +19,13 @@ pub struct Recipient {
 /// Actions a channel can offer with a notification, channel-free.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Actions {
-    /// Lets whoever holds it put this notification off until later without
-    /// a session, e.g. from a link in an email (see
-    /// `POST /v1/notifications/{id}/snooze`). `None` if the kind cannot be
-    /// snoozed.
-    pub snooze_token: Option<String>,
+    /// Lets whoever holds it act on this notification without a session,
+    /// e.g. from a link in an email: turn its kind off on the channel
+    /// (`POST /v1/notifications/{id}/unsubscribe`) and, if `snoozable`, put
+    /// it off (`POST /v1/notifications/{id}/snooze`).
+    pub token: Option<String>,
+    /// Whether the kind can be put off until later.
+    pub snoozable: bool,
 }
 
 /// A channel that shapes notifications its own way and hands them over,

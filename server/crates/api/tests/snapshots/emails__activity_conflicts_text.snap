@@ -22,4 +22,5 @@ https://app.example/notifications/00000000-0000-0000-0000-000000000000/snooze?to
 Keep a ride in PartCycle and it replaces the one it overlaps, or drop it. Until then it counts for no part.
 
 You get this email because reminders for overlapping rides are on.
+Unsubscribe: https://app.example/notifications/00000000-0000-0000-0000-000000000000/unsubscribe?token=token
 Notification settings: https://app.example/more
