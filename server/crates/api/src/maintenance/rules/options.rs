@@ -105,14 +105,34 @@ pub(crate) async fn offered(
     db: &mut PgConnection,
     component_ids: &[Uuid],
 ) -> sqlx::Result<Offered> {
+    query(db, component_ids, false).await
+}
+
+/// Like [`offered`], but with another maker's interval for the same form of
+/// product where the maker of the product used last gives none: something
+/// for a new rule to start with.
+pub(crate) async fn offered_by_any_maker(
+    db: &mut PgConnection,
+    component_id: Uuid,
+) -> sqlx::Result<Offered> {
+    query(db, &[component_id], true).await
+}
+
+async fn query(
+    db: &mut PgConnection,
+    component_ids: &[Uuid],
+    any_maker: bool,
+) -> sqlx::Result<Offered> {
     let rows: Vec<OfferedRow> = sqlx::query_as(
         "WITH fitting AS (
              SELECT c.id AS component_id, c.catalog_item_id, t.key, t.kind,
-                    latest.product_id, latest.subtype AS product_subtype
+                    latest.product_id, latest.subtype AS product_subtype,
+                    latest.brand AS product_brand
              FROM component c
              JOIN service_rule_template t ON t.component_type = c.type
              LEFT JOIN LATERAL (
-                 SELECT e.product_id, p.subtype
+                 SELECT e.product_id, p.subtype,
+                        CASE WHEN NOT p.generic THEN p.brand END AS brand
                  FROM service_event e LEFT JOIN catalog_item p ON p.id = e.product_id
                  WHERE e.component_id = c.id AND e.kind = t.kind
                  ORDER BY e.performed_at DESC, e.id DESC LIMIT 1
@@ -150,6 +170,12 @@ pub(crate) async fn offered(
              JOIN service_rule_template_interval i
                ON i.template = f.key
               AND (i.product_subtype IS NULL OR i.product_subtype = f.product_subtype)
+             -- One maker's interval for its hot wax says nothing about another's.
+             WHERE $2 OR i.source <> 'manufacturer'
+                OR f.product_brand IS NULL OR f.product_brand = i.maker
+                OR NOT EXISTS (SELECT 1 FROM service_rule_template_interval s
+                               WHERE s.template = f.key AND s.source = 'manufacturer'
+                                 AND s.product_subtype = f.product_subtype)
              ORDER BY f.component_id, f.key, i.source, i.product_subtype NULLS LAST
          )
          SELECT r.component_id, r.kind, r.source, r.maker,
@@ -167,6 +193,7 @@ pub(crate) async fn offered(
          ORDER BY component_id, kind, source",
     )
     .bind(component_ids)
+    .bind(any_maker)
     .fetch_all(db)
     .await?;
     let mut offered = Offered::new();

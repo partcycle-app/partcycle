@@ -72,7 +72,18 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	await expect(page.getByRole('button', { name: /^Wax Every 160 km, manufacturer/ })).toBeVisible();
 	await expect(page.getByText(/Silca recommends/)).toHaveCount(0);
 
-	// The same wax is preselected next time.
+	// The same wax is preselected next time; a product brings its own maker's interval.
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
-	await expect(page.getByRole('dialog').getByRole('radio', { name: 'Drip wax' })).toBeChecked();
+	await expect(sheet.getByRole('radio', { name: 'Drip wax' })).toBeChecked();
+	const product = sheet.getByRole('combobox', { name: 'Product' });
+	await expect(product.locator('option:checked')).toHaveText('Other drip wax');
+	await sheet.getByRole('radio', { name: 'Hot wax' }).click();
+	await product.selectOption('CeramicSpeed UFO Wax Ultra Endurance');
+	await sheet.getByRole('button', { name: 'Log wax' }).click();
+	await expect(page.getByText('CeramicSpeed recommends every 500 km for hot wax.')).toBeVisible();
+
+	await page.goto(`/parts/${chain.id}/service?kind=wax`);
+	await expect(product.locator('option:checked')).toHaveText(
+		'CeramicSpeed UFO Wax Ultra Endurance'
+	);
 });

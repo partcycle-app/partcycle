@@ -158,18 +158,33 @@ export function stockFor(part: Pick<Component, 'id' | 'type'>, parts: Component[
 		.sort((a, b) => a.usage.distance - b.usage.distance);
 }
 
+type CatalogItem = components['schemas']['CatalogItem'];
+
 /** A hot wax lasts far longer than a drip wax; subtypes of lubricants in the catalog. */
 export type WaxForm = 'hot_wax' | 'drip_wax';
 
-/** The kind of wax used last, and the product where its maker gives an interval. */
-export function lastWax(rules: ServiceRule[]): { form: WaxForm; product: string | null } | null {
-	const option = rules
-		.find((r) => r.kind === 'wax')
-		?.options.find((o) => o.source === 'manufacturer');
-	const form = option?.product_subtype;
-	return form === 'hot_wax' || form === 'drip_wax'
-		? { form, product: option?.based_on ?? null }
-		: null;
+export function waxFormOf(item: Pick<CatalogItem, 'subtype'> | undefined): WaxForm | null {
+	const form = item?.subtype;
+	return form === 'hot_wax' || form === 'drip_wax' ? form : null;
+}
+
+/** The waxes of one form: the catalog's stand-in for any other first, then by name. */
+export function waxesOf(catalog: CatalogItem[], form: WaxForm): { id: string; label: string }[] {
+	const other = form === 'hot_wax' ? 'Other hot wax' : 'Other drip wax';
+	return catalog
+		.filter((item) => item.subtype === form)
+		.map((item) => ({
+			id: item.id,
+			generic: item.generic,
+			// Molten Speed Wax is brand and product in one.
+			label: item.generic
+				? other
+				: item.brand === item.model
+					? item.brand
+					: `${item.brand} ${item.model}`
+		}))
+		.sort((a, b) => Number(b.generic) - Number(a.generic) || a.label.localeCompare(b.label))
+		.map(({ id, label }) => ({ id, label }));
 }
 
 // Pushing a rule back.
