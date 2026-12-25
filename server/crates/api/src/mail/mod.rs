@@ -23,6 +23,8 @@ use lettre::{
     },
 };
 
+use crate::telemetry;
+
 /// A message as handed to the mailer, before transport encoding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Email {
@@ -96,14 +98,20 @@ impl Mailer {
     pub async fn send(&self, email: Email) -> anyhow::Result<()> {
         match self {
             Self::Smtp { transport, from } => {
+                let to = email.to.clone();
                 let message = mime(email, from.clone())?;
-                transport
-                    .send(message)
-                    .await
-                    .context("SMTP delivery failed")?;
+                // The error ends up in logs; mail servers like to repeat the
+                // address in it.
+                transport.send(message).await.map_err(|err| {
+                    let reason = format!("{:#}", anyhow::Error::from(err));
+                    anyhow::anyhow!(
+                        "SMTP delivery failed: {}",
+                        reason.replace(&to, "<recipient>")
+                    )
+                })?;
             }
             Self::Log => {
-                tracing::info!(to = %email.to, subject = %email.subject, body = %email.text, "email (not sent, LOG_EMAILS is on)");
+                tracing::info!(target: telemetry::PRIVATE, to = %email.to, subject = %email.subject, body = %email.text, "email (not sent, LOG_EMAILS is on)");
             }
             Self::Memory(outbox) => {
                 outbox.lock().expect("outbox lock poisoned").push(email);

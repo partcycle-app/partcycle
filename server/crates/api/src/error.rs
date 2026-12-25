@@ -137,7 +137,9 @@ impl IntoResponse for ApiError {
             Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "unauthenticated"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::Internal(err) => {
-                tracing::error!(error = ?err, "request failed");
+                // Not `?err`: the details of a database error hold the values
+                // of the row, e.g. an email address.
+                tracing::error!(error = format!("{err:#}"), "request failed");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal")
             }
         };

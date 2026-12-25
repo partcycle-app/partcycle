@@ -24,6 +24,7 @@ use crate::{
     AppState, PRODUCT_NAME,
     error::{ApiError, JsonBody, Problem},
     mail::{Block, Email, Message},
+    telemetry,
 };
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -93,7 +94,7 @@ async fn create_login_code(
 
     let mut tx = state.db.begin().await?;
     if let Err(retry_after) = store::check_limits(&mut tx, &email, client).await? {
-        tracing::warn!(?client, "too many login codes requested");
+        tracing::warn!(target: telemetry::PRIVATE, ?client, "too many login codes requested");
         return Err(ApiError::TooManyRequests { retry_after });
     }
 

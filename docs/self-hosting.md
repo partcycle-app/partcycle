@@ -73,6 +73,9 @@ Environment variables of the server:
 | `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |
 | `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long background jobs and requests get to finish before they are cancelled. Jobs are handed out again, an upload has to be repeated. Keep it a few seconds below your platform's kill timeout |
 | `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
+| `RUST_LOG` | `info` | What goes to the log, e.g. `warn` or `info,api=debug` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Also sends logs and traces to this OpenTelemetry backend (OTLP over HTTP), e.g. `http://localhost:4318`. Unset: nothing is sent anywhere. What is sent holds no email addresses, IP addresses or names of rides, but ids of users |
+| `OTEL_EXPORTER_OTLP_HEADERS` | unset | Credentials for it, e.g. `Authorization=Bearer <token>`. If logs and traces need different ones: `OTEL_EXPORTER_OTLP_LOGS_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` |
 | `IDLE_EXIT_SECS` | unset | Ends the app after this many seconds without successful requests and without jobs, for platforms that start it again with the next request. Reminders and syncs only run while the app does, so wake it regularly |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |
 | `TOKEN_ENCRYPTION_KEY` | unset | 32 random bytes as hex (`openssl rand -hex 32`); seals linked accounts' tokens. Needed for Intervals.icu linking |

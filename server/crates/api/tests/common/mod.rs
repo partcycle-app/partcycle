@@ -5,6 +5,8 @@
 
 pub mod fit;
 pub mod intervals;
+#[cfg(unix)]
+pub mod process;
 pub mod s3;
 
 use std::sync::{Arc, Mutex};

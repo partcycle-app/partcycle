@@ -1,11 +1,12 @@
 # The hosted API on Fly.io, deployed by .github/workflows/deploy.yml.
 # Not needed for self-hosting. Secrets are set with `fly secrets`:
 # DATABASE_URL, SMTP_URL, TOKEN_ENCRYPTION_KEY, ALLOWED_EMAILS and the S3_ ones
-# for the bucket with uploaded exports.
+# for the bucket with uploaded exports, optionally the OTEL_ ones for logs and
+# traces (docs/deployment.md).
 app = "partcycle-api"
 primary_region = "fra"
 kill_signal = "SIGTERM"
-# Longer than JOB_STOP_TIMEOUT_SECS (15).
+# Longer than JOB_STOP_TIMEOUT_SECS (15) and sending the last logs (up to 6).
 kill_timeout = 25
 
 # The new version starts next to the old one and takes over once it is healthy.
