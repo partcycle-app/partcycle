@@ -4,6 +4,7 @@
 	import { CaretRightIcon, PathIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
 	import WideGarage from '#lib/components/garage/wide-garage.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import RetiredBikes from '#lib/components/garage/retired-bikes.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import DueCard from '#lib/components/bike/due-card.svelte';
 	import { IntervalsRow, SyncButton } from '#lib/components/intervals/index.js';
@@ -167,5 +168,7 @@
 				</ul>
 			</section>
 		{/if}
+
+		<RetiredBikes bikes={data.retired} units={data.user.unit_system} />
 	</main>
 {/if}

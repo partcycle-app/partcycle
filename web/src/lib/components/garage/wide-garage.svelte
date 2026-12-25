@@ -13,6 +13,7 @@
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import PartSearch from '#lib/components/bike/part-search.svelte';
 	import PartsWithPane from '#lib/components/bike/parts-with-pane.svelte';
+	import RetiredBikes from './retired-bikes.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import RideList from '#lib/components/ride/ride-list.svelte';
 	import SameRide from '#lib/components/ride/same-ride.svelte';
@@ -28,6 +29,7 @@
 	let {
 		garage,
 		nextUp,
+		retired,
 		distance,
 		rides,
 		conflicts,
@@ -35,6 +37,7 @@
 	}: {
 		garage: Garage;
 		nextUp: NextRow[];
+		retired: Schemas['Bike'][];
 		/** Metres on all bikes. */
 		distance: number;
 		/** The latest ones. */
@@ -62,7 +65,9 @@
 	const needed = $derived(nextUp.filter((row) => row.spares !== null).slice(0, 4));
 
 	function bikeName(id: string | null | undefined): string | null {
-		return id === null || id === undefined ? null : (names.get(id) ?? null);
+		return id === null || id === undefined
+			? null
+			: (names.get(id) ?? retired.find((bike) => bike.id === id)?.name ?? null);
 	}
 
 	const label = 'px-4 pb-2 font-medium text-muted-foreground';
@@ -153,6 +158,8 @@
 			{idle}
 		/>
 	</section>
+
+	<RetiredBikes bikes={retired} {units} />
 </main>
 
 {#snippet idle()}

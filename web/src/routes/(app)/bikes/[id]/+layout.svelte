@@ -1,9 +1,18 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import { afterNavigate, refreshAll } from '$app/navigation';
+	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { ArchiveIcon, PencilSimpleIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
+	import {
+		ArchiveIcon,
+		ArrowCounterClockwiseIcon,
+		PencilSimpleIcon,
+		PlusIcon,
+		TrashIcon,
+		UploadSimpleIcon
+	} from 'phosphor-svelte';
+	import { api, offline, problemOf } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import PartSearch from '#lib/components/bike/part-search.svelte';
@@ -12,11 +21,13 @@
 		ComingSoonMenu,
 		ComingSoonSearch
 	} from '#lib/components/coming-soon/index.js';
+	import DeleteBikeSheet from '#lib/components/sheet/delete-bike-sheet.svelte';
 	import EditBikeSheet from '#lib/components/sheet/edit-bike-sheet.svelte';
+	import RetireBikeSheet from '#lib/components/sheet/retire-bike-sheet.svelte';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { formatDistance, formatHours } from '#lib/format.js';
+	import { formatDistance, formatHours, formatShortDate } from '#lib/format.js';
 	import { setPartSearch } from '#lib/part-search.js';
 	import type { Done } from '#lib/service.js';
 	import { cn } from '#lib/utils.js';
@@ -25,6 +36,7 @@
 	let { data, children }: LayoutProps = $props();
 
 	const bike = $derived(data.bike);
+	const retiredAt = $derived(bike.retired_at ?? null);
 	const units = $derived(data.user.unit_system);
 	const note = $derived(
 		[
@@ -57,12 +69,41 @@
 	});
 	setPartSearch(search);
 
-	let editing = $state(false);
+	let sheet = $state<'edit' | 'retire' | 'delete' | null>(null);
 
 	async function saved(done: Done): Promise<void> {
 		await refreshAll();
-		editing = false;
+		sheet = null;
 		showDone(done);
+	}
+
+	async function deleted(): Promise<void> {
+		const { name } = bike;
+		await goto(resolve('/(app)'), { replace: true });
+		showDone({ message: `Deleted ${name}` });
+	}
+
+	let restoring = $state(false);
+	let failure = $state<string | null>(null);
+
+	async function restore(): Promise<void> {
+		restoring = true;
+		failure = null;
+		try {
+			const result = await api.POST('/v1/bikes/{id}/restore', {
+				params: { path: { id: bike.id } }
+			});
+			if (result.data === undefined) {
+				const problem = problemOf(result);
+				failure = problem.detail ?? problem.title;
+				return;
+			}
+			await saved({ message: `${result.data.name} is back` });
+		} catch {
+			failure = offline.detail ?? offline.title;
+		} finally {
+			restoring = false;
+		}
 	}
 
 	const tabs = $derived([
@@ -73,9 +114,17 @@
 </script>
 
 {#snippet menuButton()}
-	<ComingSoonMenu label={bike.name} items={[{ icon: ArchiveIcon, label: 'Retire bike' }]}>
-		<DropdownMenu.Item onSelect={() => (editing = true)}>
+	<ComingSoonMenu label={bike.name}>
+		<DropdownMenu.Item onSelect={() => (sheet = 'edit')}>
 			<PencilSimpleIcon aria-hidden="true" />Edit bike
+		</DropdownMenu.Item>
+		{#if retiredAt === null}
+			<DropdownMenu.Item onSelect={() => (sheet = 'retire')}>
+				<ArchiveIcon aria-hidden="true" />Retire bike
+			</DropdownMenu.Item>
+		{/if}
+		<DropdownMenu.Item onSelect={() => (sheet = 'delete')}>
+			<TrashIcon aria-hidden="true" />Delete bike
 		</DropdownMenu.Item>
 	</ComingSoonMenu>
 {/snippet}
@@ -135,7 +184,7 @@
 						bind:value={search.query}
 					/>
 				</div>
-				{#if current === 'parts'}
+				{#if current === 'parts' && retiredAt === null}
 					<ComingSoonButton icon={PlusIcon} label="Add part" />
 				{/if}
 			{/if}
@@ -160,9 +209,33 @@
 
 	{#if !wide.current}{@render nav()}{/if}
 
+	{#if retiredAt !== null}
+		<div class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-card px-4 py-3.5">
+			<p class="min-w-48 flex-1">
+				Retired {formatShortDate(new Date(retiredAt), new Date())}. Its rides and distance stay.
+			</p>
+			<Button variant="tonal" loading={restoring} onclick={() => void restore()}>
+				<ArrowCounterClockwiseIcon aria-hidden="true" />Bring back
+			</Button>
+		</div>
+		{#if failure !== null}
+			<FormError message={failure} />
+		{/if}
+	{/if}
+
 	{@render children()}
 </main>
 
-{#if editing}
-	<EditBikeSheet {bike} ondone={saved} onclose={() => (editing = false)} />
+{#if sheet === 'edit'}
+	<EditBikeSheet {bike} ondone={saved} onclose={() => (sheet = null)} />
+{:else if sheet === 'retire'}
+	<RetireBikeSheet {bike} ondone={saved} onclose={() => (sheet = null)} />
+{:else if sheet === 'delete'}
+	<DeleteBikeSheet
+		{bike}
+		{units}
+		ondone={() => void deleted()}
+		onretire={() => (sheet = 'retire')}
+		onclose={() => (sheet = null)}
+	/>
 {/if}

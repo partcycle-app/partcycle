@@ -184,13 +184,58 @@ export interface paths {
 		 * Delete a bike.
 		 * @description Components mounted on it are unmounted and lose the mount history on this
 		 *     bike; its activities become unassigned. To keep the history, retire the
-		 *     bike instead (`PATCH` with `retired_at`).
+		 *     bike instead (`POST /bikes/{id}/retire`).
 		 */
 		delete: operations['delete_bike'];
 		options?: never;
 		head?: never;
 		/** Update a bike (JSON merge patch). */
 		patch: operations['update_bike'];
+		trace?: never;
+	};
+	'/v1/bikes/{id}/retire': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Retire a bike.
+		 * @description It keeps its rides, distance and history, but is left out of lists,
+		 *     reminders and new rides: it stops being the default bike. Its parts go
+		 *     to stock or are retired with it.
+		 */
+		post: operations['retire_bike'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/bikes/{id}/restore': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Bring a retired bike back.
+		 * @description The parts that came off when it was retired go back on as if they had
+		 *     never been off. Parts that were used elsewhere, retired on their own or
+		 *     replaced since stay as they are. The bike becomes the default bike if
+		 *     there is none.
+		 */
+		post: operations['restore_bike'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/v1/bikes/{id}/log': {
@@ -3050,6 +3095,11 @@ export interface components {
 		PartWorn: {
 			items: components['schemas']['WornItem'][];
 		};
+		/**
+		 * @description What happens to the parts of a bike that is retired.
+		 * @enum {string}
+		 */
+		PartsGoTo: 'stock' | 'retired';
 		/** @description A position in WGS 84 degrees. */
 		Point: {
 			/**
@@ -3150,6 +3200,11 @@ export interface components {
 			/** Format: uuid */
 			service_id: string;
 			performed_at: components['schemas']['Timestamp'];
+		};
+		RetireBike: {
+			/** @description When it was sold, broken or given away. */
+			at: components['schemas']['Timestamp'];
+			parts: components['schemas']['PartsGoTo'];
 		};
 		/** @description A service rule before and after an activity. */
 		RuleEffect: {
@@ -4653,6 +4708,137 @@ export interface operations {
 			};
 			/** @description Validation failed; `invalid_interval` if `retired_at` is before an open mount began */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	retire_bike: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Bike id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RetireBike'];
+			};
+		};
+		responses: {
+			/** @description Retired */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['BikeDetail'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `already_retired` */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `invalid_interval`: `at` is not after a part was mounted */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	restore_bike: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Bike id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Back in use */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['BikeDetail'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_retired` */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

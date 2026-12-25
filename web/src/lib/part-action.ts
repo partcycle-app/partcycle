@@ -12,7 +12,7 @@ import { stockFor } from './service.js';
 type ComponentType = components['schemas']['ComponentType'];
 
 /** What can be done to a part, in a sheet or in the pane of the wide bike page. */
-export type PartAction = 'service' | 'swap' | 'unmount' | 'mount';
+export type PartAction = 'service' | 'swap' | 'unmount' | 'mount' | 'retire' | 'delete';
 
 /** A form that is open in the pane. */
 export interface PaneForm {
@@ -120,6 +120,8 @@ export async function loadPartAction(
 				rules: own,
 				stock: [],
 				children: [],
+				used: true,
+				retired: false,
 				places: [],
 				waxes: null,
 				kind,
@@ -182,6 +184,12 @@ export async function loadPartAction(
 		rules: own,
 		stock: stockFor(part, parts),
 		children: buildSubtree(part.id, parts, rules, units, new Date()),
+		// Something would be lost with it.
+		used:
+			part.usage.distance > 0 ||
+			part.wear.length > 0 ||
+			own.some((r) => (r.status.last_service_id ?? null) !== null),
+		retired: (part.retired_at ?? null) !== null,
 		places: action === 'mount' ? mountPlaces(part.type, bikes, parts, types) : [],
 		kind,
 		pushBack
@@ -194,7 +202,9 @@ const labels: Record<PartAction, string> = {
 	service: 'Log service for',
 	swap: 'Swap',
 	unmount: 'Unmount',
-	mount: 'Mount'
+	mount: 'Mount',
+	retire: 'Retire',
+	delete: 'Delete'
 };
 
 /** What a form is about on two lines: the most urgent rule, else the distance. */
@@ -221,6 +231,10 @@ export function actionHeading(
 			return { label, title: `Swap ${place}`, subtitle: `${subject.name}, ${left ?? ridden}` };
 		case 'mount':
 			return { label, title: label, subtitle: [typeLabel(subject.type), ridden].join(', ') };
+		case 'retire':
+			return { label, title: `Retire ${place}`, subtitle: `${subject.name}, ${ridden}` };
+		case 'delete':
+			return { label, title: `Delete ${place}`, subtitle: `${subject.name}, ${ridden}` };
 		case 'unmount':
 			return { label, title: `Unmount ${place}`, subtitle: `${subject.name}, ${ridden}` };
 	}

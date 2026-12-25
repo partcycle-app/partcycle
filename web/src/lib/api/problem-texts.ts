@@ -8,10 +8,12 @@
 const byCode: Record<string, string> = {
 	// Mounting, unmounting and swapping parts.
 	already_mounted: 'The part is mounted already. Reload the page to see where.',
+	already_retired: 'The bike is retired already. Reload the page.',
 	component_retired: 'The part or the bike was retired before that date.',
 	invalid_interval: 'The part was mounted after that date. Pick a later one.',
 	invalid_slot: 'The part does not fit there.',
 	mount_overlap: 'The part was mounted somewhere else at that time. Pick a later date.',
+	not_retired: 'The bike is in use already. Reload the page.',
 	not_mounted: 'The part is not mounted any more. Reload the page.',
 	slot_occupied: 'Another part was mounted there at that time. Pick a later date.',
 	slot_type_mismatch: 'The part does not fit there.',

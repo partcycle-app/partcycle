@@ -9,12 +9,12 @@
 
 	let {
 		label,
-		items,
+		items = [],
 		children
 	}: {
 		/** What the menu is about, for screen readers. */
 		label: string;
-		items: { icon: Component<ComponentProps<typeof PathIcon>>; label: string }[];
+		items?: { icon: Component<ComponentProps<typeof PathIcon>>; label: string }[];
 		/** Entries that work, above the others. */
 		children?: Snippet;
 	} = $props();

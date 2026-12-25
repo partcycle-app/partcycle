@@ -6,10 +6,10 @@ import { buildGarage } from '#lib/garage.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, parent }) => {
-	const [{ user }, bikes, parts, rules, conflicts, rides] = await Promise.all([
+	const [{ user }, allBikes, parts, rules, conflicts, rides] = await Promise.all([
 		parent(),
 		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
+			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
 		),
 		allPages((cursor) =>
 			api.GET('/v1/components', { fetch, params: { query: { limit: 200, cursor } } })
@@ -25,9 +25,11 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		error(conflicts.response.status, problem.detail ?? problem.title);
 	}
 	const now = new Date();
+	const bikes = allBikes.filter((bike) => (bike.retired_at ?? null) === null);
 	return {
 		garage: buildGarage(bikes, parts, rules, user.unit_system, now),
 		nextUp: buildNextUp(bikes, parts, rules, user.unit_system, now),
+		retired: allBikes.filter((bike) => (bike.retired_at ?? null) !== null),
 		distance: bikes.reduce((sum, bike) => sum + bike.usage.distance, 0),
 		rides: rides.data?.items ?? [],
 		conflicts: {

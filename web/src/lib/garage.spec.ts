@@ -71,6 +71,21 @@ function rule(
 	};
 }
 
+describe('buildGarage', () => {
+	it('leaves out the rules of retired parts and bikes', () => {
+		// The lists only have what is in use; the rules come for everything.
+		const rules = [rule('r1', 'retired-part', 'wax', 1.2, -80), rule('r2', 'a', 'wax', 1.1, -40)];
+		const garage = buildGarage(
+			[bike('b', 'Grail', 0)],
+			[part('a', 'Chain A', 'b')],
+			rules,
+			'metric',
+			now
+		);
+		expect(garage.tasks.map((task) => task.name)).toEqual(['Chain A']);
+	});
+});
+
 describe('taskTitle', () => {
 	it('names the part where the kind needs one', () => {
 		expect(taskTitle('wax', 'Chain B')).toBe('Wax Chain B');

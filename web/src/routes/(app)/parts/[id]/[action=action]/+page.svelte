@@ -38,6 +38,16 @@
 
 	async function done(result: Done): Promise<void> {
 		showDone(result);
+		if (result.gone === true) {
+			// Not back: the part's own page is gone, too.
+			await goto(
+				data.bike === null
+					? resolve('/(app)/parts')
+					: resolve('/(app)/bikes/[id]', { id: data.bike.id }),
+				{ replace: true }
+			);
+			return;
+		}
 		await close();
 	}
 </script>

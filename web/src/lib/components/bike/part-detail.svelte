@@ -8,16 +8,19 @@
 	import { resolve } from '$app/paths';
 	import {
 		ArchiveIcon,
+		ArrowCounterClockwiseIcon,
 		ArrowsLeftRightIcon,
 		CaretLeftIcon,
 		MinusCircleIcon,
 		PlusCircleIcon,
+		TrashIcon,
 		WrenchIcon
 	} from 'phosphor-svelte';
+	import { api, offline, problemOf } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
 	import PartRow from '#lib/components/bike/part-row.svelte';
 	import RuleCard from '#lib/components/bike/rule-card.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
-	import { ComingSoonButton } from '#lib/components/coming-soon/index.js';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import OwnIntervalForm from '#lib/components/sheet/own-interval-form.svelte';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
@@ -100,6 +103,32 @@
 		showDone(done);
 		await refreshAll();
 		editingId = null;
+	}
+
+	let restoring = $state(false);
+	let failure = $state<string | null>(null);
+
+	/** Takes a retired part back into stock. */
+	async function restore(): Promise<void> {
+		const { id, name, retired_at: before } = part;
+		const retireAt = (at: string | null) =>
+			api.PATCH('/v1/components/{id}', { params: { path: { id } }, body: { retired_at: at } });
+		restoring = true;
+		failure = null;
+		try {
+			const result = await retireAt(null);
+			if (result.data === undefined) {
+				const problem = problemOf(result);
+				failure = problem.detail ?? problem.title;
+				return;
+			}
+			showDone({ message: `${name} is in stock`, undo: () => retireAt(before ?? null) });
+			await refreshAll();
+		} catch {
+			failure = offline.detail ?? offline.title;
+		} finally {
+			restoring = false;
+		}
 	}
 
 	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
@@ -226,9 +255,20 @@
 					<MinusCircleIcon aria-hidden="true" />Unmount
 				</Button>
 			{:else}
-				<ComingSoonButton icon={ArchiveIcon} label="Retire" class={grouped} />
+				<Button href={sheet('retire')} onclick={open('retire')} variant="tonal" class={grouped}>
+					<ArchiveIcon aria-hidden="true" />Retire
+				</Button>
 			{/if}
 		</div>
+	{/if}
+
+	{#if (part.retired_at ?? null) !== null}
+		<Button variant="tonal" loading={restoring} onclick={() => void restore()}>
+			<ArrowCounterClockwiseIcon aria-hidden="true" />Back in stock
+		</Button>
+		{#if failure !== null}
+			<FormError message={failure} />
+		{/if}
 	{/if}
 
 	<section aria-labelledby={`${idPrefix}ridden`} class="pt-1.5">
@@ -297,4 +337,13 @@
 			</ol>
 		{/if}
 	</section>
+
+	<Button
+		href={sheet('delete')}
+		onclick={open('delete')}
+		variant="tonal"
+		class={panel ? undefined : 'mt-2 w-fit'}
+	>
+		<TrashIcon aria-hidden="true" />Delete part
+	</Button>
 {/snippet}

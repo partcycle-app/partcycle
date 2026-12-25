@@ -961,7 +961,7 @@
           "bikes"
         ],
         "summary": "Delete a bike.",
-        "description": "Components mounted on it are unmounted and lose the mount history on this\nbike; its activities become unassigned. To keep the history, retire the\nbike instead (`PATCH` with `retired_at`).",
+        "description": "Components mounted on it are unmounted and lose the mount history on this\nbike; its activities become unassigned. To keep the history, retire the\nbike instead (`POST /bikes/{id}/retire`).",
         "operationId": "delete_bike",
         "parameters": [
           {
@@ -1082,6 +1082,174 @@
           },
           "422": {
             "description": "Validation failed; `invalid_interval` if `retired_at` is before an open mount began",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bikes/{id}/retire": {
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Retire a bike.",
+        "description": "It keeps its rides, distance and history, but is left out of lists,\nreminders and new rides: it stops being the default bike. Its parts go\nto stock or are retired with it.",
+        "operationId": "retire_bike",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireBike"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_interval`: `at` is not after a part was mounted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bikes/{id}/restore": {
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Bring a retired bike back.",
+        "description": "The parts that came off when it was retired go back on as if they had\nnever been off. Parts that were used elsewhere, retired on their own or\nreplaced since stay as they are. The bike becomes the default bike if\nthere is none.",
+        "operationId": "restore_bike",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Back in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_retired`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10636,6 +10804,14 @@
           }
         }
       },
+      "PartsGoTo": {
+        "type": "string",
+        "description": "What happens to the parts of a bike that is retired.",
+        "enum": [
+          "stock",
+          "retired"
+        ]
+      },
       "Point": {
         "type": "object",
         "description": "A position in WGS 84 degrees.",
@@ -10818,6 +10994,22 @@
           },
           "performed_at": {
             "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "RetireBike": {
+        "type": "object",
+        "required": [
+          "at",
+          "parts"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was sold, broken or given away."
+          },
+          "parts": {
+            "$ref": "#/components/schemas/PartsGoTo"
           }
         }
       },
