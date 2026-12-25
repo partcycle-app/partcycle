@@ -15,7 +15,8 @@ pnpm dev          # http://localhost:5173, proxies /v1 to the API on :8080
 ```
 
 To get everything at once, with example data, run `make demo` in the
-repository root. Otherwise start the API first (see the main README) with `COOKIE_SECURE=false`, so the
+repository root. Otherwise start the API first (see the
+[main README](../README.md#development)) with `COOKIE_SECURE=false`, so the
 session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 
 | Command          | What it does                                                      |
@@ -27,21 +28,26 @@ session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 | `pnpm test:e2e`  | End-to-end tests with Playwright against the real API (below)     |
 | `pnpm build`     | Static build in `build/`; unknown paths fall back to `index.html` |
 | `pnpm api:types` | Regenerate `src/lib/api/schema.d.ts` from `docs/openapi.json`     |
+| `pnpm tokens`    | Regenerate `src/lib/styles/tokens.css` from `design/tokens/`      |
 
-`VITE_API_URL=https://api.example.com pnpm build` builds the app for an API at
-another address (its `WEB_URL` must then be the app's); without it, the app
-calls `/v1` at its own. The build also writes `_headers`, the security headers
-in Cloudflare's format; other web servers need them set by hand.
+Building the app for a server of your own, also with the API at another address,
+is described in [docs/self-hosting.md](../docs/self-hosting.md#setup).
 
-CI runs all of these and fails when the API types are out of date, so run
-`pnpm api:types` after the server's OpenAPI spec changed.
+The settings page shows the version, which the build reads from Git: the release
+tag, if the commit has one, and the short commit hash.
+
+CI runs the checks, tests and build, and fails when a generated file is out of
+date: run `pnpm api:types` after the server's OpenAPI spec changed and
+`pnpm tokens` after editing the design tokens.
 
 ## End-to-end tests
 
 `e2e/` drives the built app in Chromium (phone and desktop size) against the
-real API: sign-in with an emailed code, imported rides, Intervals.icu, logging a service,
-swap, unmount, push back, and the reminder email. Postgres and
-[Mailpit](https://mailpit.axllent.org) (catches the API's email) must run:
+real API: sign-in with an emailed code, adding bikes and parts, file and Strava
+import, Intervals.icu, rides and their conflicts, logging a service, swap,
+unmount, push back, settings, and the reminder email with its snooze page.
+Postgres and [Mailpit](https://mailpit.axllent.org) (catches the API's email)
+must run:
 
 ```sh
 docker compose --profile e2e up -d db mailpit   # in the repository root
@@ -50,22 +56,17 @@ pnpm test:e2e
 ```
 
 Playwright starts a stand-in for Intervals.icu
-(`e2e/support/fake-intervals.ts`) and the API with `cargo run` (checking service rules every 2
-seconds instead of hourly) and serves the build with `wrangler dev`, as
-Cloudflare does: with the security headers and the API at another address. An API
-or web app already running on :8080 / :4173 is reused outside CI; such an API
-needs the environment from `playwright.config.ts`. Each test
-signs up with its own address, so tests run in parallel on one database
-and never need a reset. Steps without a screen yet (adding bikes and parts,
-importing rides) go through the API in `e2e/support/seed.ts`. A test fails
-on any script error, 404 or server error, even if the screen looked right.
+(`e2e/support/fake-intervals.ts`) and the API with `cargo run` (checking service
+rules every 2 seconds instead of hourly). It serves the build with `wrangler
+dev`, as the hosted version runs: with the security headers and the API at
+another address. An API or web app already running on :8080 / :4173 is reused
+outside CI; such an API needs the environment from `playwright.config.ts`.
+
+Each test signs up with its own address, so tests run in parallel on one database
+and never need a reset. Tests that are not about adding bikes or importing
+rides set those up through the API in `e2e/support/seed.ts`. A test fails on
+any script error, 404 or server error, even if the screen looked right.
 `CHROMIUM_PATH` points to an installed Chromium instead of Playwright's.
-
-## Deployment
-
-`wrangler.jsonc` describes the hosted app on Cloudflare Workers: the files in
-`build/` and the small Worker in `worker/`, which wakes the API every hour.
-`.github/workflows/deploy.yml` deploys it, see [Hosting](../README.md#hosting).
 
 ## Conventions
 

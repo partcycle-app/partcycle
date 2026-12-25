@@ -11,18 +11,25 @@ on:
       - 'design/tokens/**'
       - 'docs/openapi.json'
       - '.github/workflows/ci.yml'
+      # Not read by the build or the tests. If that changes, test them again.
+      - '!**/*.md'
+      - '!server/.env.example'
   pull_request:
+  # Called by deploy.yml for the commit it is about to deploy.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Called, `github.workflow` is the caller, which keeps clear of pushes to main.
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   # Only on pull requests: dorny/paths-filter cannot resolve SHA-256 commit ids
-  # when it diffs pushes locally. Pushes to main are filtered by `on.push.paths`.
+  # when it diffs pushes locally. Pushes to main are filtered by `on.push.paths`,
+  # and a deployment runs everything.
   # Pull requests cannot use `paths` there: skipped workflows never report the
   # required checks, skipped jobs do.
   changes:
@@ -33,26 +40,34 @@ jobs:
     outputs:
       server: ${{ steps.filter.outputs.server }}
       web: ${{ steps.filter.outputs.web }}
+      web-docs: ${{ steps.filter.outputs.web-docs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
+          # Lets `!` leave files out; by default it would match all others.
+          predicate-quantifier: some-with-excludes
           filters: |
             server:
               - 'server/**'
               - 'design/tokens/**'
               - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
+              - '!**/*.md'
+              - '!server/.env.example'
             web:
               - 'web/**'
               - 'design/tokens/**'
               - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
+              - '!**/*.md'
+            web-docs:
+              - 'web/**/*.md'
 
   server:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -94,7 +109,7 @@ jobs:
 
   server-docker:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -102,7 +117,7 @@ jobs:
 
   web:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.web == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -130,11 +145,33 @@ jobs:
           pnpm tokens
           git diff --exit-code -- src/lib/api/schema.d.ts src/lib/styles/tokens.css
 
+  # Only Markdown changed in web/: check its formatting, which `pnpm lint` does
+  # in the job above.
+  web-docs:
+    needs: changes
+    if: ${{ needs.changes.outputs.web-docs == 'true' && needs.changes.outputs.web != 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prettier --check '**/*.md'
+
   # The built web app against the real API: sign-in, import, services,
   # reminder emails (web/e2e). Mailpit catches the API's email.
   e2e:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true' || needs.changes.outputs.web == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -189,7 +226,7 @@ jobs:
   # also when jobs are added or renamed. Always runs, so it always reports.
   ci:
     if: always()
-    needs: [changes, server, server-docker, web, e2e]
+    needs: [changes, server, server-docker, web, web-docs, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: No job failed or was cancelled
