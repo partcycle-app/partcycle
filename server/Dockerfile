@@ -4,6 +4,9 @@
 FROM rust:1.100.1-slim-trixie AS build
 WORKDIR /src
 COPY . .
+# Unset, the release profile in Cargo.toml applies. CI sets them to build faster.
+ARG CARGO_PROFILE_RELEASE_LTO
+ARG CARGO_PROFILE_RELEASE_CODEGEN_UNITS
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked --bin api \
