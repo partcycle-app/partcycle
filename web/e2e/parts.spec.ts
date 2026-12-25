@@ -95,3 +95,34 @@ test('pushes a due rule back after checking the part', async ({ page, user }) =>
 	expect(state.status.deferred.count).toBe(1);
 	expect(state.status.due).toBe(false);
 });
+
+test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, template: 'chain_wax', starts_at: builtAt }
+		})
+	);
+	const waxes = ok(
+		await user.api.GET('/v1/catalog/items', {
+			params: { query: { type: 'lubricant', q: 'UFO Wax Ultra' } }
+		})
+	);
+	ok(
+		await user.api.POST('/v1/services', {
+			body: {
+				component_id: chain.id,
+				kind: 'wax',
+				performed_at: hoursAgo(2).toISOString(),
+				product_id: waxes.items[0]?.id
+			}
+		})
+	);
+
+	await page.goto(`/parts/${chain.id}`);
+	const main = page.getByRole('main');
+	await main.getByRole('button', { name: /Every 400 km, manufacturer/ }).click();
+	await expect(main.getByRole('link', { name: /zerofrictioncycling/ })).toBeVisible();
+	await main.getByRole('radio', { name: /Based on ZFC/ }).check();
+	await expect(main.getByText('Every 650 km, PartCycle')).toBeVisible();
+});

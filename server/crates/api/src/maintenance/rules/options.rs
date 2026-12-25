@@ -27,12 +27,16 @@ pub struct IntervalOption {
     /// The maker's guidance, or what our recommendation is based on; `null`
     /// for the user's own.
     pub source_url: Option<String>,
+    /// Whose tests or advice our recommendation is based on, only with source
+    /// `partcycle`. Clients name it next to the interval ("Based on ZFC").
+    #[schema(example = "ZFC")]
+    pub credit: Option<String>,
     /// The form of the product the interval is for, a subtype of the catalog:
     /// a drip wax lasts far shorter than a hot wax. `null` if it does not
     /// depend on it, or no product was named at the latest service.
     #[schema(example = "drip_wax")]
     pub product_subtype: Option<String>,
-    /// The catalog entry the maker's interval belongs to: the product of the
+    /// The catalog entry the interval belongs to: the product of the
     /// component's latest service of this kind (e.g. the drip wax used) or
     /// else its own model. `null` for general guidance.
     pub based_on: Option<Uuid>,
@@ -47,6 +51,7 @@ impl IntervalOption {
             interval_moving_time: intervals.moving_time,
             interval_days: intervals.days,
             source_url: None,
+            credit: None,
             product_subtype: None,
             based_on: None,
         }
@@ -94,8 +99,8 @@ struct OfferedRow {
 /// What the manufacturer and PartCycle offer for `component_ids`,
 /// manufacturer first. The maker's interval comes from the catalog where it
 /// has one: the product of the latest service of the kind wins over the
-/// component's own model, which wins over the template. The template's may
-/// depend on the form of that product.
+/// component's own model, which wins over the template. The same goes for our
+/// recommendation. The template's may depend on the form of that product.
 pub(crate) async fn offered(
     db: &mut PgConnection,
     component_ids: &[Uuid],
@@ -114,16 +119,28 @@ pub(crate) async fn offered(
              ) latest ON true
              WHERE c.id = ANY ($1)
          ),
+         per_item AS (
+             SELECT 'manufacturer' AS source, i.catalog_item_id, i.template,
+                    i.interval_distance, i.interval_moving_time, i.interval_days,
+                    i.source_url, NULL AS credit
+             FROM catalog_item_interval i
+             UNION ALL
+             SELECT 'partcycle', r.catalog_item_id, r.template,
+                    r.interval_distance, r.interval_moving_time, r.interval_days,
+                    r.source_url, r.credit
+             FROM catalog_item_recommendation r
+         ),
          refined AS (
-             SELECT DISTINCT ON (f.component_id, f.key)
-                    f.component_id, f.key, f.kind, ci.brand,
+             SELECT DISTINCT ON (f.component_id, f.key, i.source)
+                    f.component_id, f.key, f.kind,
+                    CASE WHEN i.source = 'manufacturer' THEN ci.brand END AS maker,
                     CASE WHEN ci.id = f.product_id THEN ci.subtype END AS product_subtype, i.*
              FROM fitting f
-             JOIN catalog_item_interval i
+             JOIN per_item i
                ON i.template = f.key
               AND i.catalog_item_id IN (f.product_id, f.catalog_item_id)
              JOIN catalog_item ci ON ci.id = i.catalog_item_id
-             ORDER BY f.component_id, f.key,
+             ORDER BY f.component_id, f.key, i.source,
                       (i.catalog_item_id IS NOT DISTINCT FROM f.product_id) DESC
          ),
          general AS (
@@ -135,17 +152,18 @@ pub(crate) async fn offered(
               AND (i.product_subtype IS NULL OR i.product_subtype = f.product_subtype)
              ORDER BY f.component_id, f.key, i.source, i.product_subtype NULLS LAST
          )
-         SELECT r.component_id, r.kind, 'manufacturer' AS source, r.brand AS maker,
+         SELECT r.component_id, r.kind, r.source, r.maker,
                 r.interval_distance, r.interval_moving_time, r.interval_days,
-                r.source_url, r.product_subtype, r.catalog_item_id AS based_on
+                r.source_url, r.credit, r.product_subtype, r.catalog_item_id AS based_on
          FROM refined r
          UNION ALL
          SELECT g.component_id, g.kind, g.source, g.maker, g.interval_distance,
-                g.interval_moving_time, g.interval_days, g.source_url, g.product_subtype, NULL
+                g.interval_moving_time, g.interval_days, g.source_url, g.credit,
+                g.product_subtype, NULL
          FROM general g
-         WHERE g.source <> 'manufacturer'
-            OR NOT EXISTS (SELECT 1 FROM refined r
-                           WHERE r.component_id = g.component_id AND r.key = g.key)
+         WHERE NOT EXISTS (SELECT 1 FROM refined r
+                           WHERE r.component_id = g.component_id AND r.key = g.key
+                             AND r.source = g.source)
          ORDER BY component_id, kind, source",
     )
     .bind(component_ids)

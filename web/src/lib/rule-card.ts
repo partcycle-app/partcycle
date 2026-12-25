@@ -84,7 +84,9 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 				: active && (outdated || option === undefined)
 					? 'Earlier value'
 					: source === 'partcycle'
-						? 'Our recommendation'
+						? typeof option?.credit === 'string'
+							? `Based on ${option.credit}`
+							: 'Our recommendation'
 						: [option?.maker, formOf(option)].filter(Boolean).join(', ');
 		// The rule keeps the values it was given.
 		const intervals = active ? rule : (option ?? {});
@@ -103,6 +105,12 @@ export function guidanceText(option: IntervalOption, units: UnitSystem): string 
 	const form = formOf(option);
 	const every = `${option.maker ?? 'PartCycle'} recommends every ${ruleInterval(option, units)}`;
 	return form === '' ? `${every}.` : `${every} for ${form}.`;
+}
+
+/** Whose work our recommendation is based on, and where to read it; `null` for our own estimates. */
+export function creditOf(rule: ServiceRule): { name: string; url: string } | null {
+	const { credit, source_url: url } = optionOf(rule, 'partcycle') ?? {};
+	return typeof credit === 'string' && typeof url === 'string' ? { name: credit, url } : null;
 }
 
 /** What the active source says now, where that is not what the rule has. */

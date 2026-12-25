@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
 import {
+	creditOf,
 	kindUnits,
 	guidanceText,
 	newerGuidance,
@@ -76,6 +77,14 @@ describe('ruleChoices', () => {
 			['partcycle', 'Our recommendation', '350 km'],
 			['own', 'Set by you', '500 km']
 		]);
+	});
+
+	it('names whose work our recommendation is based on', () => {
+		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
+		const credited = rule({ options: [silca, zfc] });
+		expect(texts(credited)[1]).toEqual(['partcycle', 'Based on ZFC', '350 km']);
+		expect(creditOf(credited)).toEqual({ name: 'ZFC', url: 'https://example.com/tests' });
+		expect(creditOf(rule({}))).toBeNull();
 	});
 
 	it('says that a maker gives nothing only next to ours', () => {

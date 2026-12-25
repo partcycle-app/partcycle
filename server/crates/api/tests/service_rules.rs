@@ -741,6 +741,65 @@ async fn hot_and_drip_wax_have_their_own_intervals(db: PgPool) {
     }
 }
 
+/// Our value for the very wax wins over the one for hot waxes; a drip wax
+/// ZFC says nothing about has none.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn waxing_recommendations_credit_zfc(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let (_bike, chain) = bike_with_chain(&client).await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    let path = format!("/v1/service-rules/{}", id(&rule));
+    assert_eq!(options(&rule), pairs(&[("manufacturer", 400_000)]));
+
+    for (day, wax, ours, own_value) in [
+        (1, "Generic%20Hot%20wax", Some(300_000), false),
+        (2, "Cyclowax%20Performance", Some(300_000), false),
+        (3, "UFO%20Wax%20Ultra", Some(650_000), true),
+        (4, "Black%20Diamond", Some(650_000), true),
+        (5, "Cyclowax%20Race", Some(650_000), true),
+        (6, "Squirt%20Performance", Some(300_000), true),
+        (7, "UFO%20Drip%20All", Some(300_000), true),
+        (8, "Generic%20Drip%20wax", None, false),
+    ] {
+        let product = catalog_item(&client, &format!("type=lubricant&q={wax}")).await;
+        client
+            .create(
+                "/v1/services",
+                json!({"component_id": id(&chain), "kind": "wax", "product_id": product["id"],
+                       "performed_at": format!("2027-03-0{day}T18:00:00Z")}),
+            )
+            .await;
+        let state = client.get(&path).await.body;
+        let all = state["options"].as_array().unwrap();
+        assert_eq!(all[0]["source"], "manufacturer", "{wax}");
+        assert_eq!(all[0]["credit"], Value::Null, "{wax}");
+        let option = all.iter().find(|o| o["source"] == "partcycle");
+        assert_eq!(
+            option.map(|o| o["interval_distance"].as_i64().unwrap()),
+            ours,
+            "{wax}"
+        );
+        if let Some(option) = option {
+            assert_eq!(option["credit"], "ZFC", "{wax}");
+            assert_eq!(option["maker"], Value::Null, "{wax}");
+            let based_on = if own_value {
+                &product["id"]
+            } else {
+                &Value::Null
+            };
+            assert_eq!(&option["based_on"], based_on, "{wax}");
+        }
+        // Offered, never applied by itself.
+        assert_eq!(state["interval_source"], "manufacturer");
+        assert_eq!(state["interval_distance"], 400_000);
+    }
+}
+
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn wheels_start_with_our_distance_and_offer_the_makers_time(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
