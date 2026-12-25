@@ -114,26 +114,26 @@ describe('buildOverview', () => {
 
 	it('sorts urgent rows first and describes them by their task', () => {
 		const rear = overview.groups.find((g) => g.key === 'rear_wheel');
-		expect(rear?.count).toBe('4 parts');
-		expect(rear?.soon).toBe(2);
-		expect(rear?.rows.map((r) => r.name)).toEqual([
-			'Race King 45',
-			'XT 11-42',
-			'DT 1800',
-			'Hub bearing'
-		]);
+		expect(rear?.count).toBe('3 parts');
+		expect(rear?.soon).toBe(1);
+		expect(rear?.rows.map((r) => r.name)).toEqual(['Race King 45', 'DT 1800', 'Hub bearing']);
 		expect(rear?.rows[0]).toMatchObject({ note: 'Tire: replace', value: '75 km left' });
-		expect(rear?.rows[3]).toMatchObject({
+		expect(rear?.rows[2]).toMatchObject({
 			note: 'Bearing, left',
 			value: '7,310 km ridden',
 			left: null
 		});
 	});
 
+	it('lists the cassette under drivetrain, though it sits on the wheel', () => {
+		const drivetrain = overview.groups.find((g) => g.key === 'drivetrain');
+		expect(drivetrain?.rows.map((r) => r.name)).toEqual(['Chain B', 'XT 11-42', 'GXP']);
+	});
+
 	it('sums up a group by the part that comes up first', () => {
 		const [drivetrain, rear, front, brakes] = overview.groups;
-		expect(drivetrain).toMatchObject({ summary: 'Chain B, 2 parts', value: 'Due', left: 0 });
-		expect(rear).toMatchObject({ summary: 'Race King 45, 4 parts', value: '75 km left' });
+		expect(drivetrain).toMatchObject({ summary: 'Chain B, 3 parts', value: 'Due', left: 0 });
+		expect(rear).toMatchObject({ summary: 'Race King 45, 3 parts', value: '75 km left' });
 		expect(front).toMatchObject({ summary: 'DT 1800, 1 part', value: '400 km left' });
 		expect(brakes).toMatchObject({ summary: '1 part', value: null });
 	});
@@ -216,7 +216,18 @@ describe('buildOverview', () => {
 			{ parent: 'rear', slot: 'rotor', type: 'rotor', label: 'Rotor' },
 			{ parent: 'bike', slot: 'pads_rear', type: 'pads', label: 'Brake pads, rear' }
 		]);
-		expect(groups.find((g) => g.key === 'rear_wheel')?.count).toBe('4 parts, 1 free');
+		expect(groups.find((g) => g.key === 'rear_wheel')?.count).toBe('3 parts, 1 free');
+
+		const bare = {
+			...bike,
+			components: [node('rear', 'rear_wheel', 'DT 1800', 'rear_wheel')]
+		};
+		const wheel = [type('rear_wheel', [slot('cassette', 'cassette')])];
+		const drivetrain = buildOverview(bare, [], 'metric', now, wheel).groups[0];
+		expect(drivetrain).toMatchObject({
+			key: 'drivetrain',
+			free: [{ parent: 'rear', slot: 'cassette' }]
+		});
 	});
 
 	it('groups fork and rear shock as suspension', () => {
