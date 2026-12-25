@@ -55,14 +55,20 @@ only show up in the Worker's log.
 
 ## Logs and traces
 
-The API's logs, failed requests and jobs included, are in `fly logs`. It can also send
-them, and how long each request and job took, to any backend that takes
-[OpenTelemetry](https://opentelemetry.io) data over HTTP (OTLP). Alerts on errors are
-set up there. Two Fly secrets turn it on; without them nothing is sent:
+The API's logs, failed requests and jobs included, are in `fly logs`. It also sends
+them, and how long each request and job took, to [Axiom](https://axiom.co) (EU). Alerts
+on errors are monitors there. Three Fly secrets turn it on; without the first one
+nothing is sent:
 
-- `OTEL_EXPORTER_OTLP_ENDPOINT`: the backend's address for OTLP over HTTP.
-- `OTEL_EXPORTER_OTLP_HEADERS`: its credentials, usually
-  `Authorization=Bearer <token>`, with a token that may only send data.
+- `OTEL_EXPORTER_OTLP_ENDPOINT`: `https://eu-central-1.aws.edge.axiom.co`
+- `OTEL_EXPORTER_OTLP_LOGS_HEADERS`:
+  `Authorization=Bearer <token>,X-Axiom-Dataset=<dataset for logs>`
+- `OTEL_EXPORTER_OTLP_TRACES_HEADERS`: the same with the dataset for traces; Axiom wants
+  them apart.
+
+The token may only send data to these two datasets. The app speaks plain
+[OpenTelemetry](https://opentelemetry.io) (OTLP over HTTP), so another provider only
+needs other values.
 
 Personal data stays out (`server/crates/api/src/telemetry.rs`): requests are named by
 their route, and events that need an email or IP address have the target `PRIVATE`,

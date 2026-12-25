@@ -12,11 +12,18 @@ use std::{
     time::Duration,
 };
 
-use axum::{Router, body::Bytes, extract::State, http::Uri, routing::post};
+use axum::{
+    Router,
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, Uri},
+    routing::post,
+};
 use common::process::App;
 use sqlx::PgPool;
 
-/// Path and body (protobuf, which keeps texts readable) of each batch.
+/// Path, with the dataset from the headers, and body (protobuf, which keeps
+/// texts readable) of each batch.
 type Received = Arc<Mutex<Vec<(String, Bytes)>>>;
 
 async fn backend() -> (String, Received) {
@@ -28,11 +35,15 @@ async fn backend() -> (String, Received) {
     let app = Router::new()
         .route(
             "/{*path}",
-            post(async |State(all): State<Received>, uri: Uri, body: Bytes| {
-                all.lock()
-                    .expect("lock poisoned")
-                    .push((uri.path().to_owned(), body));
-            }),
+            post(
+                async |State(all): State<Received>, uri: Uri, headers: HeaderMap, body: Bytes| {
+                    let dataset = headers["x-dataset"].to_str().expect("no text");
+                    assert_eq!(headers["authorization"], "Bearer secret");
+                    all.lock()
+                        .expect("lock poisoned")
+                        .push((format!("{} {dataset}", uri.path()), body));
+                },
+            ),
         )
         .with_state(received.clone());
     tokio::spawn(axum::serve(listener, app).into_future());
@@ -57,6 +68,14 @@ async fn sends_logs_and_traces_without_personal_data(db: PgPool) {
         &db,
         &[
             ("OTEL_EXPORTER_OTLP_ENDPOINT", &url),
+            (
+                "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+                "Authorization=Bearer secret,X-Dataset=the-logs",
+            ),
+            (
+                "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+                "Authorization=Bearer secret,X-Dataset=the-traces",
+            ),
             ("OTEL_BSP_SCHEDULE_DELAY", "100"),
         ],
     )
@@ -89,7 +108,7 @@ async fn sends_logs_and_traces_without_personal_data(db: PgPool) {
     .await
     .expect("no job");
     for _ in 0..100 {
-        if sent(&received, "/v1/logs").contains("job failed") {
+        if sent(&received, "/v1/logs the-logs").contains("job failed") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -98,12 +117,12 @@ async fn sends_logs_and_traces_without_personal_data(db: PgPool) {
     // Whatever has not been sent yet goes out before the app ends.
     assert!(app.stop().await.success());
 
-    let traces = sent(&received, "/v1/traces");
+    let traces = sent(&received, "/v1/traces the-traces");
     assert!(traces.contains("POST /v1/login-codes"));
     assert!(traces.contains("river_job"));
     assert!(traces.contains("partcycle-api"));
     assert!(!traces.contains("readyz"));
-    let logs = sent(&received, "/v1/logs");
+    let logs = sent(&received, "/v1/logs the-logs");
     assert!(logs.contains("listening"));
     assert!(logs.contains("job failed"));
     assert!(logs.contains("shutting down"));
