@@ -21,19 +21,22 @@
 		deferralPresets,
 		defaultKind,
 		kindLabel,
-		lastWax,
 		latestMeasurement,
 		nextDue,
 		parseMeasurement,
 		sheetKinds,
 		stepValue,
 		stepperOf,
+		waxesOf,
+		waxFormOf,
 		type Done,
 		type SheetKind,
 		type WaxForm
 	} from '#lib/service.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import Select from '#lib/components/ui/select.svelte';
+	import type { Waxes } from '#lib/part-action.js';
 	import Chips from './chips.svelte';
 	import DistanceRow from './distance-row.svelte';
 	import NoteField from './note-field.svelte';
@@ -51,6 +54,7 @@
 		componentType,
 		rules,
 		stock,
+		waxes,
 		requested,
 		pushBack: checkedFirst = false,
 		units,
@@ -60,6 +64,8 @@
 		componentType: Pick<ComponentTypeEntry, 'service_kinds' | 'measurement' | 'measure_alone'>;
 		rules: ServiceRule[];
 		stock: Component[];
+		/** Only for parts that are waxed. */
+		waxes: Waxes | null;
 		requested: string | null;
 		/** Starts on the "Push back" tab. */
 		pushBack?: boolean;
@@ -91,21 +97,20 @@
 	let swap = $state(false);
 
 	// Hot and drip wax last differently, so the makers' interval depends on it.
-	const knownWax = untrack(() => lastWax(rules));
-	let wax: WaxForm | '' = $state(knownWax?.form ?? '');
+	const lastWax = untrack(() => waxes?.catalog.find((item) => item.id === waxes.last));
+	let wax: WaxForm | '' = $state(waxFormOf(lastWax) ?? '');
+	/** The catalog entry of the wax. */
+	let product: string | undefined = $state(waxFormOf(lastWax) === null ? undefined : lastWax?.id);
+	const products = $derived(wax === '' || waxes === null ? [] : waxesOf(waxes.catalog, wax));
 
-	/** The catalog entry of the wax; just the kind of wax unless it is the one used last. */
-	async function waxProduct(): Promise<string | null> {
-		if (kind !== 'wax' || wax === '') {
-			return null;
+	function chooseWax(form: WaxForm | ''): void {
+		if (form === '' || form === wax) {
+			return;
 		}
-		if (wax === knownWax?.form && knownWax.product !== null) {
-			return knownWax.product;
-		}
-		const found = await api.GET('/v1/catalog/items', {
-			params: { query: { type: 'lubricant', q: 'Generic', limit: 200 } }
-		});
-		return found.data?.items.find((item) => item.generic && item.subtype === wax)?.id ?? null;
+		wax = form;
+		// Back on the form used last, the product used last; else any other.
+		product =
+			waxFormOf(lastWax) === form ? lastWax?.id : waxesOf(waxes?.catalog ?? [], form)[0]?.id;
 	}
 
 	let when: string | null = $state(null);
@@ -236,7 +241,7 @@
 				component_id: subject.id,
 				kind,
 				performed_at: performedAt,
-				product_id: await waxProduct(),
+				product_id: kind === 'wax' ? (product ?? null) : null,
 				notes: noteText(),
 				measurements:
 					measurement === null || measured === null ? [] : [{ kind: measurement, value: measured }]
@@ -369,7 +374,7 @@
 		</div>
 	{/if}
 
-	{#if kind === 'wax' && !checking}
+	{#if kind === 'wax' && waxes !== null && !checking}
 		<div class="flex flex-col gap-2">
 			<p class="px-4 text-small font-medium text-muted-foreground">Which wax?</p>
 			<Chips
@@ -378,8 +383,15 @@
 					{ value: 'hot_wax' as const, label: 'Hot wax' },
 					{ value: 'drip_wax' as const, label: 'Drip wax' }
 				]}
-				bind:value={wax}
+				bind:value={() => wax, chooseWax}
 			/>
+			{#if products.length > 0}
+				<Select bind:value={product} aria-label="Product">
+					{#each products as { id, label } (id)}
+						<option value={id}>{label}</option>
+					{/each}
+				</Select>
+			{/if}
 		</div>
 	{/if}
 

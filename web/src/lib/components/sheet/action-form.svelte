@@ -33,6 +33,7 @@
 		componentType={data.componentType}
 		rules={data.rules}
 		stock={data.stock}
+		waxes={data.waxes}
 		requested={data.kind}
 		pushBack={data.pushBack}
 		{units}
