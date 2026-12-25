@@ -58,6 +58,10 @@ test('gives parts a day of their own', async ({ page, user }) => {
 	await page.getByLabel('Mounted on').fill(day);
 	await page.getByLabel('Ridden before').fill('100');
 
+	// A brake newer than the bike: bleeding it is counted from its own day.
+	await page.getByRole('button', { name: /^Front brake, mounted/ }).click();
+	await page.getByLabel('Mounted on').fill(day);
+
 	// What is on the wheel came with it, unless it says otherwise.
 	await page.getByRole('button', { name: /^Rear wheel, mounted/ }).click();
 	await page.getByLabel('Mounted on').fill(day);
@@ -77,6 +81,10 @@ test('gives parts a day of their own', async ({ page, user }) => {
 	const wax = rules.find((r) => r.kind === 'wax');
 	expect(wax?.status.last_service_id).toBeTruthy();
 	expect(Math.round((wax?.status.distance ?? 0) / 1000)).toBe(20);
+	const bleeds = rules
+		.filter((r) => r.kind === 'brake_bleed')
+		.map((r) => dayInput(new Date(r.status.counted_from)));
+	expect(bleeds.sort()).toEqual([dayInput(hoursAgo(24 * 60)), day]);
 
 	const parts = ok(await user.api.GET('/v1/components')).items;
 	const km = (name: string) =>

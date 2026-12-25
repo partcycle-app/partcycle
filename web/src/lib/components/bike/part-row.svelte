@@ -25,7 +25,7 @@
 	// The bike itself has no part page; its row logs the service right away.
 	const href = $derived(
 		row.isBike
-			? resolve('/(app)/parts/[id]/[action=action]', { id: row.id, action: 'service' })
+			? resolve('/(app)/parts/[id]/[action=action]', { id: row.id, action: 'service' }) + '?bike'
 			: resolve('/(app)/parts/[id]', { id: row.id })
 	);
 </script>

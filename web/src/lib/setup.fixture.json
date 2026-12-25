@@ -40,6 +40,22 @@
 					"optional": false
 				},
 				{
+					"path": "brake_front",
+					"type": "brake",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front brake",
+					"optional": false
+				},
+				{
+					"path": "brake_rear",
+					"type": "brake",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear brake",
+					"optional": false
+				},
+				{
 					"path": "pads_front",
 					"type": "pads",
 					"subtype": null,
@@ -190,6 +206,22 @@
 					"subtype": "rigid",
 					"catalog_item_id": null,
 					"name": "Fork",
+					"optional": false
+				},
+				{
+					"path": "brake_front",
+					"type": "brake",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front brake",
+					"optional": false
+				},
+				{
+					"path": "brake_rear",
+					"type": "brake",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear brake",
 					"optional": false
 				},
 				{
@@ -346,6 +378,22 @@
 					"optional": false
 				},
 				{
+					"path": "brake_front",
+					"type": "brake",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front brake",
+					"optional": false
+				},
+				{
+					"path": "brake_rear",
+					"type": "brake",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear brake",
+					"optional": false
+				},
+				{
 					"path": "pads_front",
 					"type": "pads",
 					"subtype": null,
@@ -496,6 +544,22 @@
 					"subtype": "air",
 					"catalog_item_id": null,
 					"name": "Fork",
+					"optional": false
+				},
+				{
+					"path": "brake_front",
+					"type": "brake",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Front brake",
+					"optional": false
+				},
+				{
+					"path": "brake_rear",
+					"type": "brake",
+					"subtype": null,
+					"catalog_item_id": null,
+					"name": "Rear brake",
 					"optional": false
 				},
 				{
@@ -664,6 +728,16 @@
 					"interface_kinds": ["headset_upper", "headset_lower"]
 				},
 				{
+					"key": "brake_front",
+					"component_type": "brake",
+					"interface_kinds": []
+				},
+				{
+					"key": "brake_rear",
+					"component_type": "brake",
+					"interface_kinds": []
+				},
+				{
 					"key": "pads_front",
 					"component_type": "pads",
 					"interface_kinds": []
@@ -685,7 +759,17 @@
 					"bike_types": ["full_suspension"]
 				}
 			],
-			"service_kinds": ["clean", "brake_bleed", "check", "overhaul"],
+			"service_kinds": ["clean", "check", "overhaul"],
+			"measurement": null,
+			"measure_alone": false,
+			"serviceable": true,
+			"subtype_overrides": []
+		},
+		{
+			"key": "brake",
+			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
+			"slots": [],
+			"service_kinds": ["brake_bleed", "check", "overhaul", "replace"],
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
@@ -899,8 +983,8 @@
 	],
 	"templates": [
 		{
-			"key": "bike_brake_bleed",
-			"component_type": "bike",
+			"key": "brake_bleed",
+			"component_type": "brake",
 			"kind": "brake_bleed",
 			"interval_distance": null,
 			"interval_moving_time": null,

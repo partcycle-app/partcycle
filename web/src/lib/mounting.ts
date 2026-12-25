@@ -40,6 +40,7 @@ export const kindGroups: { label: string; kinds: PartKind[] }[] = [
 			kindOf('front_wheel'),
 			kindOf('rear_wheel'),
 			{ ...kindOf('bearing'), label: 'Wheel bearing' },
+			kindOf('brake'),
 			kindOf('pads'),
 			kindOf('rotor')
 		]

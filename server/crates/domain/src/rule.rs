@@ -398,7 +398,7 @@ mod tests {
             (DeferralPolicy::Allowed, None)
         );
         assert_eq!(
-            DeferralPolicy::of(ComponentType::Bike, ServiceKind::BrakeBleed),
+            DeferralPolicy::of(ComponentType::Brake, ServiceKind::BrakeBleed),
             (DeferralPolicy::Limited, None)
         );
         assert_eq!(
@@ -533,8 +533,13 @@ mod tests {
         );
         assert!(
             ServiceKind::BrakeBleed
-                .check_allowed(&part(ComponentType::Bike, None))
+                .check_allowed(&part(ComponentType::Brake, None))
                 .is_ok()
+        );
+        assert!(
+            ServiceKind::BrakeBleed
+                .check_allowed(&part(ComponentType::Bike, None))
+                .is_err()
         );
         assert!(
             ServiceKind::Replace

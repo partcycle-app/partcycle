@@ -175,6 +175,8 @@ async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
         mounted,
         [
             "bottom_bracket",
+            "brake_front",
+            "brake_rear",
             "chain",
             "fork",
             "fork/front_wheel",
@@ -196,9 +198,9 @@ async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
 
     // Every template that fits: none for the rigid fork.
     let id = |path: &str| parts[path]["id"].as_str().unwrap().to_owned();
-    let bike_id = bike["id"].as_str().unwrap().to_owned();
     let mut expected = vec![
-        (bike_id, "brake_bleed".to_owned()),
+        (id("brake_front"), "brake_bleed".to_owned()),
+        (id("brake_rear"), "brake_bleed".to_owned()),
         (id("chain"), "wax".to_owned()),
         (id("rear_wheel/tire"), "sealant_refresh".to_owned()),
         (id("fork/front_wheel/tire"), "sealant_refresh".to_owned()),
@@ -230,7 +232,7 @@ async fn leaves_out_and_adds_parts_and_picks_rules(db: PgPool) {
                     "include": ["fork/front_wheel/bearing_left"],
                     "rules": [
                         { "part": "fork", "template": "fork_lower_leg_service" },
-                        { "part": null, "template": "bike_brake_bleed" }
+                        { "part": "brake_front", "template": "brake_bleed" }
                     ],
                     "mounted_at": "2026-06-01T08:00:00Z"
                 }
@@ -334,7 +336,7 @@ async fn adds_the_usual_parts_to_an_imported_bike(db: PgPool) {
     client
         .create(
             "/v1/service-rules",
-            json!({ "component_id": id, "template": "bike_brake_bleed" }),
+            json!({ "component_id": id, "kind": "clean", "interval_distance": 500_000 }),
         )
         .await;
 
@@ -345,14 +347,14 @@ async fn adds_the_usual_parts_to_an_imported_bike(db: PgPool) {
     assert_eq!(reply.body["bike_type"], "gravel");
     let mut parts = HashMap::new();
     tree(&reply.body["components"], "", &mut parts);
-    assert_eq!(parts.len(), 13);
+    assert_eq!(parts.len(), 15);
     for part in parts.values() {
         assert_eq!(part["usage"]["distance"], 60_000);
     }
 
     // Never serviced: the rides so far count for the rules, too.
     let rules = client.get("/v1/service-rules").await.body;
-    assert_eq!(items(&rules).len(), 11);
+    assert_eq!(items(&rules).len(), 13);
     for rule in items(&rules) {
         assert_eq!(rule["status"]["distance"], 60_000, "{rule}");
     }
@@ -535,7 +537,7 @@ async fn rules_count_from_the_last_service(db: PgPool) {
             &format!("/v1/bikes/{id}/build"),
             json!({ "id": gravel["id"], "since": "first_ride", "rules": [
                 { "part": "chain", "template": "chain_wax", "last_service_at": june },
-                { "part": null, "template": "bike_brake_bleed", "last_service_at": june },
+                { "part": "brake_front", "template": "brake_bleed", "last_service_at": june },
                 { "part": "rear_wheel/tire", "template": "tire_sealant" },
             ] }),
         )
@@ -565,6 +567,23 @@ async fn rules_count_from_the_last_service(db: PgPool) {
 /// Among new parts, one that is older still counts its own past.
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn rules_of_an_older_part_among_new_ones(db: PgPool) {
+    // None of ours is for the bike itself.
+    sqlx::query(
+        "INSERT INTO service_rule_template
+             (key, component_type, kind, interval_distance, source_url, position)
+         VALUES ('bike_clean', 'bike', 'clean', 500000, 'https://example.com', 1)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO service_rule_template_interval
+             (template, source, interval_distance, source_url)
+         VALUES ('bike_clean', 'partcycle', 500000, 'https://example.com')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     let client = Client::logged_in(db, "rider@example.com").await;
     let gravel = build(&client, "gravel").await;
     let id = imported_bike(&client).await;
@@ -577,7 +596,7 @@ async fn rules_of_an_older_part_among_new_ones(db: PgPool) {
                     "rules": [
                         { "part": "chain", "template": "chain_wax" },
                         { "part": "rear_wheel/tire", "template": "tire_sealant" },
-                        { "part": null, "template": "bike_brake_bleed" },
+                        { "part": null, "template": "bike_clean" },
                     ] }),
         )
         .await;
@@ -589,7 +608,7 @@ async fn rules_of_an_older_part_among_new_ones(db: PgPool) {
         assert_eq!(rule["status"]["distance"], ridden, "{rule}");
         assert_eq!(
             rule["starts_at"].is_string(),
-            rule["kind"] == "brake_bleed",
+            rule["kind"] == "clean",
             "{rule}"
         );
     }

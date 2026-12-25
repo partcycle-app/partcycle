@@ -22,6 +22,8 @@ export interface PaneForm {
 	kind: string | null;
 	/** Opens the service form on its "Push back" tab. */
 	pushBack?: boolean;
+	/** The bike itself, for its own rules. */
+	isBike?: boolean;
 }
 
 /** The form for a new part, open in the pane. */
@@ -85,11 +87,13 @@ export async function loadPartAction(
 	kind: string | null,
 	units: UnitSystem,
 	/** Opens the service form on its "Push back" tab. */
-	pushBack = false
+	pushBack = false,
+	/** `id` is a bike, which the API does not serve as a component. */
+	isBike = false
 ) {
 	const path = { id };
 	const [component, rules, bikes, parts, types] = await Promise.all([
-		api.GET('/v1/components/{id}', { fetch, params: { path } }),
+		isBike ? null : api.GET('/v1/components/{id}', { fetch, params: { path } }),
 		allPages(() => api.GET('/v1/service-rules', { fetch })),
 		allPages((cursor) =>
 			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
@@ -113,8 +117,9 @@ export async function loadPartAction(
 
 	const own = rules.filter((r) => r.component_id === id);
 
-	if (component.data === undefined) {
-		// Rules on the bike itself (brake bleed) log their service here too.
+	if (component?.data === undefined) {
+		// Rules on the bike itself (cleaning it) log their service here too,
+		// also from a link that does not say that it is a bike.
 		const bike = bikes.find((b) => b.id === id);
 		if (bike !== undefined && action === 'service') {
 			return {
@@ -142,6 +147,9 @@ export async function loadPartAction(
 				kind,
 				pushBack
 			};
+		}
+		if (component === null) {
+			throw new PartLoadError(404, 'Bike not found');
 		}
 		const problem = problemOf(component);
 		throw new PartLoadError(problem.status, problem.detail ?? problem.title);
