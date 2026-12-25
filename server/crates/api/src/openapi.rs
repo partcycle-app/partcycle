@@ -40,6 +40,7 @@ use crate::{auth::cookie_name, error::Problem};
         (name = "notifications", description = "Notifications sent to the user: remind me later"),
         (name = "notification-settings", description = "Which channels (email, later push) the user gets each kind of notification on"),
         (name = "integrations", description = "Linking accounts at other services (Intervals.icu) that rides come from automatically"),
+        (name = "client-errors", description = "Errors that happened in the web app, for the server's log"),
     ),
 )]
 pub struct ApiDoc;

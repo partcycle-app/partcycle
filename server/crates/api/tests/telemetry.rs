@@ -94,6 +94,20 @@ async fn sends_logs_and_traces_without_personal_data(db: PgPool) {
         .await
         .expect("no answer");
     assert!(reply.status().is_success(), "{}", reply.status());
+    // What the web app reports goes along.
+    let reply = http
+        .post(format!("{base}/v1/client-errors"))
+        .json(&serde_json::json!({
+            "name": "TypeError",
+            "message": "x is undefined",
+            "stack": "at a (app.js:1:2)",
+            "page": "/(app)/bikes/[id]",
+            "version": "v9.9.9",
+        }))
+        .send()
+        .await
+        .expect("no answer");
+    assert_eq!(reply.status(), 204);
     http.get(format!("{base}/readyz"))
         .send()
         .await
@@ -126,6 +140,16 @@ async fn sends_logs_and_traces_without_personal_data(db: PgPool) {
     assert!(logs.contains("listening"));
     assert!(logs.contains("job failed"));
     assert!(logs.contains("shutting down"));
+    for reported in [
+        "error in the web app",
+        "exception.message",
+        "x is undefined",
+        "at a (app.js:1:2)",
+        "/(app)/bikes/[id]",
+        "v9.9.9",
+    ] {
+        assert!(logs.contains(reported), "{reported}");
+    }
     for private in [
         "rider@example.com",
         "in-the-address",
