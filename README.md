@@ -17,15 +17,33 @@ What sets it apart:
 - **Usage computed on read.** Distance and hours are never stored on a component.
   They are derived from activities and mount intervals, so late imports and
   corrected mounts are right immediately.
-- **Wear forecasts** calibrated with real measurements (e.g. chain elongation),
-  later weighted by weather and surface.
-- **Several data sources** (FIT/GPX, Intervals.icu, Strava optional) and full data export.
+- **Service reminders** by distance, riding time or calendar time, per part.
+  They arrive by email and can be snoozed, or pushed back after an inspection.
+- **Measured wear.** Chain elongation, tread, pad and rotor thickness are
+  recorded over time and compared with the wear limit.
+- **Several data sources.** FIT, GPX and TCX files, Intervals.icu, and the
+  history from a Strava bulk export. Only a slim summary of each ride is kept,
+  no tracks.
 
-Status: early skeleton, nothing usable yet.
+Planned: wear forecasts calibrated with those measurements and later weighted
+by weather and surface, and a full data export.
+
+## Status
+
+In closed alpha: a hosted version runs at `app.partcycle.app` for invited
+testers. Much is still changing, so expect that if you run it yourself.
+
+The web app runs on phones and computers and can be installed on the home
+screen. It covers setting up bikes and parts, the garage with due services, the
+stock of spare parts, logging services and measurements, swapping parts, and
+rides with what each one did to the parts. Rides come from Intervals.icu, files
+or a Strava export. Functions still to come are marked "Coming soon" in the app.
 
 ## Development
 
-Requirements: Rust (stable), Docker.
+Requirements: Docker and [rustup](https://rustup.rs), which installs the
+toolchain pinned in `server/rust-toolchain.toml`. The web app also needs Node
+and pnpm, see [web/README.md](web/README.md).
 
 We track the latest stable releases. The minimum supported version is
 **PostgreSQL 19**; the server refuses to start on anything older. CI and
@@ -35,9 +53,18 @@ We track the latest stable releases. The minimum supported version is
 docker compose up -d db
 cd server
 cp .env.example .env
-export $(cat .env | xargs)
+set -a; . ./.env; set +a     # export the settings to the server
 cargo run -p api             # runs migrations, listens on :8080
-curl localhost:8080/readyz
+```
+
+Then start the web app in a second terminal and open <http://localhost:5173>.
+The login code appears in the server's log. For an app with example data, use the
+[demo](#demo-with-example-data) instead.
+
+```sh
+cd web
+pnpm install
+pnpm dev                     # proxies /v1 to the API on :8080
 ```
 
 ### Demo with example data
@@ -92,6 +119,8 @@ Settings:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `DATABASE_URL` | required | Postgres connection, e.g. `postgres://user:pass@localhost:5432/partcycle` |
+| `LISTEN_ADDR` | `0.0.0.0:8080` | Address and port the server listens on |
 | `SMTP_URL` | required | e.g. `smtps://user:pass@smtp.example.com:465` |
 | `LOG_EMAILS` | `false` | Development only, instead of `SMTP_URL`: `true` writes emails, login codes included, to the log |
 | `MAIL_FROM` | `PartCycle <noreply@localhost>` | Sender of outgoing email |
@@ -177,7 +206,8 @@ For self-hosting, one address for both is simpler: serve `web/build` and pass
 | `server/crates/import` | Reading activity files (FIT, GPX, TCX) and Strava exports, without HTTP or database |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web app (SvelteKit single-page app), see [web/README.md](web/README.md) |
-| `docs/` | API conventions and other developer docs |
+| `docs/` | API conventions, OpenAPI description, design system |
+| `design/` | Design tokens (the source of the web app's CSS variables) and part icons |
 | `Makefile`, `scripts/` | Local demo with example data |
 | `compose.yaml` | Postgres for development, base for self-hosting |
 
