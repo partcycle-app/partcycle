@@ -116,3 +116,16 @@ async fn answers_carry_security_headers(db: PgPool) {
         "default-src 'none'; frame-ancestors 'none'"
     );
 }
+
+/// As on a rollback, or when it restarts while a newer version takes over.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn starts_on_a_database_with_newer_migrations(db: PgPool) {
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+         VALUES (99990101000000, 'from the future', true, '\\x00', 0)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    api::MIGRATOR.run(&db).await.unwrap();
+}

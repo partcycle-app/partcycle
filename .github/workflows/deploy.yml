@@ -30,8 +30,9 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1
-      # One machine: the volume with uploads belongs to it.
-      - run: flyctl deploy --remote-only --ha=false
+      # One machine is enough. Without a terminal, --yes lets go of the volume
+      # that machines had until fly.toml stopped asking for one.
+      - run: flyctl deploy --remote-only --ha=false --yes
         working-directory: server
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
