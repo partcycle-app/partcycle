@@ -1,12 +1,17 @@
 //! Loading and changing activities in the database.
 
+use std::slice;
+
 use domain::{
     activity::{ActivityType, Provider, Source},
     ride::RideSpan,
     timestamp::Timestamp,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{AssertSqlSafe, PgConnection, PgExecutor};
+use sqlx::{
+    Arguments, AssertSqlSafe, PgConnection, PgExecutor,
+    postgres::{PgArguments, PgBindIterExt},
+};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -238,37 +243,77 @@ impl NewActivity {
     /// Inserts the activity and returns its id. Run [`lock_user`] and
     /// [`find_clash`] in the same transaction first.
     pub async fn insert(&self, db: &mut PgConnection, user_id: Uuid) -> Result<Uuid, ApiError> {
-        let id = sqlx::query_scalar(
-            "INSERT INTO activity (user_id, bike_id, type, name, started_at, ended_at, distance,
-                                   moving_time, elevation_gain, elevation_loss, start_lat,
-                                   start_lon, source, external_id, source_gear_id, origin,
-                                   device_name)
-             VALUES ($1, $2, $3, $4, $5, $13, $6, $7, $8, $17, $9, $10, $11, $12, $14, $15,
-                     $16)
-             RETURNING id",
+        let values = column_values(user_id, slice::from_ref(self))?;
+        sqlx::query_scalar_with(
+            AssertSqlSafe(format!("{} RETURNING id", insert_sql())),
+            values,
         )
-        .bind(user_id)
-        .bind(self.bike_id)
-        .bind(self.r#type)
-        .bind(&self.name)
-        .bind(self.started_at)
-        .bind(self.distance)
-        .bind(self.moving_time)
-        .bind(self.elevation_gain)
-        .bind(self.start.map(|p| p.lat))
-        .bind(self.start.map(|p| p.lon))
-        .bind(self.source)
-        .bind(&self.external_id)
-        .bind(self.ended_at())
-        .bind(&self.source_gear_id)
-        .bind(&self.origin)
-        .bind(&self.device_name)
-        .bind(self.elevation_loss)
         .fetch_one(db)
         .await
-        .map_err(overlap_error)?;
-        Ok(id)
+        .map_err(overlap_error)
     }
+}
+
+/// Inserts many activities at once. Run [`lock_user`] and compare them with
+/// a [`Timeline`](super::timeline::Timeline) in the same transaction first.
+pub async fn insert_all(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    new: &[NewActivity],
+) -> Result<(), ApiError> {
+    if new.is_empty() {
+        return Ok(());
+    }
+    sqlx::query_with(AssertSqlSafe(insert_sql()), column_values(user_id, new)?)
+        .execute(db)
+        .await
+        .map_err(overlap_error)?;
+    Ok(())
+}
+
+fn insert_sql() -> String {
+    format!("INSERT INTO activity (user_id, {NEW_COLUMNS}) {SELECT_NEW}")
+}
+
+/// The columns of a [`NewActivity`], the same in `activity` and
+/// `activity_conflict`, in the order of [`column_values`].
+pub(super) const NEW_COLUMNS: &str = "bike_id, type, name, started_at, ended_at, distance, \
+     moving_time, elevation_gain, elevation_loss, start_lat, start_lon, source, external_id, \
+     source_gear_id, origin, device_name";
+
+/// One row per activity of [`column_values`]: the user and [`NEW_COLUMNS`].
+pub(super) const SELECT_NEW: &str = "SELECT $1, new.* FROM unnest(
+         $2::uuid[], $3::text[], $4::text[], $5::timestamptz[], $6::timestamptz[], $7::bigint[],
+         $8::bigint[], $9::bigint[], $10::bigint[], $11::float8[], $12::float8[], $13::text[],
+         $14::text[], $15::text[], $16::text[], $17::text[]
+     ) AS new";
+
+/// The parameters of [`SELECT_NEW`]: the user, then one array per column.
+pub(super) fn column_values(
+    user_id: Uuid,
+    new: &[NewActivity],
+) -> Result<PgArguments, sqlx::Error> {
+    let mut values = PgArguments::default();
+    values
+        .add(user_id)
+        .and_then(|()| values.add(new.iter().map(|a| a.bike_id).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.r#type.as_str()).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.name.as_deref()).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.started_at).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(NewActivity::ended_at).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.distance).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.moving_time).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.elevation_gain).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.elevation_loss).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.start.map(|p| p.lat)).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.start.map(|p| p.lon)).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.source.as_str()).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.external_id.as_deref()).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.source_gear_id.as_deref()).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.origin.as_deref()).bind_iter()))
+        .and_then(|()| values.add(new.iter().map(|a| a.device_name.as_deref()).bind_iter()))
+        .map_err(sqlx::Error::Encode)?;
+    Ok(values)
 }
 
 /// The exclusion constraint fired although [`find_clash`] found nothing:

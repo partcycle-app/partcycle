@@ -1,6 +1,6 @@
 //! Applying an import: creates or maps the bikes and stores the rides.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use domain::activity::Source;
 use import::strava::{ExportBike, ExportRide};
@@ -14,7 +14,8 @@ use super::store::{self, ImportStatus};
 use crate::{
     activities::{
         conflicts::store as conflicts,
-        store::{self as activities, Clash, NewActivity},
+        store::{self as activities, NewActivity},
+        timeline::{Placement, Timeline},
     },
     bikes::{
         mapping::{self, BikeMapping, ImportedBike, MappingAction},
@@ -135,29 +136,35 @@ pub(super) async fn apply(
 
     // Rides, oldest first: duplicates are skipped, overlaps parked as conflicts.
     activities::lock_user(tx, user_id).await?;
-    let (mut created, mut duplicates, mut parked) = (0, 0, 0);
+    let mut timeline = Timeline::load(tx, user_id, Source::Strava).await?;
+    let (mut created, mut parked, mut duplicates) = (Vec::new(), Vec::new(), 0);
     let mut ordered: Vec<&ExportRide> = rides.iter().collect();
     ordered.sort_by_key(|r| r.started_at);
+    let mut seen = HashSet::new();
     for ride in ordered {
+        // The same ride listed twice in the export.
+        if !seen.insert(ride.external_id.as_str()) {
+            duplicates += 1;
+            continue;
+        }
         let bike_id = match &ride.gear {
             Some(gear) => target[gear],
             None => req.without_gear,
         };
         // Rides that fail this were left out when the export was read.
         let new = to_activity(ride, bike_id).validated()?;
-        match activities::find_clash(tx, user_id, &new, None).await? {
-            Clash::Duplicate(_) => duplicates += 1,
-            Clash::Overlap(_) => {
-                conflicts::park(tx, user_id, &new).await?;
-                parked += 1;
-            }
-            Clash::None => {
-                new.insert(tx, user_id).await?;
-                conflicts::forget(tx, user_id, &new).await?;
-                created += 1;
+        match timeline.place(&new) {
+            Placement::Duplicate => duplicates += 1,
+            Placement::Overlap => parked.push(new),
+            Placement::Free => {
+                timeline.add(&new);
+                created.push(new);
             }
         }
     }
+    activities::insert_all(tx, user_id, &created).await?;
+    conflicts::forget(tx, user_id, &created).await?;
+    conflicts::park_all(tx, user_id, &parked).await?;
 
     if bikes::default_bike(tx, user_id).await?.is_none()
         && let Some((bike, _)) = new_active.iter().max_by_key(|(_, last)| *last)
@@ -167,9 +174,9 @@ pub(super) async fn apply(
 
     store::remove(tx, id).await?;
     Ok(StravaImportResult {
-        created,
+        created: created.len(),
         duplicates,
-        conflicts: parked,
+        conflicts: parked.len(),
         bikes: mapped,
     })
 }
@@ -183,7 +190,8 @@ pub(super) fn to_activity(ride: &ExportRide, bike_id: Option<Uuid>) -> NewActivi
             .name
             .as_deref()
             .map(|n| n.trim().chars().take(MAX_NAME_LEN).collect()),
-        started_at: ride.started_at,
+        // As precise as the database, so comparing them here gives the same.
+        started_at: ride.started_at.truncate_to_microsecond(),
         distance: saturating_i64(ride.distance.round()),
         moving_time: saturating_i64(ride.moving_time.round()),
         elapsed_time: saturating_i64(ride.elapsed_time.max(ride.moving_time).round()),

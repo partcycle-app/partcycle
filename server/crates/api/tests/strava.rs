@@ -344,6 +344,34 @@ async fn second_export_maps_known_bikes_and_skips_duplicates(db: PgPool) {
     assert_eq!(bikes["items"].as_array().unwrap().len(), 2);
 }
 
+/// Overlaps within the export itself, and a ride listed twice.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn compares_the_rides_of_an_export_with_each_other(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let row = |id, date, moving| (id, date, "Ride", "", "", moving, 30_000.0, 100.0);
+    let csv = activities_csv(&[
+        row(3, "Sep 3, 2024, 9:30:00 AM", 3600),
+        row(1, "Sep 3, 2024, 8:00:00 AM", 3600),
+        // Starts when the first one ends.
+        row(2, "Sep 3, 2024, 9:00:00 AM", 3600),
+        // Overlaps the second one, listed twice, but is one conflict.
+        row(3, "Sep 3, 2024, 9:30:00 AM", 3600),
+        // The first one again under another id.
+        row(4, "Sep 3, 2024, 8:01:00 AM", 3600),
+    ]);
+    let import = upload(&client, &export_zip(&csv, &[])).await;
+    let path = format!(
+        "/v1/strava-imports/{}/apply",
+        import["id"].as_str().unwrap()
+    );
+    let applied = client.post(&path, json!({ "bikes": [] })).await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    assert_eq!(applied.body["created"], 2);
+    // Ride 4, and the second row of ride 3.
+    assert_eq!(applied.body["duplicates"], 2);
+    assert_eq!(applied.body["conflicts"], 1);
+}
+
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn validates_the_mapping(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;

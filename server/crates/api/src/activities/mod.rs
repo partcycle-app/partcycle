@@ -11,6 +11,7 @@
 //! user has to resolve ([`store::Clash::Overlap`]).
 //!
 //! - `http`, [`store`]: rides one by one.
+//! - [`timeline`]: comparing many rides with the stored ones.
 //! - [`upload`]: rides from FIT, GPX and TCX files.
 //! - [`conflicts`]: imported rides that overlap others and wait for the user.
 //! - [`effects`]: what a ride did to the parts of its bike.
@@ -19,6 +20,7 @@ pub mod conflicts;
 pub mod effects;
 mod http;
 pub mod store;
+pub mod timeline;
 pub mod upload;
 
 use utoipa_axum::router::OpenApiRouter;
