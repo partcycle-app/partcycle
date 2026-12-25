@@ -721,8 +721,6 @@ async fn hot_and_drip_wax_have_their_own_intervals(db: PgPool) {
         (2, "q=Generic%20Hot%20wax", "Silca", "hot_wax", 480_000),
         // The maker of the very wax wins.
         (3, "q=UFO%20Wax%20Ultra", "CeramicSpeed", "hot_wax", 500_000),
-        // One without a figure of its maker.
-        (4, "q=Graphene%20Chain%20Wax", "Silca", "drip_wax", 160_000),
     ] {
         let product = catalog_item(&client, &format!("type=lubricant&{wax}")).await;
         client
@@ -739,6 +737,31 @@ async fn hot_and_drip_wax_have_their_own_intervals(db: PgPool) {
         assert_eq!(option["product_subtype"], subtype, "{wax}");
         assert_eq!(state["interval_distance"], 400_000);
     }
+
+    // A wax whose maker gives no figure does not get another maker's.
+    let product = catalog_item(&client, "type=lubricant&q=Graphene%20Chain%20Wax").await;
+    client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&chain), "kind": "wax", "product_id": product["id"],
+                   "performed_at": "2027-03-04T18:00:00Z"}),
+        )
+        .await;
+    let state = client.get(&path).await.body;
+    let options = state["options"].as_array().unwrap();
+    assert!(options.iter().all(|o| o["source"] != "manufacturer"));
+    assert_eq!(state["interval_source"], "manufacturer");
+    assert_eq!(state["interval_distance"], 400_000);
+
+    // A new rule still has something to start with.
+    client.delete(&path).await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&chain), "template": "chain_wax"}),
+        )
+        .await;
+    assert_eq!(rule["interval_distance"], 160_000);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
