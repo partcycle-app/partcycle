@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
 	import {
+		ArrowSquareOutIcon,
 		BellIcon,
 		CaretDownIcon,
 		FactoryIcon,
@@ -25,6 +26,7 @@
 	import { ruleAction, ruleDetail, statusOf, taskTitle, type TaskAction } from '#lib/garage.js';
 	import { ruleInterval } from '#lib/part.js';
 	import {
+		creditOf,
 		guidanceText,
 		keepActive,
 		newerGuidance,
@@ -82,6 +84,7 @@
 	const scale = $derived(ruleScale(rule, now));
 	const choices = $derived(ruleChoices(rule, units));
 	const newer = $derived(newerGuidance(rule));
+	const credit = $derived(creditOf(rule));
 	const icons = { manufacturer: FactoryIcon, partcycle: LightbulbIcon, own: UserIcon };
 
 	async function save(source: IntervalSource, body: Body): Promise<void> {
@@ -267,6 +270,23 @@
 				{@render choice(entry)}
 			{/each}
 		</div>
+		{#if credit !== null}
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- another site -->
+			<a
+				href={credit.url}
+				rel="external noopener noreferrer"
+				target="_blank"
+				class={cn(
+					'flex min-h-touch items-center gap-1.5 rounded-lg px-3 text-small',
+					muted,
+					filled ? 'outline-status-due hover:bg-status-due/8' : 'hover:bg-raised/60'
+				)}
+			>
+				Source: {new URL(credit.url).hostname}
+				<ArrowSquareOutIcon size={16} aria-hidden="true" class="flex-none" />
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{/if}
 	</div>
 
 	{#if newer !== null}

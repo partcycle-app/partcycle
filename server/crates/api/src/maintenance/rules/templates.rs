@@ -87,7 +87,7 @@ pub async fn load(
     .await?;
     let rows: Vec<OptionRow> = sqlx::query_as(
         "SELECT template, source, maker, interval_distance, interval_moving_time,
-                interval_days, source_url, product_subtype, NULL::uuid AS based_on
+                interval_days, source_url, credit, product_subtype, NULL::uuid AS based_on
          FROM service_rule_template_interval
          WHERE product_subtype IS NULL
          ORDER BY template, source",

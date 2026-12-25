@@ -28,7 +28,7 @@ Pragmatic, where it serves clients better:
 ## Resources and URLs
 
 - URLs name **resources**: `/v1/sessions`, not `/v1/login`. Actions only as
-  described under *Pragmatic REST*.
+  described under _Pragmatic REST_.
 - Collections are plural nouns in kebab-case: `/v1/login-codes`, `/v1/service-rules`.
 - A single item lives below its collection: `/v1/components/{id}`. IDs are UUIDs.
 - Nesting only for true ownership and at most one level:
@@ -45,30 +45,30 @@ Pragmatic, where it serves clients better:
 
 ## Methods and status codes
 
-| Method | Use | Success |
-| --- | --- | --- |
-| `GET` | Read a resource or collection, no side effects | `200` |
-| `POST` | Create a resource in a collection | `201` with the created resource |
-| `PATCH` | Partial update (JSON merge patch semantics) | `200` with the updated resource |
-| `PUT` | Replace a resource completely, only where that is natural | `200` |
-| `DELETE` | Remove a resource | `204` without body |
+| Method   | Use                                                       | Success                         |
+| -------- | --------------------------------------------------------- | ------------------------------- |
+| `GET`    | Read a resource or collection, no side effects            | `200`                           |
+| `POST`   | Create a resource in a collection                         | `201` with the created resource |
+| `PATCH`  | Partial update (JSON merge patch semantics)               | `200` with the updated resource |
+| `PUT`    | Replace a resource completely, only where that is natural | `200`                           |
+| `DELETE` | Remove a resource                                         | `204` without body              |
 
 Errors:
 
-| Status | When |
-| --- | --- |
-| `400` | Body is not valid JSON (`malformed_body`) |
-| `401` | Missing or invalid credentials; with `WWW-Authenticate: Bearer` |
-| `403` | Authenticated, but the action is not allowed for this user (e.g. admin-only) |
-| `404` | Resource does not exist, or belongs to another user (so existence does not leak); also for ids that are not UUIDs |
-| `409` | Conflicts with the current state, e.g. overlapping mounts |
-| `413` | Upload too large (`payload_too_large`) |
-| `415` | Request body is not `application/json` (or `multipart/form-data` for uploads) |
-| `422` | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …), or invalid query parameters (`invalid_query`, `invalid_cursor`) |
-| `429` | Rate limited; with `Retry-After` in seconds |
-| `500` | Internal error; details only in the server log |
-| `502` | A service we depend on (e.g. Intervals.icu) failed; try again (`provider_unavailable`) |
-| `503` | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server. Or no room for the moment (`import_storage_full`, `uploads_busy`); try again later |
+| Status | When                                                                                                                                                                                                     |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Body is not valid JSON (`malformed_body`)                                                                                                                                                                |
+| `401`  | Missing or invalid credentials; with `WWW-Authenticate: Bearer`                                                                                                                                          |
+| `403`  | Authenticated, but the action is not allowed for this user (e.g. admin-only)                                                                                                                             |
+| `404`  | Resource does not exist, or belongs to another user (so existence does not leak); also for ids that are not UUIDs                                                                                        |
+| `409`  | Conflicts with the current state, e.g. overlapping mounts                                                                                                                                                |
+| `413`  | Upload too large (`payload_too_large`)                                                                                                                                                                   |
+| `415`  | Request body is not `application/json` (or `multipart/form-data` for uploads)                                                                                                                            |
+| `422`  | Well-formed JSON that fails validation (`invalid_body`, `invalid_email` …), or invalid query parameters (`invalid_query`, `invalid_cursor`)                                                              |
+| `429`  | Rate limited; with `Retry-After` in seconds                                                                                                                                                              |
+| `500`  | Internal error; details only in the server log                                                                                                                                                           |
+| `502`  | A service we depend on (e.g. Intervals.icu) failed; try again (`provider_unavailable`)                                                                                                                   |
+| `503`  | A feature this server is not set up for (e.g. `integrations_not_configured`); the request may work on another server. Or no room for the moment (`import_storage_full`, `uploads_busy`); try again later |
 
 ## Bodies
 
@@ -85,7 +85,12 @@ Errors:
   with `Content-Type: application/problem+json` and a stable `code` for clients:
 
   ```json
-  {"type": "about:blank", "title": "Unauthorized", "status": 401, "code": "invalid_code"}
+  {
+    "type": "about:blank",
+    "title": "Unauthorized",
+    "status": 401,
+    "code": "invalid_code"
+  }
   ```
 
   Clients branch on `code`, never on `title`.
@@ -155,12 +160,12 @@ comes as another key next to it.
 
 ```json
 {
-  "channels": {"email": {"enabled": true}},
+  "channels": { "email": { "enabled": true } },
   "kinds": {
-    "service_due": {"email": true},
-    "part_worn": {"email": true},
-    "activity_conflicts": {"email": true},
-    "import_finished": {"email": false}
+    "service_due": { "email": true },
+    "part_worn": { "email": true },
+    "activity_conflicts": { "email": true },
+    "import_finished": { "email": false }
   }
 }
 ```
@@ -207,12 +212,12 @@ before).
 Content is data, never text: each channel words it in the user's language
 and units (the email uses the user's `unit_system`).
 
-| Kind | When | `content` |
-| --- | --- | --- |
-| `service_due` | Hourly reminder job, see [Reminders](#service-rules) | `items`: `rule_id`, `component_id`, `component`, `bike`, `kind`, `counted_from`, `distance`, `moving_time`, `days` used and the `interval_distance`, `interval_moving_time`, `interval_days` (deferrals included) |
-| `part_worn` | A measurement reaches the wear limit, see [Measurements](#measurements) | `items`: `component_id`, `component`, `bike`, `measurement`, `value`, `limit`, `unit` |
-| `activity_conflicts` | A background sync (Intervals.icu) parks rides it has not parked before | `source`, `items`: `conflict_id`, `name`, `started_at`, `distance` |
-| `import_finished` | A Strava export finished reading | `import_id`, `source` (`strava_export`), `outcome`: `{"status": "ready", "bikes", "rides"}` or `{"status": "failed", "error"}` |
+| Kind                 | When                                                                    | `content`                                                                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `service_due`        | Hourly reminder job, see [Reminders](#service-rules)                    | `items`: `rule_id`, `component_id`, `component`, `bike`, `kind`, `counted_from`, `distance`, `moving_time`, `days` used and the `interval_distance`, `interval_moving_time`, `interval_days` (deferrals included) |
+| `part_worn`          | A measurement reaches the wear limit, see [Measurements](#measurements) | `items`: `component_id`, `component`, `bike`, `measurement`, `value`, `limit`, `unit`                                                                                                                             |
+| `activity_conflicts` | A background sync (Intervals.icu) parks rides it has not parked before  | `source`, `items`: `conflict_id`, `name`, `started_at`, `distance`                                                                                                                                                |
+| `import_finished`    | A Strava export finished reading                                        | `import_id`, `source` (`strava_export`), `outcome`: `{"status": "ready", "bikes", "rides"}` or `{"status": "failed", "error"}`                                                                                    |
 
 Uploads and the Strava apply step answer with their conflicts directly, so
 they send no `activity_conflicts`. A snoozed `activity_conflicts` comes
@@ -221,10 +226,10 @@ back with the entries still open.
 Presets are the client's, because they depend on the channel and the
 user's time zone; the API only takes the resulting time. Suggested:
 
-| Where | Presets |
-| --- | --- |
-| Email (link page) | Tomorrow, In 3 days, In 1 week |
-| Push | In 1 hour, Tomorrow (only while `snooze_count` is 0), In 3 days |
+| Where             | Presets                                                         |
+| ----------------- | --------------------------------------------------------------- |
+| Email (link page) | Tomorrow, In 3 days, In 1 week                                  |
+| Push              | In 1 hour, Tomorrow (only while `snooze_count` is 0), In 3 days |
 
 Push action buttons snooze everything; the sheet lets the user pick
 single parts (`items`).
@@ -286,12 +291,12 @@ rides of whichever bike the wheel is on.
 An unmounted component is in stock; whatever hangs on it comes along.
 Everyday changes are actions, each in one transaction:
 
-| Endpoint | Effect |
-| --- | --- |
-| `POST /v1/components/{id}/mount {parent_id, slot, at}` | Mounts a component from stock (`already_mounted` otherwise) |
-| `POST /v1/components/{id}/unmount {at}` | Ends the current mount; the component goes to stock |
+| Endpoint                                                        | Effect                                                                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `POST /v1/components/{id}/mount {parent_id, slot, at}`          | Mounts a component from stock (`already_mounted` otherwise)                                                              |
+| `POST /v1/components/{id}/unmount {at}`                         | Ends the current mount; the component goes to stock                                                                      |
 | `POST /v1/components/{id}/replace {replacement_id, at, retire}` | Puts a component of the same type from stock in its place (chain rotation, worn part); `retire` also retires the old one |
-| `POST /v1/components/{id}/disassemble {at}` | Unmounts everything below the component (any depth, bikes too) and returns those parts |
+| `POST /v1/components/{id}/disassemble {at}`                     | Unmounts everything below the component (any depth, bikes too) and returns those parts                                   |
 
 Moving a part to another bike is `unmount` then `mount`, and both may use the
 same `at`: mount intervals are half-open, so a ride starting at exactly that
@@ -387,21 +392,21 @@ consumable from the catalog such as the wax used; `unknown_product`,
 
 Service kinds are a fixed list (unknown ones are `422 invalid_body`):
 
-| Kind | What |
-| --- | --- |
-| `wax`, `lube` | Chain treatment |
-| `clean` | Cleaning (drivetrain, bike) |
-| `sealant_refresh` | Tubeless sealant topped up or replaced |
-| `brake_bleed` | Hydraulic brakes bled |
-| `pad_check` | Brake pads inspected |
-| `check` | Any other inspection |
-| `replace` | The part replaced (on rules: when to replace it) |
-| `truing` | Wheel trued, spoke tension checked |
-| `hub_service`, `freehub_service` | Hub or freehub cleaned and greased |
-| `overhaul` | Full service (bike, bottom bracket, bearings …) |
-| `lower_leg_service` | Fork lowers off, seals cleaned, bath oil changed |
-| `air_can_service` | Rear shock air can off, seals cleaned and greased |
-| `damper_service` | Full fork or shock service: damper and spring rebuilt |
+| Kind                             | What                                                  |
+| -------------------------------- | ----------------------------------------------------- |
+| `wax`, `lube`                    | Chain treatment                                       |
+| `clean`                          | Cleaning (drivetrain, bike)                           |
+| `sealant_refresh`                | Tubeless sealant topped up or replaced                |
+| `brake_bleed`                    | Hydraulic brakes bled                                 |
+| `pad_check`                      | Brake pads inspected                                  |
+| `check`                          | Any other inspection                                  |
+| `replace`                        | The part replaced (on rules: when to replace it)      |
+| `truing`                         | Wheel trued, spoke tension checked                    |
+| `hub_service`, `freehub_service` | Hub or freehub cleaned and greased                    |
+| `overhaul`                       | Full service (bike, bottom bracket, bearings …)       |
+| `lower_leg_service`              | Fork lowers off, seals cleaned, bath oil changed      |
+| `air_can_service`                | Rear shock air can off, seals cleaned and greased     |
+| `damper_service`                 | Full fork or shock service: damper and spring rebuilt |
 
 Each component type allows only the kinds that fit it, fixed in code
 (`ServiceKind::allowed_on`) and listed as `service_kinds` in
@@ -410,19 +415,19 @@ Each component type allows only the kinds that fit it, fixed in code
 type's `measurement` and whether clients offer to record it on its own
 (`measure_alone`; pad thickness is taken at a `pad_check` instead).
 
-| Component type | Service kinds |
-| --- | --- |
-| `bike` | `clean`, `brake_bleed`, `check`, `overhaul` |
-| `chain` | `wax`, `lube`, `clean`, `replace` |
-| `cassette`, `rotor` | `clean`, `check`, `replace` |
-| `tire` | `sealant_refresh`, `check`, `replace` |
-| `pads` | `pad_check`, `replace` |
-| `front_wheel`, `rear_wheel` | `truing`, `hub_service`, `check`, `replace` |
-| `freehub` | `freehub_service`, `clean`, `replace` |
-| `bearing`, `bottom_bracket`, `headset` | `check`, `overhaul`, `replace` |
-| `fork` | `lower_leg_service`, `damper_service`, `check`, `replace` |
-| `rear_shock` | `air_can_service`, `damper_service`, `check`, `replace` |
-| any other | `check`, `replace` |
+| Component type                         | Service kinds                                             |
+| -------------------------------------- | --------------------------------------------------------- |
+| `bike`                                 | `clean`, `brake_bleed`, `check`, `overhaul`               |
+| `chain`                                | `wax`, `lube`, `clean`, `replace`                         |
+| `cassette`, `rotor`                    | `clean`, `check`, `replace`                               |
+| `tire`                                 | `sealant_refresh`, `check`, `replace`                     |
+| `pads`                                 | `pad_check`, `replace`                                    |
+| `front_wheel`, `rear_wheel`            | `truing`, `hub_service`, `check`, `replace`               |
+| `freehub`                              | `freehub_service`, `clean`, `replace`                     |
+| `bearing`, `bottom_bracket`, `headset` | `check`, `overhaul`, `replace`                            |
+| `fork`                                 | `lower_leg_service`, `damper_service`, `check`, `replace` |
+| `rear_shock`                           | `air_can_service`, `damper_service`, `check`, `replace`   |
+| any other                              | `check`, `replace`                                        |
 
 - `POST /v1/services` records one. `measurements` in the same body are
   taken at the service, e.g. chain elongation when waxing, and get its time.
@@ -477,6 +482,8 @@ in `options`, each with its `source`:
   whose maker gives no interval has no `manufacturer` option; a new rule from
   the template then starts with ours or else another maker's for that form.
 - `partcycle`: our recommendation, `source_url` says what it is based on.
+  `credit` names whose work that is, to be shown with it ("Based on ZFC").
+  Like the maker's it can belong to the very product (`based_on`).
 - `own`: set by the user.
 
 Not every rule has all three. Exactly one is active, `interval_source`, and
@@ -499,17 +506,24 @@ and `interval_source` are what a new rule starts with: the manufacturer's,
 unless only ours counts in the kind's main unit (hubs wear by riding, but
 makers give months).
 
-| Template | Manufacturer | PartCycle |
-| --- | --- | --- |
-| `chain_wax` | 480 km after a hot wax, 160 km after a drip wax, 400 km while neither is known (Silca) | |
-| `tire_sealant` | 90 days (Stan's) | |
-| `bike_brake_bleed` | 365 days (SRAM) | |
-| `pads_check` | | 500 km: pads wear with braking, not time |
-| `*_wheel_true` (check spoke tension and true) | 3,200 km (Halo) | |
-| `*_wheel_hub_service` | 365 days (DT Swiss) | 10,000 km |
-| `freehub_service` | 180 days (DT Swiss) | 5,000 km, half the hub's like the maker's time |
-| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox) | |
-| `fork_damper_service`, `rear_shock_damper_service` | 125 ride hours (FOX; RockShox says 100 or 200 by model year) | |
+| Template                                               | Manufacturer                                                                           | PartCycle                                      |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `chain_wax`                                            | 480 km after a hot wax, 160 km after a drip wax, 400 km while neither is known (Silca) | 300 km after a hot wax, based on ZFC           |
+| `tire_sealant`                                         | 90 days (Stan's)                                                                       |                                                |
+| `bike_brake_bleed`                                     | 365 days (SRAM)                                                                        |                                                |
+| `pads_check`                                           |                                                                                        | 500 km: pads wear with braking, not time       |
+| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                                        |                                                |
+| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                                    | 10,000 km                                      |
+| `freehub_service`                                      | 180 days (DT Swiss)                                                                    | 5,000 km, half the hub's like the maker's time |
+| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                                               |                                                |
+| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX; RockShox says 100 or 200 by model year)                           |                                                |
+
+The waxing intervals of ours rest on the published advice and tests of
+[Zero Friction Cycling](https://zerofrictioncycling.com.au) (ZFC) for dry
+roads. Some waxes have their own value: 650 km for the long-lasting ones
+(CeramicSpeed Ultra Endurance, Rex Black Diamond, Cyclowax Race Wax), 300 km
+for the others. ZFC gives no distance for drip waxes in general, so among
+them only CeramicSpeed UFO Drip has one.
 
 The makers' "or yearly" for suspension can be added as `interval_days`.
 Clients offer templates when a part is added; nothing is created
@@ -578,12 +592,12 @@ Measured wear, the basis for the forecast later. Each `kind` belongs to one
 component type and has a fixed `unit` that follows from the kind (it is
 not stored):
 
-| Kind | Component type | Unit |
-| --- | --- | --- |
-| `chain_elongation` | `chain` | `percent` |
-| `tread_depth` | `tire` | `mm` |
-| `pad_thickness` | `pads` | `mm` |
-| `rotor_thickness` | `rotor` | `mm` |
+| Kind               | Component type | Unit      |
+| ------------------ | -------------- | --------- |
+| `chain_elongation` | `chain`        | `percent` |
+| `tread_depth`      | `tire`         | `mm`      |
+| `pad_thickness`    | `pads`         | `mm`      |
+| `rotor_thickness`  | `rotor`        | `mm`      |
 
 `value` is a JSON number (stored with three decimals); implausible values
 are `invalid_value`, a kind on the wrong component type
@@ -609,7 +623,7 @@ while the part is in use and still worn. Corrections (`PATCH`) do not
 notify.
 
 - `POST /v1/measurements` records one without a service; `GET
-  /v1/measurements/{id}` reads one.
+/v1/measurements/{id}` reads one.
 - `GET /v1/components/{id}/measurements` lists them, newest first (filter
   `kind`), each with the `service_id` it was taken at, if any.
 - `PATCH`, `DELETE /v1/measurements/{id}`; the kind cannot change.
@@ -760,7 +774,7 @@ from files or other services. A second export later only adds what is new.
    default), so the user may leave meanwhile.
 3. `POST /v1/strava-imports/{id}/apply` with one mapping per Strava bike that
    has rides: `{"key", "action": "assign", "bike_id"}`, `{"key", "action":
-   "create", "retired": false, "bike_type": "gravel"}` (`bike_type` may be
+"create", "retired": false, "bike_type": "gravel"}` (`bike_type` may be
    `null` or absent) or `{"key", "action": "unassigned"}`, plus
    `without_gear` (a bike id or `null`). Rides are stored by the overlap rule:
    duplicates skipped, conflicts parked in `/v1/activity-conflicts`. Mapped and
@@ -794,7 +808,7 @@ A user links one account per provider, and an account links to one user
 (`409 account_already_linked`). Linking goes through OAuth with PKCE:
 
 1. `POST /v1/integrations/{provider}/authorizations` → `201 {authorize_url,
-   state, expires_at}`. The client opens `authorize_url`; the flow is valid
+state, expires_at}`. The client opens `authorize_url`; the flow is valid
    for ten minutes.
 2. The provider redirects to the server's configured redirect URI (a page
    of the web app, `/integrations/intervals/callback`) with `code` and
@@ -824,10 +838,15 @@ until the user maps the bikes with `POST /v1/integrations/{provider}/setup`
 → `202`:
 
 ```json
-{"bikes": [{"key": "b1", "action": "assign", "bike_id": "..."},
-           {"key": "b2", "action": "create", "retired": true, "bike_type": "road"},
-           {"key": "b3", "action": "unassigned"}],
- "without_gear": "<bike id or null>", "history_from": "2025-01-01"}
+{
+  "bikes": [
+    { "key": "b1", "action": "assign", "bike_id": "..." },
+    { "key": "b2", "action": "create", "retired": true, "bike_type": "road" },
+    { "key": "b3", "action": "unassigned" }
+  ],
+  "without_gear": "<bike id or null>",
+  "history_from": "2025-01-01"
+}
 ```
 
 The mapping has the same shape as the Strava import's: `key` is the bike's

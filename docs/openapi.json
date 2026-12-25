@@ -8365,6 +8365,14 @@
             ],
             "description": "The maker's guidance, or what our recommendation is based on; `null`\nfor the user's own."
           },
+          "credit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose tests or advice our recommendation is based on, only with source\n`partcycle`. Clients name it next to the interval (\"Based on ZFC\").",
+            "example": "ZFC"
+          },
           "product_subtype": {
             "type": [
               "string",
@@ -8379,7 +8387,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The catalog entry the maker's interval belongs to: the product of the\ncomponent's latest service of this kind (e.g. the drip wax used) or\nelse its own model. `null` for general guidance."
+            "description": "The catalog entry the interval belongs to: the product of the\ncomponent's latest service of this kind (e.g. the drip wax used) or\nelse its own model. `null` for general guidance."
           }
         }
       },
