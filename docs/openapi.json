@@ -6268,6 +6268,74 @@
           {}
         ]
       }
+    },
+    "/v1/client-errors": {
+      "post": {
+        "tags": [
+          "client-errors"
+        ],
+        "summary": "Report an error that happened in the web app.",
+        "description": "It is written to the server's log and not stored.",
+        "operationId": "report_client_error",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientError"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Noted"
+          },
+          "413": {
+            "description": "`payload_too_large`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reports from this client or altogether; see `Retry-After`",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until the next report is taken"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
     }
   },
   "components": {
@@ -6954,6 +7022,46 @@
         "properties": {
           "email": {
             "$ref": "#/components/schemas/ChannelSetting"
+          }
+        }
+      },
+      "ClientError": {
+        "type": "object",
+        "description": "An error in a client. Must not hold personal data: no texts from the\nscreen, and addresses without their query.",
+        "required": [
+          "name",
+          "message",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Class of the error.",
+            "example": "TypeError"
+          },
+          "message": {
+            "type": "string",
+            "example": "Cannot read properties of undefined (reading 'id')"
+          },
+          "stack": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it happened in the code, one call per line."
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page as a route, without ids.",
+            "example": "/(app)/bikes/[id]"
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the client.",
+            "example": "v0.2.0 (abc1234)"
           }
         }
       },
@@ -12962,6 +13070,10 @@
     {
       "name": "integrations",
       "description": "Linking accounts at other services (Intervals.icu) that rides come from automatically"
+    },
+    {
+      "name": "client-errors",
+      "description": "Errors that happened in the web app, for the server's log"
     }
   ]
 }

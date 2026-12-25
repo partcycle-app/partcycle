@@ -37,11 +37,25 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/ci.yml
 
+  # Builds the API's image while CI runs. It only goes to Fly's registry; the next
+  # job brings it online.
+  image:
+    needs: on-main
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1
+      - run: flyctl deploy --build-only --push --remote-only --image-label "$GITHUB_SHA"
+        working-directory: server
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
   api:
-    needs: ci
+    needs: [ci, image]
     # Spelled out, here and below: by default, the job that CI skips outside of
     # pull requests would skip these as well.
-    if: ${{ !cancelled() && needs.ci.result == 'success' }}
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.image.result == 'success' }}
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -49,7 +63,9 @@ jobs:
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1
       # One machine is enough. Without a terminal, --yes lets go of the volume
       # that machines had until fly.toml stopped asking for one.
-      - run: flyctl deploy --remote-only --ha=false --yes
+      - run: >-
+          flyctl deploy --ha=false --yes
+          --image "registry.fly.io/partcycle-api:$GITHUB_SHA"
         working-directory: server
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

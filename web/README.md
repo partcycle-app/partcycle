@@ -68,6 +68,18 @@ rides set those up through the API in `e2e/support/seed.ts`. A test fails on
 any script error, 404 or server error, even if the screen looked right.
 `CHROMIUM_PATH` points to an installed Chromium instead of Playwright's.
 
+### Lighthouse
+
+`pnpm test:e2e --project=lighthouse` measures the sign-in page, the garage and a
+bike page with [Lighthouse](https://github.com/GoogleChrome/lighthouse), with the
+data of `make demo`. It fails when a page has an accessibility problem or loads
+more than the limits in `e2e/lighthouse.spec.ts`. If a change is worth the size,
+raise the limit in the same pull request.
+
+Load times and scores vary from run to run and never fail. In CI, they are in the
+summary of the run, and the full reports in the artifact
+`playwright-report-lighthouse`.
+
 ## Conventions
 
 - TypeScript in every `<script>`, runes mode everywhere.

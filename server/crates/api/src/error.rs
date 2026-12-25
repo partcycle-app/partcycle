@@ -189,6 +189,9 @@ where
                 let code = match &rejection {
                     JsonRejection::JsonDataError(_) => "invalid_body",
                     JsonRejection::MissingJsonContentType(_) => "unsupported_media_type",
+                    _ if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+                        return Err(ApiError::payload_too_large());
+                    }
                     _ => "malformed_body",
                 };
                 Err(ApiError::new(rejection.status(), code))

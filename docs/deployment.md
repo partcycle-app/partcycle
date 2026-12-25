@@ -21,7 +21,8 @@ Merging to `main` does not change the hosted version. To bring `main` online,
 publish a [release](https://github.com/partcycle-app/partcycle/releases/new) with
 a new tag such as `v0.2.0` ("Generate release notes" lists the pull requests
 since the last one). `.github/workflows/deploy.yml` then runs CI once more for
-that commit and deploys it if it passes. Pre-releases are not deployed. For an
+that commit, builds the API's image at the same time and deploys both apps if CI
+passes. Pre-releases are not deployed. For an
 urgent fix, "Run workflow" on the workflow's page deploys `main` without a
 release.
 
@@ -73,6 +74,29 @@ needs other values.
 Personal data stays out (`server/crates/api/src/telemetry.rs`): requests are named by
 their route, and events that need an email or IP address have the target `PRIVATE`,
 which only goes to `fly logs`.
+
+### Errors in the browser
+
+The web app reports its own errors to the API (`POST /v1/client-errors`), which logs them
+as warnings with the text `error in the web app`. So they are in the same dataset:
+
+```kusto
+['partcycle-api-logs'] | where body == "error in the web app"
+```
+
+They hold the error's name, message and stack, the page as a route without ids, the
+version of the app and the browser (`User-Agent`), but not who the user is. The web app
+removes queries of addresses, email addresses and quoted JSON
+(`web/src/lib/client-errors.ts`). The API takes at most 30 reports an hour from a client
+and 300 altogether (`server/crates/api/src/client_errors.rs`). An app that does not even
+start reports nothing.
+
+The code in the stack is minified. To read it, check out the version it names and build it
+again; the files get the same names, each with a source map next to it:
+
+```sh
+VITE_API_URL=https://api.partcycle.app pnpm exec vite build --sourcemap hidden
+```
 
 ## Going back to an earlier version
 

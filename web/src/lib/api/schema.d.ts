@@ -1224,6 +1224,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/client-errors': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Report an error that happened in the web app.
+		 * @description It is written to the server's log and not stored.
+		 */
+		post: operations['report_client_error'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1520,6 +1540,31 @@ export interface components {
 		/** @description One entry per channel. */
 		Channels: {
 			email: components['schemas']['ChannelSetting'];
+		};
+		/**
+		 * @description An error in a client. Must not hold personal data: no texts from the
+		 *     screen, and addresses without their query.
+		 */
+		ClientError: {
+			/**
+			 * @description Class of the error.
+			 * @example TypeError
+			 */
+			name: string;
+			/** @example Cannot read properties of undefined (reading 'id') */
+			message: string;
+			/** @description Where it happened in the code, one call per line. */
+			stack?: string | null;
+			/**
+			 * @description The page as a route, without ids.
+			 * @example /(app)/bikes/[id]
+			 */
+			page?: string | null;
+			/**
+			 * @description Version of the client.
+			 * @example v0.2.0 (abc1234)
+			 */
+			version: string;
 		};
 		/** @description A component with its current mount and usage. */
 		Component: {
@@ -8826,6 +8871,57 @@ export interface operations {
 			/** @description No valid `token` */
 			401: {
 				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	report_client_error: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ClientError'];
+			};
+		};
+		responses: {
+			/** @description Noted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description `payload_too_large` */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Too many reports from this client or altogether; see `Retry-After` */
+			429: {
+				headers: {
+					/** @description Seconds until the next report is taken */
+					'Retry-After'?: number;
 					[name: string]: unknown;
 				};
 				content: {
