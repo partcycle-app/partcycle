@@ -779,15 +779,15 @@ async fn waxing_recommendations_credit_zfc(db: PgPool) {
     let path = format!("/v1/service-rules/{}", id(&rule));
     assert_eq!(options(&rule), pairs(&[("manufacturer", 400_000)]));
 
-    for (day, wax, ours, own_value) in [
-        (1, "Generic%20Hot%20wax", Some(300_000), false),
-        (2, "Cyclowax%20Performance", Some(300_000), false),
-        (3, "UFO%20Wax%20Ultra", Some(650_000), true),
-        (4, "Black%20Diamond", Some(650_000), true),
-        (5, "Cyclowax%20Race", Some(650_000), true),
-        (6, "Squirt%20Performance", Some(300_000), true),
-        (7, "UFO%20Drip%20All", Some(300_000), true),
-        (8, "Generic%20Drip%20wax", None, false),
+    for (day, wax, ours, own_value, maker_says) in [
+        (1, "Generic%20Hot%20wax", Some(300_000), false, true),
+        (2, "Cyclowax%20Performance", Some(300_000), false, true),
+        (3, "UFO%20Wax%20Ultra", Some(650_000), true, true),
+        (4, "Black%20Diamond", Some(650_000), true, false),
+        (5, "Cyclowax%20Race", Some(650_000), true, true),
+        (6, "Squirt%20Performance", Some(300_000), true, false),
+        (7, "UFO%20Drip%20All", Some(300_000), true, true),
+        (8, "Generic%20Drip%20wax", None, false, true),
     ] {
         let product = catalog_item(&client, &format!("type=lubricant&q={wax}")).await;
         client
@@ -799,9 +799,12 @@ async fn waxing_recommendations_credit_zfc(db: PgPool) {
             .await;
         let state = client.get(&path).await.body;
         let all = state["options"].as_array().unwrap();
-        assert_eq!(all[0]["source"], "manufacturer", "{wax}");
-        assert_eq!(all[0]["credit"], Value::Null, "{wax}");
-        let option = all.iter().find(|o| o["source"] == "partcycle");
+        let of = |source: &str| all.iter().find(|o| o["source"] == source);
+        // Rex and Squirt give no interval themselves.
+        let maker = of("manufacturer");
+        assert_eq!(maker.is_some(), maker_says, "{wax}");
+        assert!(maker.is_none_or(|o| o["credit"].is_null()), "{wax}");
+        let option = of("partcycle");
         assert_eq!(
             option.map(|o| o["interval_distance"].as_i64().unwrap()),
             ours,
