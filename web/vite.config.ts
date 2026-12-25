@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { appVersion } from './scripts/version.ts';
 
 // Where `pnpm dev` sends API calls. The proxy keeps the API on the same
 // origin as the app, so the session cookie works without CORS.
@@ -17,7 +18,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			// Every unknown path gets index.html, the router takes it from there.
-			adapter: adapter({ fallback: 'index.html', strict: true })
+			adapter: adapter({ fallback: 'index.html', strict: true }),
+			version: { name: appVersion(import.meta.dirname) }
 		})
 	],
 	server: {

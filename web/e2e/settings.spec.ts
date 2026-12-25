@@ -5,6 +5,7 @@ test('turns emails off and changes the units', async ({ page, user }) => {
 	await bikeWithChain(user.api);
 	await importRides(user.api, [{ name: 'Morning loop', start: hoursAgo(6), minutes: 60, kmh: 24 }]);
 	await page.goto('/more');
+	await expect(page.getByText(/^Version (v\S+ \()?[0-9a-f]{7}\)?$/)).toBeVisible();
 
 	const settings = async () => ok(await user.api.GET('/v1/users/me/notification-settings'));
 	const service = page.getByRole('switch', { name: 'Service due' });
