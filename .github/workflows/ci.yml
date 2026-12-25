@@ -192,6 +192,9 @@ jobs:
           # The engine of every browser on the iPhone.
           - project: iphone
             browser: webkit
+          # Sizes, accessibility and load times; the summary of the run has them.
+          - project: lighthouse
+            browser: chromium
     name: e2e (${{ matrix.project }})
     defaults:
       run:
@@ -236,7 +239,8 @@ jobs:
       - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
       - run: pnpm test:e2e --project=${{ matrix.project }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: failure()
+        # Lighthouse's reports are of interest without a failure, too.
+        if: ${{ failure() || (success() && matrix.project == 'lighthouse') }}
         with:
           name: playwright-report-${{ matrix.project }}
           path: web/playwright-report

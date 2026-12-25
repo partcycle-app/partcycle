@@ -21,3 +21,6 @@ overrides:
   # bits-ui pins runed 0.35, whose optional kit peer is ^2. Only runed's
   # `runed/kit` subpath touches SvelteKit, and bits-ui does not import it.
   'runed>@sveltejs/kit:peer': ^3.0.0
+  # Only for puppeteer's WebDriver BiDi mode, which Lighthouse does not use. Its
+  # releases no longer have the provenance they had (see trustPolicy above).
+  'puppeteer-core>chromium-bidi': '-'

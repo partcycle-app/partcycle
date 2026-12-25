@@ -13,9 +13,13 @@ const ci = process.env.CI !== undefined;
 // A Chromium that is already installed, e.g. in a container image.
 const chromium = { executablePath: process.env.CHROMIUM_PATH };
 
+// Runs as a project of its own and brings its own browser.
+const lighthouse = 'lighthouse.spec.ts';
+
 export default defineConfig({
 	testDir: 'e2e',
 	fullyParallel: true,
+	testIgnore: lighthouse,
 	forbidOnly: ci,
 	retries: ci ? 1 : 0,
 	reporter: ci ? [['list'], ['html', { open: 'never' }]] : 'list',
@@ -27,7 +31,13 @@ export default defineConfig({
 		{ name: 'mobile', use: { ...devices['Pixel 7'], launchOptions: chromium } },
 		{ name: 'desktop', use: { ...devices['Desktop Chrome'], launchOptions: chromium } },
 		// WebKit, the engine of every browser on the iPhone.
-		{ name: 'iphone', use: { ...devices['iPhone 15'] } }
+		{ name: 'iphone', use: { ...devices['iPhone 15'] } },
+		{
+			name: 'lighthouse',
+			testIgnore: [],
+			testMatch: lighthouse,
+			use: { launchOptions: chromium }
+		}
 	],
 	webServer: [
 		{
