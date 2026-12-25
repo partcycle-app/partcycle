@@ -233,8 +233,15 @@ The snooze lives in the core; channels only offer the action. An email
 links to `WEB_URL/notifications/{id}/snooze?token=...`, a web page that
 shows the parts (`GET` with `?token=`) and posts the choice with `token`
 instead of a session. The token is random per delivery (only its hash is
-stored), works only for that notification and for 60 days. Push will offer the same as
-an action.
+stored), works only for that notification and for 60 days.
+
+The same token unsubscribes: `POST /v1/notifications/{id}/unsubscribe?token=...`
+turns the notification's kind off on the channel it came on, like the switch in
+the settings, and `DELETE` turns it on again. The address is in the email's
+`List-Unsubscribe` header, so mail apps can offer their own button (RFC 8058).
+`GET` changes nothing and leads to the web page that asks first.
+
+Push will offer both as actions.
 
 ## Bikes and components
 

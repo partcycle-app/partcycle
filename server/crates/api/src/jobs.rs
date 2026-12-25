@@ -43,6 +43,8 @@ pub struct JobParts {
     pub mailer: Mailer,
     /// Where the web app runs, for links in emails.
     pub web_url: Option<String>,
+    /// Where the API runs, for links that mail apps call.
+    pub api_url: Option<String>,
     /// How often service rules are checked for reminders.
     pub reminder_check_every: std::time::Duration,
 }
@@ -56,6 +58,7 @@ pub fn client(parts: JobParts) -> Result<Client, riverqueue::Error> {
         integrations,
         mailer,
         web_url,
+        api_url,
         reminder_check_every,
     } = parts;
     let mut workers = Workers::new();
@@ -75,6 +78,7 @@ pub fn client(parts: JobParts) -> Result<Client, riverqueue::Error> {
             vec![
                 notifications::EmailTransport::new(mailer)
                     .with_web_url(web_url)
+                    .with_api_url(api_url)
                     .into(),
             ],
         ),

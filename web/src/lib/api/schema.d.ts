@@ -1106,6 +1106,37 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/notifications/{id}/unsubscribe': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Open the unsubscribe page.
+		 * @description For mail apps that open the unsubscribe address in a browser instead of
+		 *     calling it. Changes nothing, as scanners follow links in emails: the web
+		 *     app's page asks first.
+		 */
+		get: operations['open_unsubscribe_page'];
+		put?: never;
+		/**
+		 * Unsubscribe from a kind of notification.
+		 * @description Turns off the notification's kind (e.g. `service_due`) on the channel
+		 *     it came on, like the switch in the notification settings. Needs no
+		 *     session, only the `token` from the delivered message, and works again
+		 *     and again. Mail apps call it for their own unsubscribe button (RFC 8058);
+		 *     what they send in the body does not matter.
+		 */
+		post: operations['unsubscribe'];
+		/** Undo unsubscribing: turns the kind on again. */
+		delete: operations['undo_unsubscribe'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8193,6 +8224,132 @@ export interface operations {
 			};
 			/** @description `already_resurfaced` */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	open_unsubscribe_page: {
+		parameters: {
+			query: {
+				/** @description The token from a link in the delivered message. */
+				token: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description To the page in the web app */
+			303: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description `not_found`: the server knows no web app (`WEB_URL`) */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	unsubscribe: {
+		parameters: {
+			query: {
+				/** @description The token from a link in the delivered message. */
+				token: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Turned off */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description No valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	undo_unsubscribe: {
+		parameters: {
+			query: {
+				/** @description The token from a link in the delivered message. */
+				token: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Turned on */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description No valid `token` */
+			401: {
 				headers: {
 					[name: string]: unknown;
 				};

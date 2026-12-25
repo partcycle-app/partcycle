@@ -11,4 +11,5 @@ mod http;
 mod store;
 
 pub use http::router;
+pub(super) use store::set_kind;
 pub use store::wanted;

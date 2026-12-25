@@ -59,6 +59,7 @@ async fn main() -> anyhow::Result<()> {
         imports: config.imports,
         integrations: config.integrations,
         web_url: config.web_url,
+        api_url: config.api_url,
         reminder_check_every: config.reminder_check_every,
     })
     .context("failed to set up jobs")?;

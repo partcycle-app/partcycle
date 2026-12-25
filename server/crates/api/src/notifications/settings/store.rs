@@ -85,7 +85,7 @@ pub(super) async fn set_channel(
 }
 
 /// Stores a kind switch on one channel, like [`set_channel`].
-pub(super) async fn set_kind(
+pub(in crate::notifications) async fn set_kind(
     db: &mut PgConnection,
     user_id: Uuid,
     kind: Kind,

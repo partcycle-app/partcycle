@@ -161,6 +161,27 @@ pub(super) async fn link_token_user(
     .await
 }
 
+/// What a link token from the delivered message `notification_id` can turn
+/// off: the user, the kind and the channel it came on. Like
+/// [`link_token_user`].
+pub(super) async fn link_token_subscription(
+    db: &mut PgConnection,
+    notification_id: Uuid,
+    token: &str,
+) -> sqlx::Result<Option<(Uuid, Kind, Channel)>> {
+    sqlx::query_as(
+        "SELECT n.user_id, n.kind, d.channel FROM notification_delivery d
+         JOIN notification n ON n.id = d.notification_id
+         WHERE d.notification_id = $1 AND d.link_token_hash = $2
+           AND n.created_at > now() - make_interval(days => $3)",
+    )
+    .bind(notification_id)
+    .bind(token_hash(token))
+    .bind(LINK_TTL_DAYS)
+    .fetch_optional(db)
+    .await
+}
+
 /// A notification as the user sees it when deciding about it, e.g. on the
 /// page an email's "remind me later" link opens.
 #[derive(Debug, Clone)]

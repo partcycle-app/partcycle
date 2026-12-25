@@ -98,6 +98,9 @@ pub struct AppParts {
     /// Where the web app runs, for links in emails and for its requests to
     /// the API if that has another address.
     pub web_url: Option<config::WebUrl>,
+    /// The API's own address, for links mail apps call. `None`: the same
+    /// as `web_url`.
+    pub api_url: Option<config::WebUrl>,
     /// How often service rules are checked for reminders.
     pub reminder_check_every: std::time::Duration,
 }
@@ -115,6 +118,7 @@ impl AppState {
             imports,
             integrations,
             web_url,
+            api_url,
             reminder_check_every,
         } = parts;
         let upload_memory = activities::upload::UploadMemory::new(imports.max_upload_memory_bytes);
@@ -127,6 +131,7 @@ impl AppState {
                 integrations: integrations.clone(),
                 mailer: mailer.clone(),
                 web_url: web_url.as_ref().map(|url| url.url.clone()),
+                api_url: api_url.or(web_url.clone()).map(|url| url.url),
                 reminder_check_every,
             })?,
             db,
