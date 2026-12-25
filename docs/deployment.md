@@ -11,6 +11,7 @@ PartCycle yourself, see [self-hosting.md](self-hosting.md).
 | API | Fly.io, `api.partcycle.app` | `server/fly.toml` |
 | Database | Neon | |
 | Uploaded Strava exports | Cloudflare R2 | |
+| Backups of the database | Cloudflare R2, bucket `partcycle-backups` | `.github/workflows/backup.yml` |
 
 Both addresses share a domain, so the session cookie works between them.
 
@@ -41,3 +42,48 @@ the bucket, where either version finds them.
 The API stops itself after five minutes without use, so that the database can
 sleep as well. The next request starts it again, and the Worker (`web/worker/`)
 calls it once an hour for reminders and syncs.
+
+## Backups
+
+`.github/workflows/backup.yml` dumps the database every night, restores the dump
+into an empty database to prove that it works, and stores it in the private
+bucket `partcycle-backups` in the EU, outside of Neon. The bucket has two rules:
+a lifecycle rule deletes dumps after 30 days, and a lock keeps them for the first
+14, so that nobody with the workflow's token can delete or overwrite them.
+
+GitHub sends an email when a run fails. It also pauses scheduled workflows
+of a public repository after 60 days without activity, and announces that by
+email.
+
+The workflow needs these secrets in the GitHub environment `production`:
+
+| Secret | Value |
+| --- | --- |
+| `BACKUP_DATABASE_URL` | Neon's direct address (not `-pooler`) of the database `partcycle` with a role that can only read, ending in `?sslmode=verify-full&sslrootcert=system` |
+| `BACKUP_S3_ENDPOINT` | The S3 endpoint for buckets in the EU, without the bucket's name: `https://<account>.eu.r2.cloudflarestorage.com` |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | A token that can read and write objects in this bucket only |
+
+The role for `BACKUP_DATABASE_URL`:
+
+```sql
+CREATE ROLE backup LOGIN PASSWORD '...' IN ROLE pg_read_all_data;
+```
+
+### Restoring
+
+For a mistake, Neon's own history (7 days) and daily snapshots (30 days) are
+quicker. This is for when Neon itself or the project there is gone:
+
+1. Download the dump from the bucket.
+2. Create a new, empty database on PostgreSQL 19 or newer, at Neon or elsewhere.
+   Leave the old one as it is, if there still is one.
+3. Restore into it as the role that the API uses, with `pg_restore` 19 or newer:
+
+   ```sh
+   pg_restore --no-owner --exit-on-error --dbname "$NEW_DATABASE_URL" partcycle-....dump
+   ```
+
+4. Set the API's `DATABASE_URL` in Fly to the new database, which restarts it.
+5. Check the app before deleting anything old.
+
+Whatever was entered after the dump is lost.

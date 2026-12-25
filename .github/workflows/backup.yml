@@ -1,0 +1,39 @@
+name: Backup
+
+# Dumps the hosted database every night, checks that the dump can be restored
+# and stores it in the bucket. See "Backups" in docs/deployment.md. GitHub sends
+# an email when it fails.
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: backup
+
+jobs:
+  database:
+    # Forks have no database to back up.
+    if: github.repository == 'partcycle-app/partcycle' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: scripts/backup.sh "$RUNNER_TEMP/partcycle.dump"
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      # Never as an artifact: those of a public repository can be downloaded.
+      - run: >-
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/partcycle.dump"
+          "s3://partcycle-backups/partcycle-$(date --utc +%Y-%m-%dT%H%MZ).dump"
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_REGION: auto
+          # Only the checksums that every S3 service knows.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
