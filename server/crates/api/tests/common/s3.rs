@@ -14,10 +14,18 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use time::{
+    OffsetDateTime,
+    format_description::well_known::{Rfc2822, Rfc3339},
+    formatting::Formattable,
+};
 
 type Params = Query<HashMap<String, String>>;
 
-const MODIFIED: &str = "Thu, 24 Dec 2026 12:00:00 GMT";
+/// When any object was stored: just now, as the app deletes old ones.
+fn modified(format: &impl Formattable) -> String {
+    OffsetDateTime::now_utc().format(format).unwrap()
+}
 
 #[derive(Default)]
 struct Content {
@@ -81,8 +89,9 @@ async fn list(State(content): State<Shared>, Query(params): Params) -> String {
         .map(|(key, object)| {
             format!(
                 "<Contents><Key>{key}</Key><Size>{}</Size><ETag>e</ETag>\
-                 <LastModified>2026-12-24T12:00:00.000Z</LastModified></Contents>",
-                object.len()
+                 <LastModified>{}</LastModified></Contents>",
+                object.len(),
+                modified(&Rfc3339)
             )
         })
         .collect();
@@ -102,7 +111,11 @@ async fn read(
     let Some(object) = content.objects.get(&key) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let meta = [(header::ETAG, "e"), (header::LAST_MODIFIED, MODIFIED)];
+    let modified = modified(&Rfc2822);
+    let meta = [
+        (header::ETAG, "e"),
+        (header::LAST_MODIFIED, modified.as_str()),
+    ];
     let Some(range) = headers.get(header::RANGE) else {
         return (meta, object.clone()).into_response();
     };
