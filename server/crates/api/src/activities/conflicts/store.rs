@@ -1,6 +1,6 @@
 //! Parking, listing and resolving conflicts in the database.
 
-use std::slice;
+use std::{collections::HashMap, slice};
 
 use domain::{
     activity::{ActivityType, Source},
@@ -14,7 +14,8 @@ use uuid::Uuid;
 
 use crate::{
     activities::store::{
-        self as activities, Activity, NEW_COLUMNS, NewActivity, Point, SELECT_NEW, column_values,
+        self as activities, ACTIVITY_COLUMNS, Activity, ActivityRow, NEW_COLUMNS, NewActivity,
+        Point, SELECT_NEW, column_values,
     },
     error::ApiError,
     notifications::activity_conflicts::{ActivityConflicts, ConflictItem},
@@ -166,6 +167,29 @@ impl ConflictRow {
             device_name: self.device_name.clone(),
         }
     }
+
+    fn into_conflict(self, existing: Vec<Activity>) -> ActivityConflict {
+        let new = self.new_activity();
+        ActivityConflict {
+            id: self.id,
+            created_at: self.created_at.into(),
+            incoming: IncomingActivity {
+                bike_id: new.bike_id,
+                r#type: new.r#type,
+                name: new.name,
+                started_at: new.started_at.into(),
+                distance: new.distance,
+                moving_time: new.moving_time,
+                elapsed_time: new.elapsed_time,
+                elevation_gain: new.elevation_gain,
+                elevation_loss: new.elevation_loss,
+                start: new.start,
+                source: new.source,
+                external_id: self.external_id,
+            },
+            existing,
+        }
+    }
 }
 
 const CONFLICT_COLUMNS: &str = "id, bike_id, type, name, started_at, ended_at, moving_time, \
@@ -183,36 +207,66 @@ async fn load_row(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<Conf
     .ok_or_else(ApiError::not_found)
 }
 
-async fn to_response(
+/// An activity that a conflict clashes with.
+#[derive(sqlx::FromRow)]
+struct ExistingRow {
+    conflict_id: Uuid,
+    /// The very ride of the conflict, stored meanwhile.
+    is_same: bool,
+    #[sqlx(flatten)]
+    activity: ActivityRow,
+}
+
+/// Adds the activities that the rides clash with, by the rule of
+/// [`find_clash`](activities::find_clash), with one query for all of them.
+async fn with_existing(
     db: &mut PgConnection,
     user_id: Uuid,
-    row: ConflictRow,
-) -> Result<ActivityConflict, ApiError> {
-    let new = row.new_activity();
-    let ids = activities::find_clash(db, user_id, &new, None).await?.ids();
-    let mut existing = Vec::with_capacity(ids.len());
-    for id in ids {
-        existing.push(activities::load(db, user_id, id).await?);
+    rows: Vec<ConflictRow>,
+) -> Result<Vec<ActivityConflict>, ApiError> {
+    let clashes: Vec<ExistingRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT c.id AS conflict_id, a.* FROM activity_conflict c
+         CROSS JOIN LATERAL (
+             SELECT true AS is_same, {ACTIVITY_COLUMNS} FROM activity a
+             WHERE a.user_id = $1 AND a.source = c.source AND a.external_id = c.external_id
+             UNION ALL
+             SELECT false, {ACTIVITY_COLUMNS} FROM activity a
+             WHERE a.user_id = $1 AND {}
+         ) a
+         WHERE c.user_id = $1 AND c.id = ANY ($2)
+         ORDER BY a.is_same DESC, a.started_at",
+        activities::overlaps_sql("c.started_at", "c.ended_at")
+    )))
+    .bind(user_id)
+    .bind(rows.iter().map(|row| row.id).bind_iter())
+    .fetch_all(db)
+    .await?;
+
+    let mut existing: HashMap<Uuid, (bool, Vec<Activity>)> = HashMap::new();
+    for clash in clashes {
+        let (found_same, found) = existing.entry(clash.conflict_id).or_default();
+        // The same ride comes first and leaves out all others.
+        if !*found_same {
+            *found_same = clash.is_same;
+            found.push(clash.activity.into_activity());
+        }
     }
-    Ok(ActivityConflict {
-        id: row.id,
-        created_at: row.created_at.into(),
-        incoming: IncomingActivity {
-            bike_id: new.bike_id,
-            r#type: new.r#type,
-            name: new.name,
-            started_at: new.started_at.into(),
-            distance: new.distance,
-            moving_time: new.moving_time,
-            elapsed_time: new.elapsed_time,
-            elevation_gain: new.elevation_gain,
-            elevation_loss: new.elevation_loss,
-            start: new.start,
-            source: new.source,
-            external_id: row.external_id,
-        },
-        existing,
-    })
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let (_, existing) = existing.remove(&row.id).unwrap_or_default();
+            row.into_conflict(existing)
+        })
+        .collect())
+}
+
+/// How many rides wait for the user.
+pub async fn count(db: &mut PgConnection, user_id: Uuid) -> Result<i64, ApiError> {
+    let count = sqlx::query_scalar("SELECT count(*) FROM activity_conflict WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_one(db)
+        .await?;
+    Ok(count)
 }
 
 /// The user's conflicts, oldest first, those after the id `after`, at most
@@ -233,11 +287,7 @@ pub async fn list(
     .bind(limit)
     .fetch_all(&mut *db)
     .await?;
-    let mut items = Vec::with_capacity(rows.len());
-    for row in rows {
-        items.push(to_response(&mut *db, user_id, row).await?);
-    }
-    Ok(items)
+    with_existing(db, user_id, rows).await
 }
 
 /// One conflict with the activities it overlaps.
@@ -247,7 +297,8 @@ pub async fn load(
     id: Uuid,
 ) -> Result<ActivityConflict, ApiError> {
     let row = load_row(&mut *db, user_id, id).await?;
-    to_response(db, user_id, row).await
+    let conflict = with_existing(db, user_id, vec![row]).await?.pop();
+    conflict.ok_or_else(ApiError::not_found)
 }
 
 /// Stores the incoming ride in place of the activities it overlaps.

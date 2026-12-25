@@ -44,6 +44,40 @@ test('resolves an overlap by tapping the ride to keep', async ({ page, user, isM
 	await expect(page.getByRole('link', { name: /Morning loop/ })).toHaveCount(0);
 });
 
+test('folds a long list of overlaps', async ({ page, user, isMobile }) => {
+	await bikeWithChain(user.api);
+	const days = [1, 2, 3, 4, 5];
+	await importRides(
+		user.api,
+		days.map((day) => ({ name: 'Loop', start: hoursAgo(day * 24), minutes: 60, kmh: 24 }))
+	);
+	const report = await importRides(
+		user.api,
+		days.map((day) => ({ name: 'Longer', start: hoursAgo(day * 24 - 0.5), minutes: 60, kmh: 30 }))
+	);
+	expect(report.conflicts).toBe(5);
+
+	await page.goto('/');
+	if (isMobile) {
+		await page.getByRole('link', { name: '5 rides recorded twice' }).click();
+	} else {
+		await page.getByRole('link', { name: '4 more to resolve' }).click();
+	}
+	const toResolve = page.getByRole('region', { name: 'Same ride twice' });
+	await expect(toResolve).toHaveCount(3);
+
+	// The next one moves up.
+	await toResolve
+		.first()
+		.getByRole('button', { name: /Longer/ })
+		.click();
+	await expect(page.getByRole('button', { name: 'Show 1 more to resolve' })).toBeVisible();
+	await expect(toResolve).toHaveCount(3);
+	await page.getByRole('button', { name: 'Show 1 more to resolve' }).click();
+	await expect(toResolve).toHaveCount(4);
+	await expect(page.getByRole('button', { name: /more to resolve/ })).toHaveCount(0);
+});
+
 test('moves a ride to another bike and deletes it', async ({ page, user, isMobile }) => {
 	const { bike } = await bikeWithChain(user.api);
 	const other = ok(await user.api.POST('/v1/bikes', { body: { name: 'Commuter' } }));

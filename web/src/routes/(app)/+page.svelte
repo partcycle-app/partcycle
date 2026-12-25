@@ -91,7 +91,7 @@
 				<span class="flex-1">
 					{conflicts.count === 1
 						? 'Same ride twice, pick one'
-						: `${String(conflicts.count)}${conflicts.more ? '+' : ''} rides recorded twice`}
+						: `${String(conflicts.count)} rides recorded twice`}
 				</span>
 				<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
 			</a>

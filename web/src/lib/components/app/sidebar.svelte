@@ -58,7 +58,7 @@
 
 	// Not in the layout's load: pages shouldn't wait for the menu, and phones
 	// don't show it. New page data means a navigation or a change that was saved.
-	let menu = $state.raw<MenuData>({ bikes: [], toResolve: null });
+	let menu = $state.raw<MenuData>({ bikes: [], toResolve: 0 });
 	$effect(() => {
 		let current = true;
 		const { user } = page.data as LayoutData;
@@ -160,8 +160,8 @@
 			<MenuItem
 				href={resolve('/(app)/rides')}
 				label="Rides"
-				note={menu.toResolve === null ? '' : `${menu.toResolve} to resolve`}
-				count={menu.toResolve}
+				note={menu.toResolve === 0 ? '' : `${String(menu.toResolve)} to resolve`}
+				count={menu.toResolve === 0 ? null : String(menu.toResolve)}
 				icon={PathIcon}
 				current={inRides}
 				open={shown}

@@ -15,7 +15,7 @@
 
 	// Rides that need a decision, on the tab bar. Like the side menu it loads on
 	// its own, and again with every change of page data.
-	let toResolve = $state<string | null>(null);
+	let toResolve = $state(0);
 	$effect(() => {
 		if (wide.current || !('user' in page.data)) {
 			return;
@@ -73,7 +73,7 @@
 						weight={active ? item.activeWeight : item.path === '/more' ? 'bold' : 'regular'}
 						aria-hidden="true"
 					/>
-					{#if item.path === '/rides' && toResolve !== null}
+					{#if item.path === '/rides' && toResolve > 0}
 						<span
 							class="absolute -top-0.5 left-8 min-w-4.5 rounded-full bg-foreground px-1.25 text-center text-label leading-4.5 font-semibold text-background"
 						>
