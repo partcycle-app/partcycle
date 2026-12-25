@@ -1,9 +1,6 @@
 # PartCycle Individual Contributor License Agreement
 
-> **DRAFT, not in force.** This text has not been reviewed by a lawyer yet.
-> Do not sign it until this notice is removed.
-
-Version 1.0 (draft)
+Version 1.0
 
 Thank you for your interest in contributing to PartCycle (the "Project"). This
 Contributor License Agreement (the "Agreement") documents the rights you grant
@@ -11,11 +8,13 @@ for your contributions. It does not change your rights to use your own
 contributions for any other purpose.
 
 The Project is maintained by Markus Wiegand. In this Agreement, "Maintainer"
-means Markus Wiegand and any legal successor or assignee to whom he transfers
-the rights in the Project, including a company he founds or controls.
+means Markus Wiegand and any legal successor or assignee to whom the rights in
+the Project are transferred, including a company founded or controlled by Markus
+Wiegand.
 
-You accept this Agreement by commenting on a pull request in the way the
-Project's CLA tooling asks you to. Please read it carefully first.
+You accept this Agreement electronically, by signing in with your GitHub
+account and agreeing to it in the CLA tool linked from your pull request. Please
+read it carefully first.
 
 ## 1. Definitions
 

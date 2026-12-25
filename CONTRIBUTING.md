@@ -17,8 +17,8 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Contributor License Agreement
 
 Before a pull request can be merged, every author of its commits signs the
-[Contributor License Agreement](CLA.md) once. A bot asks you on your first pull
-request; you sign by following its instructions in a comment.
+[Contributor License Agreement](CLA.md) once. On your first pull request a bot
+posts a link; sign in there with your GitHub account and agree to the text.
 
 Why a CLA: PartCycle is licensed under the AGPL, and some hosted features may
 be offered under other terms. The CLA lets the maintainer do that while
