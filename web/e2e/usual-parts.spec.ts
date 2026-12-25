@@ -69,7 +69,7 @@ test('gives parts a day of their own', async ({ page, user }) => {
 	await page.getByRole('button', { name: 'Continue' }).click();
 	// Waxed before last week's ride, which counts for the reminder then.
 	await page.getByRole('button', { name: /^Wax every 400 km, Chain, last service: Never/ }).click();
-	await page.getByLabel('Last service').fill(dayInput(hoursAgo(24 * 14)));
+	await page.getByLabel('Last service', { exact: true }).fill(dayInput(hoursAgo(24 * 14)));
 	await page.getByRole('button', { name: /^Add \d+ parts$/ }).click();
 	await expect(page.getByText(/^\d+ parts added$/)).toBeVisible();
 
