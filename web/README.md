@@ -42,8 +42,8 @@ date: run `pnpm api:types` after the server's OpenAPI spec changed and
 
 ## End-to-end tests
 
-`e2e/` drives the built app in Chromium (phone and desktop size) against the
-real API: sign-in with an emailed code, adding bikes and parts, file and Strava
+`e2e/` drives the built app in Chromium (phone and desktop size) and WebKit (the
+iPhone's engine) against the real API: sign-in with an emailed code, adding bikes and parts, file and Strava
 import, Intervals.icu, rides and their conflicts, logging a service, swap,
 unmount, push back, settings, and the reminder email with its snooze page.
 Postgres and [Mailpit](https://mailpit.axllent.org) (catches the API's email)
@@ -51,8 +51,8 @@ must run:
 
 ```sh
 docker compose --profile e2e up -d db mailpit   # in the repository root
-pnpm exec playwright install chromium           # once
-pnpm test:e2e
+pnpm exec playwright install chromium webkit    # once
+pnpm test:e2e                                   # one: --project=iphone
 ```
 
 Playwright starts a stand-in for Intervals.icu
