@@ -11,7 +11,7 @@ PartCycle yourself, see [self-hosting.md](self-hosting.md).
 | API | Fly.io, `api.partcycle.app` | `server/fly.toml` |
 | Database | Neon | |
 | Uploaded Strava exports | Cloudflare R2 | |
-| Backups of the database | Cloudflare R2, bucket `partcycle-backups` | `.github/workflows/backup.yml` |
+| Backups of the database | Cloudflare R2, bucket `partcycle-backups` | `web/backup/`, `.github/workflows/backup.yml` |
 
 Both addresses share a domain, so the session cookie works between them.
 
@@ -48,9 +48,10 @@ calls it once an hour for reminders and syncs.
 
 The hourly call goes to `/readyz`, which also asks the database. If three tries
 within a few minutes fail, the Worker sends an email, and again every hour until
-the API answers. Failed deployments and backups are reported by GitHub.
+the API answers. The Worker `partcycle-backup` sends one when a backup fails. Failed
+deployments are reported by GitHub.
 
-The address is the secret `ALERT_EMAIL` of the Worker `partcycle-web`; it must be a
+The address is the secret `ALERT_EMAIL` of each of the two Workers; it must be a
 verified destination address of Cloudflare's Email Routing. Without it, failures
 only show up in the Worker's log.
 
@@ -115,15 +116,49 @@ versions, look at the migrations in between first.
 
 ## Backups
 
-`.github/workflows/backup.yml` dumps the database every night, restores the dump
-into an empty database to prove that it works, and stores it in the private
-bucket `partcycle-backups` in the EU, outside of Neon. The bucket has two rules:
-a lifecycle rule deletes dumps after 30 days, and a lock keeps them for the first
-14, so that nobody with the workflow's token can delete or overwrite them.
+Every night, the dump of the database goes to the private bucket `partcycle-backups`
+in the EU, outside of Neon. Before that, it is restored into an empty database to
+prove that it works. The bucket has two rules: a lifecycle rule deletes dumps after 30
+days, and a lock keeps them for the first 14, so that not even whoever takes over the
+backup can delete or overwrite them.
 
-GitHub sends an email when a run fails. It also pauses scheduled workflows
-of a public repository after 60 days without activity, and announces that by
-email.
+This is moving from GitHub to Cloudflare. Both run until the new one has proven itself.
+
+### On Cloudflare
+
+The Worker `partcycle-backup` (`web/backup/`) starts a container in the EU that dumps,
+checks and uploads the database. It tries three times, ten minutes apart, and then sends
+an [email](#alerts). Every run is listed in the Cloudflare dashboard under Workflows,
+`partcycle-backup`, where "Trigger" also starts one by hand. The messages of
+`pg_dump` and `pg_restore` are in the logs of the container.
+
+To set it up:
+
+1. Book the Workers Paid plan; containers need it.
+2. Let the token behind the GitHub secret `CLOUDFLARE_API_TOKEN` also edit Containers
+   (account permission "Containers: Edit"). It must be allowed to create Workers.
+3. Set the variable `CLOUDFLARE_BACKUP` to `true` in the repository's Actions settings.
+   From then on, every [release](#releases) also deploys the backup.
+4. After the first deployment, set two secrets of the Worker `partcycle-backup`:
+
+   | Secret | Value |
+   | --- | --- |
+   | `DATABASE_URL` | Neon's direct address (not `-pooler`) of the database `partcycle` with a role that can only read: `postgresql://backup:<password>@<host>/partcycle` |
+   | `ALERT_EMAIL` | Who hears about a failed backup, see [Alerts](#alerts) |
+
+5. Start a run by hand and look for the new file in the bucket.
+
+The role for `DATABASE_URL`:
+
+```sql
+CREATE ROLE backup LOGIN PASSWORD '...' IN ROLE pg_read_all_data;
+```
+
+### On GitHub
+
+`.github/workflows/backup.yml` does the same on a GitHub runner. GitHub sends an email
+when a run fails. It also pauses scheduled workflows of a public repository after 60 days
+without activity, and announces that by email.
 
 After restoring a backup, delete the accounts again that were deleted since it was
 made. The log names them for 30 days, as long as the backups are kept:
@@ -140,11 +175,7 @@ The workflow needs these secrets in the GitHub environment `production`:
 | `BACKUP_S3_ENDPOINT` | The S3 endpoint for buckets in the EU, without the bucket's name: `https://<account>.eu.r2.cloudflarestorage.com` |
 | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | A token that can read and write objects in this bucket only |
 
-The role for `BACKUP_DATABASE_URL`:
-
-```sql
-CREATE ROLE backup LOGIN PASSWORD '...' IN ROLE pg_read_all_data;
-```
+The role is the same as above.
 
 ### Restoring
 

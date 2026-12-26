@@ -12,7 +12,7 @@
 		"build": "vite build && node scripts/headers.ts",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p backup",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint --max-warnings 0 .",
 		"format": "prettier --write . && eslint --fix .",
@@ -23,6 +23,7 @@
 		"tokens": "node scripts/tokens.ts && prettier --write src/lib/styles/tokens.css"
 	},
 	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261217.1",
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.66.1",
 		"@sveltejs/adapter-static": "^4.0.1",

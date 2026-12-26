@@ -23,7 +23,7 @@ session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 | ---------------- | ----------------------------------------------------------------- |
 | `pnpm lint`      | Prettier check and ESLint (no warnings allowed)                   |
 | `pnpm format`    | Prettier and ESLint autofixes                                     |
-| `pnpm check`     | Type check with svelte-check                                      |
+| `pnpm check`     | Type check with svelte-check, and `backup/` with tsc              |
 | `pnpm test`      | Unit tests with Vitest                                            |
 | `pnpm test:e2e`  | End-to-end tests with Playwright against the real API (below)     |
 | `pnpm build`     | Static build in `build/`; unknown paths fall back to `index.html` |
@@ -39,6 +39,12 @@ tag, if the commit has one, and the short commit hash.
 CI runs the checks, tests and build, and fails when a generated file is out of
 date: run `pnpm api:types` after the server's OpenAPI spec changed and
 `pnpm tokens` after editing the design tokens.
+
+## Workers
+
+Two Cloudflare Workers of the hosted version live here, next to the tools that check
+and deploy them: `worker/` serves the web app, `backup/` backs up the database every
+night. See [docs/deployment.md](../docs/deployment.md). Self-hosting needs neither.
 
 ## End-to-end tests
 
