@@ -245,7 +245,7 @@ export function rowBuilder(
 		const suggested =
 			top === undefined && serviceable
 				? templates
-						.filter((template) => template.component_type === type && !template.optional)
+						.filter((template) => template.component_type === type)
 						.map((template) => template.key)
 				: [];
 		return {

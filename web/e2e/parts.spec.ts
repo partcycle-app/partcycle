@@ -154,14 +154,31 @@ test('sets up a reminder from the parts of a bike with one click', async ({
 	expect(await rules()).toEqual([]);
 });
 
-test('offers each reminder a part could have on its page', async ({ page, user }) => {
+test('sets up your own reminder for a part without a suggestion', async ({ page, user }) => {
 	const part = ok(
 		await user.api.POST('/v1/components', { body: { name: 'GXP', type: 'bottom_bracket' } })
 	);
+	const rules = async () => ok(await user.api.GET('/v1/service-rules')).items;
 	await page.goto(`/parts/${part.id}`);
 	const main = page.getByRole('main');
-	await expect(main.getByText('Every 5,000 km, not for every model')).toBeVisible();
-	await main.getByRole('button', { name: 'Set up reminder: Check, GXP' }).click();
-	await expect(main.getByText('Every 4,000 km, PartCycle')).toBeVisible();
-	await expect(main.getByRole('button', { name: /^Set up reminder/ })).toHaveCount(1);
+	await expect(main.getByRole('button', { name: /^Set up reminder/ })).toHaveCount(0);
+
+	const add = main.getByRole('button', { name: 'Add your own reminder, GXP' });
+	await add.click();
+	const form = page.getByRole('dialog', { name: 'Your own reminder: GXP' });
+	await form.getByRole('button', { name: 'Set up reminder' }).click();
+	await expect(form.getByText('Enter a number above zero.')).toBeVisible();
+	await form.getByRole('radio', { name: 'Replace' }).click();
+	await form.getByLabel('Distance, in km').fill('8000');
+	await form.getByRole('button', { name: 'Set up reminder' }).click();
+	await expect(page.getByText('Reminder set up: replace every 8,000 km')).toBeVisible();
+	await expect(main.getByText('Every 8,000 km, your own')).toBeVisible();
+	expect(await rules()).toMatchObject([
+		{ component_id: part.id, kind: 'replace', interval_source: 'own' }
+	]);
+
+	// Another service can still get one, not the same again.
+	await add.click();
+	await expect(form.getByRole('radio', { name: 'Check' })).toBeVisible();
+	await expect(form.getByRole('radio', { name: 'Replace' })).toHaveCount(0);
 });

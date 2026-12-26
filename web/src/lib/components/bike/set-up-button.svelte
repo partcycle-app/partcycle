@@ -30,7 +30,10 @@
 	async function setUp(): Promise<void> {
 		saving = true;
 		try {
-			const done = await setUpRules(id, templates, units);
+			const done = await setUpRules(
+				templates.map((template) => ({ component_id: id, template })),
+				units
+			);
 			if (typeof done === 'string') {
 				showToast(done);
 			} else {

@@ -3085,12 +3085,6 @@ export interface components {
 				key: string;
 				component_type: components['schemas']['ComponentType'];
 				kind: components['schemas']['ServiceKind'];
-				/**
-				 * @description Only fits some parts of the type, e.g. greasing a bottom bracket whose
-				 *     bearings can be opened. Clients that set up all of a part's
-				 *     suggestions in one step leave it out.
-				 */
-				optional: boolean;
 				/** @description Where the intervals below come from. */
 				interval_source: components['schemas']['IntervalSource'];
 				/**
@@ -3471,12 +3465,6 @@ export interface components {
 			key: string;
 			component_type: components['schemas']['ComponentType'];
 			kind: components['schemas']['ServiceKind'];
-			/**
-			 * @description Only fits some parts of the type, e.g. greasing a bottom bracket whose
-			 *     bearings can be opened. Clients that set up all of a part's
-			 *     suggestions in one step leave it out.
-			 */
-			optional: boolean;
 			/** @description Where the intervals below come from. */
 			interval_source: components['schemas']['IntervalSource'];
 			/**

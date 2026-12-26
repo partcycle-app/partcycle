@@ -588,8 +588,6 @@ makers give months).
 | `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                                        |                                                               |
 | `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                                    | 10,000 km                                                     |
 | `freehub_service`                                      | 180 days (DT Swiss)                                                                    | 5,000 km, half the hub's like the maker's time                |
-| `bottom_bracket_check`                                 |                                                                                        | 4,000 km: how long ROTOR says one lasts at least off the road |
-| `bottom_bracket_overhaul` (optional)                   | 5,000 km (CeramicSpeed)                                                                |                                                               |
 | `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                                               |                                                               |
 | `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX; RockShox says 100 or 200 by model year)                           |                                                               |
 
@@ -600,10 +598,9 @@ roads. Some waxes have their own value: 650 km for the long-lasting ones
 for the others. ZFC gives no distance for drip waxes in general, so among
 them only CeramicSpeed UFO Drip has one.
 
-A template that is `optional` only fits some parts of its type: a bottom
-bracket can be cleaned and greased if its bearings open, but most are sealed
-and get replaced. Clients leave it out where they set up a part's
-suggestions in one step.
+Bottom brackets have no template: how long they last and whether they can be
+opened differs too much between models. As for any part, the user can set a
+rule with an interval of their own.
 
 The makers' "or yearly" for suspension can be added as `interval_days`.
 Clients offer templates when a part is added, and later on parts without a

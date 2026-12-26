@@ -521,7 +521,7 @@ class Garage {
 					params: { query: { component_id: part.id } }
 				})
 			);
-			for (const template of templates.items.filter(({ optional }) => !optional)) {
+			for (const template of templates.items) {
 				ok(
 					await this.api.POST('/v1/service-rules', {
 						body: {

@@ -81,12 +81,8 @@ describe('setupRules', () => {
 		expect(keys.some((k) => k.startsWith('bike:'))).toBe(false);
 		expect(keys).toContain('rear_wheel/tire:tire_sealant');
 		expect(keys.some((k) => k.startsWith('fork:'))).toBe(false);
-		expect(rules).toHaveLength(14);
+		expect(rules).toHaveLength(12);
 		expect(rules.some((r) => r.selected)).toBe(false);
-		expect(rules.find((r) => r.key === 'bottom_bracket:bottom_bracket_overhaul')).toMatchObject({
-			title: 'Overhaul every 5,000 km',
-			subject: 'Bottom bracket, not for every model'
-		});
 		expect(rules.find((r) => r.key === 'chain:chain_wax')).toMatchObject({
 			title: 'Wax every 400 km',
 			subject: 'Chain'

@@ -20,7 +20,7 @@ test('adds the usual parts to a bike from an import', async ({ page, user }) => 
 
 	await expect(page.getByRole('heading', { name: 'Reminders' })).toBeVisible();
 	await page.getByRole('checkbox', { name: /^Service lower legs every 50 h\s*Fork/ }).check();
-	await page.getByRole('checkbox', { name: /^Check every 4,000 km\s*Bottom bracket/ }).check();
+	await page.getByRole('checkbox', { name: /^Wax every 400 km\s*Chain/ }).check();
 	await page.getByRole('button', { name: /^Add \d+ parts$/ }).click();
 
 	await expect(page.getByText(/^\d+ parts added$/)).toBeVisible();
@@ -34,7 +34,7 @@ test('adds the usual parts to a bike from an import', async ({ page, user }) => 
 	expect(total.usage.distance).toBeGreaterThan(20_000);
 	expect(parts.find((p) => p.type === 'chain')?.usage.distance).toBe(total.usage.distance);
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
-	expect(rules.map((r) => r.kind).sort()).toEqual(['check', 'lower_leg_service']);
+	expect(rules.map((r) => r.kind).sort()).toEqual(['lower_leg_service', 'wax']);
 	// Never serviced: what the parts have ridden counts.
 	expect(rules.every((r) => r.status.distance === total.usage.distance)).toBe(true);
 });

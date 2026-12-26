@@ -22,10 +22,6 @@ pub struct RuleTemplate {
     pub key: String,
     pub component_type: ComponentType,
     pub kind: ServiceKind,
-    /// Only fits some parts of the type, e.g. greasing a bottom bracket whose
-    /// bearings can be opened. Clients that set up all of a part's
-    /// suggestions in one step leave it out.
-    pub optional: bool,
     /// Where the intervals below come from.
     pub interval_source: IntervalSource,
     /// Metres.
@@ -47,7 +43,6 @@ struct TemplateRow {
     key: String,
     component_type: ComponentType,
     kind: ServiceKind,
-    optional: bool,
 }
 
 impl TemplateRow {
@@ -58,7 +53,6 @@ impl TemplateRow {
             key: self.key,
             component_type: self.component_type,
             kind: self.kind,
-            optional: self.optional,
             interval_source: default.source,
             interval_distance: default.interval_distance,
             interval_moving_time: default.interval_moving_time,
@@ -83,7 +77,7 @@ pub async fn load(
     }
 
     let templates: Vec<TemplateRow> = sqlx::query_as(
-        "SELECT key, component_type, kind, optional
+        "SELECT key, component_type, kind
          FROM service_rule_template
          WHERE $1::text IS NULL OR component_type = $1
          ORDER BY component_type, position, key",
@@ -121,7 +115,7 @@ pub async fn for_component(
     component_id: Uuid,
 ) -> sqlx::Result<Vec<RuleTemplate>> {
     let templates: Vec<TemplateRow> = sqlx::query_as(
-        "SELECT t.key, t.component_type, t.kind, t.optional
+        "SELECT t.key, t.component_type, t.kind
          FROM component c
          JOIN service_rule_template t ON t.component_type = c.type
          WHERE c.id = $1

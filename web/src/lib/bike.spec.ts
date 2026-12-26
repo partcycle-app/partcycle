@@ -146,8 +146,7 @@ describe('buildOverview', () => {
 			component_type: type,
 			kind,
 			interval_source: 'partcycle' as const,
-			options: [],
-			optional: key === 'overhaul'
+			options: []
 		});
 		const { groups } = buildOverview(
 			bike,
@@ -158,7 +157,6 @@ describe('buildOverview', () => {
 			[
 				template('wax', 'chain', 'wax'),
 				template('check', 'bottom_bracket', 'check'),
-				template('overhaul', 'bottom_bracket', 'overhaul'),
 				template('legs', 'fork', 'lower_leg_service')
 			]
 		);

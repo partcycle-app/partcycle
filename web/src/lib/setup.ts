@@ -122,7 +122,7 @@ export interface SetupRule {
 	template: string;
 	/** "Wax every 400 km" */
 	title: string;
-	/** The part's name and whether not every model needs it; `null` for the bike itself. */
+	/** The part's name, `null` for the bike itself. */
 	subject: string | null;
 	selected: boolean;
 	/** The day it was last done, from a date input; empty: never, all the part has ridden counts. */
@@ -158,9 +158,6 @@ export function fits(
 	}
 	return entry.serviceable && entry.service_kinds.includes(kind);
 }
-
-/** Said of an optional template: most bottom brackets cannot be opened. */
-export const notForAll = 'not for every model';
 
 /** "every 400 km", "every 50 h", "every 1 year" */
 export function templateInterval(template: RuleTemplate, units: UnitSystem): string {
@@ -215,8 +212,7 @@ export function setupRules(
 				part: target.part,
 				template: template.key,
 				title: interval === '' ? action : `${action} ${interval}`,
-				subject:
-					target.name !== null && template.optional ? `${target.name}, ${notForAll}` : target.name,
+				subject: target.name,
 				selected: false,
 				lastService: ''
 			});

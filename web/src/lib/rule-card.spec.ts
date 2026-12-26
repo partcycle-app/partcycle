@@ -198,9 +198,11 @@ describe('the own interval', () => {
 	});
 
 	it('suggests round values around it', () => {
-		expect(shortcuts('400', 'distance')).toEqual(['300', '400', '500', '600']);
-		expect(shortcuts('10000', 'distance')).toEqual(['8000', '10000', '12000', '14000']);
-		expect(shortcuts('50', 'moving_time')).toEqual(['40', '50', '60', '70']);
+		expect(shortcuts('400', 'distance', 'wax')).toEqual(['300', '400', '500', '600']);
+		expect(shortcuts('10000', 'distance', 'wax')).toEqual(['8000', '10000', '12000', '14000']);
+		expect(shortcuts('', 'distance', 'lube')).toEqual(['400', '500', '600', '700']);
+		expect(shortcuts('', 'distance', 'check')).toEqual(['4000', '5000', '6000', '7000']);
+		expect(shortcuts('50', 'moving_time', 'lower_leg_service')).toEqual(['40', '50', '60', '70']);
 	});
 
 	it('counts what was ridden already', () => {

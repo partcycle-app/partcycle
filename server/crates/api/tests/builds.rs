@@ -327,7 +327,7 @@ async fn adds_the_usual_parts_to_an_imported_bike(db: PgPool) {
     let path = format!("/v1/bikes/{id}/build");
     let body = json!({ "id": gravel["id"], "omit": ["headset"], "since": "first_ride", "rules": [
         { "part": "chain", "template": "chain_wax" },
-        { "part": "bottom_bracket", "template": "bottom_bracket_check" },
+        { "part": "pads_front", "template": "pads_check" },
     ] });
     let reply = client.post(&path, body.clone()).await;
     assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
@@ -445,7 +445,6 @@ async fn parts_can_be_older_or_newer_than_the_others(db: PgPool) {
     let with = |starts: Value| {
         json!({ "id": gravel["id"], "since": "first_ride", "starts": starts,
                 "include": ["rear_wheel/bearing_left"], "rules": [
-                    { "part": "bottom_bracket", "template": "bottom_bracket_check" },
                     { "part": "chain", "template": "chain_wax" },
                     { "part": "pads_front", "template": "pads_check" },
                     { "part": "rear_wheel", "template": "rear_wheel_true" },
@@ -508,7 +507,7 @@ async fn parts_can_be_older_or_newer_than_the_others(db: PgPool) {
         .map(|part| (part["id"].as_str().unwrap(), part))
         .collect();
     let rules = client.get("/v1/service-rules").await.body;
-    assert_eq!(items(&rules).len(), 5);
+    assert_eq!(items(&rules).len(), 4);
     for rule in items(&rules) {
         assert_eq!(rule["starts_at"], Value::Null);
         let part = of[rule["component_id"].as_str().unwrap()];
