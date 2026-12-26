@@ -110,6 +110,7 @@ impl ServiceKind {
             ComponentType::Cassette | ComponentType::Rotor => &[Clean, Check, Replace],
             ComponentType::Tire => &[SealantRefresh, Check, Replace],
             ComponentType::Pads => &[PadCheck, Replace],
+            ComponentType::Brake => &[BrakeBleed, Check, Overhaul, Replace],
             ComponentType::FrontWheel | ComponentType::RearWheel => {
                 &[Truing, HubService, Check, Replace]
             }

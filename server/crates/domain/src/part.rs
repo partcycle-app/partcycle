@@ -20,6 +20,8 @@ pub enum ComponentType {
     Rotor,
     /// Brake pads (one pair).
     Pads,
+    /// Front or rear brake: caliper, hose and lever, without pads and rotor.
+    Brake,
     FrontWheel,
     RearWheel,
     /// Freehub body.
@@ -34,13 +36,14 @@ pub enum ComponentType {
 }
 
 impl ComponentType {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Bike,
         Self::Chain,
         Self::Cassette,
         Self::Tire,
         Self::Rotor,
         Self::Pads,
+        Self::Brake,
         Self::FrontWheel,
         Self::RearWheel,
         Self::Freehub,
@@ -59,6 +62,7 @@ impl ComponentType {
             Self::Tire => "tire",
             Self::Rotor => "rotor",
             Self::Pads => "pads",
+            Self::Brake => "brake",
             Self::FrontWheel => "front_wheel",
             Self::RearWheel => "rear_wheel",
             Self::Freehub => "freehub",
