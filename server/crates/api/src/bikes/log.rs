@@ -126,11 +126,9 @@ struct EventRow {
 /// The bike's events, newest first, after the cursor.
 ///
 /// `tree` is the bike and every part mounted below it now. Their whole
-/// history counts, wherever it happened. For each entry on the page, `up`
-/// walks the mounts that were open at that moment from the part (or, for
-/// mount changes, from the parent) to the bike it hung on then; for an
-/// unmount, the moment just before it. A part mounted with `before_parent`
-/// was on that bike before the one it hangs on, see `components::usage`. Nothing is stored twice: the log is
+/// history counts, wherever it happened. For each entry on the page,
+/// `part_on_bike` names the bike the part was on at that moment; for an
+/// unmount, the moment just before it. Nothing is stored twice: the log is
 /// computed from services, measurements and mounts on every read.
 const EVENTS_SQL: &str = "
 WITH RECURSIVE tree (component_id) AS (
@@ -144,24 +142,24 @@ events AS (
     SELECT 'service' AS kind, s.performed_at AS at, s.id, s.component_id,
            NULL::uuid AS parent_id, NULL::text AS slot,
            NULL::uuid AS replaced_id, NULL::uuid AS replaced_mount_id,
-           s.component_id AS anchor, false AS ending, false AS before_parent
+           false AS ending
     FROM service_event s JOIN tree t ON t.component_id = s.component_id
   UNION ALL
     SELECT 'measurement', ms.measured_at, ms.id, ms.component_id, NULL, NULL, NULL, NULL,
-           ms.component_id, false, false
+           false
     FROM measurement ms JOIN tree t ON t.component_id = ms.component_id
     WHERE ms.service_event_id IS NULL
   UNION ALL
     SELECT CASE WHEN o.id IS NULL THEN 'mounted' ELSE 'replaced' END,
            m.mounted_at, m.id, m.child_id, m.parent_id, m.slot, o.child_id, o.id,
-           m.parent_id, false, m.before_parent
+           false
     FROM mount m
     JOIN tree t ON t.component_id = m.child_id
     LEFT JOIN mount o
            ON o.parent_id = m.parent_id AND o.slot = m.slot AND o.unmounted_at = m.mounted_at
   UNION ALL
     SELECT 'unmounted', m.unmounted_at, m.id, m.child_id, m.parent_id, m.slot, NULL, NULL,
-           m.parent_id, true, m.before_parent
+           true
     FROM mount m
     JOIN tree t ON t.component_id = m.child_id
     WHERE m.unmounted_at IS NOT NULL
@@ -175,25 +173,11 @@ page AS (
 SELECT p.kind, p.at, p.id, p.component_id, p.parent_id, p.slot, p.replaced_id,
        p.replaced_mount_id, b.bike_id
 FROM page p
-LEFT JOIN LATERAL (
-    WITH RECURSIVE up (id, before_parent, depth) AS (
-        SELECT p.anchor, p.before_parent, 0
-      UNION ALL
-        SELECT m.parent_id, up.before_parent OR m.before_parent, up.depth + 1
-        FROM up
-        JOIN mount m ON m.child_id = up.id
-        WHERE up.depth < 32
-          AND (CASE WHEN p.ending
-                    THEN tstzrange(m.mounted_at, m.unmounted_at, '(]') @> p.at
-                    ELSE tstzrange(m.mounted_at, m.unmounted_at) @> p.at END
-               OR (up.before_parent AND m.mounted_at >= p.at AND NOT EXISTS (
-                   SELECT 1 FROM mount e
-                   WHERE e.child_id = m.child_id AND e.mounted_at < m.mounted_at)))
-    )
-    SELECT c.id AS bike_id FROM up JOIN component c ON c.id = up.id
-    WHERE c.type = 'bike'
-    LIMIT 1
-) b ON true
+LEFT JOIN part_on_bike(ARRAY(SELECT component_id FROM page)) b
+       ON b.component_id = p.component_id
+      AND CASE WHEN p.ending
+               THEN tstzrange(lower(b.during), upper(b.during), '(]') @> p.at
+               ELSE b.during @> p.at END
 ORDER BY p.at DESC, p.id DESC";
 
 /// The log of the user's bike `id`: the entries after `after` (time and

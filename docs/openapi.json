@@ -6791,7 +6791,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Slot keys from the bike down to this part, e.g.\n`fork/front_wheel/tire`. The last key is its slot, the rest the path\nof the part it is mounted on.",
+            "description": "Slot keys from the bike down to this part, e.g.\n`front_wheel/tire`. The last key is its slot, the rest the path\nof the part it is mounted on.",
             "example": "rear_wheel/tire"
           },
           "type": {
@@ -7746,7 +7746,7 @@
           },
           "before_parent": {
             "type": "boolean",
-            "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
+            "description": "The part was on the bike before the one it hangs on, e.g. a cassette\nthat moved to a new wheel: rides from `mounted_at` until that one was first\nmounted count for it, too."
           }
         }
       },
@@ -7958,7 +7958,7 @@
           },
           "before_parent": {
             "type": "boolean",
-            "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
+            "description": "The part was on the bike before the one it hangs on, e.g. a cassette\nthat moved to a new wheel: rides from `mounted_at` until that one was first\nmounted count for it, too."
           }
         }
       },
@@ -9323,7 +9323,7 @@
           },
           "before_parent": {
             "type": "boolean",
-            "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
+            "description": "The part was on the bike before the one it hangs on, e.g. a cassette\nthat moved to a new wheel: rides from `mounted_at` until that one was first\nmounted count for it, too."
           }
         }
       },
@@ -10675,7 +10675,7 @@
                 },
                 "before_parent": {
                   "type": "boolean",
-                  "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
+                  "description": "The part was on the bike before the one it hangs on, e.g. a cassette\nthat moved to a new wheel: rides from `mounted_at` until that one was first\nmounted count for it, too."
                 }
               }
             }
@@ -11046,7 +11046,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "What it was mounted on, for a part older than the one it hangs on\nthe next one up that was there; `null` for the bike."
+            "description": "What it was mounted on; the bike for a part older than the one it hangs\non, while that was not there yet. `null` for the bike."
           },
           "slot": {
             "type": [
@@ -12676,7 +12676,7 @@
               "boolean",
               "null"
             ],
-            "description": "The part was on the bike before the one it hangs on, e.g. a front wheel\nthat got a new fork: rides from `mounted_at` until that one was first\nmounted count for it, too."
+            "description": "The part was on the bike before the one it hangs on, e.g. a cassette\nthat moved to a new wheel: rides from `mounted_at` until that one was first\nmounted count for it, too."
           },
           "move_replaced": {
             "type": "boolean",

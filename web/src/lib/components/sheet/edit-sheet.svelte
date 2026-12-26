@@ -58,7 +58,7 @@
 	let model = $state(before.model);
 	let day = $state(before.day);
 	let ridden = $state(before.ridden);
-	/** The wheel or fork it is on, if that was mounted after the day. */
+	/** The wheel it is on, if that was mounted after the day. */
 	const later = $derived(
 		edit.parent !== null && toDayInput(new Date(edit.parent.at)) > day ? edit.parent : null
 	);

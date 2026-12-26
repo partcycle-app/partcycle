@@ -85,15 +85,9 @@ const bike: BikeDetail = {
 			node('cassette', 'cassette', 'XT 11-42', 'cassette'),
 			node('bl', 'bearing', 'Hub bearing', 'bearing_left')
 		]),
-		// A rigid fork: no maintenance, but the front wheel sits in it.
-		node(
-			'fork',
-			'fork',
-			'Grail fork',
-			'fork',
-			[node('front', 'front_wheel', 'DT 1800', 'front_wheel')],
-			false
-		),
+		// A rigid fork: no maintenance.
+		node('fork', 'fork', 'Grail fork', 'fork', [], false),
+		node('front', 'front_wheel', 'DT 1800', 'front_wheel'),
 		node('pads', 'pads', 'Pads', 'pads_front')
 	]
 };

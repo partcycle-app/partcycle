@@ -13,7 +13,7 @@ type RuleTemplate = components['schemas']['RuleTemplate'];
 
 /** One part of the build in the setup guide, ticked or not. */
 export interface SetupPart {
-	/** Slot path from the bike, e.g. `fork/front_wheel/tire`. */
+	/** Slot path from the bike, e.g. `front_wheel/tire`. */
 	path: string;
 	/** Path of the part it is mounted on, `null` for the bike. */
 	parent: string | null;

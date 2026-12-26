@@ -328,8 +328,8 @@ retired in that swap), so the two neither overlap nor leave a gap. With
 depth, move to the new time too, as the tyre came with the wheel. A part that
 was elsewhere in between, or whose place was taken, keeps its time.
 
-A part can be older than the one it hangs on: the front wheel stays when the
-fork is renewed, and nobody has to enter the old fork. With
+A part can be older than the one it hangs on: a cassette moves to a new rear
+wheel, and nobody has to enter the old one. With
 `before_parent: true` on its mount, the rides of the bike from its own
 `mounted_at` on count for it, although its parent was first mounted later.
 Without it, it counts as mounted on a part that was still in stock, e.g. a
@@ -337,11 +337,11 @@ tyre on a spare wheel.
 
 Every mount names a slot of the parent. Slots are defined per parent type
 (table `slot`, listed by `GET /v1/component-types`): a bike has
-`rear_wheel`, `chain`, `bottom_bracket`, `headset`, `pads_front`, `pads_rear`,
-`fork` and, on full suspension bikes only, `rear_shock`; the fork has
-`front_wheel` (the front wheel sits in the fork and moves with it, rigid
-forks included); a rear wheel has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`,
-`bearing_right`. Each slot takes one component of one type, so "two bearings"
+`rear_wheel`, `front_wheel`, `chain`, `bottom_bracket`, `headset`,
+`pads_front`, `pads_rear`, `fork` and, on full suspension bikes only,
+`rear_shock`. Only what really moves together is nested, so the front wheel
+hangs on the bike and stays when the fork is swapped. A rear wheel
+has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`, `bearing_right`. Each slot takes one component of one type, so "two bearings"
 are two slots.
 
 Rules (codes in parentheses): the slot must exist on the parent's type
@@ -400,7 +400,7 @@ services point to (`catalog_item_id`, `product_id`).
   a service rule template (see [Templates](#service-rules)).
 - **Builds** (`GET /v1/catalog/builds`, filter `bike_type`) are bikes as
   they come: a `bike_type` and its `parts`, each with a `path` of slot keys
-  from the bike (`fork/front_wheel/tire`), `type`, `subtype`, an optional
+  from the bike (`front_wheel/tire`), `type`, `subtype`, an optional
   `catalog_item_id`, a `name` and `optional` (offered, but only added on
   request, e.g. wheel bearings). Generic builds, one per bike type, back the
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with

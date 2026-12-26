@@ -41,8 +41,8 @@ function find(parts: SetupPart[], path: string): SetupPart {
 describe('setupParts', () => {
 	it('puts wheel parts in their wheel’s group and leaves bearings unticked', () => {
 		const parts = setupParts(build('gravel'));
-		expect(find(parts, 'fork/front_wheel/tire')).toMatchObject({
-			parent: 'fork/front_wheel',
+		expect(find(parts, 'front_wheel/tire')).toMatchObject({
+			parent: 'front_wheel',
 			group: 'front_wheel',
 			name: 'Front tire',
 			selected: true
@@ -102,7 +102,7 @@ describe('setupRules', () => {
 describe('buildRequest', () => {
 	it('sends what changed against the build and the ticked rules', () => {
 		const parts = setupParts(build('road')).map((p) =>
-			p.path === 'rear_wheel' || p.path === 'fork/front_wheel/bearing_left'
+			p.path === 'rear_wheel' || p.path === 'front_wheel/bearing_left'
 				? { ...p, selected: !p.selected }
 				: p
 		);
@@ -112,7 +112,7 @@ describe('buildRequest', () => {
 		);
 		const request = buildRequest('b1', parts, rules, 'metric');
 		expect(request.omit).toEqual(['rear_wheel']);
-		expect(request.include).toEqual(['fork/front_wheel/bearing_left']);
+		expect(request.include).toEqual(['front_wheel/bearing_left']);
 		expect(request.rules?.some((r) => r.template === 'chain_wax')).toBe(false);
 		expect(request.rules?.some((r) => r.part?.startsWith('rear_wheel') === true)).toBe(false);
 	});

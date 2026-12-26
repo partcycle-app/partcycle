@@ -40,8 +40,8 @@ struct CreateMount {
     /// Omit for a mount that is still in place.
     #[serde(default)]
     unmounted_at: Option<Timestamp>,
-    /// The part was on the bike before the one it hangs on, e.g. a front wheel
-    /// that got a new fork: rides from `mounted_at` until that one was first
+    /// The part was on the bike before the one it hangs on, e.g. a cassette
+    /// that moved to a new wheel: rides from `mounted_at` until that one was first
     /// mounted count for it, too.
     #[serde(default)]
     before_parent: bool,
@@ -121,8 +121,8 @@ struct UpdateMount {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Timestamp>)]
     unmounted_at: Option<Option<Timestamp>>,
-    /// The part was on the bike before the one it hangs on, e.g. a front wheel
-    /// that got a new fork: rides from `mounted_at` until that one was first
+    /// The part was on the bike before the one it hangs on, e.g. a cassette
+    /// that moved to a new wheel: rides from `mounted_at` until that one was first
     /// mounted count for it, too.
     before_parent: Option<bool>,
     /// For a corrected `mounted_at`: the part this one replaced (same place,

@@ -336,3 +336,59 @@ async fn bulk_usage_matches_single_queries(db: PgPool) {
         assert_eq!(all[&id], single, "{id}");
     }
 }
+
+/// A cassette older than its wheel, which moves to another bike: the time
+/// before the wheel belongs to the first bike, time in stock to none.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn a_part_older_than_its_wheel_moves_with_it(db: PgPool) {
+    let u = user(&db).await;
+    let a = component(&db, u, "bike", "A").await;
+    let b = component(&db, u, "bike", "B").await;
+    let wheel = component(&db, u, "rear_wheel", "Wheel").await;
+    let cassette = component(&db, u, "cassette", "Cassette").await;
+    let feb = datetime!(2027-02-01 00:00 UTC);
+    let mar = datetime!(2027-03-01 00:00 UTC);
+    let apr = datetime!(2027-04-01 00:00 UTC);
+    let may = datetime!(2027-05-01 00:00 UTC);
+    for (child, parent, slot, from, until) in [
+        (cassette, wheel, "cassette", feb, None),
+        (wheel, a, "rear_wheel", mar, Some(apr)),
+        (wheel, b, "rear_wheel", may, None),
+    ] {
+        mount(&db, child, parent, Some(slot), from, until)
+            .await
+            .unwrap();
+    }
+    // Before the cassette, before the wheel, with it, in stock, on B. A ride
+    // on each bike in every month, one kilometre more each time.
+    for (bike, hour, first) in [(a, 8, 1), (b, 12, 100)] {
+        for (km, start) in (first..).zip([
+            datetime!(2027-01-10 00:00 UTC),
+            datetime!(2027-02-10 00:00 UTC),
+            datetime!(2027-03-10 00:00 UTC),
+            datetime!(2027-04-10 00:00 UTC),
+            datetime!(2027-05-10 00:00 UTC),
+        ]) {
+            let at = start + time::Duration::hours(hour);
+            ride(&db, u, bike, "ride", at, km).await;
+        }
+    }
+    let km = async |part: Uuid| {
+        usage::for_component(&db, part)
+            .await
+            .unwrap()
+            .unwrap()
+            .distance
+            / 1000
+    };
+    assert_eq!(km(wheel).await, 3 + 104);
+    // Without `before_parent` it was on the wheel in stock in February.
+    assert_eq!(km(cassette).await, 3 + 104);
+    sqlx::query("UPDATE mount SET before_parent = true WHERE child_id = $1")
+        .bind(cassette)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(km(cassette).await, 2 + 3 + 104);
+    assert_eq!(km(wheel).await, 3 + 104);
+}

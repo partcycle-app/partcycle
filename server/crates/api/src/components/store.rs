@@ -27,8 +27,8 @@ pub struct CurrentMount {
     #[schema(example = "bearing_left")]
     pub slot: String,
     pub mounted_at: Timestamp,
-    /// The part was on the bike before the one it hangs on, e.g. a front wheel
-    /// that got a new fork: rides from `mounted_at` until that one was first
+    /// The part was on the bike before the one it hangs on, e.g. a cassette
+    /// that moved to a new wheel: rides from `mounted_at` until that one was first
     /// mounted count for it, too.
     pub before_parent: bool,
 }

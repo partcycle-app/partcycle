@@ -177,9 +177,9 @@ async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
             "bottom_bracket",
             "chain",
             "fork",
-            "fork/front_wheel",
-            "fork/front_wheel/rotor",
-            "fork/front_wheel/tire",
+            "front_wheel",
+            "front_wheel/rotor",
+            "front_wheel/tire",
             "headset",
             "pads_front",
             "pads_rear",
@@ -191,7 +191,7 @@ async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
         ],
         "optional bearings stay out"
     );
-    assert_eq!(parts["fork/front_wheel/tire"]["name"], "Front tire");
+    assert_eq!(parts["front_wheel/tire"]["name"], "Front tire");
     assert_eq!(parts["fork"]["serviceable"], false);
 
     // Every template that fits: none for the rigid fork.
@@ -201,13 +201,13 @@ async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
         (bike_id, "brake_bleed".to_owned()),
         (id("chain"), "wax".to_owned()),
         (id("rear_wheel/tire"), "sealant_refresh".to_owned()),
-        (id("fork/front_wheel/tire"), "sealant_refresh".to_owned()),
+        (id("front_wheel/tire"), "sealant_refresh".to_owned()),
         (id("pads_front"), "pad_check".to_owned()),
         (id("pads_rear"), "pad_check".to_owned()),
         (id("rear_wheel"), "truing".to_owned()),
         (id("rear_wheel"), "hub_service".to_owned()),
-        (id("fork/front_wheel"), "truing".to_owned()),
-        (id("fork/front_wheel"), "hub_service".to_owned()),
+        (id("front_wheel"), "truing".to_owned()),
+        (id("front_wheel"), "hub_service".to_owned()),
         (id("rear_wheel/freehub"), "freehub_service".to_owned()),
     ];
     expected.sort();
@@ -227,7 +227,7 @@ async fn leaves_out_and_adds_parts_and_picks_rules(db: PgPool) {
                 "build": {
                     "id": hardtail["id"],
                     "omit": ["rear_wheel", "headset"],
-                    "include": ["fork/front_wheel/bearing_left"],
+                    "include": ["front_wheel/bearing_left"],
                     "rules": [
                         { "part": "fork", "template": "fork_lower_leg_service" },
                         { "part": null, "template": "bike_brake_bleed" }
@@ -241,8 +241,8 @@ async fn leaves_out_and_adds_parts_and_picks_rules(db: PgPool) {
     tree(&bike["components"], "", &mut parts);
     assert!(!parts.keys().any(|p| p.starts_with("rear_wheel")));
     assert!(!parts.contains_key("headset"));
-    assert!(parts.contains_key("fork/front_wheel/bearing_left"));
-    assert!(!parts.contains_key("fork/front_wheel/bearing_right"));
+    assert!(parts.contains_key("front_wheel/bearing_left"));
+    assert!(!parts.contains_key("front_wheel/bearing_right"));
     assert_eq!(parts["fork"]["mount"]["mounted_at"], "2026-06-01T08:00:00Z");
 
     let kinds: Vec<String> = rules_of(&client)
@@ -595,8 +595,7 @@ async fn rules_of_an_older_part_among_new_ones(db: PgPool) {
     }
 }
 
-/// The fork is new, the front wheel in it is not: the wheel counts from its
-/// own day on, everywhere the rides of a part are looked at.
+/// The wheel is new, the tyre on it is not: the tyre counts from its own day on, everywhere the rides of a part are looked at.
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
@@ -606,9 +605,8 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
         .post(
             &format!("/v1/bikes/{id}/build"),
             json!({ "id": gravel["id"], "since": "first_ride", "starts": [
-                { "path": "fork", "mounted_at": "2026-06-01T00:00:00Z" },
-                { "path": "fork/front_wheel", "mounted_at": "2025-01-01T00:00:00Z" },
-                { "path": "fork/front_wheel/rotor", "mounted_at": "2026-06-01T00:00:00Z" },
+                { "path": "front_wheel", "mounted_at": "2026-06-01T00:00:00Z" },
+                { "path": "front_wheel/tire", "mounted_at": "2025-01-01T00:00:00Z" },
             ] }),
         )
         .await;
@@ -616,11 +614,9 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
     let mut parts = HashMap::new();
     tree(&reply.body["components"], "", &mut parts);
     let distance = |path: &str| parts[path]["usage"]["distance"].as_i64().unwrap();
-    assert_eq!(distance("fork"), 30_000);
-    assert_eq!(distance("fork/front_wheel"), 60_000);
-    // It came with the wheel, a level further down.
-    assert_eq!(distance("fork/front_wheel/tire"), 60_000);
-    assert_eq!(distance("fork/front_wheel/rotor"), 30_000);
+    assert_eq!(distance("front_wheel"), 30_000);
+    assert_eq!(distance("front_wheel/rotor"), 30_000);
+    assert_eq!(distance("front_wheel/tire"), 60_000);
 
     // The reminders count the same.
     let of: HashMap<&str, &Value> = parts
@@ -634,7 +630,7 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
         }
     }
 
-    // The first ride names the wheel and its tyre, not the fork and the rotor.
+    // The first ride names the tyre, not the wheel and its rotor.
     let rides = client.get("/v1/activities").await.body;
     let first = items(&rides).last().unwrap()["id"].as_str().unwrap();
     let effects = client
@@ -648,13 +644,11 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
             .iter()
             .find(|p| p["id"] == parts[path]["id"])
     };
-    assert!(effect("fork").is_none());
-    assert!(effect("fork/front_wheel/rotor").is_none());
-    let wheel = effect("fork/front_wheel").unwrap();
-    assert_eq!(wheel["parent_id"], id.as_str());
-    assert_eq!(wheel["usage_after"]["distance"], 30_000);
-    let tire = effect("fork/front_wheel/tire").unwrap();
-    assert_eq!(tire["parent_id"], wheel["id"]);
+    assert!(effect("front_wheel").is_none());
+    assert!(effect("front_wheel/rotor").is_none());
+    let tire = effect("front_wheel/tire").unwrap();
+    assert_eq!(tire["parent_id"], id.as_str());
+    assert_eq!(tire["usage_after"]["distance"], 30_000);
 
     // The log knows the bike it was on.
     let log = client
@@ -663,13 +657,13 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
         .body;
     let mounted = items(&log)
         .iter()
-        .find(|e| e["component"]["id"] == wheel["id"])
+        .find(|e| e["component"]["id"] == tire["id"])
         .unwrap();
     assert_eq!(mounted["bike"]["id"], id.as_str());
 
-    // Without `before_parent` it was on a fork in stock until June.
-    let mount = parts["fork/front_wheel"]["mount"]["id"].as_str().unwrap();
-    assert_eq!(parts["fork/front_wheel"]["mount"]["before_parent"], true);
+    // Without `before_parent` it was on a wheel in stock until June.
+    let mount = parts["front_wheel/tire"]["mount"]["id"].as_str().unwrap();
+    assert_eq!(parts["front_wheel/tire"]["mount"]["before_parent"], true);
     let reply = client
         .patch(
             &format!("/v1/mounts/{mount}"),
@@ -677,9 +671,9 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
         )
         .await;
     assert_eq!(reply.body["before_parent"], false);
-    let wheel = client
-        .get(&format!("/v1/components/{}", wheel["id"].as_str().unwrap()))
+    let tire = client
+        .get(&format!("/v1/components/{}", tire["id"].as_str().unwrap()))
         .await
         .body;
-    assert_eq!(wheel["usage"]["distance"], 30_000);
+    assert_eq!(tire["usage"]["distance"], 30_000);
 }

@@ -12,13 +12,14 @@ use common::Client;
 use domain::part::ComponentType;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 fn id(v: &Value) -> String {
     v["id"].as_str().unwrap().to_owned()
 }
 
 async fn catalog_item(db: &PgPool, brand: &str, model: &str) -> String {
-    let id: uuid::Uuid =
+    let id: Uuid =
         sqlx::query_scalar("SELECT id FROM catalog_item WHERE brand = $1 AND model = $2")
             .bind(brand)
             .bind(model)
@@ -111,7 +112,7 @@ async fn validates_components(db: PgPool) {
             "catalog_item_mismatch",
         ),
         (
-            json!({ "type": "chain", "name": "C", "catalog_item_id": uuid::Uuid::now_v7() }),
+            json!({ "type": "chain", "name": "C", "catalog_item_id": Uuid::now_v7() }),
             "unknown_catalog_item",
         ),
         (json!({ "type": "chain", "name": "" }), "invalid_name"),
@@ -515,7 +516,7 @@ async fn records_and_corrects_mount_history(db: PgPool) {
     assert_eq!(read.body, first);
     assert_eq!(
         client
-            .get(&format!("/v1/mounts/{}", uuid::Uuid::now_v7()))
+            .get(&format!("/v1/mounts/{}", Uuid::now_v7()))
             .await
             .status,
         StatusCode::NOT_FOUND
@@ -548,7 +549,7 @@ async fn records_and_corrects_mount_history(db: PgPool) {
     let unknown = client
         .post(
             "/v1/mounts",
-            json!({ "component_id": uuid::Uuid::now_v7(), "parent_id": bike, "slot": "chain", "mounted_at": "2027-09-01T00:00:00Z" }),
+            json!({ "component_id": Uuid::now_v7(), "parent_id": bike, "slot": "chain", "mounted_at": "2027-09-01T00:00:00Z" }),
         )
         .await;
     assert_eq!(unknown.code(), "unknown_component");
@@ -604,16 +605,10 @@ async fn retiring_a_wheel_takes_its_tyre_off(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
     let at = "2027-03-01T00:00:00Z";
-    let fork = id(&client
-        .create(
-            "/v1/components",
-            json!({ "type": "fork", "name": "F", "mount": { "parent_id": bike, "slot": "fork", "mounted_at": at } }),
-        )
-        .await);
     let wheel = id(&client
         .create(
             "/v1/components",
-            json!({ "type": "front_wheel", "name": "W", "mount": { "parent_id": fork, "slot": "front_wheel", "mounted_at": at } }),
+            json!({ "type": "front_wheel", "name": "W", "mount": { "parent_id": bike, "slot": "front_wheel", "mounted_at": at } }),
         )
         .await);
     let tyre = id(&client
@@ -735,35 +730,112 @@ async fn disassembles_into_parts(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
-async fn front_wheel_sits_in_the_fork(db: PgPool) {
+async fn front_wheel_stays_when_the_fork_is_swapped(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
     let at = "2027-03-01T00:00:00Z";
-    let on = |kind: &str, parent: &str, slot: &str| json!({ "type": kind, "name": kind, "mount": { "parent_id": parent, "slot": slot, "mounted_at": at } });
+    let on = |kind: &str, parent: &str| json!({ "type": kind, "name": kind, "mount": { "parent_id": parent, "slot": kind, "mounted_at": at } });
 
+    let fork = id(&client.create("/v1/components", on("fork", &bike)).await);
     let reply = client
-        .post("/v1/components", on("front_wheel", &bike, "front_wheel"))
+        .post("/v1/components", on("front_wheel", &fork))
         .await;
-    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(reply.code(), "invalid_slot");
-
-    let fork = id(&client
-        .create("/v1/components", on("fork", &bike, "fork"))
+    let wheel = id(&client
+        .create("/v1/components", on("front_wheel", &bike))
         .await);
-    let wheel = client
-        .create("/v1/components", on("front_wheel", &fork, "front_wheel"))
-        .await;
-    assert_eq!(wheel["mount"]["parent_id"], fork.as_str());
 
-    // The bike's tree holds the wheel below the fork.
-    let tree = client.get(&format!("/v1/bikes/{bike}")).await.body;
-    let fork_node = tree["components"]
-        .as_array()
-        .unwrap()
+    let new = client
+        .create("/v1/components", json!({ "type": "fork", "name": "New" }))
+        .await;
+    let reply = client
+        .post(
+            &format!("/v1/components/{fork}/replace"),
+            json!({ "replacement_id": new["id"], "at": "2027-06-01T00:00:00Z" }),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    let wheel = client.get(&format!("/v1/components/{wheel}")).await.body;
+    assert_eq!(wheel["mount"]["parent_id"], bike.as_str());
+    assert_eq!(wheel["mount"]["mounted_at"], at);
+}
+
+/// The front wheel came out of the fork: each time it was on a bike with one
+/// is a mount on that bike now.
+#[sqlx::test(migrations = false)]
+async fn migrates_front_wheels_from_the_fork_to_the_bike(db: PgPool) {
+    const FRONT_WHEEL: i64 = 20_261_226_000_031;
+    for m in api::MIGRATOR.iter().filter(|m| m.version < FRONT_WHEEL) {
+        sqlx::raw_sql(m.sql.clone()).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO app_user (email) VALUES ('rider@example.com');
+         INSERT INTO component (user_id, type, name)
+         SELECT u.id, v.type, v.name FROM app_user u, (VALUES
+             ('bike', 'A'), ('bike', 'B'), ('fork', 'old'), ('fork', 'new'), ('fork', 'spare'),
+             ('front_wheel', 'moved'), ('front_wheel', 'older'), ('front_wheel', 'stock'),
+             ('tire', 'tire')) AS v (type, name);
+         INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at,
+                            before_parent)
+         SELECT c.user_id, c.id, p.id, c.type, v.since, v.until, v.before FROM (VALUES
+             ('old',   'A',     '2026-01-01'::timestamptz, '2026-03-01'::timestamptz, false),
+             ('old',   'B',     '2026-04-01', NULL, false),
+             ('new',   'A',     '2026-05-01', NULL, false),
+             -- With the old fork from one bike to the other, in stock between.
+             ('moved', 'old',   '2026-02-01', NULL, false),
+             -- Older than the new fork, but the old one had its own wheel.
+             ('older', 'new',   '2025-01-01', NULL, true),
+             ('stock', 'spare', '2026-01-01', NULL, false),
+             ('tire',  'moved', '2026-02-01', NULL, false)) AS v (child, parent, since, until, before)
+         JOIN component c ON c.name = v.child JOIN component p ON p.name = v.parent;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let open: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT m.id FROM mount m JOIN component c ON c.id = m.child_id WHERE c.name = 'moved'",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+
+    let migration = api::MIGRATOR
         .iter()
-        .find(|c| c["type"] == "fork")
+        .find(|m| m.version == FRONT_WHEEL)
         .unwrap();
-    assert_eq!(fork_node["components"][0]["id"], wheel["id"]);
+    sqlx::raw_sql(migration.sql.clone())
+        .execute(&db)
+        .await
+        .unwrap();
+
+    let mounts: Vec<(String, String, String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT c.name, p.name, m.mounted_at::date::text, m.unmounted_at::date::text,
+                m.id = $1
+         FROM mount m JOIN component c ON c.id = m.child_id JOIN component p ON p.id = m.parent_id
+         WHERE c.type IN ('front_wheel', 'tire') ORDER BY c.name, m.mounted_at",
+    )
+    .bind(open[0].0)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    let row = |part: &str, on: &str, since: &str, until: Option<&str>, same: bool| {
+        (
+            part.to_owned(),
+            on.to_owned(),
+            since.to_owned(),
+            until.map(str::to_owned),
+            same,
+        )
+    };
+    assert_eq!(
+        mounts,
+        [
+            row("moved", "A", "2026-02-01", Some("2026-03-01"), false),
+            row("moved", "B", "2026-04-01", None, true),
+            row("older", "A", "2026-03-01", None, false),
+            row("tire", "moved", "2026-02-01", None, false),
+        ]
+    );
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -980,8 +1052,7 @@ async fn correcting_a_wheel_moves_what_came_with_it(db: PgPool) {
             .await;
         id(&part)
     };
-    let fork = add("fork", &bike, "fork", march).await;
-    let wheel = add("front_wheel", &fork, "front_wheel", march).await;
+    let wheel = add("front_wheel", &bike, "front_wheel", march).await;
     let tire = add("tire", &wheel, "tire", march).await;
     // Newer than the wheel, so it has a day of its own.
     let rotor = add("rotor", &wheel, "rotor", "2027-04-01T00:00:00Z").await;
@@ -1011,7 +1082,7 @@ async fn correcting_a_wheel_moves_what_came_with_it(db: PgPool) {
     };
     let path = format!(
         "/v1/mounts/{}",
-        mounted(&fork).await["id"].as_str().unwrap()
+        mounted(&wheel).await["id"].as_str().unwrap()
     );
     let february = "2027-02-01T00:00:00Z";
     let correct = async |body: Value| {
@@ -1021,11 +1092,11 @@ async fn correcting_a_wheel_moves_what_came_with_it(db: PgPool) {
 
     // Only on request.
     correct(json!({ "mounted_at": february })).await;
-    assert_eq!(mounted(&wheel).await["mounted_at"], march);
+    assert_eq!(mounted(&tire).await["mounted_at"], march);
     correct(json!({ "mounted_at": march })).await;
 
     correct(json!({ "mounted_at": february, "move_parts": true })).await;
-    for part in [&fork, &wheel, &tire] {
+    for part in [&wheel, &tire] {
         assert_eq!(mounted(part).await["mounted_at"], february);
     }
     assert_eq!(mounted(&bearing).await["mounted_at"], march);
@@ -1034,7 +1105,7 @@ async fn correcting_a_wheel_moves_what_came_with_it(db: PgPool) {
     // Later works the same way.
     let may = "2027-05-01T00:00:00Z";
     correct(json!({ "mounted_at": may, "move_parts": true })).await;
-    for part in [&fork, &wheel, &tire] {
+    for part in [&wheel, &tire] {
         assert_eq!(mounted(part).await["mounted_at"], may);
     }
 }

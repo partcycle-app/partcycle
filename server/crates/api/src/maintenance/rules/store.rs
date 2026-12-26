@@ -18,10 +18,7 @@ use super::{
     options::{self, IntervalOption, Offered},
     templates,
 };
-use crate::{
-    components::{store::part_kind, usage::STEP_UP_SQL},
-    error::ApiError,
-};
+use crate::{components::store::part_kind, error::ApiError};
 
 /// A recurring maintenance task with its current state.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -202,13 +199,13 @@ pub(super) const CYCLE_SQL: &str = r"
 ";
 
 /// Rules with their usage and deferrals since `counted_from`, in one query.
-/// The path walk is the one of [`crate::components::usage`] (`{step_up}`), starting at
-/// `counted_from` instead of the beginning of time. Usage is summed up once
-/// for all rules, not per rule: that would read the whole `path` for each.
+/// Usage is that of [`crate::components::usage`], from `counted_from` on. It is
+/// summed up once for all rules, not per rule: that would ask for every
+/// part's bikes for each.
 /// `{cycle}` is [`CYCLE_SQL`]; `{filter}` is a condition on `r` (service_rule)
 /// and `c` (its component).
 const RULES_SQL: &str = r"
-WITH RECURSIVE base AS (
+WITH base AS (
     SELECT r.id, c.user_id, r.component_id, r.kind, r.interval_source,
            r.interval_distance, r.interval_moving_time, r.interval_days,
            r.own_interval_distance, r.own_interval_moving_time, r.own_interval_days,
@@ -238,14 +235,7 @@ WITH RECURSIVE base AS (
           AND d.inspected_at >= cycle.counted_from
     ) df
     WHERE {filter}
-),
-path (rule_id, ancestor_id, valid, before_parent) AS (
-    SELECT b.id, b.component_id,
-           tstzrange(CASE WHEN NOT b.whole_life THEN b.counted_from END, NULL), false
-    FROM base b
-  UNION ALL
-    {step_up}
-) CYCLE ancestor_id SET is_cycle USING visited
+)
 SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_source,
        b.interval_distance, b.interval_moving_time, b.interval_days,
        b.own_interval_distance, b.own_interval_moving_time, b.own_interval_days,
@@ -258,19 +248,19 @@ SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_sou
        b.deferred_count, b.deferred_distance, b.deferred_moving_time, b.deferred_days
 FROM base b
 LEFT JOIN (
-    SELECT p.rule_id, SUM(a.distance) AS distance, SUM(a.moving_time) AS moving_time
-    FROM path p
-    JOIN base r ON r.id = p.rule_id
+    SELECT r.id, SUM(a.distance) AS distance, SUM(a.moving_time) AS moving_time
+    FROM base r
+    JOIN part_on_bike(ARRAY(SELECT component_id FROM base)) p ON p.component_id = r.component_id
     JOIN component_type t ON t.key = r.component_type
     JOIN activity a
-      ON a.bike_id = p.ancestor_id
-     -- `p.valid @> a.started_at`, written so that it can use the index.
-     AND a.started_at >= COALESCE(lower(p.valid), '-infinity')
-     AND a.started_at < COALESCE(upper(p.valid), 'infinity')
+      ON a.bike_id = p.bike_id
+     -- Both skip the bounds that are NULL.
+     AND a.started_at >= GREATEST(lower(p.during), '-infinity',
+                                  CASE WHEN NOT r.whole_life THEN r.counted_from END)
+     AND a.started_at < COALESCE(upper(p.during), 'infinity')
      AND a.type = ANY (t.counted_activity_types)
-    WHERE NOT p.is_cycle
-    GROUP BY p.rule_id
-) u ON u.rule_id = b.id
+    GROUP BY r.id
+) u ON u.id = b.id
 ORDER BY b.id
 ";
 
@@ -295,7 +285,6 @@ pub(crate) async fn load(db: &mut PgConnection, filter: Filter<'_>) -> sqlx::Res
     };
     let sql = RULES_SQL
         .replace("{cycle}", CYCLE_SQL)
-        .replace("{step_up}", &STEP_UP_SQL.replace("{key}", "rule_id"))
         .replace("{filter}", condition);
     let query = sqlx::query_as(AssertSqlSafe(sql));
     let query = match filter {
