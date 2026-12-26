@@ -12830,7 +12830,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Timestamp",
-                "description": "Measurements taken at the service keep their own time."
+                "description": "Measurements taken at the service move along, unless they have been\ngiven a time of their own."
               },
               {
                 "type": "null"

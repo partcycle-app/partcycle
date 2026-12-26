@@ -7,6 +7,7 @@ import {
 	deferralBudget,
 	deferralPresets,
 	nextDue,
+	momentProblem,
 	parseMeasurement,
 	sheetKinds,
 	stepValue,
@@ -235,5 +236,19 @@ describe('waxesOf', () => {
 		expect(ids(' ')).toEqual(['any', 'msw', 'silca']);
 		expect(ids('chain sil')).toEqual(['silca', 'any']);
 		expect(ids('hot wax')).toEqual(['any']);
+	});
+});
+
+describe('momentProblem', () => {
+	const noon = new Date(2026, 11, 25, 12);
+
+	it('takes any time up to now', () => {
+		expect(momentProblem('2026-12-25T11:59', noon)).toBeNull();
+		expect(momentProblem('2026-12-25T12:01', noon)).toContain('still to come');
+	});
+
+	it('refuses a date that is not whole', () => {
+		expect(momentProblem('', noon)).toContain('full year');
+		expect(momentProblem('0025-12-01T10:00', noon)).toContain('full year');
 	});
 });

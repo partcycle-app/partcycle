@@ -124,6 +124,8 @@ describe('buildHistory', () => {
 			['Oct 1', 'Unmounted from Gravel'],
 			['Nov 2, 2025', 'Mounted on Gravel']
 		]);
+		// Only a service can be corrected from here.
+		expect(history.map((e) => e.service?.id)).toEqual([undefined, 's1', undefined, undefined]);
 	});
 
 	it('shows one day for a part older than its wheel', () => {
@@ -265,7 +267,8 @@ describe('byMonth', () => {
 		date: '',
 		text: 'Waxed',
 		part: { id: 'chain', name: 'Chain B', type: 'chain' as const, isBike: false },
-		elsewhere: null
+		elsewhere: null,
+		service: null
 	});
 
 	it('puts entries under one heading per month, newest first', () => {
