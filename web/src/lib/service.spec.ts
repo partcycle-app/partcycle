@@ -9,6 +9,7 @@ import {
 	nextDue,
 	momentProblem,
 	parseMeasurement,
+	ruleToPushBack,
 	sheetKinds,
 	stepValue,
 	stockFor,
@@ -196,6 +197,30 @@ describe('push back', () => {
 		expect(customAmount('distance', 120, 'metric')).toBe(120_000);
 		expect(customAmount('moving_time', 2.5, 'metric')).toBe(9000);
 		expect(customAmount('days', 10, 'imperial')).toBe(10);
+	});
+});
+
+describe('ruleToPushBack', () => {
+	const kinds = sheetKinds({ service_kinds: ['wax', 'lube', 'clean'], measure_alone: true });
+	const wax = rule({ id: 'wax', kind: 'wax' }, { progress: 1.2, due: true });
+	const clean = rule({ id: 'clean', kind: 'clean' }, { progress: 0.9 });
+
+	it('takes the rule of the chosen kind', () => {
+		expect(ruleToPushBack(kinds, [wax, clean], 'clean')?.id).toBe('clean');
+	});
+
+	it('falls back to the most urgent rule for any other kind', () => {
+		expect(ruleToPushBack(kinds, [clean, wax], 'lube')?.id).toBe('wax');
+		expect(ruleToPushBack(kinds, [clean, wax], 'measure')?.id).toBe('wax');
+	});
+
+	it('offers nothing while no rule can be pushed back', () => {
+		const rules = [
+			rule({ kind: 'wax' }, { progress: 0.2 }),
+			rule({ kind: 'clean', deferral: 'measure_instead' }, { progress: 1, due: true }),
+			rule({ kind: 'replace' }, { progress: 1, due: true })
+		];
+		expect(ruleToPushBack(kinds, rules, 'wax')).toBeUndefined();
 	});
 });
 

@@ -308,7 +308,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 - **Delete** is for entries made by mistake. Where it changes other numbers (a bike,
   a part) there is no Undo: a sheet says what is lost, and for something that was
   ridden the main action is "Retire instead".
-- **Push back**: presets in the unit of the rule, with the new due point.
+- **Push back**: presets in the unit of the rule, with the new due point. In the
+  service sheet its tab stays whatever service is chosen: it is about the chosen one
+  if that can be pushed back, else about the most urgent one, and names it.
 - **Choosing between rides** that overlap: pick the one to keep, then a toast with
   Undo.
 - **Ride**: its numbers, its bike, and what it did to the parts, as things stood
