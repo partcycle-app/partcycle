@@ -333,6 +333,7 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 - **Picking a product** from a long list: the field with the chosen one is the search
   field once tapped, results in a menu below. A tap on one closes everything.
   "Other ..." is always among the results.
+- **Edit service**: date and note, on a waxing also the wax, picked as when logging it.
 - **Brand and model** of a part takes any text. What the catalog knows is suggested in
   the same menu below the field, all of it before anything is typed; it closes when
   nothing fits. Never the browser's own suggestion list.
