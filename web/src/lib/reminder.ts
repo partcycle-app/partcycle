@@ -7,7 +7,6 @@ import {
 	ownIntervals,
 	readOwn,
 	sourceLabels,
-	sourceText,
 	type Choice,
 	type IntervalSource,
 	type OwnTexts
@@ -104,7 +103,7 @@ export function reminderRule(
 	return amounts === null ? null : { kind, ...ownIntervals(amounts) };
 }
 
-/** "Every 400 km, manufacturer" */
+/** "Every 400 km"; an icon next to it says whose interval it is. */
 export function reminderText(
 	reminder: Reminder,
 	templates: RuleTemplate[],
@@ -115,5 +114,5 @@ export function reminderText(
 		source === 'own'
 			? ownIntervals(readOwn(kind, texts, units) ?? {})
 			: templateFor(kind, templates)?.options.find((option) => option.source === source);
-	return `Every ${ruleInterval(intervals ?? {}, units)}, ${sourceText(source)}`;
+	return `Every ${ruleInterval(intervals ?? {}, units)}`;
 }

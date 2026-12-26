@@ -60,7 +60,7 @@ describe('reminderKinds', () => {
 describe('a reminder', () => {
 	it('starts with the usual interval and can use another', () => {
 		const wax = newReminder('wax', templates, 'metric');
-		expect(reminderText(wax, templates, 'metric')).toBe('Every 400 km, manufacturer');
+		expect(reminderText(wax, templates, 'metric')).toBe('Every 400 km');
 		expect(reminderRule(wax, templates, 'metric')).toEqual({
 			template: 'chain_wax',
 			interval_source: 'manufacturer'
@@ -71,7 +71,7 @@ describe('a reminder', () => {
 			{ source: 'own', value: null }
 		]);
 		const own = { ...wax, source: 'own' as const, texts: { distance: '350' } };
-		expect(reminderText(own, templates, 'metric')).toBe('Every 350 km, your own');
+		expect(reminderText(own, templates, 'metric')).toBe('Every 350 km');
 		expect(reminderRule(own, templates, 'metric')).toMatchObject({
 			kind: 'wax',
 			interval_distance: 350_000

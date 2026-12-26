@@ -30,7 +30,7 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	await expect(form.getByRole('radio', { name: 'Wax', exact: true })).toBeChecked();
 	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toBeChecked();
 	await form.getByRole('button', { name: 'Add reminder' }).click();
-	await expect(form.getByText('Every 400 km, manufacturer')).toBeVisible();
+	await expect(form.getByRole('button', { name: /^Wax Manufacturer Every 400 km/ })).toBeVisible();
 	// The form is as it was, and Escape leads back to it, too.
 	await expect(form.getByLabel('Name', { exact: true })).toHaveValue('Chain C');
 	await form.getByRole('button', { name: 'Add another reminder' }).click();
@@ -44,7 +44,9 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	await expect(form.getByText('Enter a number above zero.')).toBeVisible();
 	await form.getByLabel('Distance, in km').fill('4000');
 	await form.getByRole('button', { name: 'Add reminder' }).click();
-	await expect(form.getByText('Every 4,000 km, your own')).toBeVisible();
+	await expect(
+		form.getByRole('button', { name: /^Replace Your own Every 4,000 km/ })
+	).toBeVisible();
 	await form.getByRole('button', { name: 'Add another reminder' }).click();
 	await form.getByLabel('Distance, in km').fill('500');
 	await form.getByRole('button', { name: 'Add reminder' }).click();
@@ -183,7 +185,7 @@ test('sets up a reminder with the interval of the maker or our own', async ({
 	}
 	await form.getByRole('button', { name: 'Add reminder' }).click();
 	// Tapped again, it can be changed.
-	await form.getByRole('button', { name: /^Hub service Every 1 year, manufacturer/ }).click();
+	await form.getByRole('button', { name: /^Hub service Manufacturer Every 1 year/ }).click();
 	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toBeChecked();
 	await form.getByRole('button', { name: 'Change reminder' }).click();
 	await form.getByRole('button', { name: 'Add to stock' }).click();
