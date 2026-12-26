@@ -46,6 +46,9 @@ test('shows the log as a table with the entry and its part', async ({ page, user
 	await expect(pane.getByText('Very muddy')).toBeVisible();
 	await expect(pane.getByRole('heading', { name: 'Chain A now' })).toBeVisible();
 	await expect(pane.locator('li[aria-current]')).toContainText('Cleaned');
+	// Only the entry's own buttons, not those of the part as well.
+	await expect(pane.getByRole('button', { name: 'Delete entry' })).toBeVisible();
+	await expect(pane.getByRole('link', { name: /^(Edit|Delete) part$/ })).toHaveCount(0);
 	await page.reload();
 	await expect(title).toHaveText('Cleaned');
 
@@ -53,6 +56,7 @@ test('shows the log as a table with the entry and its part', async ({ page, user
 	await page.keyboard.press('ArrowDown');
 	await expect(title).toHaveText('Mounted on Grinder');
 	await expect(pane.getByRole('button', { name: 'Delete entry' })).toHaveCount(0);
+	await expect(pane.getByRole('link', { name: 'Edit part' })).toBeVisible();
 	await page.getByRole('radio', { name: 'Services' }).click();
 	await expect(row(/Chain A/)).toHaveCount(1);
 	await page.getByRole('radio', { name: 'All', exact: true }).click();

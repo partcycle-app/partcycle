@@ -55,6 +55,7 @@
 		brief = false,
 		titled = panel && !brief,
 		marked = null,
+		editable = true,
 		onselect,
 		onaction
 	}: {
@@ -69,6 +70,8 @@
 		titled?: boolean;
 		/** Entry of the history to mark, by its id. */
 		marked?: string | null;
+		/** Whether the part itself can be edited and deleted from here. */
+		editable?: boolean;
 		/** Clicking a mounted part selects it instead of opening its page. */
 		onselect?: (id: string) => void;
 		/** Opens the form in place instead of its sheet. */
@@ -464,14 +467,16 @@
 		{/if}
 	</section>
 
-	<div class={cn('grid gap-2', panel ? 'grid-cols-2' : 'mt-2 grid-flow-col justify-start')}>
-		<Button href={sheet('edit')} onclick={open('edit')} variant="tonal">
-			<PencilSimpleIcon aria-hidden="true" />Edit part
-		</Button>
-		<Button href={sheet('delete')} onclick={open('delete')} variant="tonal">
-			<TrashIcon aria-hidden="true" />Delete part
-		</Button>
-	</div>
+	{#if editable}
+		<div class={cn('grid gap-2', panel ? 'grid-cols-2' : 'mt-2 grid-flow-col justify-start')}>
+			<Button href={sheet('edit')} onclick={open('edit')} variant="tonal">
+				<PencilSimpleIcon aria-hidden="true" />Edit part
+			</Button>
+			<Button href={sheet('delete')} onclick={open('delete')} variant="tonal">
+				<TrashIcon aria-hidden="true" />Delete part
+			</Button>
+		</div>
+	{/if}
 {/snippet}
 
 {#if correcting !== null}
