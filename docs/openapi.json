@@ -1842,7 +1842,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2050,7 +2050,7 @@
             }
           },
           "422": {
-            "description": "`invalid_slot`, `slot_type_mismatch` or `invalid_interval`",
+            "description": "`invalid_slot`, `slot_type_mismatch`, `invalid_interval` or `not_on_bike` (`on_bike_since` on a parent in stock)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2239,7 +2239,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6791,7 +6791,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Slot keys from the bike down to this part, e.g.\n`fork/front_wheel/tire`. The last key is its slot, the rest the path\nof the part it is mounted on.",
+            "description": "Slot keys from the bike down to this part, e.g.\n`front_wheel/tire`. The last key is its slot, the rest the path\nof the part it is mounted on.",
             "example": "rear_wheel/tire"
           },
           "type": {
@@ -7713,7 +7713,6 @@
         "required": [
           "component_id",
           "parent_id",
-          "slot",
           "mounted_at"
         ],
         "properties": {
@@ -7726,8 +7725,11 @@
             "format": "uuid"
           },
           "slot": {
-            "type": "string",
-            "description": "A slot of the parent's type that takes this component's type\n(see `/v1/component-types`).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A slot of the parent's type that takes this component's type\n(see `/v1/component-types`). Omit if the place is not known, which is\nallowed for an ended mount directly on a bike.",
             "example": "chain"
           },
           "mounted_at": {
@@ -7950,6 +7952,17 @@
           },
           "mounted_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "on_bike_since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Since when the part was on the same bike before `mounted_at` already,\ne.g. a cassette that is older than its wheel. What it hung on then is\nunknown: that time is a mount of its own, directly on the bike and\nwithout a slot. `null` if there is none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9011,7 +9024,6 @@
             "required": [
               "component",
               "parent",
-              "slot",
               "kind"
             ],
             "properties": {
@@ -9023,7 +9035,11 @@
                 "description": "The bike or part it was mounted on."
               },
               "slot": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`null` if its place on the bike is unknown.",
                 "example": "chain"
               },
               "kind": {
@@ -9040,7 +9056,6 @@
             "required": [
               "component",
               "parent",
-              "slot",
               "kind"
             ],
             "properties": {
@@ -9052,7 +9067,11 @@
                 "description": "The bike or part it came off."
               },
               "slot": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`null` if its place on the bike is unknown.",
                 "example": "chain"
               },
               "kind": {
@@ -9275,7 +9294,6 @@
           "id",
           "component_id",
           "parent_id",
-          "slot",
           "mounted_at"
         ],
         "properties": {
@@ -9294,7 +9312,11 @@
             "description": "The bike or component it hangs on."
           },
           "slot": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for an ended mount directly on a bike whose place is unknown.",
             "example": "bearing_left"
           },
           "mounted_at": {
@@ -9305,6 +9327,17 @@
               {
                 "$ref": "#/components/schemas/Timestamp",
                 "description": "`null` while the component is still mounted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_bike_since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Since when the part was on the same bike before `mounted_at` already,\ne.g. a cassette that is older than its wheel. What it hung on then is\nunknown: that time is a mount of its own, directly on the bike and\nwithout a slot. `null` if there is none."
               },
               {
                 "type": "null"
@@ -10622,7 +10655,6 @@
                 "id",
                 "component_id",
                 "parent_id",
-                "slot",
                 "mounted_at"
               ],
               "properties": {
@@ -10641,7 +10673,11 @@
                   "description": "The bike or component it hangs on."
                 },
                 "slot": {
-                  "type": "string",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`null` for an ended mount directly on a bike whose place is unknown.",
                   "example": "bearing_left"
                 },
                 "mounted_at": {
@@ -10652,6 +10688,17 @@
                     {
                       "$ref": "#/components/schemas/Timestamp",
                       "description": "`null` while the component is still mounted."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "on_bike_since": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Timestamp",
+                      "description": "Since when the part was on the same bike before `mounted_at` already,\ne.g. a cassette that is older than its wheel. What it hung on then is\nunknown: that time is a mount of its own, directly on the bike and\nwithout a slot. `null` if there is none."
                     },
                     {
                       "type": "null"
@@ -11027,14 +11074,14 @@
               "null"
             ],
             "format": "uuid",
-            "description": "What it was mounted on; `null` for the bike."
+            "description": "What it was mounted on, `null` for the bike."
           },
           "slot": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The slot it was in; `null` for the bike."
+            "description": "The slot it was in; `null` for the bike, and for a part directly on it\nwhose place then is unknown."
           },
           "counted": {
             "oneOf": [
@@ -11076,7 +11123,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Timestamp",
-                "description": "When it was mounted. Absent: like the part it hangs on, else like\nthe other parts. Rides before that don't count for it, nor what the\nbike had ridden before its first ride here."
+                "description": "When it was mounted. Absent: like the part it hangs on, else like\nthe other parts. Rides before that don't count for it, nor what the\nbike had ridden before its first ride here. Those after it do, also\nwhere the part it hangs on is newer."
               },
               {
                 "type": "null"
@@ -12652,13 +12699,24 @@
               }
             ]
           },
+          "on_bike_since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Since when the part was on the bike before `mounted_at` already, e.g. a\ncassette that is older than its wheel; `null` if it was not. Recorded\nas a mount of its own, directly on the bike and without a slot, which\nends where this one begins. Absent: that time ends at a corrected\n`mounted_at`, and is gone if it began later."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "move_replaced": {
             "type": "boolean",
             "description": "For a corrected `mounted_at`: the part this one replaced (same place,\noff at the moment this one went on) also comes off at the new time."
           },
           "move_parts": {
             "type": "boolean",
-            "description": "For a corrected `mounted_at`: the parts on this one that went on at the\nsame moment (they came with it, e.g. the tyre with the wheel) move to\nthe new time too. Those that were elsewhere then stay as they are."
+            "description": "For a corrected `mounted_at`: the parts on this one that went on at the\nsame moment (they came with it, e.g. the tyre with the wheel) move to\nthe new time too. Those that were elsewhere then stay as they are, and\nthose with an `on_bike_since` keep it."
           }
         }
       },

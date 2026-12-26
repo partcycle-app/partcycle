@@ -125,7 +125,13 @@ describe('stockFor', () => {
 			part('used', { usage: { distance: 800_000, moving_time: 0 } }),
 			part('new'),
 			part('mounted', {
-				mount: { id: 'm', parent_id: 'b', slot: 'chain', mounted_at: '2026-01-01T00:00:00Z' }
+				mount: {
+					id: 'm',
+					parent_id: 'b',
+					slot: 'chain',
+					mounted_at: '2026-01-01T00:00:00Z',
+					on_bike_since: null
+				}
 			}),
 			part('retired', { retired_at: '2026-06-01T00:00:00Z' }),
 			part('tire', { type: 'tire' })

@@ -112,7 +112,7 @@
 					"optional": true
 				},
 				{
-					"path": "fork/front_wheel",
+					"path": "front_wheel",
 					"type": "front_wheel",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -120,7 +120,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/tire",
+					"path": "front_wheel/tire",
 					"type": "tire",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -128,7 +128,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/rotor",
+					"path": "front_wheel/rotor",
 					"type": "rotor",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -136,7 +136,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/bearing_left",
+					"path": "front_wheel/bearing_left",
 					"type": "bearing",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -144,7 +144,7 @@
 					"optional": true
 				},
 				{
-					"path": "fork/front_wheel/bearing_right",
+					"path": "front_wheel/bearing_right",
 					"type": "bearing",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -265,7 +265,7 @@
 					"optional": true
 				},
 				{
-					"path": "fork/front_wheel",
+					"path": "front_wheel",
 					"type": "front_wheel",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -273,7 +273,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/tire",
+					"path": "front_wheel/tire",
 					"type": "tire",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -281,7 +281,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/rotor",
+					"path": "front_wheel/rotor",
 					"type": "rotor",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -289,7 +289,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/bearing_left",
+					"path": "front_wheel/bearing_left",
 					"type": "bearing",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -297,7 +297,7 @@
 					"optional": true
 				},
 				{
-					"path": "fork/front_wheel/bearing_right",
+					"path": "front_wheel/bearing_right",
 					"type": "bearing",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -418,7 +418,7 @@
 					"optional": true
 				},
 				{
-					"path": "fork/front_wheel",
+					"path": "front_wheel",
 					"type": "front_wheel",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -426,7 +426,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/tire",
+					"path": "front_wheel/tire",
 					"type": "tire",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -434,7 +434,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/rotor",
+					"path": "front_wheel/rotor",
 					"type": "rotor",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -442,7 +442,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/bearing_left",
+					"path": "front_wheel/bearing_left",
 					"type": "bearing",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -450,7 +450,7 @@
 					"optional": true
 				},
 				{
-					"path": "fork/front_wheel/bearing_right",
+					"path": "front_wheel/bearing_right",
 					"type": "bearing",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -579,7 +579,7 @@
 					"optional": true
 				},
 				{
-					"path": "fork/front_wheel",
+					"path": "front_wheel",
 					"type": "front_wheel",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -587,7 +587,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/tire",
+					"path": "front_wheel/tire",
 					"type": "tire",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -595,7 +595,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/rotor",
+					"path": "front_wheel/rotor",
 					"type": "rotor",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -603,7 +603,7 @@
 					"optional": false
 				},
 				{
-					"path": "fork/front_wheel/bearing_left",
+					"path": "front_wheel/bearing_left",
 					"type": "bearing",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -611,7 +611,7 @@
 					"optional": true
 				},
 				{
-					"path": "fork/front_wheel/bearing_right",
+					"path": "front_wheel/bearing_right",
 					"type": "bearing",
 					"subtype": null,
 					"catalog_item_id": null,
@@ -646,6 +646,11 @@
 				{
 					"key": "rear_wheel",
 					"component_type": "rear_wheel",
+					"interface_kinds": ["axle", "wheel_size"]
+				},
+				{
+					"key": "front_wheel",
+					"component_type": "front_wheel",
 					"interface_kinds": ["axle", "wheel_size"]
 				},
 				{
@@ -745,13 +750,7 @@
 		{
 			"key": "fork",
 			"counted_activity_types": ["ride", "gravel_ride", "mtb_ride", "e_bike_ride", "e_mtb_ride"],
-			"slots": [
-				{
-					"key": "front_wheel",
-					"component_type": "front_wheel",
-					"interface_kinds": ["axle", "wheel_size"]
-				}
-			],
+			"slots": [],
 			"service_kinds": ["lower_leg_service", "damper_service", "check", "replace"],
 			"measurement": null,
 			"measure_alone": false,
