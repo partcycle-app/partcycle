@@ -395,3 +395,71 @@ async fn a_part_older_than_its_wheel_moves_with_it(db: PgPool) {
     let err = mount(&db, bottom, a, None, feb, None).await.unwrap_err();
     assert!(err.to_string().contains("mount_open_has_slot"), "{err}");
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn history_has_the_usage_at_each_event(db: PgPool) {
+    let f = setup(&db).await;
+    sqlx::query("UPDATE component SET initial_distance = 7000 WHERE id = $1")
+        .bind(f.chain_a)
+        .execute(&db)
+        .await
+        .unwrap();
+    // Waxed and measured at once, at the very start of a ride: it counts for what follows.
+    let waxed = datetime!(2027-03-20 18:00 UTC);
+    sqlx::query(
+        "INSERT INTO service_event (component_id, performed_at, kind) VALUES ($1, $2, 'wax')",
+    )
+    .bind(f.chain_a)
+    .bind(waxed)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO measurement (component_id, kind, value, measured_at)
+         VALUES ($1, 'chain_elongation', 0.1, $2), ($1, 'chain_elongation', 0.2, $3)",
+    )
+    .bind(f.chain_a)
+    .bind(waxed)
+    .bind(datetime!(2027-07-01 00:00 UTC))
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let points: Vec<_> = usage::history(&db, f.chain_a)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.at.0, p.usage.distance / 1000))
+        .collect();
+    assert_eq!(
+        points,
+        [
+            (datetime!(2027-03-01 00:00 UTC), 7),
+            (waxed, 57),
+            (datetime!(2027-04-15 12:00 UTC), 112),
+            // Off the bike in between: the 40 km of April belong to chain B.
+            (datetime!(2027-06-01 00:00 UTC), 112),
+            (datetime!(2027-07-01 00:00 UTC), 172),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn history_follows_the_wheel_a_part_hangs_on(db: PgPool) {
+    let f = setup(&db).await;
+    let checked = datetime!(2027-06-07 00:00 UTC);
+    sqlx::query(
+        "INSERT INTO measurement (component_id, kind, value, measured_at)
+         VALUES ($1, 'tread_depth', 3, $2)",
+    )
+    .bind(f.tire)
+    .bind(checked)
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let points = usage::history(&db, f.tire).await.unwrap();
+    // Both bikes, without the indoor ride.
+    assert_eq!(points.last().unwrap().usage.distance, 140_000);
+    assert_eq!(points.len(), 2);
+}
