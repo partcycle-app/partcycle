@@ -34,5 +34,6 @@ get security fixes; there are no backports.
 ## Testing
 
 Please test on an installation of your own; the [README](README.md#development)
-explains how to start one. On the hosted version at <https://app.partcycle.app>,
-use only your own account, and don't run load tests or automated scans.
+explains how to start one. The hosted version at <https://app.partcycle.app> is
+only open to invited testers for now. If you are one, use only your own account
+there, and don't run load tests or automated scans.

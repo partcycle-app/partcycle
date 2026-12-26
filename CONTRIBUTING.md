@@ -58,7 +58,11 @@ Changes to the API follow [docs/api.md](docs/api.md).
   `UPDATE_OPENAPI=1 cargo test --test openapi` in `server/` (a test fails when
   it is out of date), then run `pnpm api:types` in `web/`.
 - New behaviour needs tests. Database code is tested against a real
-  PostgreSQL, not mocks.
+  PostgreSQL, not mocks. CI also runs the
+  [end-to-end tests](web/README.md#end-to-end-tests).
+- Data from others, such as catalog entries, service intervals or test results,
+  needs its source in the pull request and a license or permission that lets the
+  project publish it.
 
 ## Server tests
 
