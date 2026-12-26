@@ -118,3 +118,45 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	await expect(page.getByRole('button', { name: /^Wax Every 160 km, manufacturer/ })).toBeVisible();
 	await expect(page.getByText(/recommends every/)).toHaveCount(0);
 });
+
+test('says which wax is on the chain until it is lubed', async ({ page, user }) => {
+	const { bike, chain, builtAt } = await bikeWithChain(user.api);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, template: 'chain_wax', starts_at: builtAt }
+		})
+	);
+	const waxes = ok(
+		await user.api.GET('/v1/catalog/items', {
+			params: { query: { type: 'lubricant', q: 'UFO Wax Ultra' } }
+		})
+	);
+	const service = async (kind: 'wax' | 'lube', hours: number, product_id?: string) =>
+		ok(
+			await user.api.POST('/v1/services', {
+				body: {
+					component_id: chain.id,
+					kind,
+					performed_at: hoursAgo(hours).toISOString(),
+					product_id
+				}
+			})
+		);
+	const main = page.getByRole('main');
+	const wax = 'CeramicSpeed UFO Wax Ultra Endurance';
+
+	await service('wax', 3, waxes.items[0]?.id);
+	await page.goto(`/parts/${chain.id}`);
+	await expect(main.getByText(`On the chain: ${wax}, since`)).toBeVisible();
+	const history = main.getByRole('region', { name: 'History' });
+	await expect(history.getByText(wax)).toBeVisible();
+
+	await page.goto(`/bikes/${bike.id}/log`);
+	await expect(main.getByText(wax).first()).toBeVisible();
+
+	await service('lube', 1);
+	await page.goto(`/parts/${chain.id}`);
+	await expect(history.getByText('Lubed')).toBeVisible();
+	await expect(history.getByText(wax)).toBeVisible();
+	await expect(main.getByText('On the chain:')).toHaveCount(0);
+});

@@ -2,6 +2,7 @@ import type { components } from './api/schema';
 import { statusOf } from './garage';
 import { formatDistance, formatShortDate, type UnitSystem } from './format';
 import { formatDays } from './part';
+import { productName } from './products.js';
 
 type Component = components['schemas']['Component'];
 type MeasurementKind = components['schemas']['MeasurementKind'];
@@ -184,12 +185,7 @@ export function waxesOf(catalog: CatalogItem[], form: WaxForm): Product[] {
 		.map((item) => ({
 			id: item.id,
 			other: item.generic,
-			// Molten Speed Wax is brand and product in one.
-			label: item.generic
-				? other
-				: item.brand === item.model
-					? item.brand
-					: `${item.brand} ${item.model}`
+			label: item.generic ? other : productName(item)
 		}))
 		.sort((a, b) => Number(b.other) - Number(a.other) || a.label.localeCompare(b.label));
 }

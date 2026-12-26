@@ -43,6 +43,14 @@
 			<CaretRightIcon size={16} weight="bold" aria-hidden="true" />
 		</a>
 	{/if}
+	{#if line.service !== null && line.service.product !== null}
+		<div class="px-4 py-2.5 desktop:min-h-row-dense">
+			<p class="text-small text-muted-foreground">
+				{line.service.kind === 'wax' ? 'Wax' : 'Product'}
+			</p>
+			<p class="wrap-anywhere">{line.service.product}</p>
+		</div>
+	{/if}
 	{#if line.note !== null}
 		<div class="px-4 py-2.5 desktop:min-h-row-dense">
 			<p class="text-small text-muted-foreground">Note</p>

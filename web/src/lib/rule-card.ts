@@ -21,7 +21,7 @@ type Intervals = Pick<
 
 export const sourceLabels: Record<IntervalSource, string> = {
 	manufacturer: 'Manufacturer',
-	partcycle: 'PartCycle',
+	partcycle: 'Our recommendation',
 	own: 'Your own'
 };
 
@@ -43,17 +43,19 @@ function optionOf(rule: ServiceRule, source: IntervalSource): IntervalOption | u
 	return rule.options.find((o) => o.source === source);
 }
 
-/** "Every 400 km, manufacturer", "Every 10,000 km, PartCycle". */
+/** "Every 400 km, manufacturer", "Every 10,000 km, recommendation". */
 export function ruleEvery(rule: ServiceRule, units: UnitSystem): string {
-	const label = sourceLabels[rule.interval_source];
-	const from = rule.interval_source === 'partcycle' ? label : label.toLowerCase();
+	const from =
+		rule.interval_source === 'partcycle'
+			? 'recommendation'
+			: sourceLabels[rule.interval_source].toLowerCase();
 	return `Every ${ruleInterval(rule, units)}, ${from}`;
 }
 
 export interface Choice {
 	source: IntervalSource;
 	label: string;
-	/** "Silca", "Our recommendation", "Set by you" */
+	/** "Silca", "Based on ZFC", "Set by you"; empty where the label says it all. */
 	note: string;
 	/** "400 km"; `null` where the source has no interval. */
 	value: string | null;
@@ -86,7 +88,7 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 					: source === 'partcycle'
 						? active && typeof option?.credit === 'string'
 							? `Based on ${option.credit}`
-							: 'Our recommendation'
+							: ''
 						: [option?.maker, formOf(option)].filter(Boolean).join(', ');
 		// The rule keeps the values it was given.
 		const intervals = active ? rule : (option ?? {});
@@ -103,7 +105,8 @@ function formOf(option: IntervalOption | undefined): string {
 /** "Silca recommends every 160 km for drip wax." */
 export function guidanceText(option: IntervalOption, units: UnitSystem): string {
 	const form = formOf(option);
-	const every = `${option.maker ?? 'PartCycle'} recommends every ${ruleInterval(option, units)}`;
+	const who = typeof option.maker === 'string' ? `${option.maker} recommends` : 'We recommend';
+	const every = `${who} every ${ruleInterval(option, units)}`;
 	return form === '' ? `${every}.` : `${every} for ${form}.`;
 }
 

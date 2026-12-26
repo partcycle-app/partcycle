@@ -7,6 +7,7 @@ import type { UnitSystem } from './format.js';
 import { statusOf, worst, type Status } from './garage.js';
 import { partLife, type PartLife } from './part-life.js';
 import { buildHistory, type HistoryEntry } from './part.js';
+import { loadProductNames, waxOnChain, type ProductNames, type WaxOnChain } from './products.js';
 import { ownKinds, suggestedRules, type SuggestedRule } from './suggested-rules.js';
 
 type Bike = components['schemas']['Bike'];
@@ -28,6 +29,7 @@ export interface PartLists {
 	parts: Component[];
 	templates: RuleTemplate[];
 	types: ComponentTypeEntry[];
+	products: ProductNames;
 }
 
 /** Everything a part view shows: the part page, or the detail panel on a wide bike page. */
@@ -47,11 +49,13 @@ export interface PartView {
 	/** Services without a reminder, for one with an interval of the user's own. */
 	ownKinds: ServiceKind[];
 	history: HistoryEntry[];
+	/** The wax a chain runs on, if known. */
+	wax: WaxOnChain | null;
 }
 
 /** The user's rules, bikes and parts, all pages. */
 export async function loadPartLists(fetch: Fetch): Promise<PartLists> {
-	const [rules, bikes, parts, templates, types] = await Promise.all([
+	const [rules, bikes, parts, templates, types, products] = await Promise.all([
 		// All rules: the part's own and those of the parts mounted on it.
 		allPages(() => api.GET('/v1/service-rules', { fetch })),
 		// Names for the mount history, which also has retired ones, and the bike the part sits on.
@@ -64,9 +68,11 @@ export async function loadPartLists(fetch: Fetch): Promise<PartLists> {
 		// To say which of the parts mounted on it could have a rule.
 		allPages(() => api.GET('/v1/service-rule-templates', { fetch })),
 		// Which services fit which part.
-		allPages(() => api.GET('/v1/component-types', { fetch }))
+		allPages(() => api.GET('/v1/component-types', { fetch })),
+		// To name the wax of a service.
+		loadProductNames(fetch)
 	]);
-	return { rules, bikes, parts, templates, types };
+	return { rules, bikes, parts, templates, types, products };
 }
 
 /** The lists of a page: loaded once for all its parts, and again with new page data. */
@@ -102,33 +108,39 @@ export async function loadPartView(
 	now: Date
 ): Promise<PartView> {
 	const path = { id };
-	const [part, services, measurements, mounts, own, { rules, bikes, parts, templates, types }] =
-		await Promise.all([
-			api.GET('/v1/components/{id}', { fetch, params: { path } }),
-			allPages((cursor) =>
-				api.GET('/v1/components/{id}/services', {
-					fetch,
-					params: { path, query: { limit: 200, cursor } }
-				})
-			),
-			allPages((cursor) =>
-				api.GET('/v1/components/{id}/measurements', {
-					fetch,
-					params: { path, query: { limit: 200, cursor } }
-				})
-			),
-			allPages((cursor) =>
-				api.GET('/v1/components/{id}/mounts', {
-					fetch,
-					params: { path, query: { limit: 200, cursor } }
-				})
-			),
-			// With the intervals for this very part, e.g. its maker's.
-			allPages(() =>
-				api.GET('/v1/service-rule-templates', { fetch, params: { query: { component_id: id } } })
-			),
-			lists
-		]);
+	const [
+		part,
+		services,
+		measurements,
+		mounts,
+		own,
+		{ rules, bikes, parts, templates, types, products }
+	] = await Promise.all([
+		api.GET('/v1/components/{id}', { fetch, params: { path } }),
+		allPages((cursor) =>
+			api.GET('/v1/components/{id}/services', {
+				fetch,
+				params: { path, query: { limit: 200, cursor } }
+			})
+		),
+		allPages((cursor) =>
+			api.GET('/v1/components/{id}/measurements', {
+				fetch,
+				params: { path, query: { limit: 200, cursor } }
+			})
+		),
+		allPages((cursor) =>
+			api.GET('/v1/components/{id}/mounts', {
+				fetch,
+				params: { path, query: { limit: 200, cursor } }
+			})
+		),
+		// With the intervals for this very part, e.g. its maker's.
+		allPages(() =>
+			api.GET('/v1/service-rule-templates', { fetch, params: { query: { component_id: id } } })
+		),
+		lists
+	]);
 	if (part.data === undefined) {
 		const problem = problemOf(part);
 		throw new PartLoadError(problem.status, problem.detail ?? problem.title);
@@ -170,7 +182,8 @@ export async function loadPartView(
 		ownKinds: ownKinds(part.data, types, ownRules),
 		services,
 		measurements,
-		history: buildHistory(services, measurements, mounts, nameOf, now)
+		history: buildHistory(services, measurements, mounts, nameOf, products, now),
+		wax: waxOnChain(services, products)
 	};
 }
 

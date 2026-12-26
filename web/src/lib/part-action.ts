@@ -8,6 +8,7 @@ import { formatDistance, type UnitSystem } from './format.js';
 import { ruleAction, ruleDetail, statusOf } from './garage.js';
 import { PartLoadError } from './part-page.js';
 import { stockFor } from './service.js';
+import { loadLubricants } from './products.js';
 
 type ComponentType = components['schemas']['ComponentType'];
 
@@ -68,12 +69,7 @@ export interface Waxes {
 
 async function loadWaxes(fetch: typeof globalThis.fetch, id: string): Promise<Waxes> {
 	const [catalog, services] = await Promise.all([
-		allPages((cursor) =>
-			api.GET('/v1/catalog/items', {
-				fetch,
-				params: { query: { type: 'lubricant', limit: 200, cursor } }
-			})
-		),
+		loadLubricants(fetch),
 		allPages((cursor) =>
 			api.GET('/v1/components/{id}/services', {
 				fetch,

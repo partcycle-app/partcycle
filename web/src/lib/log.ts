@@ -2,6 +2,7 @@ import type { components } from './api/schema';
 import { typeLabel } from './bike.js';
 import { formatShortDate } from './format.js';
 import { logEntry, type BikeLogEntry } from './part.js';
+import type { ProductNames } from './products.js';
 
 type LogEntry = components['schemas']['LogEntry'];
 
@@ -45,8 +46,13 @@ function noteOf(entry: LogEntry): string | null {
 	return note?.trim() ? note : null;
 }
 
-export function logLine(entry: LogEntry, bikeId: string, now: Date): LogLine {
-	const line = logEntry(entry, bikeId, now);
+export function logLine(
+	entry: LogEntry,
+	bikeId: string,
+	products: ProductNames,
+	now: Date
+): LogLine {
+	const line = logEntry(entry, bikeId, products, now);
 	return {
 		...line,
 		kind: kinds[entry.kind],
@@ -64,7 +70,14 @@ export function searchLog(lines: LogLine[], filter: LogFilter, query: string): L
 		if (filter !== 'all' && line.kind !== filter) {
 			return false;
 		}
-		const text = [line.text, line.part.name, line.type, line.elsewhere, line.note]
+		const text = [
+			line.text,
+			line.service?.product,
+			line.part.name,
+			line.type,
+			line.elsewhere,
+			line.note
+		]
 			.join(' ')
 			.toLowerCase();
 		return words.every((word) => text.includes(word));
@@ -73,12 +86,10 @@ export function searchLog(lines: LogLine[], filter: LogFilter, query: string): L
 
 /** The four figures above the log. `complete`: no older entries are left to load. */
 export function logFigures(
-	entries: LogEntry[],
+	lines: LogLine[],
 	complete: boolean,
-	bikeId: string,
 	now: Date
 ): { label: string; value: string }[] {
-	const lines = entries.map((entry) => logLine(entry, bikeId, now));
 	const oldest = lines.at(-1);
 	const latest = (kind: LogLine['kind']): string => {
 		const line = lines.find((l) => l.kind === kind);

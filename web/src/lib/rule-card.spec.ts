@@ -61,7 +61,7 @@ describe('ruleEvery', () => {
 	it('says where the interval comes from', () => {
 		expect(ruleEvery(rule({}), 'metric')).toBe('Every 400 km, manufacturer');
 		expect(ruleEvery(rule({ interval_source: 'partcycle' }), 'metric')).toBe(
-			'Every 400 km, PartCycle'
+			'Every 400 km, recommendation'
 		);
 		expect(ruleEvery(rule({ interval_source: 'own' }), 'metric')).toBe('Every 400 km, your own');
 	});
@@ -74,7 +74,7 @@ describe('ruleChoices', () => {
 	it('lists all three', () => {
 		expect(texts(rule({}))).toEqual([
 			['manufacturer', 'Silca', '400 km'],
-			['partcycle', 'Our recommendation', '350 km'],
+			['partcycle', '', '350 km'],
 			['own', 'Set by you', '500 km']
 		]);
 	});
@@ -94,7 +94,7 @@ describe('ruleChoices', () => {
 	it('does not name it while our recommendation is only on offer', () => {
 		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
 		const offered = rule({ options: [silca, zfc] });
-		expect(texts(offered)[1]).toEqual(['partcycle', 'Our recommendation', '350 km']);
+		expect(texts(offered)[1]).toEqual(['partcycle', '', '350 km']);
 		expect(creditOf(offered)).toBeNull();
 	});
 

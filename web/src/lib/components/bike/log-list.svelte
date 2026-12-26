@@ -29,6 +29,9 @@
 	<PartIcon type={entry.part.type} />
 	<span class="min-w-0 flex-1">
 		<span class="block font-medium">{entry.text}</span>
+		{#if entry.service !== null && entry.service.product !== null}
+			<span class="block text-small text-muted-foreground">{entry.service.product}</span>
+		{/if}
 		<span class="block text-small text-muted-foreground">
 			{[entry.part.isBike ? 'Frame' : entry.part.name, entry.elsewhere].filter(Boolean).join(', ')}
 		</span>

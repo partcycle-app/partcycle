@@ -125,8 +125,8 @@ test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
 	await main.getByRole('button', { name: /Every 400 km, manufacturer/ }).click();
 	// Whose work it is based on shows once it is chosen.
 	await expect(main.getByText(/ZFC/)).toHaveCount(0);
-	await main.getByRole('radio', { name: /^PartCycle/ }).check();
-	await expect(main.getByText('Every 650 km, PartCycle')).toBeVisible();
+	await main.getByRole('radio', { name: /^Our recommendation/ }).check();
+	await expect(main.getByText('Every 650 km, recommendation')).toBeVisible();
 	await expect(main.getByText('Based on ZFC')).toBeVisible();
 	await expect(main.getByRole('link', { name: /zerofrictioncycling/ })).toBeVisible();
 });

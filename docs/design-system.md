@@ -83,10 +83,16 @@ Status is never told by colour alone. It always has its own shape and its own wo
   the last service, up to the thick mark of the active interval; thin marks are the
   other intervals it could use, a thin line runs on to the longest. Opened, it lists
   them with an icon each, which also sits above the mark: factory for the
-  manufacturer, light bulb for PartCycle, person for the user's own. A tap switches at
+  manufacturer, light bulb for ours, person for the user's own. A tap switches at
   once, with Undo. An interval in another unit is only in the list. Newer guidance is
   offered in a box with "Use" and "Keep", never applied by itself. "Push back" shows
   once the rule is soon or due, before that there is nothing to push back.
+  Our interval is "recommendation" in the subtitle and "Our recommendation" in the
+  list, never "PartCycle". Waxing also says what the chain runs on, right below the
+  bar: "On the chain: Silca Secret Chain Blend, since Nov 20". The name wraps, it is not
+  cut off. The line is gone if the wax is not known or the chain was lubed since.
+- **Product of a service**: its name is a second, muted line below what was done
+  ("Waxed"), in a part's history and in the log.
 - **Parts of a ride**: the bar runs along the row and fills with what was _ridden_ up
   to and including the ride, towards the limit. The piece the ride added is
   `foreground` at the end of the fill, with its share of the interval beside it
