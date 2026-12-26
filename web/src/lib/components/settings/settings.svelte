@@ -32,6 +32,7 @@
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import Switch from '#lib/components/ui/switch.svelte';
 	import type { UnitSystem } from '#lib/format.js';
+	import { settleToasts } from '#lib/toast.svelte.js';
 	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/theme.js';
 
 	type Kind = keyof components['schemas']['Kinds'];
@@ -131,6 +132,8 @@
 		signingOut = path;
 		error = null;
 		try {
+			// What waits behind an Undo toast needs the session.
+			await settleToasts();
 			const result = await api.DELETE(path);
 			// 401: the session was already gone, which is what we wanted.
 			if (result.response.ok || result.response.status === 401) {

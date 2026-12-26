@@ -26,13 +26,28 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 export const toasts = $state<{ current: Toast | null }>({ current: null });
 
+/** Steps on their way to the server. */
+let running: Promise<unknown> = Promise.resolve();
+
 /** Runs the pending step of the current toast, if any, and forgets it. */
 export function flushToast(): void {
 	const commit = toasts.current?.commit;
-	if (toasts.current !== null) {
-		toasts.current.commit = undefined;
+	if (toasts.current === null || commit === undefined) {
+		return;
 	}
-	void commit?.();
+	toasts.current.commit = undefined;
+	running = Promise.allSettled([running, commit()]);
+}
+
+/**
+ * Closes the toast and waits until its step and those before it are through,
+ * for what makes them impossible, such as signing out.
+ */
+export async function settleToasts(): Promise<void> {
+	if (toasts.current !== null) {
+		dismissToast(toasts.current.id);
+	}
+	await running;
 }
 
 export function showToast(

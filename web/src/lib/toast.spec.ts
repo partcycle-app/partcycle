@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cancelToast, dismissToast, showToast, toasts } from './toast.svelte';
+import { cancelToast, dismissToast, settleToasts, showToast, toasts } from './toast.svelte';
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -32,5 +32,18 @@ describe('toast with a pending step', () => {
 		dismissToast(id);
 		showToast('Next');
 		expect(commit).not.toHaveBeenCalled();
+	});
+
+	it('waits for the step, also for one that is already on its way', async () => {
+		const through: string[] = [];
+		const slow = (name: string) => async (): Promise<void> => {
+			await Promise.resolve();
+			through.push(name);
+		};
+		showToast('Deleted ride', undefined, slow('first'));
+		showToast('Deleted ride', undefined, slow('second'));
+		await settleToasts();
+		expect(through).toEqual(['first', 'second']);
+		expect(toasts.current).toBeNull();
 	});
 });
