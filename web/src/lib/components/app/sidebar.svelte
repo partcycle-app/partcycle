@@ -2,7 +2,9 @@
   Main menu on wide screens. Open it shows names and counts, closed only icons;
   the icons stay where they are. The bikes belong to Garage: indented below it,
   or in one frame with it when closed. A mouse on the closed menu opens it over the
-  page; the button at the top opens it for good, and the page makes room.
+  page; the button at the top opens it for good, and the page makes room. Only then
+  the logo is there and the button on the right: under the mouse it must not move
+  away from the click that keeps the menu open.
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
@@ -20,6 +22,7 @@
 	import { attention, loadMenu, readMenuOpen, storeMenuOpen, type MenuData } from '#lib/menu.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutData } from '../../../routes/(app)/$types';
+	import Logo from './logo.svelte';
 	import Scrollbar from './scrollbar.svelte';
 	import MenuItem from './menu-item.svelte';
 
@@ -117,13 +120,21 @@
 				peeking && 'shadow-overlay'
 			)}
 		>
-			<div class="mb-1.5 flex-none pl-1">
+			<div class="mb-1.5 flex flex-none items-center px-1">
+				{#if open}
+					<a
+						href={resolve('/(app)')}
+						class="flex h-10 min-w-0 flex-1 animate-in items-center overflow-hidden rounded-full pl-2.5 duration-200 fade-in"
+					>
+						<Logo />
+					</a>
+				{/if}
 				<button
 					type="button"
 					onclick={toggle}
 					aria-label={open ? 'Close menu' : 'Open menu'}
 					title={open ? 'Close menu' : peeking ? 'Keep menu open' : 'Open menu'}
-					class="flex size-10 items-center justify-center rounded-full hover:bg-raised"
+					class="flex size-10 flex-none items-center justify-center rounded-full hover:bg-raised"
 				>
 					<ListIcon size={20} aria-hidden="true" />
 				</button>
