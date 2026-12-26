@@ -70,7 +70,7 @@ export interface PartEdit {
 	initial: { distance: number; movingTime: number };
 	/** Models to suggest. */
 	catalog: CatalogItem[];
-	/** Of the parts it hangs on, the one mounted last: rides before that don't count. */
+	/** Of the parts it hangs on, the one mounted last: an older part was on the bike before it. */
 	parent: { name: string; at: string } | null;
 	/** Parts on it went on together with it: a new day counts for them too. */
 	carries: boolean;
@@ -235,7 +235,9 @@ export async function loadPartAction(
 						parent: latest,
 						carries: parts.some(
 							({ mount }) =>
-								mount?.parent_id === part.id && mount.mounted_at === part.mount?.mounted_at
+								mount?.parent_id === part.id &&
+								mount.mounted_at === part.mount?.mounted_at &&
+								(mount.on_bike_since ?? null) === null
 						)
 					}
 				: null,

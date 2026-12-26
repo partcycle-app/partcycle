@@ -336,3 +336,62 @@ async fn bulk_usage_matches_single_queries(db: PgPool) {
         assert_eq!(all[&id], single, "{id}");
     }
 }
+
+/// A cassette older than its wheel, which later moves to another bike: the time
+/// before the wheel is a mount directly on the first bike, wherever the wheel
+/// was then. Time in stock belongs to no bike.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn a_part_older_than_its_wheel_moves_with_it(db: PgPool) {
+    let u = user(&db).await;
+    let a = component(&db, u, "bike", "A").await;
+    let b = component(&db, u, "bike", "B").await;
+    let wheel = component(&db, u, "rear_wheel", "Wheel").await;
+    let cassette = component(&db, u, "cassette", "Cassette").await;
+    let feb = datetime!(2027-02-01 00:00 UTC);
+    let mar = datetime!(2027-03-01 00:00 UTC);
+    let apr = datetime!(2027-04-01 00:00 UTC);
+    let may = datetime!(2027-05-01 00:00 UTC);
+    let jan = datetime!(2027-01-01 00:00 UTC);
+    let other = component(&db, u, "cassette", "Other").await;
+    for (child, parent, slot, from, until) in [
+        // The wheel comes from B, where another cassette sat on it.
+        (wheel, b, Some("rear_wheel"), jan, Some(mar)),
+        (other, wheel, Some("cassette"), jan, Some(mar)),
+        (cassette, a, None, feb, Some(mar)),
+        (cassette, wheel, Some("cassette"), mar, None),
+        (wheel, a, Some("rear_wheel"), mar, Some(apr)),
+        (wheel, b, Some("rear_wheel"), may, None),
+    ] {
+        mount(&db, child, parent, slot, from, until).await.unwrap();
+    }
+    // Before the cassette, before the wheel, with it, in stock, on B. A ride
+    // on each bike in every month, one kilometre more each time.
+    for (bike, hour, first) in [(a, 8, 1), (b, 12, 100)] {
+        for (km, start) in (first..).zip([
+            datetime!(2027-01-10 00:00 UTC),
+            datetime!(2027-02-10 00:00 UTC),
+            datetime!(2027-03-10 00:00 UTC),
+            datetime!(2027-04-10 00:00 UTC),
+            datetime!(2027-05-10 00:00 UTC),
+        ]) {
+            let at = start + time::Duration::hours(hour);
+            ride(&db, u, bike, "ride", at, km).await;
+        }
+    }
+    let km = async |part: Uuid| {
+        usage::for_component(&db, part)
+            .await
+            .unwrap()
+            .unwrap()
+            .distance
+            / 1000
+    };
+    assert_eq!(km(wheel).await, 100 + 101 + 3 + 104);
+    assert_eq!(km(other).await, 100 + 101);
+    assert_eq!(km(cassette).await, 2 + 3 + 104);
+
+    // Something that is mounted now always has a place.
+    let bottom = component(&db, u, "bottom_bracket", "BB").await;
+    let err = mount(&db, bottom, a, None, feb, None).await.unwrap_err();
+    assert!(err.to_string().contains("mount_open_has_slot"), "{err}");
+}

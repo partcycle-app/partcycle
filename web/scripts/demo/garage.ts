@@ -134,19 +134,17 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Fork',
 				brand: 'Canyon',
 				model: 'Carbon, rigid',
-				subtype: 'rigid',
+				subtype: 'rigid'
+			},
+			{
+				slot: 'front_wheel',
+				type: 'front_wheel',
+				name: 'Front wheel',
+				brand: 'DT Swiss',
+				model: 'GR 1600 SPLINE 25',
 				parts: [
-					{
-						slot: 'front_wheel',
-						type: 'front_wheel',
-						name: 'Front wheel',
-						brand: 'DT Swiss',
-						model: 'GR 1600 SPLINE 25',
-						parts: [
-							tire('Front tire', 'Schwalbe', 'G-One R 45-622'),
-							rotor(160, 'Center Lock', 'RT-MT800')
-						]
-					}
+					tire('Front tire', 'Schwalbe', 'G-One R 45-622'),
+					rotor(160, 'Center Lock', 'RT-MT800')
 				]
 			},
 			{
@@ -196,19 +194,17 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Fork',
 				brand: 'Specialized',
 				model: 'FACT carbon, rigid',
-				subtype: 'rigid',
+				subtype: 'rigid'
+			},
+			{
+				slot: 'front_wheel',
+				type: 'front_wheel',
+				name: 'Front wheel',
+				brand: 'DT Swiss',
+				model: 'E 1800 SPLINE 30',
 				parts: [
-					{
-						slot: 'front_wheel',
-						type: 'front_wheel',
-						name: 'Front wheel',
-						brand: 'DT Swiss',
-						model: 'E 1800 SPLINE 30',
-						parts: [
-							tire('Front tire', 'Continental', 'Grand Prix 5000 S TR 28-622'),
-							rotor(160, 'Center Lock', 'RT-CL800')
-						]
-					}
+					tire('Front tire', 'Continental', 'Grand Prix 5000 S TR 28-622'),
+					rotor(160, 'Center Lock', 'RT-CL800')
 				]
 			},
 			threadedBottomBracket('Shimano', 'SM-BBR60'),
@@ -244,19 +240,17 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Fork',
 				brand: 'RockShox',
 				model: 'Recon Gold RL 130 mm',
-				subtype: 'air',
+				subtype: 'air'
+			},
+			{
+				slot: 'front_wheel',
+				type: 'front_wheel',
+				name: 'Front wheel',
+				brand: 'DT Swiss',
+				model: 'M 1900 SPLINE 30',
 				parts: [
-					{
-						slot: 'front_wheel',
-						type: 'front_wheel',
-						name: 'Front wheel',
-						brand: 'DT Swiss',
-						model: 'M 1900 SPLINE 30',
-						parts: [
-							tire('Front tire', 'Schwalbe', 'Nobby Nic 29×2.40'),
-							rotor(180, 'Center Lock', 'SM-RT64')
-						]
-					}
+					tire('Front tire', 'Schwalbe', 'Nobby Nic 29×2.40'),
+					rotor(180, 'Center Lock', 'SM-RT64')
 				]
 			},
 			threadedBottomBracket('Shimano', 'BB-MT501'),
@@ -299,19 +293,17 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Fork',
 				brand: 'RockShox',
 				model: 'Lyrik Ultimate 150 mm',
-				subtype: 'air',
+				subtype: 'air'
+			},
+			{
+				slot: 'front_wheel',
+				type: 'front_wheel',
+				name: 'Front wheel',
+				brand: 'DT Swiss',
+				model: 'EX 1700 SPLINE 30',
 				parts: [
-					{
-						slot: 'front_wheel',
-						type: 'front_wheel',
-						name: 'Front wheel',
-						brand: 'DT Swiss',
-						model: 'EX 1700 SPLINE 30',
-						parts: [
-							tire('Front tire', 'Maxxis', 'Minion DHF 29×2.50 WT'),
-							rotor(180, '6-bolt', 'CenterLine')
-						]
-					}
+					tire('Front tire', 'Maxxis', 'Minion DHF 29×2.50 WT'),
+					rotor(180, '6-bolt', 'CenterLine')
 				]
 			},
 			{

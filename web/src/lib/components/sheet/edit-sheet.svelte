@@ -16,6 +16,7 @@
 	import { ruleAction } from '#lib/garage.js';
 	import { findItem, itemName } from '#lib/mounting.js';
 	import type { PartEdit } from '#lib/part-action.js';
+	import { mountedSince } from '#lib/part.js';
 	import type { Done } from '#lib/service.js';
 	import { parseDistance } from '#lib/setup.js';
 
@@ -48,7 +49,8 @@
 	// What the form shows at first; only what differs from it is saved.
 	const before = untrack(() => ({
 		model: [edit.brand, edit.model].filter(Boolean).join(' '),
-		day: subject.mount === null ? '' : toDayInput(new Date(subject.mount.mounted_at)),
+		day: subject.mount === null ? '' : toDayInput(mountedSince(subject.mount)),
+		wasOnBike: (subject.mount?.on_bike_since ?? null) !== null,
 		ridden:
 			edit.initial.distance === 0
 				? ''
@@ -58,10 +60,34 @@
 	let model = $state(before.model);
 	let day = $state(before.day);
 	let ridden = $state(before.ridden);
-	/** The wheel or fork it is on, if that was mounted after the day. */
+	/** The wheel it is on, if that was mounted after the day. */
 	const later = $derived(
 		edit.parent !== null && toDayInput(new Date(edit.parent.at)) > day ? edit.parent : null
 	);
+	/** What was picked for a part older than that one, `null` until then. */
+	let picked = $state<boolean | null>(null);
+	/** Whether it was on the bike before: usually why an earlier day is entered. */
+	const onBikeBefore = $derived(
+		later !== null && bikeName !== null && (picked ?? (before.wasOnBike || day !== before.day))
+	);
+
+	/** The new day in the part's mount; `null` if there is nothing to change. */
+	function moved(): components['schemas']['UpdateMount'] | null {
+		// With the wheel in stock it can only be about the day.
+		const stays = bikeName === null && before.wasOnBike;
+		if (day === before.day && (picked === null || picked === before.wasOnBike)) {
+			return null;
+		}
+		const from = startOfDay(day).toISOString();
+		const joined = stays ? subject.mount?.mounted_at : onBikeBefore ? later?.at : undefined;
+		return {
+			...(joined !== undefined && Date.parse(from) < Date.parse(joined)
+				? { mounted_at: joined, on_bike_since: from }
+				: { mounted_at: from, on_bike_since: null }),
+			move_replaced: true,
+			move_parts: true
+		};
+	}
 
 	// When each reminder's service was last done. `replace` has none: the
 	// mounting day says it.
@@ -161,13 +187,14 @@
 		saving = true;
 		try {
 			// First, as only this can be refused for what else hung there.
-			if (subject.mount !== null && day !== before.day) {
-				const moved = await api.PATCH('/v1/mounts/{id}', {
+			const body = moved();
+			if (subject.mount !== null && body !== null) {
+				const result = await api.PATCH('/v1/mounts/{id}', {
 					params: { path: { id: subject.mount.id } },
-					body: { mounted_at: startOfDay(day).toISOString(), move_replaced: true, move_parts: true }
+					body
 				});
-				if (moved.data === undefined) {
-					const problem = problemOf(moved);
+				if (result.data === undefined) {
+					const problem = problemOf(result);
 					failure =
 						problem.code === 'invalid_interval'
 							? 'The part it replaced was mounted after that day. Pick a later one.'
@@ -271,15 +298,27 @@
 				/>
 				<span class="-ml-2 text-muted-foreground">{unit}</span>
 			</label>
+			{#if later !== null && bikeName !== null}
+				<label class={[row, 'cursor-pointer']}>
+					<span class="flex-1 font-medium">On {bikeName} before the {later.name}</span>
+					<input
+						type="checkbox"
+						checked={onBikeBefore}
+						onchange={(event) => (picked = event.currentTarget.checked)}
+						aria-describedby={`${uid}-hint`}
+						class="size-5.5 flex-none accent-foreground"
+					/>
+				</label>
+			{/if}
 		</div>
 		{@render problem('day')}
 		{@render problem('ridden')}
 		<p id={`${uid}-hint`} class="px-4 text-small text-muted-foreground">
 			{#if subject.mount === null}
 				What it had ridden before its first ride here. It is added to the rides.
-			{:else if later !== null}
-				The {later.name} it is on was mounted {formatShortDate(new Date(later.at), now)}. For rides
-				before that, change the day there, or add them as ridden before.
+			{:else if later !== null && !onBikeBefore}
+				Only rides since the {later.name} was mounted, {formatShortDate(new Date(later.at), now)},
+				count, plus what it had ridden before.
 			{:else}
 				Rides{bikeName === null ? '' : ` on ${bikeName}`} from that day on count, plus what it had ridden
 				before.

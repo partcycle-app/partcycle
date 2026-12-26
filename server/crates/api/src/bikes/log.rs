@@ -73,16 +73,18 @@ pub enum LogEvent {
         component: LogPart,
         /// The bike or part it was mounted on.
         parent: LogPart,
+        /// `null` if its place on the bike is unknown.
         #[schema(example = "chain")]
-        slot: String,
+        slot: Option<String>,
     },
     /// The part came off a bike or another part.
     Unmounted {
         component: LogPart,
         /// The bike or part it came off.
         parent: LogPart,
+        /// `null` if its place on the bike is unknown.
         #[schema(example = "chain")]
-        slot: String,
+        slot: Option<String>,
     },
     /// The part was mounted in place of another one, at the same moment
     /// (what `replace` records).
@@ -126,11 +128,12 @@ struct EventRow {
 /// The bike's events, newest first, after the cursor.
 ///
 /// `tree` is the bike and every part mounted below it now. Their whole
-/// history counts, wherever it happened. For each entry on the page, `up`
-/// walks the mounts that were open at that moment from the part (or, for
-/// mount changes, from the parent) to the bike it hung on then; for an
+/// history counts, wherever it happened. For each entry on the page,
+/// `part_on_bike` names the bike the part was on at that moment; for an
 /// unmount, the moment just before it. Nothing is stored twice: the log is
-/// computed from services, measurements and mounts on every read.
+/// computed from services, measurements and mounts on every read. A part that
+/// was on the bike before its parent has two mounts for that (`earlier_mount`);
+/// where they meet, nothing happened to it, unless another part made room.
 const EVENTS_SQL: &str = "
 WITH RECURSIVE tree (component_id) AS (
     SELECT $1::uuid
@@ -143,27 +146,30 @@ events AS (
     SELECT 'service' AS kind, s.performed_at AS at, s.id, s.component_id,
            NULL::uuid AS parent_id, NULL::text AS slot,
            NULL::uuid AS replaced_id, NULL::uuid AS replaced_mount_id,
-           s.component_id AS anchor, false AS ending
+           false AS ending
     FROM service_event s JOIN tree t ON t.component_id = s.component_id
   UNION ALL
     SELECT 'measurement', ms.measured_at, ms.id, ms.component_id, NULL, NULL, NULL, NULL,
-           ms.component_id, false
+           false
     FROM measurement ms JOIN tree t ON t.component_id = ms.component_id
     WHERE ms.service_event_id IS NULL
   UNION ALL
     SELECT CASE WHEN o.id IS NULL THEN 'mounted' ELSE 'replaced' END,
            m.mounted_at, m.id, m.child_id, m.parent_id, m.slot, o.child_id, o.id,
-           m.parent_id, false
+           false
     FROM mount m
     JOIN tree t ON t.component_id = m.child_id
     LEFT JOIN mount o
            ON o.parent_id = m.parent_id AND o.slot = m.slot AND o.unmounted_at = m.mounted_at
+    WHERE o.id IS NOT NULL
+       OR NOT EXISTS (SELECT 1 FROM earlier_mount e WHERE e.mount_id = m.id)
   UNION ALL
     SELECT 'unmounted', m.unmounted_at, m.id, m.child_id, m.parent_id, m.slot, NULL, NULL,
-           m.parent_id, true
+           true
     FROM mount m
     JOIN tree t ON t.component_id = m.child_id
     WHERE m.unmounted_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM earlier_mount e WHERE e.id = m.id)
 ),
 page AS (
     SELECT * FROM events
@@ -174,22 +180,11 @@ page AS (
 SELECT p.kind, p.at, p.id, p.component_id, p.parent_id, p.slot, p.replaced_id,
        p.replaced_mount_id, b.bike_id
 FROM page p
-LEFT JOIN LATERAL (
-    WITH RECURSIVE up (id, depth) AS (
-        SELECT p.anchor, 0
-      UNION ALL
-        SELECT m.parent_id, up.depth + 1
-        FROM up
-        JOIN mount m ON m.child_id = up.id
-        WHERE up.depth < 32
-          AND CASE WHEN p.ending
-                   THEN tstzrange(m.mounted_at, m.unmounted_at, '(]') @> p.at
-                   ELSE tstzrange(m.mounted_at, m.unmounted_at) @> p.at END
-    )
-    SELECT c.id AS bike_id FROM up JOIN component c ON c.id = up.id
-    WHERE c.type = 'bike'
-    LIMIT 1
-) b ON true
+LEFT JOIN part_on_bike(ARRAY(SELECT component_id FROM page)) b
+       ON b.component_id = p.component_id
+      AND CASE WHEN p.ending
+               THEN tstzrange(lower(b.during), upper(b.during), '(]') @> p.at
+               ELSE b.during @> p.at END
 ORDER BY p.at DESC, p.id DESC";
 
 /// The log of the user's bike `id`: the entries after `after` (time and
@@ -262,11 +257,6 @@ pub async fn load(
 
     let mut entries = Vec::with_capacity(rows.len());
     for row in rows {
-        let slot = || {
-            row.slot
-                .clone()
-                .ok_or_else(|| ApiError::from(anyhow::anyhow!("mount without slot")))
-        };
         let missing = || ApiError::from(anyhow::anyhow!("log entry {} vanished", row.id));
         let event = match row.kind {
             EventKind::Service => LogEvent::Service {
@@ -280,19 +270,19 @@ pub async fn load(
             EventKind::Mounted => LogEvent::Mounted {
                 component: part(Some(row.component_id))?,
                 parent: part(row.parent_id)?,
-                slot: slot()?,
+                slot: row.slot,
             },
             EventKind::Unmounted => LogEvent::Unmounted {
                 component: part(Some(row.component_id))?,
                 parent: part(row.parent_id)?,
-                slot: slot()?,
+                slot: row.slot,
             },
             EventKind::Replaced => LogEvent::Replaced {
                 component: part(Some(row.component_id))?,
                 replaced: part(row.replaced_id)?,
                 replaced_mount_id: row.replaced_mount_id.ok_or_else(missing)?,
                 parent: part(row.parent_id)?,
-                slot: slot()?,
+                slot: row.slot.ok_or_else(missing)?,
             },
         };
         entries.push(LogEntry {

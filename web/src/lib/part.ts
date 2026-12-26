@@ -37,11 +37,16 @@ export function formatDays(days: number): string {
 	return plural(days, 'day', 'days');
 }
 
+/** The day a part went on its bike, also if what it hangs on came later. */
+export function mountedSince(mount: Pick<Mount, 'mounted_at' | 'on_bike_since'>): Date {
+	return new Date(mount.on_bike_since ?? mount.mounted_at);
+}
+
 /** What a part is and where: "Chain, KMC X12, on Grinder since Nov 2". */
 export function partNote(part: Component, bike: { name: string } | null, now: Date): string {
 	const mount = part.mount ?? null;
 	const retired = part.retired_at ?? null;
-	const since = mount === null ? '' : ` since ${formatShortDate(new Date(mount.mounted_at), now)}`;
+	const since = mount === null ? '' : ` since ${formatShortDate(mountedSince(mount), now)}`;
 	return [
 		partLabel(part.type, mount?.slot ?? null),
 		[part.brand, part.model].filter(Boolean).join(' '),
@@ -152,7 +157,8 @@ export interface HistoryEntry {
 /**
  * The part's history, newest first: services (with what was measured),
  * measurements taken on their own, and mounts. `nameOf` names a parent
- * (bike or part) by id.
+ * (bike or part) by id. Of a part older than the one it hangs on, only its own
+ * day shows: nothing happened to it when that one came.
  */
 export function buildHistory(
 	services: Service[],
@@ -179,14 +185,23 @@ export function buildHistory(
 			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${formatMeasurement(m.kind, m.value)}`
 		});
 	}
+	const stayedOn = new Set(
+		mounts.filter((m) => (m.on_bike_since ?? null) !== null).map((m) => m.mounted_at)
+	);
 	for (const mount of mounts) {
 		const parent = nameOf(mount.parent_id);
-		entries.push({
-			id: `mount-${mount.id}`,
-			at: new Date(mount.mounted_at),
-			text: `Mounted on ${parent}`
-		});
-		if (mount.unmounted_at !== null && mount.unmounted_at !== undefined) {
+		if (!stayedOn.has(mount.mounted_at)) {
+			entries.push({
+				id: `mount-${mount.id}`,
+				at: new Date(mount.mounted_at),
+				text: `Mounted on ${parent}`
+			});
+		}
+		if (
+			mount.unmounted_at !== null &&
+			mount.unmounted_at !== undefined &&
+			!stayedOn.has(mount.unmounted_at)
+		) {
 			entries.push({
 				id: `unmount-${mount.id}`,
 				at: new Date(mount.unmounted_at),
