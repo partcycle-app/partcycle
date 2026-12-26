@@ -1,9 +1,17 @@
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
 import { api } from '#lib/api/client.js';
 import { logEntry } from '#lib/part.js';
 import { loadProductNames, type ProductNames } from '#lib/products.js';
+import { isWide } from '#lib/wide.js';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params }) => {
+export const load: PageLoad = async ({ fetch, params, url }) => {
+	const part = url.searchParams.get('part');
+	if (part !== null && part !== '' && !isWide()) {
+		// An address from a wide screen: without the pane, the part has a page of its own.
+		redirect(307, resolve('/(app)/parts/[id]', { id: part }));
+	}
 	// Next to the drawing where there is room. All of it is a bonus here: without
 	// it the page still works.
 	const [log, rides, products] = await Promise.all([

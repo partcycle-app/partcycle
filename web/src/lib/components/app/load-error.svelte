@@ -6,6 +6,9 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 
 	const missing = $derived(page.status === 404);
+	// A request without an answer is an error SvelteKit names itself; one the
+	// server refused comes with its own message.
+	const answered = $derived(page.error !== null && page.error.message !== 'Internal Error');
 	let trying = $state(false);
 
 	async function retry(): Promise<void> {
@@ -29,7 +32,9 @@
 	<p class="text-muted-foreground">
 		{missing
 			? 'This page does not exist, or what it showed was removed.'
-			: 'Check your connection and try again.'}
+			: answered
+				? 'Something went wrong on our side. Try again in a moment.'
+				: 'Check your connection and try again.'}
 	</p>
 	<div class="flex gap-2 pt-4">
 		{#if !missing}

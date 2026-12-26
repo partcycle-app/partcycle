@@ -23,6 +23,7 @@
 	let pending = $state<PendingLogin | null>(readPendingLogin(sessionStorage));
 	let code = $state('');
 	let checking = $state(false);
+	let sending = $state(false);
 	const signingIn = delayed(() => checking);
 	let error = $state<string | null>(null);
 	let now = $state(Date.now());
@@ -88,9 +89,10 @@
 	}
 
 	async function resend(): Promise<void> {
-		if (pending === null) {
+		if (pending === null || sending) {
 			return;
 		}
+		sending = true;
 		error = null;
 		try {
 			const result = await api.POST('/v1/login-codes', { body: { email: pending.email } });
@@ -105,12 +107,15 @@
 				code = '';
 				return;
 			}
+			const problem = problemOf(result);
 			error =
 				result.response.status === 429
 					? 'Too many codes requested. The last one still works for 10 minutes, otherwise try again in an hour.'
-					: problemOf(result).title;
+					: (problem.detail ?? problem.title);
 		} catch {
 			error = offline.detail ?? offline.title;
+		} finally {
+			sending = false;
 		}
 	}
 
@@ -175,7 +180,7 @@
 			<EnvelopeSimpleIcon data-icon="inline-start" aria-hidden="true" />Open inbox
 		</Button>
 	{/if}
-	<Button variant="ghost" disabled={resendIn > 0} onclick={() => void resend()}>
+	<Button variant="ghost" disabled={resendIn > 0} loading={sending} onclick={() => void resend()}>
 		{resendIn > 0 ? `Send again in ${formatCountdown(resendIn)}` : 'Send again'}
 	</Button>
 
