@@ -1,7 +1,7 @@
 <!--
 	Log service: what was done (the due kind preselected), an optional
-	measurement, date and note. Rules that may be pushed back have a second tab
-	once they are soon or due, with presets in the rule's unit.
+	measurement, date and note. A second tab pushes a rule back once one is soon
+	or due, whatever kind is chosen, with presets in the rule's unit.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -13,7 +13,6 @@
 	import { logLabels } from '#lib/garage.js';
 	import { formatMeasurement, measurementLabels, ruleInterval } from '#lib/part.js';
 	import {
-		canPushBack,
 		customAmount,
 		customUnit,
 		deferralBody,
@@ -24,6 +23,7 @@
 		latestMeasurement,
 		nextDue,
 		parseMeasurement,
+		ruleToPushBack,
 		sheetKinds,
 		stepValue,
 		stepperOf,
@@ -81,8 +81,8 @@
 	let mode = $state<'serviced' | 'checked'>(untrack(() => (checkedFirst ? 'checked' : 'serviced')));
 
 	const rule = $derived(rules.find((r) => r.kind === kind));
-	const pushable = $derived(kind !== 'measure' && canPushBack(rule));
-	const checking = $derived(pushable && mode === 'checked');
+	const pushed = $derived(ruleToPushBack(kinds, rules, kind));
+	const checking = $derived(pushed !== undefined && mode === 'checked');
 
 	// Measurement field.
 	const measurement = $derived(componentType.measurement ?? null);
@@ -116,21 +116,21 @@
 	let when: string | null = $state(null);
 
 	// Push back.
-	const presets = $derived(rule === undefined ? [] : deferralPresets(rule, units));
+	const presets = $derived(pushed === undefined ? [] : deferralPresets(pushed, units));
 	let preset: number | 'custom' = $state(-1);
 	let custom = $state('');
 	let note = $state('');
 	const amount = $derived.by(() => {
-		if (rule === undefined) {
+		if (pushed === undefined) {
 			return null;
 		}
 		if (preset === 'custom') {
 			const n = Number.parseFloat(custom.replace(',', '.'));
-			return Number.isFinite(n) && n > 0 ? customAmount(rule.push_back_unit, n, units) : null;
+			return Number.isFinite(n) && n > 0 ? customAmount(pushed.push_back_unit, n, units) : null;
 		}
 		return presets[preset]?.amount ?? null;
 	});
-	const budget = $derived(rule === undefined ? null : deferralBudget(rule));
+	const budget = $derived(pushed === undefined ? null : deferralBudget(pushed));
 	const overBudget = $derived(amount !== null && budget !== null && amount > budget);
 
 	$effect(() => {
@@ -140,11 +140,11 @@
 	});
 
 	const amountText = $derived.by(() => {
-		if (rule === undefined || amount === null) {
+		if (pushed === undefined || amount === null) {
 			return '';
 		}
 		return preset === 'custom'
-			? `${custom.trim()} ${customUnit(rule.push_back_unit, units)}`
+			? `${custom.trim()} ${customUnit(pushed.push_back_unit, units)}`
 			: (presets[preset]?.label ?? '');
 	});
 
@@ -161,11 +161,12 @@
 
 	/** What saving does to the rule. */
 	const hint = $derived.by(() => {
-		if (rule === undefined || kind === 'measure') {
+		const affected = checking ? pushed : rule;
+		if (affected === undefined) {
 			return '';
 		}
-		const name = kindLabel(kind).toLowerCase();
-		const interval = ruleInterval(rule, units);
+		const name = kindLabel(affected.kind).toLowerCase();
+		const interval = ruleInterval(affected, units);
 		if (checking) {
 			return `The ${name} interval stays at ${interval}`;
 		}
@@ -274,22 +275,22 @@
 	}
 
 	async function pushBack(): Promise<Done | null> {
-		if (rule === undefined || amount === null) {
+		if (pushed === undefined || amount === null) {
 			failure = 'Pick how far to push it back.';
 			return null;
 		}
 		const result = await api.POST('/v1/service-rules/{id}/deferrals', {
-			params: { path: { id: rule.id } },
-			body: { ...deferralBody(rule, amount), notes: noteText() }
+			params: { path: { id: pushed.id } },
+			body: { ...deferralBody(pushed, amount), notes: noteText() }
 		});
 		if (result.data === undefined) {
 			return fail(result);
 		}
 		const id = result.data.id;
-		const next = nextDue(rule, amount, units, now);
+		const next = nextDue(pushed, amount, units, now);
 		return {
 			message:
-				rule.push_back_unit === 'days'
+				pushed.push_back_unit === 'days'
 					? `Pushed back to ${next.value}`
 					: `Pushed back, ${next.value} left`,
 			undo: () => api.DELETE('/v1/service-rule-deferrals/{id}', { params: { path: { id } } })
@@ -304,7 +305,7 @@
 </script>
 
 <form onsubmit={save} class="flex flex-col gap-5" novalidate>
-	{#if pushable}
+	{#if pushed !== undefined}
 		<Segmented
 			label="What you did"
 			options={[
@@ -315,10 +316,10 @@
 		/>
 	{/if}
 
-	{#if checking && rule !== undefined}
+	{#if checking && pushed !== undefined}
 		<div class="flex flex-col gap-2">
 			<p class="px-4 text-small font-medium text-muted-foreground">
-				Still fine? Push the {kindLabel(kind).toLowerCase()} back by
+				Still fine? Push the {kindLabel(pushed.kind).toLowerCase()} back by
 			</p>
 			<Chips
 				label="Push back by"
@@ -331,7 +332,7 @@
 			{#if preset === 'custom'}
 				<div class="flex items-center gap-3 pt-1">
 					<label for="custom" class="sr-only">
-						Push back by, in {customUnit(rule.push_back_unit, units)}
+						Push back by, in {customUnit(pushed.push_back_unit, units)}
 					</label>
 					<Input
 						id="custom"
@@ -340,24 +341,24 @@
 						placeholder="0"
 						class="w-28 text-center text-lead font-semibold"
 					/>
-					<span class="text-muted-foreground">{customUnit(rule.push_back_unit, units)}</span>
+					<span class="text-muted-foreground">{customUnit(pushed.push_back_unit, units)}</span>
 				</div>
 			{/if}
 			{#if budget !== null}
 				<p class="px-4 text-small text-muted-foreground">
-					Brakes can wait half an interval at most, {budgetText(rule, budget)} left.
+					Brakes can wait half an interval at most, {budgetText(pushed, budget)} left.
 				</p>
 			{/if}
 		</div>
 
 		<div class="segments">
 			{#if amount !== null && !overBudget}
-				{const next = $derived(nextDue(rule, amount, units, now))}
+				{const next = $derived(nextDue(pushed, amount, units, now))}
 				<p class="flex items-center gap-3.5 px-4 py-2.5">
 					<ClockClockwiseIcon size={24} aria-hidden="true" class="flex-none" />
 					<span class="flex-1 font-medium">Due again</span>
 					<span class="font-semibold">
-						{rule.push_back_unit === 'days' ? next.value : `in ${next.value}`}
+						{pushed.push_back_unit === 'days' ? next.value : `in ${next.value}`}
 					</span>
 				</p>
 			{/if}

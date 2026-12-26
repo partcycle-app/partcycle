@@ -92,3 +92,33 @@ test('logs a service on the bike itself', async ({ page, user, isMobile }) => {
 		})
 		.toBe(1);
 });
+
+test('keeps "Push back" on offer when another service is chosen', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	const rule = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: {
+				component_id: chain.id,
+				kind: 'lube',
+				interval_distance: 20_000,
+				starts_at: builtAt
+			}
+		})
+	);
+	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
+
+	await page.goto(`/parts/${chain.id}/service`);
+	const sheet = page.getByRole('dialog');
+	await expect(sheet.getByRole('radio', { name: 'Lube' })).toBeChecked();
+	await sheet.getByRole('radio', { name: 'Clean' }).click();
+	await sheet.getByRole('radio', { name: 'Push back' }).click();
+	// Only the lube is due, so that is what gets pushed back.
+	await expect(sheet.getByText('Push the lube back by')).toBeVisible();
+	await sheet.getByRole('button', { name: /^Push back/ }).click();
+	await expect(page.getByText(/^Pushed back/)).toBeVisible();
+
+	const state = ok(
+		await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } })
+	);
+	expect(state.status.deferred.count).toBe(1);
+});
