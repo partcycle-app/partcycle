@@ -1,6 +1,7 @@
 <!-- Two or three exclusive options side by side (Stock / Retired). -->
 <script lang="ts" generics="T extends string">
 	import type { Component } from 'svelte';
+	import { RadioGroup } from 'bits-ui';
 	import { choice, choiceTrack } from '#lib/components/ui/choice.js';
 	import { cn } from '#lib/utils.js';
 
@@ -17,26 +18,27 @@
 		value: T;
 		label: string;
 	} = $props();
+
+	function choose(chosen: string): void {
+		const option = options.find((o) => o.value === chosen);
+		if (option !== undefined) {
+			value = option.value;
+		}
+	}
 </script>
 
-<div
-	role="radiogroup"
+<RadioGroup.Root
+	bind:value={() => value, choose}
+	orientation="horizontal"
 	aria-label={label}
 	class={cn('grid auto-cols-fr grid-flow-col', choiceTrack)}
 >
 	{#each options as option (option.value)}
-		{const selected = $derived(option.value === value)}
-		<button
-			type="button"
-			role="radio"
-			aria-checked={selected}
-			onclick={() => (value = option.value)}
-			class={cn(choice(selected), 'gap-2 px-3')}
-		>
+		<RadioGroup.Item value={option.value} class={cn(choice(option.value === value), 'gap-2 px-3')}>
 			{#if option.icon}
 				<option.icon size={20} aria-hidden="true" />
 			{/if}
 			{option.label}
-		</button>
+		</RadioGroup.Item>
 	{/each}
-</div>
+</RadioGroup.Root>

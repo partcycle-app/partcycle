@@ -4,6 +4,7 @@
 -->
 <script lang="ts" generics="T extends string | number">
 	import type { Component } from 'svelte';
+	import { RadioGroup } from 'bits-ui';
 	import { choice, choiceTrack } from '#lib/components/ui/choice.js';
 	import { cn } from '#lib/utils.js';
 
@@ -28,22 +29,28 @@
 	const grouped = $derived(
 		options.length <= 4 && options.every((option) => option.label.length <= 9)
 	);
+
+	// The radio group only knows texts; a value can be a number.
+	function choose(chosen: string): void {
+		const option = options.find((o) => String(o.value) === chosen);
+		if (option !== undefined) {
+			value = option.value;
+		}
+	}
 </script>
 
-<div
-	role="radiogroup"
+<RadioGroup.Root
+	bind:value={() => String(value), choose}
+	orientation="horizontal"
 	aria-label={label}
 	class={grouped ? cn('grid auto-cols-fr grid-flow-col', choiceTrack) : 'flex flex-wrap gap-2'}
 >
 	{#each options as option (option.value)}
 		{const selected = $derived(option.value === value)}
-		<button
-			type="button"
-			role="radio"
-			aria-checked={selected}
+		<RadioGroup.Item
+			value={String(option.value)}
 			aria-label={option.ariaLabel}
 			disabled={option.disabled}
-			onclick={() => (value = option.value)}
 			class={cn(
 				choice(selected),
 				'min-w-touch gap-1.5 disabled:pointer-events-none disabled:opacity-45 desktop:min-w-dense',
@@ -56,6 +63,6 @@
 			{:else}
 				{option.label}
 			{/if}
-		</button>
+		</RadioGroup.Item>
 	{/each}
-</div>
+</RadioGroup.Root>
