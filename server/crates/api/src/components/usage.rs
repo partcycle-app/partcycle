@@ -45,6 +45,13 @@ WHERE c.id = ANY ($1)
 GROUP BY c.id
 ";
 
+/// The query for the usage of the components in `ids`, an SQL expression of
+/// type `uuid[]`, for use within another one: columns `id`, `distance` and
+/// `moving_time`.
+pub(crate) fn sql(ids: &str) -> String {
+    USAGE_SQL.replace("$1", ids)
+}
+
 fn rows_to_map(rows: Vec<(Uuid, i64, i64)>) -> HashMap<Uuid, Usage> {
     rows.into_iter()
         .map(|(id, distance, moving_time)| {

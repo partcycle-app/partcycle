@@ -13,8 +13,8 @@ test('marks what does not work yet and says so when pressed', async ({ page, use
 
 	// Nothing to press in a marked row.
 	await page.goto('/more');
-	await expect(main.getByText('Export my data')).toBeVisible();
-	await expect(main.getByRole('button', { name: /Export|Delete account/ })).toHaveCount(0);
+	await expect(main.getByText('Change email address')).toBeVisible();
+	await expect(main.getByRole('button', { name: /Change email address/ })).toHaveCount(0);
 
 	if (!isMobile) {
 		// Focusable, so that touch and keyboard learn why nothing happens.

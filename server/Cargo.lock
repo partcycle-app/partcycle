@@ -52,6 +52,7 @@ dependencies = [
  "chacha20poly1305",
  "domain",
  "flate2",
+ "futures-util",
  "hex",
  "http-body-util",
  "import",

@@ -24,9 +24,11 @@ What sets it apart:
 - **Several data sources.** FIT, GPX and TCX files, Intervals.icu, and the
   history from a Strava bulk export. Only a slim summary of each ride is kept,
   no tracks.
+- **Your data stays yours.** Export everything as JSON and CSV, or delete the
+  account with everything in it, at any time.
 
 Planned: wear forecasts calibrated with those measurements and later weighted
-by weather and surface, and a full data export.
+by weather and surface.
 
 ## Status
 

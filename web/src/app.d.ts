@@ -9,6 +9,8 @@ declare global {
 			ride?: string;
 			/** Entry shown in the detail pane of the wide bike log; empty once it is closed. */
 			entry?: string;
+			/** The sign-in says that the account is gone. */
+			accountDeleted?: boolean;
 		}
 	}
 }

@@ -145,6 +145,24 @@ reports an hour for a client (as for login codes) and 300 altogether; beyond tha
   so on all devices.
 - `GET /v1/users/me` returns the logged-in user.
 
+### Export and deletion
+
+`GET /v1/users/me/export` returns everything stored about the user as a ZIP:
+`partcycle.json` with all tables in one document, the same tables as
+`csv/<table>.csv`, and a `README.txt` that explains them. Units are those of
+the API. `format` in the JSON goes up when a table or column is renamed,
+removed or changes its meaning, not when one is added. Secrets are left out,
+and so is a Strava export that was not applied yet (it is deleted after a day).
+
+`DELETE /v1/users/me` deletes the account at once and for good → `204`: all
+data in the database, uploaded files that still wait, all sessions, and our
+access to linked accounts at the provider (OAuth). There is no undo, so clients
+ask first; the web app has the user type their email address. The same address
+can sign up again and starts from nothing.
+
+A new table with data of users must be exported and must go with the user
+(`ON DELETE CASCADE`); `server/crates/api/tests/account.rs` checks both.
+
 ### User settings
 
 `PATCH /v1/users/me` changes account-wide settings and returns the user.

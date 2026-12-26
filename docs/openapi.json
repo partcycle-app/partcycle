@@ -264,6 +264,39 @@
           }
         }
       },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Delete the account with everything in it, for good.",
+        "description": "Ends all sessions and gives back the access to linked accounts. The same\naddress can sign up again, with an empty account.",
+        "operationId": "delete_me",
+        "responses": {
+          "204": {
+            "description": "Deleted, cookie cleared"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "auth"
@@ -303,6 +336,56 @@
           },
           "422": {
             "description": "`invalid_body`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/me/export": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Everything stored about the user, as a ZIP.",
+        "description": "Holds `partcycle.json` with all data, the same as one CSV file per table,\nand a `README.txt` that explains them. Secrets, such as the access to\nlinked accounts, are left out.",
+        "operationId": "export_me",
+        "responses": {
+          "200": {
+            "description": "The ZIP file",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "With a file name"
+              }
+            },
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZipFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13055,6 +13138,11 @@
             "$ref": "#/components/schemas/MeasurementUnit"
           }
         }
+      },
+      "ZipFile": {
+        "type": "string",
+        "format": "binary",
+        "description": "A ZIP file."
       }
     },
     "securitySchemes": {

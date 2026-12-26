@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { EnvelopeSimpleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { Problem } from '#lib/api/problem.js';
@@ -56,6 +57,10 @@
 <svelte:head>
 	<title>Sign in</title>
 </svelte:head>
+
+{#if page.state.accountDeleted === true}
+	<p role="status" class="rounded-xl bg-raised px-4 py-3">Your account is deleted.</p>
+{/if}
 
 <div>
 	<h1 class="sr-only text-title font-semibold lg:not-sr-only">Sign in</h1>
