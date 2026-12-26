@@ -23,6 +23,7 @@
 	import RuleCard from '#lib/components/bike/rule-card.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { showDone } from '#lib/components/sheet/done.js';
+	import EditServiceSheet from '#lib/components/sheet/edit-service-sheet.svelte';
 	import OwnIntervalForm from '#lib/components/sheet/own-interval-form.svelte';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
@@ -32,7 +33,13 @@
 	import { ruleAction, statusOf, taskAction } from '#lib/garage.js';
 	import type { PartAction } from '#lib/part-action.js';
 	import type { PartView } from '#lib/part-page.js';
-	import { mountedSince, partNote, wearRow } from '#lib/part.js';
+	import {
+		mountedSince,
+		partNote,
+		wearRow,
+		type HistoryEntry,
+		type LoggedService
+	} from '#lib/part.js';
 	import type { Done } from '#lib/service.js';
 	import { cn, onPlainClick } from '#lib/utils.js';
 
@@ -106,6 +113,9 @@
 		editingId = null;
 	}
 
+	/** The service of the history being corrected. */
+	let correcting = $state.raw<LoggedService | null>(null);
+
 	let restoring = $state(false);
 	let failure = $state<string | null>(null);
 
@@ -138,7 +148,19 @@
 	);
 	const grouped =
 		'min-w-0 flex-1 gap-1.5 rounded-sm px-2 first:rounded-l-full last:rounded-r-full desktop:px-2';
+
+	const historyRow = 'flex min-w-0 flex-1 items-center gap-3.5 px-4 py-2';
 </script>
+
+{#snippet event(entry: HistoryEntry)}
+	<time
+		datetime={entry.at.toISOString()}
+		class="min-w-14 flex-none text-small text-muted-foreground"
+	>
+		{entry.date}
+	</time>
+	<span class="flex-1">{entry.text}</span>
+{/snippet}
 
 {#snippet ownForm(rule: PartView['rules'][number])}
 	<OwnIntervalForm {rule} {units} {now} ondone={(done: Done) => void saved(done)} />
@@ -320,17 +342,26 @@
 					<li
 						aria-current={current ? 'true' : undefined}
 						class={cn(
-							'flex min-h-12! items-center gap-3.5 px-4 py-2 desktop:min-h-table-row!',
+							'flex min-h-12! overflow-hidden desktop:min-h-table-row!',
 							current && 'bg-selected! font-medium'
 						)}
 					>
-						<time
-							datetime={entry.at.toISOString()}
-							class="min-w-14 flex-none text-small text-muted-foreground"
-						>
-							{entry.date}
-						</time>
-						<span class="flex-1">{entry.text}</span>
+						{#if entry.service === null}
+							<div class={historyRow}>{@render event(entry)}</div>
+						{:else}
+							<button
+								type="button"
+								class={[historyRow, 'cursor-pointer text-left -outline-offset-2 hover:bg-raised']}
+								onclick={() => (correcting = entry.service)}
+							>
+								{@render event(entry)}
+								<PencilSimpleIcon
+									size={16}
+									aria-label="Edit"
+									class="flex-none text-muted-foreground"
+								/>
+							</button>
+						{/if}
 					</li>
 				{/each}
 			</ol>
@@ -346,3 +377,7 @@
 		</Button>
 	</div>
 {/snippet}
+
+{#if correcting !== null}
+	<EditServiceSheet service={correcting} partName={part.name} onclose={() => (correcting = null)} />
+{/if}
