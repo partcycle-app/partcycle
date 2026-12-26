@@ -162,6 +162,8 @@ export interface LoggedService {
 	text: string;
 	/** What it was done with, "Silca Secret Chain Blend"; `null` if not known. */
 	product: string | null;
+	/** The catalog entry of that. */
+	productId: string | null;
 	/** Empty without one. */
 	note: string;
 }
@@ -173,6 +175,7 @@ function loggedService(service: Service, products: ProductNames): LoggedService 
 		at: new Date(service.performed_at),
 		text: serviceText(service.kind, service.measurements),
 		product: products.get(service.product_id ?? '') ?? null,
+		productId: service.product_id ?? null,
 		note: service.notes ?? ''
 	};
 }

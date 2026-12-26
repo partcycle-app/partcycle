@@ -83,3 +83,58 @@ test('a service on the bike itself is corrected from the log', async ({ page, us
 	);
 	expect(momentInput(new Date(saved.performed_at))).toBe(right);
 });
+
+test('the wax of an old service is corrected, and back with Undo', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	const { chain } = await bikeWithChain(user.api);
+	const { items } = ok(
+		await user.api.GET('/v1/catalog/items', {
+			params: { query: { type: 'lubricant', q: 'UFO Wax Ultra' } }
+		})
+	);
+	const ufo = 'CeramicSpeed UFO Wax Ultra Endurance';
+	const service = ok(
+		await user.api.POST('/v1/services', {
+			body: {
+				component_id: chain.id,
+				kind: 'wax',
+				performed_at: hoursAgo(20).toISOString(),
+				product_id: items[0]?.id
+			}
+		})
+	);
+	const saved = async () =>
+		ok(await user.api.GET('/v1/services/{id}', { params: { path: { id: service.id } } }));
+
+	await page.goto(`/parts/${chain.id}`);
+	const history = page.getByRole('region', { name: 'History' });
+	await expect(history.getByText(ufo)).toBeVisible();
+	await (
+		isMobile ? history.getByRole('button') : history.getByRole('button', { name: /^Edit/ })
+	).click();
+	const sheet = page.getByRole('dialog', { name: 'Edit service of Chain A' });
+	const product = sheet.getByRole('combobox', { name: 'Product' });
+	await expect(sheet.getByRole('radio', { name: 'Hot wax' })).toBeChecked();
+	await expect(product).toHaveValue(ufo);
+
+	// The other form offers its own waxes; back on the first, its wax is back.
+	await sheet.getByRole('radio', { name: 'Drip wax' }).click();
+	await expect(product).toHaveValue('Other drip wax');
+	await sheet.getByRole('radio', { name: 'Hot wax' }).click();
+	await expect(product).toHaveValue(ufo);
+
+	await product.click();
+	await page.keyboard.type('silca');
+	await sheet.getByRole('option', { name: 'Silca Secret Chain Blend' }).click();
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(history.getByText('Silca Secret Chain Blend')).toBeVisible();
+	expect((await saved()).performed_at).toBe(service.performed_at);
+
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(history.getByText(ufo)).toBeVisible();
+	expect((await saved()).product_id).toBe(items[0]?.id);
+});

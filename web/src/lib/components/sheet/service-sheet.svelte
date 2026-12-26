@@ -27,11 +27,9 @@
 		sheetKinds,
 		stepValue,
 		stepperOf,
-		waxesOf,
 		waxFormOf,
 		type Done,
-		type SheetKind,
-		type WaxForm
+		type SheetKind
 	} from '#lib/service.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -39,8 +37,8 @@
 	import Chips from './chips.svelte';
 	import DistanceRow from './distance-row.svelte';
 	import NoteField from './note-field.svelte';
-	import ProductPicker from './product-picker.svelte';
 	import Segmented from './segmented.svelte';
+	import WaxField from './wax-field.svelte';
 	import WhenField from './when-field.svelte';
 
 	type Component = components['schemas']['Component'];
@@ -96,22 +94,10 @@
 	const spare = $derived(subject.type === 'chain' && subject.mounted ? stock[0] : undefined);
 	let swap = $state(false);
 
-	// Hot and drip wax last differently, so the makers' interval depends on it.
 	const lastWax = untrack(() => waxes?.catalog.find((item) => item.id === waxes.last));
-	let wax: WaxForm | '' = $state(waxFormOf(lastWax) ?? '');
+	const usual = waxFormOf(lastWax) === null ? undefined : lastWax?.id;
 	/** The catalog entry of the wax. */
-	let product: string | undefined = $state(waxFormOf(lastWax) === null ? undefined : lastWax?.id);
-	const products = $derived(wax === '' || waxes === null ? [] : waxesOf(waxes.catalog, wax));
-
-	function chooseWax(form: WaxForm | ''): void {
-		if (form === '' || form === wax) {
-			return;
-		}
-		wax = form;
-		// Back on the form used last, the product used last; else any other.
-		product =
-			waxFormOf(lastWax) === form ? lastWax?.id : waxesOf(waxes?.catalog ?? [], form)[0]?.id;
-	}
+	let product: string | undefined = $state(usual);
 
 	let when: string | null = $state(null);
 
@@ -376,20 +362,7 @@
 	{/if}
 
 	{#if kind === 'wax' && waxes !== null && !checking}
-		<div class="flex flex-col gap-2">
-			<p class="px-4 text-small font-medium text-muted-foreground">Which wax?</p>
-			<Chips
-				label="Which wax"
-				options={[
-					{ value: 'hot_wax' as const, label: 'Hot wax' },
-					{ value: 'drip_wax' as const, label: 'Drip wax' }
-				]}
-				bind:value={() => wax, chooseWax}
-			/>
-			{#if products.length > 0}
-				{#key wax}<ProductPicker {products} bind:value={product} />{/key}
-			{/if}
-		</div>
+		<WaxField catalog={waxes.catalog} {usual} bind:value={product} />
 	{/if}
 
 	{#if showMeasurement && measurement !== null}
