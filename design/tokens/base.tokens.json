@@ -107,7 +107,7 @@
         "value": 8,
         "unit": "px"
       },
-      "$description": "Inner corners of a button group, menu items"
+      "$description": "Menu items"
     },
     "md": {
       "$value": {
@@ -152,7 +152,7 @@
         "value": 2,
         "unit": "px"
       },
-      "$description": "Gap between the segments of a list or button group"
+      "$description": "Gap between the segments of a list"
     },
     "1": {
       "$value": {

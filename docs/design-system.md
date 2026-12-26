@@ -36,7 +36,7 @@ is the only colour that speaks.
 | `background`             | App ground                                                               |
 | `panel`                  | Navigation bar, side menu, detail pane, sheets, nested rows              |
 | `surface`                | List segments, tiles, search fields, hovered table rows                  |
-| `raised`                 | Tonal buttons, unselected segments of a button group, menus              |
+| `raised`                 | Tonal buttons, the track of a choice row, menus                          |
 | `selected`               | Current nav item, selected table row                                     |
 | `foreground` / `muted`   | Primary and secondary text. `foreground` also fills whatever is selected |
 | `border`                 | Decorative hairlines and key caps                                        |
@@ -126,15 +126,15 @@ Sentence case everywhere, no uppercase labels.
 
 ## Shape and density
 
-| Radius | px  | Use                                         |
-| ------ | --- | ------------------------------------------- |
-| `xs`   | 4   | Inner corners between list segments         |
-| `sm`   | 8   | Inner corners of a button group, menu items |
-| `md`   | 10  | Table rows, icon buttons on desktop         |
-| `lg`   | 16  | Text fields, toasts, menus                  |
-| `xl`   | 20  | Outer corners of a list group, cards        |
-| `2xl`  | 28  | Top corners of sheets                       |
-| `pill` |     | Buttons, search, nav items, status pill     |
+| Radius | px  | Use                                     |
+| ------ | --- | --------------------------------------- |
+| `xs`   | 4   | Inner corners between list segments     |
+| `sm`   | 8   | Menu items                              |
+| `md`   | 10  | Table rows, icon buttons on desktop     |
+| `lg`   | 16  | Text fields, toasts, menus              |
+| `xl`   | 20  | Outer corners of a list group, cards    |
+| `2xl`  | 28  | Top corners of sheets                   |
+| `pill` |     | Buttons, search, nav items, status pill |
 
 | Size (`size.*`) | Phone                     | Desktop                    |
 | --------------- | ------------------------- | -------------------------- |
@@ -199,7 +199,8 @@ tonal.
 | **Segmented list**  | The base of every screen. Rows in `surface`, 2 px apart (`space.segment`), inner corners `xs`, outer corners `xl`. A row has a leading icon (24), name, secondary line, value with bar. Nested rows use `panel` and are indented to the name. |
 | **Section label**   | `small`, medium, `muted`, above a list. No divider lines.                                                                                                                                                                                     |
 | **Button**          | _Main_: `primary` fill, one per screen. _Tonal_: `raised`. _On a due card_: `status.due.fg` fill with `status.due.action` text. _Icon only_: no fill, with `aria-label`.                                                                      |
-| **Button group**    | 2 px apart, outer ends round, inner corners `sm`. For choices (Stock / Retired, Metric / Imperial, Parts / Log / Rides) the selected one is a `foreground` pill with `background` text.                                                       |
+| **Choice row**      | One round `raised` track, the selected choice is a `foreground` pill in it, 4 px from the edge (desktop 3). For choices (Stock / Retired, Metric / Imperial, Parts / Log / Rides). Too many for one line: single pills that wrap.             |
+| **Action row**      | Tonal buttons side by side, 8 px apart, each a pill of its own (Service / Swap / Unmount). Never on a track: that means a choice.                                                                                                             |
 | **Status value**    | Due pill, soon text or plain value, see [Status](#status).                                                                                                                                                                                    |
 | **Bar**             | 6 px high, 84 px wide in rows, 64 px in tables.                                                                                                                                                                                               |
 | **Navigation bar**  | 80 px on `panel`. The current item has a 56 × 32 pill in `selected` and a filled icon.                                                                                                                                                        |
@@ -295,7 +296,7 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 
 ## Patterns
 
-- **Log service**: types as a button group with the due one selected, optional
+- **Log service**: types as a choice row with the due one selected, optional
   measurement, date, main action. Afterwards a toast with Undo.
 - **Picking a product** from a long list: the field with the chosen one is the search
   field once tapped, results in a menu below. A tap on one closes everything.

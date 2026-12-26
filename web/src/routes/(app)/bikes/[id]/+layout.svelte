@@ -26,6 +26,7 @@
 	import RetireBikeSheet from '#lib/components/sheet/retire-bike-sheet.svelte';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { choice, choiceTrack } from '#lib/components/ui/choice.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { formatDistance, formatHours, formatShortDate } from '#lib/format.js';
 	import { setPartSearch } from '#lib/part-search.js';
@@ -132,7 +133,7 @@
 {#snippet nav()}
 	<nav
 		aria-label="Bike"
-		class="flex gap-segment lg:self-start xl:self-center"
+		class={cn('flex lg:self-start xl:self-center', choiceTrack)}
 		data-sveltekit-noscroll
 	>
 		{#each tabs as tab (tab.href)}
@@ -140,10 +141,7 @@
 			<a
 				href={tab.href}
 				aria-current={active ? 'page' : undefined}
-				class={cn(
-					'flex h-touch flex-1 items-center justify-center rounded-sm bg-raised font-medium first:rounded-l-full last:rounded-r-full hover:bg-selected lg:px-7 xl:px-5 desktop:h-dense desktop:text-small',
-					active && 'rounded-full bg-foreground font-semibold text-background hover:bg-foreground'
-				)}
+				class={cn(choice(active), 'flex-1 lg:px-7 xl:px-5')}
 			>
 				{tab.label}
 			</a>
