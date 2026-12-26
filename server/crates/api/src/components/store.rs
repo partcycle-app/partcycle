@@ -27,10 +27,11 @@ pub struct CurrentMount {
     #[schema(example = "bearing_left")]
     pub slot: String,
     pub mounted_at: Timestamp,
-    /// The part was on the bike before the one it hangs on, e.g. a cassette
-    /// that moved to a new wheel: rides from `mounted_at` until that one was first
-    /// mounted count for it, too.
-    pub before_parent: bool,
+    /// Since when the part was on the same bike before `mounted_at` already,
+    /// e.g. a cassette that is older than its wheel. What it hung on then is
+    /// unknown: that time is a mount of its own, directly on the bike and
+    /// without a slot. `null` if there is none.
+    pub on_bike_since: Option<Timestamp>,
 }
 
 /// A component with its current mount and usage.
@@ -76,7 +77,7 @@ pub(crate) const COMPONENT_COLUMNS: &str = "c.id, c.type, c.name, c.brand, c.mod
      c.initial_moving_time, c.retired_at, c.notes, c.created_at, \
      m.id AS mount_id, m.parent_id AS mount_parent_id, m.slot AS mount_slot, \
      m.mounted_at AS mount_mounted_at, \
-     COALESCE(m.before_parent, false) AS mount_before_parent";
+     (SELECT e.since FROM earlier_mount e WHERE e.mount_id = m.id) AS mount_on_bike_since";
 
 /// Components joined with their open mount, if any.
 pub(crate) const COMPONENT_FROM: &str =
@@ -102,7 +103,7 @@ pub(crate) struct ComponentRow {
     pub mount_parent_id: Option<Uuid>,
     pub mount_slot: Option<String>,
     pub mount_mounted_at: Option<OffsetDateTime>,
-    pub mount_before_parent: bool,
+    pub mount_on_bike_since: Option<OffsetDateTime>,
 }
 
 impl ComponentRow {
@@ -118,7 +119,7 @@ impl ComponentRow {
                 parent_id,
                 slot,
                 mounted_at: mounted_at.into(),
-                before_parent: self.mount_before_parent,
+                on_bike_since: self.mount_on_bike_since.map(Timestamp),
             }),
             _ => None,
         };

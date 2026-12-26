@@ -17,15 +17,17 @@ pub struct Mount {
     pub component_id: Uuid,
     /// The bike or component it hangs on.
     pub parent_id: Uuid,
+    /// `null` for an ended mount directly on a bike whose place is unknown.
     #[schema(example = "bearing_left")]
-    pub slot: String,
+    pub slot: Option<String>,
     pub mounted_at: Timestamp,
     /// `null` while the component is still mounted.
     pub unmounted_at: Option<Timestamp>,
-    /// The part was on the bike before the one it hangs on, e.g. a cassette
-    /// that moved to a new wheel: rides from `mounted_at` until that one was first
-    /// mounted count for it, too.
-    pub before_parent: bool,
+    /// Since when the part was on the same bike before `mounted_at` already,
+    /// e.g. a cassette that is older than its wheel. What it hung on then is
+    /// unknown: that time is a mount of its own, directly on the bike and
+    /// without a slot. `null` if there is none.
+    pub on_bike_since: Option<Timestamp>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -33,10 +35,10 @@ struct MountRow {
     id: Uuid,
     component_id: Uuid,
     parent_id: Uuid,
-    slot: String,
+    slot: Option<String>,
     mounted_at: OffsetDateTime,
     unmounted_at: Option<OffsetDateTime>,
-    before_parent: bool,
+    on_bike_since: Option<OffsetDateTime>,
 }
 
 impl From<MountRow> for Mount {
@@ -48,13 +50,13 @@ impl From<MountRow> for Mount {
             slot: row.slot,
             mounted_at: row.mounted_at.into(),
             unmounted_at: row.unmounted_at.map(Timestamp),
-            before_parent: row.before_parent,
+            on_bike_since: row.on_bike_since.map(Timestamp),
         }
     }
 }
 
 const MOUNT_COLUMNS: &str = "m.id, m.child_id AS component_id, m.parent_id, m.slot, m.mounted_at, m.unmounted_at, \
-     m.before_parent";
+     (SELECT e.since FROM earlier_mount e WHERE e.mount_id = m.id) AS on_bike_since";
 
 /// Loads a mount of the user's components, with `lock` locking it.
 pub async fn load(
@@ -105,11 +107,10 @@ async fn lock_component(
 pub struct Planned {
     pub child: Uuid,
     pub parent: Uuid,
-    pub slot: String,
+    /// See [`Mount::slot`].
+    pub slot: Option<String>,
     pub from: OffsetDateTime,
     pub until: Option<OffsetDateTime>,
-    /// See [`Mount::before_parent`].
-    pub before_parent: bool,
 }
 
 /// Checks everything the database cannot. The child must already be known to
@@ -125,24 +126,29 @@ async fn validate(db: &mut PgConnection, user_id: Uuid, plan: &Planned) -> Resul
         .await?
         .ok_or(ApiError::invalid("unknown_parent"))?;
 
-    // Some bike slots exist only on some bike types (a rear shock only on
-    // a full suspension bike); a bike without a type has none of them.
-    let fits: Option<(ComponentType, bool)> = sqlx::query_as(
-        "SELECT s.child_type,
-                s.bike_types IS NULL OR COALESCE(bp.bike_type = ANY (s.bike_types), false)
-         FROM slot s
-         LEFT JOIN bike_profile bp ON bp.component_id = $3
-         WHERE s.parent_type = $1 AND s.key = $2",
-    )
-    .bind(parent_type)
-    .bind(&plan.slot)
-    .bind(plan.parent)
-    .fetch_optional(&mut *db)
-    .await?;
-    match fits {
-        None | Some((_, false)) => return Err(ApiError::invalid("invalid_slot")),
-        Some((t, _)) if t != child_type => return Err(ApiError::invalid("slot_type_mismatch")),
-        Some(_) => {}
+    if let Some(slot) = &plan.slot {
+        // Some bike slots exist only on some bike types (a rear shock only on
+        // a full suspension bike); a bike without a type has none of them.
+        let fits: Option<(ComponentType, bool)> = sqlx::query_as(
+            "SELECT s.child_type,
+                    s.bike_types IS NULL OR COALESCE(bp.bike_type = ANY (s.bike_types), false)
+             FROM slot s
+             LEFT JOIN bike_profile bp ON bp.component_id = $3
+             WHERE s.parent_type = $1 AND s.key = $2",
+        )
+        .bind(parent_type)
+        .bind(slot)
+        .bind(plan.parent)
+        .fetch_optional(&mut *db)
+        .await?;
+        match fits {
+            None | Some((_, false)) => return Err(ApiError::invalid("invalid_slot")),
+            Some((t, _)) if t != child_type => return Err(ApiError::invalid("slot_type_mismatch")),
+            Some(_) => {}
+        }
+    } else if parent_type != ComponentType::Bike || plan.until.is_none() {
+        // Only of a time that is over the place may be unknown, on a bike.
+        return Err(ApiError::invalid("invalid_slot"));
     }
 
     if plan.until.is_some_and(|until| until <= plan.from) {
@@ -181,12 +187,9 @@ pub async fn insert(
     plan: Planned,
 ) -> Result<Mount, ApiError> {
     validate(db, user_id, &plan).await?;
-    let row: MountRow = sqlx::query_as(
-        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at,
-                            before_parent)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at,
-                   before_parent",
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO mount (user_id, child_id, parent_id, slot, mounted_at, unmounted_at)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     )
     .bind(user_id)
     .bind(plan.child)
@@ -194,11 +197,10 @@ pub async fn insert(
     .bind(&plan.slot)
     .bind(plan.from)
     .bind(plan.until)
-    .bind(plan.before_parent)
     .fetch_one(&mut *db)
     .await
     .map_err(mount_error)?;
-    Ok(row.into())
+    load(db, user_id, id, false).await
 }
 
 /// Mounts a component from `at` on, without end.
@@ -216,10 +218,9 @@ pub(crate) async fn mount(
         Planned {
             child,
             parent,
-            slot,
+            slot: Some(slot),
             from: at,
             until: None,
-            before_parent: false,
         },
     )
     .await
@@ -278,23 +279,93 @@ pub async fn update(
     user_id: Uuid,
     id: Uuid,
     plan: &Planned,
-) -> Result<Mount, ApiError> {
+) -> Result<(), ApiError> {
     validate(&mut *db, user_id, plan).await?;
-    let row: MountRow = sqlx::query_as(
-        "UPDATE mount SET slot = $2, mounted_at = $3, unmounted_at = $4, before_parent = $5
-         WHERE id = $1
-         RETURNING id, child_id AS component_id, parent_id, slot, mounted_at, unmounted_at,
-                   before_parent",
+    sqlx::query("UPDATE mount SET slot = $2, mounted_at = $3, unmounted_at = $4 WHERE id = $1")
+        .bind(id)
+        .bind(&plan.slot)
+        .bind(plan.from)
+        .bind(plan.until)
+        .execute(db)
+        .await
+        .map_err(mount_error)?;
+    Ok(())
+}
+
+/// The time a part was on the bike before one of its mounts, see
+/// [`Mount::on_bike_since`].
+#[derive(sqlx::FromRow)]
+pub struct Earlier {
+    /// The mount it came before.
+    mount_id: Uuid,
+    id: Uuid,
+    child_id: Uuid,
+    bike_id: Uuid,
+    pub since: OffsetDateTime,
+}
+
+/// Takes the earlier mounts of `mounts` away while those move: the two share
+/// a moment and must never overlap. [`put_earlier`] puts them back.
+pub async fn take_earlier(
+    db: &mut PgConnection,
+    mounts: &[Uuid],
+) -> Result<Vec<Earlier>, ApiError> {
+    Ok(sqlx::query_as(
+        "DELETE FROM mount m USING earlier_mount e
+         WHERE e.mount_id = ANY ($1) AND m.id = e.id
+         RETURNING e.mount_id, m.id, m.child_id, e.bike_id, e.since",
     )
-    .bind(id)
-    .bind(&plan.slot)
-    .bind(plan.from)
-    .bind(plan.until)
-    .bind(plan.before_parent)
-    .fetch_one(db)
+    .bind(mounts)
+    .fetch_all(db)
+    .await?)
+}
+
+/// Puts an earlier mount back, now until `until`, where the later one begins.
+pub async fn put_earlier(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    earlier: &Earlier,
+    until: OffsetDateTime,
+) -> Result<(), ApiError> {
+    sqlx::query(
+        "INSERT INTO mount (id, user_id, child_id, parent_id, mounted_at, unmounted_at)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(earlier.id)
+    .bind(user_id)
+    .bind(earlier.child_id)
+    .bind(earlier.bike_id)
+    .bind(earlier.since)
+    .bind(until)
+    .execute(db)
     .await
     .map_err(mount_error)?;
-    Ok(row.into())
+    Ok(())
+}
+
+/// Records that the part of `plan` was on the bike before, since `since`: the
+/// bike that its parent is on when the mount begins.
+pub async fn insert_earlier(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    plan: &Planned,
+    since: OffsetDateTime,
+) -> Result<(), ApiError> {
+    let bike: Option<Uuid> =
+        sqlx::query_scalar("SELECT bike_id FROM part_on_bike(ARRAY[$1]) WHERE during @> $2")
+            .bind(plan.parent)
+            .bind(plan.from)
+            .fetch_optional(&mut *db)
+            .await?;
+    let earlier = Planned {
+        child: plan.child,
+        parent: bike.ok_or(ApiError::invalid("not_on_bike"))?,
+        slot: None,
+        from: since,
+        until: Some(plan.from),
+    };
+    insert(db, user_id, earlier).await?;
+    Ok(())
 }
 
 /// Like `update`, and the part that came off when this one went on
@@ -305,7 +376,7 @@ pub async fn update_with_replaced(
     id: Uuid,
     plan: &Planned,
     was_from: OffsetDateTime,
-) -> Result<Mount, ApiError> {
+) -> Result<(), ApiError> {
     let replaced: Option<(Uuid, Uuid)> = sqlx::query_as(
         "SELECT id, child_id FROM mount
          WHERE parent_id = $1 AND slot = $2 AND unmounted_at = $3 AND user_id = $4
@@ -325,9 +396,8 @@ pub async fn update_with_replaced(
         end_at(&mut *db, user_id, replaced, part, was_from, plan.from).await?;
         update(db, user_id, id, plan).await
     } else {
-        let mount = update(&mut *db, user_id, id, plan).await?;
-        end_at(db, user_id, replaced, part, was_from, plan.from).await?;
-        Ok(mount)
+        update(&mut *db, user_id, id, plan).await?;
+        end_at(db, user_id, replaced, part, was_from, plan.from).await
     }
 }
 
@@ -372,14 +442,16 @@ async fn end_at(
 
 /// Moves the start of the mounts on `part`, at any depth, that began with its
 /// own at `was`: they came with it. A part stays as it is if it came off by
-/// `at`, or if it or its place was taken in between.
+/// `at`, or if it or its place was taken in between. One that was on the bike
+/// before all that time (see [`Mount::on_bike_since`]) keeps its own day.
 pub async fn move_parts(
     db: &mut PgConnection,
+    user_id: Uuid,
     part: Uuid,
     was: OffsetDateTime,
     at: OffsetDateTime,
 ) -> Result<(), ApiError> {
-    sqlx::query(
+    let along: Vec<Uuid> = sqlx::query_scalar(
         "WITH RECURSIVE along (id, child_id) AS (
              SELECT NULL::uuid, $1::uuid
            UNION
@@ -392,16 +464,32 @@ pub async fn move_parts(
                    WHERE o.id <> m.id
                      AND (o.child_id = m.child_id
                           OR (o.parent_id = m.parent_id AND o.slot = m.slot))
-                     AND o.mounted_at < $2 AND COALESCE(o.unmounted_at, 'infinity') > $3)
+                     AND o.mounted_at < $2 AND COALESCE(o.unmounted_at, 'infinity') > $3
+                     AND NOT EXISTS (SELECT 1 FROM earlier_mount e
+                                     WHERE e.mount_id = m.id AND e.id = o.id))
          )
-         UPDATE mount SET mounted_at = $3 FROM along WHERE mount.id = along.id",
+         SELECT id FROM along WHERE id IS NOT NULL",
     )
     .bind(part)
     .bind(was)
     .bind(at)
-    .execute(db)
-    .await
-    .map_err(mount_error)?;
+    .fetch_all(&mut *db)
+    .await?;
+    let earlier = take_earlier(&mut *db, &along).await?;
+    for mount in along {
+        let earlier = earlier.iter().find(|e| e.mount_id == mount);
+        // With the wheel there first, all its time was on the wheel.
+        let from = earlier.map_or(at, |e| e.since.max(at));
+        sqlx::query("UPDATE mount SET mounted_at = $2 WHERE id = $1")
+            .bind(mount)
+            .bind(from)
+            .execute(&mut *db)
+            .await
+            .map_err(mount_error)?;
+        if let Some(earlier) = earlier.filter(|e| e.since < from) {
+            put_earlier(&mut *db, user_id, earlier, from).await?;
+        }
+    }
     Ok(())
 }
 
@@ -508,13 +596,16 @@ pub async fn replace(
     }
 
     close(&mut *db, id, at).await?;
-    mount(
+    insert(
         &mut *db,
         user_id,
-        replacement,
-        place.parent_id,
-        place.slot,
-        at,
+        Planned {
+            child: replacement,
+            parent: place.parent_id,
+            slot: place.slot,
+            from: at,
+            until: None,
+        },
     )
     .await?;
     if retire {

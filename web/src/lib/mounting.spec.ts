@@ -35,7 +35,7 @@ function part(id: string, type: ComponentType, on?: [string, string]): Schemas['
 			parent_id: on[0],
 			slot: on[1],
 			mounted_at: '2026-01-01T00:00:00Z',
-			before_parent: false
+			on_bike_since: null
 		}
 	};
 }

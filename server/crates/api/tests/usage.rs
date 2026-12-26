@@ -337,8 +337,9 @@ async fn bulk_usage_matches_single_queries(db: PgPool) {
     }
 }
 
-/// A cassette older than its wheel, which moves to another bike: the time
-/// before the wheel belongs to the first bike, time in stock to none.
+/// A cassette older than its wheel, which later moves to another bike: the time
+/// before the wheel is a mount directly on the first bike, wherever the wheel
+/// was then. Time in stock belongs to no bike.
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn a_part_older_than_its_wheel_moves_with_it(db: PgPool) {
     let u = user(&db).await;
@@ -350,14 +351,18 @@ async fn a_part_older_than_its_wheel_moves_with_it(db: PgPool) {
     let mar = datetime!(2027-03-01 00:00 UTC);
     let apr = datetime!(2027-04-01 00:00 UTC);
     let may = datetime!(2027-05-01 00:00 UTC);
+    let jan = datetime!(2027-01-01 00:00 UTC);
+    let other = component(&db, u, "cassette", "Other").await;
     for (child, parent, slot, from, until) in [
-        (cassette, wheel, "cassette", feb, None),
-        (wheel, a, "rear_wheel", mar, Some(apr)),
-        (wheel, b, "rear_wheel", may, None),
+        // The wheel comes from B, where another cassette sat on it.
+        (wheel, b, Some("rear_wheel"), jan, Some(mar)),
+        (other, wheel, Some("cassette"), jan, Some(mar)),
+        (cassette, a, None, feb, Some(mar)),
+        (cassette, wheel, Some("cassette"), mar, None),
+        (wheel, a, Some("rear_wheel"), mar, Some(apr)),
+        (wheel, b, Some("rear_wheel"), may, None),
     ] {
-        mount(&db, child, parent, Some(slot), from, until)
-            .await
-            .unwrap();
+        mount(&db, child, parent, slot, from, until).await.unwrap();
     }
     // Before the cassette, before the wheel, with it, in stock, on B. A ride
     // on each bike in every month, one kilometre more each time.
@@ -381,14 +386,12 @@ async fn a_part_older_than_its_wheel_moves_with_it(db: PgPool) {
             .distance
             / 1000
     };
-    assert_eq!(km(wheel).await, 3 + 104);
-    // Without `before_parent` it was on the wheel in stock in February.
-    assert_eq!(km(cassette).await, 3 + 104);
-    sqlx::query("UPDATE mount SET before_parent = true WHERE child_id = $1")
-        .bind(cassette)
-        .execute(&db)
-        .await
-        .unwrap();
+    assert_eq!(km(wheel).await, 100 + 101 + 3 + 104);
+    assert_eq!(km(other).await, 100 + 101);
     assert_eq!(km(cassette).await, 2 + 3 + 104);
-    assert_eq!(km(wheel).await, 3 + 104);
+
+    // Something that is mounted now always has a place.
+    let bottom = component(&db, u, "bottom_bracket", "BB").await;
+    let err = mount(&db, bottom, a, None, feb, None).await.unwrap_err();
+    assert!(err.to_string().contains("mount_open_has_slot"), "{err}");
 }

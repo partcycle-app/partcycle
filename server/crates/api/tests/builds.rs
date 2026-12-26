@@ -595,7 +595,8 @@ async fn rules_of_an_older_part_among_new_ones(db: PgPool) {
     }
 }
 
-/// The wheel is new, the tyre on it is not: the tyre counts from its own day on, everywhere the rides of a part are looked at.
+/// The wheel is new, the tyre on it is not: the tyre counts from its own day
+/// on, everywhere the rides of a part are looked at.
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
@@ -648,29 +649,45 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
     assert!(effect("front_wheel/rotor").is_none());
     let tire = effect("front_wheel/tire").unwrap();
     assert_eq!(tire["parent_id"], id.as_str());
+    assert_eq!(tire["slot"], Value::Null);
     assert_eq!(tire["usage_after"]["distance"], 30_000);
 
-    // The log knows the bike it was on.
+    // Two mounts, but nothing happened to the tyre when the wheel came.
+    let june = "2026-06-01T00:00:00Z";
+    let january = "2025-01-01T00:00:00Z";
     let log = client
         .get(&format!("/v1/bikes/{id}/log?limit=200"))
         .await
         .body;
-    let mounted = items(&log)
+    let of_tire: Vec<&Value> = items(&log)
         .iter()
-        .find(|e| e["component"]["id"] == tire["id"])
-        .unwrap();
-    assert_eq!(mounted["bike"]["id"], id.as_str());
+        .filter(|e| e["component"]["id"] == tire["id"])
+        .collect();
+    assert_eq!(of_tire.len(), 1, "{of_tire:?}");
+    assert_eq!(of_tire[0]["kind"], "mounted");
+    assert_eq!(of_tire[0]["at"], january);
+    assert_eq!(of_tire[0]["bike"]["id"], id.as_str());
+    assert_eq!(of_tire[0]["slot"], Value::Null);
+    let mount = &parts["front_wheel/tire"]["mount"];
+    assert_eq!(mount["mounted_at"], june);
+    assert_eq!(mount["on_bike_since"], january);
+    assert_eq!(parts["front_wheel"]["mount"]["on_bike_since"], Value::Null);
+    let path = format!("/v1/components/{}/mounts", tire["id"].as_str().unwrap());
+    let history = client.get(&path).await.body;
+    assert_eq!(items(&history).len(), 2);
+    assert_eq!(items(&history)[1]["parent_id"], id.as_str());
+    assert_eq!(items(&history)[1]["unmounted_at"], june);
 
-    // Without `before_parent` it was on a wheel in stock until June.
-    let mount = parts["front_wheel/tire"]["mount"]["id"].as_str().unwrap();
-    assert_eq!(parts["front_wheel/tire"]["mount"]["before_parent"], true);
+    // It was on a wheel in stock instead: only the wheel's rides are left.
     let reply = client
         .patch(
-            &format!("/v1/mounts/{mount}"),
-            json!({ "before_parent": false }),
+            &format!("/v1/mounts/{}", mount["id"].as_str().unwrap()),
+            json!({ "mounted_at": january, "on_bike_since": null }),
         )
         .await;
-    assert_eq!(reply.body["before_parent"], false);
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    assert_eq!(reply.body["on_bike_since"], Value::Null);
+    assert_eq!(items(&client.get(&path).await.body).len(), 1);
     let tire = client
         .get(&format!("/v1/components/{}", tire["id"].as_str().unwrap()))
         .await

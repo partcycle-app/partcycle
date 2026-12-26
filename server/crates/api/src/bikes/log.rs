@@ -73,16 +73,18 @@ pub enum LogEvent {
         component: LogPart,
         /// The bike or part it was mounted on.
         parent: LogPart,
+        /// `null` if its place on the bike is unknown.
         #[schema(example = "chain")]
-        slot: String,
+        slot: Option<String>,
     },
     /// The part came off a bike or another part.
     Unmounted {
         component: LogPart,
         /// The bike or part it came off.
         parent: LogPart,
+        /// `null` if its place on the bike is unknown.
         #[schema(example = "chain")]
-        slot: String,
+        slot: Option<String>,
     },
     /// The part was mounted in place of another one, at the same moment
     /// (what `replace` records).
@@ -129,7 +131,9 @@ struct EventRow {
 /// history counts, wherever it happened. For each entry on the page,
 /// `part_on_bike` names the bike the part was on at that moment; for an
 /// unmount, the moment just before it. Nothing is stored twice: the log is
-/// computed from services, measurements and mounts on every read.
+/// computed from services, measurements and mounts on every read. A part that
+/// was on the bike before its parent has two mounts for that (`earlier_mount`);
+/// where they meet, nothing happened to it, unless another part made room.
 const EVENTS_SQL: &str = "
 WITH RECURSIVE tree (component_id) AS (
     SELECT $1::uuid
@@ -157,12 +161,15 @@ events AS (
     JOIN tree t ON t.component_id = m.child_id
     LEFT JOIN mount o
            ON o.parent_id = m.parent_id AND o.slot = m.slot AND o.unmounted_at = m.mounted_at
+    WHERE o.id IS NOT NULL
+       OR NOT EXISTS (SELECT 1 FROM earlier_mount e WHERE e.mount_id = m.id)
   UNION ALL
     SELECT 'unmounted', m.unmounted_at, m.id, m.child_id, m.parent_id, m.slot, NULL, NULL,
            true
     FROM mount m
     JOIN tree t ON t.component_id = m.child_id
     WHERE m.unmounted_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM earlier_mount e WHERE e.id = m.id)
 ),
 page AS (
     SELECT * FROM events
@@ -250,11 +257,6 @@ pub async fn load(
 
     let mut entries = Vec::with_capacity(rows.len());
     for row in rows {
-        let slot = || {
-            row.slot
-                .clone()
-                .ok_or_else(|| ApiError::from(anyhow::anyhow!("mount without slot")))
-        };
         let missing = || ApiError::from(anyhow::anyhow!("log entry {} vanished", row.id));
         let event = match row.kind {
             EventKind::Service => LogEvent::Service {
@@ -268,19 +270,19 @@ pub async fn load(
             EventKind::Mounted => LogEvent::Mounted {
                 component: part(Some(row.component_id))?,
                 parent: part(row.parent_id)?,
-                slot: slot()?,
+                slot: row.slot,
             },
             EventKind::Unmounted => LogEvent::Unmounted {
                 component: part(Some(row.component_id))?,
                 parent: part(row.parent_id)?,
-                slot: slot()?,
+                slot: row.slot,
             },
             EventKind::Replaced => LogEvent::Replaced {
                 component: part(Some(row.component_id))?,
                 replaced: part(row.replaced_id)?,
                 replaced_mount_id: row.replaced_mount_id.ok_or_else(missing)?,
                 parent: part(row.parent_id)?,
-                slot: slot()?,
+                slot: row.slot.ok_or_else(missing)?,
             },
         };
         entries.push(LogEntry {

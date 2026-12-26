@@ -3,33 +3,36 @@
 -- up: whatever counts rides or asks where a part was reads this.
 --
 -- A part's own mount is walked up to the bike, and only the time that all
--- mounts on the way have in common is left. A part mounted with
--- `before_parent` was on the bike before the one it hangs on, so further up
--- the first mount of each part has no beginning for it. A bike is on itself,
--- always. Parts in stock have no rows.
+-- mounts on the way have in common is left. A bike is on itself, always.
+-- Parts in stock have no rows.
 CREATE FUNCTION part_on_bike(parts uuid[])
 RETURNS TABLE (component_id uuid, bike_id uuid, during tstzrange)
 LANGUAGE sql STABLE
 AS $$
-    WITH RECURSIVE path (part, ancestor, during, before_parent) AS (
-        SELECT DISTINCT p.id, p.id, tstzrange(NULL, NULL), false
+    WITH RECURSIVE path (part, ancestor, during) AS (
+        SELECT DISTINCT p.id, p.id, tstzrange(NULL, NULL)
         FROM unnest(parts) AS p (id)
       UNION ALL
-        SELECT p.part, m.parent_id, p.during * hung.during, p.before_parent OR m.before_parent
+        SELECT p.part, m.parent_id, p.during * tstzrange(m.mounted_at, m.unmounted_at)
         FROM path p
         JOIN mount m ON m.child_id = p.ancestor
-        CROSS JOIN LATERAL (
-            SELECT tstzrange(
-                CASE WHEN NOT p.before_parent OR EXISTS (
-                    SELECT 1 FROM mount e
-                    WHERE e.child_id = m.child_id AND e.mounted_at < m.mounted_at
-                ) THEN m.mounted_at END,
-                m.unmounted_at) AS during
-        ) hung
-        WHERE p.during && hung.during
+        WHERE p.during && tstzrange(m.mounted_at, m.unmounted_at)
     ) CYCLE ancestor SET is_cycle USING visited
     SELECT p.part, p.ancestor, p.during
     FROM path p
     JOIN component c ON c.id = p.ancestor AND c.type = 'bike'
     WHERE NOT p.is_cycle
 $$;
+
+-- Mounts whose part was on the same bike right before, in a place nobody
+-- entered: `id` is that earlier mount, without a slot. Nothing happened to the
+-- part between the two, so they are one to the user, since `since`. If the
+-- part came from another bike, it did move, and there is no row.
+CREATE VIEW earlier_mount AS
+SELECT m.id AS mount_id, e.id, e.parent_id AS bike_id, e.mounted_at AS since
+FROM mount m
+JOIN mount e ON e.child_id = m.child_id AND e.unmounted_at = m.mounted_at
+WHERE e.slot IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM part_on_bike(ARRAY[m.child_id]) b
+      WHERE b.during @> m.mounted_at AND b.bike_id <> e.parent_id);

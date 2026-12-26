@@ -31,10 +31,10 @@ pub struct PartEffect {
     pub id: Uuid,
     pub r#type: ComponentType,
     pub name: String,
-    /// What it was mounted on; the bike for a part older than the one it hangs
-    /// on, while that was not there yet. `null` for the bike.
+    /// What it was mounted on, `null` for the bike.
     pub parent_id: Option<Uuid>,
-    /// The slot it was in; `null` for the bike.
+    /// The slot it was in; `null` for the bike, and for a part directly on it
+    /// whose place then is unknown.
     pub slot: Option<String>,
     /// What the part counted of the activity; `null` if its type does not
     /// count this type of activity, e.g. tyres a `virtual_ride`.
@@ -88,9 +88,6 @@ struct PartRow {
 }
 
 /// The bike and everything mounted on it at `at`, parents before their parts.
-///
-/// A part can be older than the one it hangs on (`before_parent` of a mount).
-/// While that one was not there yet, the part hangs on the bike.
 async fn parts_at(
     db: &mut PgConnection,
     bike_id: Uuid,
@@ -106,9 +103,7 @@ async fn parts_at(
                  WHERE bike.id = $1)) p
              WHERE p.bike_id = $1 AND p.during @> $2
          )
-         SELECT c.id, c.type, c.name, m.slot,
-                CASE WHEN m.parent_id IN (SELECT id FROM there) THEN m.parent_id
-                     WHEN c.id <> $1 THEN $1 END AS parent_id,
+         SELECT c.id, c.type, c.name, m.slot, m.parent_id,
                 $3 = ANY (t.counted_activity_types) AS counts
          FROM there
          JOIN component c ON c.id = there.id

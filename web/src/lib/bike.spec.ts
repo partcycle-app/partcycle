@@ -32,7 +32,7 @@ function node(
 			parent_id: 'p',
 			slot,
 			mounted_at: '2026-01-01T00:00:00Z',
-			before_parent: false
+			on_bike_since: null
 		},
 		components: children
 	};
@@ -277,7 +277,7 @@ describe('buildSubtree', () => {
 					parent_id: parent,
 					slot: n.mount?.slot ?? '',
 					mounted_at: '2026-01-01T00:00:00Z',
-					before_parent: false
+					on_bike_since: null
 				}
 			},
 			...n.components.flatMap((c) => flat(c, n.id))
@@ -304,7 +304,7 @@ describe('buildNextUp', () => {
 						parent_id: parent,
 						slot: type,
 						mounted_at: '2026-01-01T00:00:00Z',
-						before_parent: false
+						on_bike_since: null
 					}
 	});
 	const parts = [

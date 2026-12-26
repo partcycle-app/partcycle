@@ -40,7 +40,7 @@ function part(id: string, name: string, parent: string | null): Component {
 						parent_id: parent,
 						slot: 'chain',
 						mounted_at: '2026-01-01T00:00:00Z',
-						before_parent: false
+						on_bike_since: null
 					}
 	};
 }

@@ -129,7 +129,7 @@ describe('stockFor', () => {
 					parent_id: 'b',
 					slot: 'chain',
 					mounted_at: '2026-01-01T00:00:00Z',
-					before_parent: false
+					on_bike_since: null
 				}
 			}),
 			part('retired', { retired_at: '2026-06-01T00:00:00Z' }),
