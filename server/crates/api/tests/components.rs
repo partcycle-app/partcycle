@@ -1277,3 +1277,41 @@ async fn a_part_on_the_bike_before_its_wheel(db: PgPool) {
         }
     }
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn usage_history_is_only_for_the_owner(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let bike = id(&client.create("/v1/bikes", json!({"name": "Gravel"})).await);
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({
+                "type": "chain", "name": "Chain",
+                "mount": {"parent_id": bike, "slot": "chain", "mounted_at": "2026-01-01T00:00:00Z"}
+            }),
+        )
+        .await;
+    ride(&db, &bike, "gravel_ride", "2026-01-02T10:00:00Z", 42).await;
+    client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&chain), "kind": "wax", "performed_at": "2026-01-03T00:00:00Z"}),
+        )
+        .await;
+
+    let path = format!("/v1/components/{}/usage-history", id(&chain));
+    let reply = client.get(&path).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let points = reply.body["points"].as_array().unwrap();
+    assert_eq!(points.len(), 2);
+    assert_eq!(points[0]["usage"]["distance"], 0);
+    assert_eq!(points[1]["at"], "2026-01-03T00:00:00Z");
+    assert_eq!(points[1]["usage"]["distance"], 42_000);
+    assert_eq!(
+        reply.body["bikes"],
+        json!([{"bike_id": bike, "from": "2026-01-01T00:00:00Z", "until": null}])
+    );
+
+    let other = client.other_user("other@example.com").await;
+    assert_eq!(other.get(&path).await.status, StatusCode::NOT_FOUND);
+}

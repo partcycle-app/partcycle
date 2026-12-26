@@ -1,8 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { api, problemOf } from '#lib/api/client.js';
-import type { PageLoad } from './$types';
+import type { LayoutLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: LayoutLoad = async ({ fetch }) => {
 	const result = await api.GET('/v1/users/me/notification-settings', { fetch });
 	if (result.data === undefined) {
 		const problem = problemOf(result);

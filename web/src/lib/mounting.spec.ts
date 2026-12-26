@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { findItem, findKind, mountPlaces, remindersFor, searchItems } from './mounting';
+import {
+	findItem,
+	findKind,
+	mountPlaces,
+	remindersFor,
+	searchItems,
+	suggestItems
+} from './mounting';
 
 type Schemas = components['schemas'];
 type ComponentType = Schemas['ComponentType'];
@@ -164,7 +171,8 @@ describe('catalog', () => {
 		verified: true,
 		specs: {},
 		interfaces: [],
-		service_intervals: []
+		service_intervals: [],
+		wear_limits: []
 	});
 	const items = [
 		item('x12', 'chain', 'KMC', 'X12'),
@@ -175,6 +183,12 @@ describe('catalog', () => {
 	it('finds parts by every word, but no wax', () => {
 		expect(searchItems(items, 'kmc').map((i) => i.id)).toEqual(['x12', 'x11']);
 		expect(searchItems(items, '12 km').map((i) => i.id)).toEqual(['x12']);
+	});
+
+	it('suggests only models of the type', () => {
+		expect(suggestItems(items, 'chain', '').map((i) => i.id)).toEqual(['x11', 'x12']);
+		expect(suggestItems(items, 'chain', '12 km').map((i) => i.id)).toEqual(['x12']);
+		expect(suggestItems(items, 'chain', 'Homemade')).toEqual([]);
 	});
 
 	it('knows a typed model whatever its case', () => {

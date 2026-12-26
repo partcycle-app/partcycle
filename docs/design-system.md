@@ -186,6 +186,8 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   uses one of the last two, never the browser's date field.
 - **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
   and unmount happen in the pane, so the table stays visible; no dialogs.
+- **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps
+  its address. Its row is marked `selected`; `Esc` and the close button lead back.
 - **Hover** shows row actions (log service, swap, more). The same actions are in
   the row menu and the pane, so they never depend on hover.
 - **Keys**: arrows move the selection, `L` logs service, `S` swaps, `/` searches,
@@ -323,6 +325,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 - **Picking a product** from a long list: the field with the chosen one is the search
   field once tapped, results in a menu below. A tap on one closes everything.
   "Other ..." is always among the results.
+- **Brand and model** of a part takes any text. What the catalog knows is suggested in
+  the same menu below the field, all of it before anything is typed; it closes when
+  nothing fits. Never the browser's own suggestion list.
 - **Swap**: pick the new part (own stock or catalog), say where the old one goes,
   date and distance prefilled.
 - **Retire** is for what is gone but was ridden (sold, worn, broken): it leaves
@@ -341,6 +346,18 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   what was left after; a job done since is named ("Waxed Nov 20"). What was due or
   soon shows, at least three parts; the rest and the parts that do not count the
   ride are folded. Wide screens show rides as a table with the ride in the pane.
+- **Part page** on wide screens (from 1280 px): the bike with the part lit and four
+  figures, the wear curve for parts that are measured, what is mounted on it, and the
+  history as a table with where it was and how far it had been ridden by then,
+  over the full width; the note column shows only if there is a note. The pane has the
+  service rules, the actions and the facts; forms open there. Without a bike
+  there is no drawing and the figures are one row.
+- **Wear curve**: measured values over the distance ridden, never over time. A solid
+  line up to the last value, dashed straight on to the limit, and "about" in the words,
+  because it is a guess. On the same axis below: services as dots (what is due in
+  amber) and a bar per time on a bike. Until something is measured, an example is
+  drawn in its place under a half-transparent layer, labelled "Example". "Measure to
+  show the diagram" and the button stand right on the layer, without a box of their own.
 - **Not available yet**: a function that is designed but does not work yet stays in
   its place, in `muted` with a neutral "Coming soon" badge. A button without room for
   the badge is dimmed; pressing it says so in a toast, and a mouse gets a tooltip.

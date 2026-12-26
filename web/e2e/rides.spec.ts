@@ -28,5 +28,5 @@ test('imported rides count for the bike and its parts', async ({ page, user }) =
 
 	await page.goto(`/parts/${chain.id}`);
 	await expect(page.getByRole('heading', { name: chain.name })).toBeVisible();
-	await expect(page.getByRole('main')).toContainText(/Ridden on this part\s*.*36 km/);
+	await expect(page.getByRole('main')).toContainText(/Ridden[^•]*?36 km/);
 });

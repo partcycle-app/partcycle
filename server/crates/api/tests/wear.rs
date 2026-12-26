@@ -173,6 +173,53 @@ async fn own_limits_and_kinds_without_a_default(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
+async fn the_makers_limit_beats_the_general_one(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    let model: Uuid = sqlx::query_scalar(
+        "SELECT id FROM catalog_item WHERE brand = 'SRAM' AND model = 'GX Eagle'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "Chain", "catalog_item_id": model}),
+        )
+        .await;
+    let path = format!("/v1/components/{}", id(&chain));
+
+    let (kind, july, august) = (
+        "chain_elongation",
+        "2025-07-01T00:00:00Z",
+        "2025-08-01T00:00:00Z",
+    );
+    measure(&client, &chain, kind, 0.75, july).await;
+    let wear = &client.get(&path).await.body["wear"][0];
+    assert_eq!(wear["limit"], 0.8);
+    assert_eq!(wear["worn"], false);
+    assert_eq!(notifications(&db).await, Vec::<Value>::new());
+
+    measure(&client, &chain, kind, 0.8, august).await;
+    let sent = notifications(&db).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["items"][0]["limit"], 0.8);
+
+    // The rider's own still comes first.
+    sqlx::query(
+        "INSERT INTO component_wear_limit (component_id, kind, threshold)
+         VALUES ($1::uuid, 'chain_elongation', 0.5)",
+    )
+    .bind(id(&chain))
+    .execute(&db)
+    .await
+    .unwrap();
+    let wear = &client.get(&path).await.body["wear"][0];
+    assert_eq!(wear["limit"], 0.5);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
 async fn snoozed_comes_back_only_while_still_worn(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
     client.migrate_jobs().await;

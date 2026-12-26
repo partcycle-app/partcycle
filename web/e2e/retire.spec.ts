@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { partForm } from './support/part-form.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('retires a sold bike with its parts and brings it back', async ({ page, user }) => {
@@ -69,24 +70,26 @@ test('deletes a bike, but offers to retire one that was ridden', async ({ page, 
 	expect(rides.map((ride) => ride.bike_id ?? null)).toEqual([null]);
 });
 
-test('retires a spare part, takes it back and deletes it', async ({ page, user }) => {
+test('retires a spare part, takes it back and deletes it', async ({ page, user, isMobile }) => {
 	const spare = ok(
 		await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } })
 	);
 	const main = page.getByRole('main');
 	await page.goto(`/parts/${spare.id}`);
 	await main.getByRole('link', { name: 'Retire' }).click();
-	await page
-		.getByRole('dialog', { name: 'Retire Chain B' })
-		.getByRole('button', { name: 'Retire' })
-		.click();
+	await partForm(page, isMobile, 'Retire Chain B').getByRole('button', { name: 'Retire' }).click();
 	await expect(page.getByText('Chain B retired')).toBeVisible();
 	await main.getByRole('button', { name: 'Back in stock' }).click();
 	await expect(page.getByText('Chain B is in stock')).toBeVisible();
 	await expect(main.getByRole('link', { name: 'Mount on a bike' })).toBeVisible();
 
-	await main.getByRole('link', { name: 'Delete part' }).click();
-	const sheet = page.getByRole('dialog', { name: 'Delete Chain B' });
+	if (isMobile) {
+		await main.getByRole('link', { name: 'Delete part' }).click();
+	} else {
+		await main.getByRole('button', { name: 'More: Chain B' }).click();
+		await page.getByRole('menuitem', { name: 'Delete part' }).click();
+	}
+	const sheet = partForm(page, isMobile, 'Delete Chain B');
 	await expect(sheet.getByRole('button', { name: 'Delete part' })).toBeVisible();
 	// Never used, so nothing speaks against it.
 	await expect(sheet.getByText('Retire instead')).toHaveCount(0);

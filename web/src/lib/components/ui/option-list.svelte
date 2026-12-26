@@ -1,0 +1,75 @@
+<!--
+	What fits below a search field, for a field with role `combobox`. The focus
+	stays in the field: `active` is the option its keys are on. Needs a parent
+	with a position.
+-->
+<script lang="ts">
+	import { CheckIcon } from 'phosphor-svelte';
+	import { optionId } from './option-list.js';
+
+	let {
+		id,
+		label,
+		options,
+		selected,
+		active,
+		open,
+		onpick
+	}: {
+		/** For `aria-controls` of the field. */
+		id: string;
+		/** Accessible name, e.g. "Products". */
+		label: string;
+		options: { id: string; label: string }[];
+		/** Id of the chosen option. */
+		selected: string | undefined;
+		/** Index of the option Enter picks, -1 for none. */
+		active: number;
+		open: boolean;
+		/** Gets the id of the option. */
+		onpick: (option: string) => void;
+	} = $props();
+
+	let list: HTMLDivElement | undefined = $state();
+
+	$effect(() => {
+		if (open) {
+			const at = active === -1 ? options.findIndex((option) => option.id === selected) : active;
+			list?.children[at]?.scrollIntoView({ block: 'nearest' });
+		}
+	});
+</script>
+
+<div
+	bind:this={list}
+	{id}
+	role="listbox"
+	aria-label={label}
+	tabindex="-1"
+	hidden={!open}
+	onmousedown={(event) => {
+		// The field keeps the focus, or the list would close before the tap counts.
+		event.preventDefault();
+	}}
+	class="absolute inset-x-0 top-full z-10 mt-1 max-h-72 scroll-area overflow-y-auto rounded-lg bg-popover p-1.5 text-popover-foreground shadow-lg"
+>
+	{#each options as option, i (option.id)}
+		<button
+			type="button"
+			role="option"
+			id={optionId(id, i)}
+			tabindex="-1"
+			aria-selected={option.id === selected}
+			data-active={i === active || undefined}
+			onclick={() => {
+				onpick(option.id);
+			}}
+			class="flex min-h-touch w-full items-center gap-3 rounded-md px-3 py-2 text-left font-medium hover:bg-selected data-active:bg-selected desktop:min-h-dense desktop:text-small"
+		>
+			<span class="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
+			{#if option.id === selected}
+				<CheckIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+			{/if}
+		</button>
+	{/each}
+</div>
