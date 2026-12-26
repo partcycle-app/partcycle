@@ -1307,6 +1307,10 @@ async fn usage_history_is_only_for_the_owner(db: PgPool) {
     assert_eq!(points[0]["usage"]["distance"], 0);
     assert_eq!(points[1]["at"], "2026-01-03T00:00:00Z");
     assert_eq!(points[1]["usage"]["distance"], 42_000);
+    assert_eq!(
+        reply.body["bikes"],
+        json!([{"bike_id": bike, "from": "2026-01-01T00:00:00Z", "until": null}])
+    );
 
     let other = client.other_user("other@example.com").await;
     assert_eq!(other.get(&path).await.status, StatusCode::NOT_FOUND);

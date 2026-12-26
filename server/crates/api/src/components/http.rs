@@ -12,7 +12,7 @@ use super::{
     mounts,
     store::{self, Component, Status},
     types::{self, ComponentTypeEntry},
-    usage::{self, UsagePoint},
+    usage::{self, TimeOnBike, UsagePoint},
     wear::{self, Wear},
 };
 use crate::{
@@ -208,12 +208,14 @@ pub struct ComponentDetail {
 struct UsageHistory {
     /// Oldest first, each moment once.
     points: Vec<UsagePoint>,
+    /// Where it was ridden, oldest first. Each start and end is one of the points.
+    bikes: Vec<TimeOnBike>,
 }
 
 /// Get a component's usage at each moment of its history.
 ///
 /// The moments are its services, its measurements, and when it was mounted
-/// and unmounted; match them by time. Computed on read, so it follows
+/// and unmounted or changed bikes with what it hangs on; match them by time. Computed on read, so it follows
 /// corrected mounts and rides.
 #[utoipa::path(
     get,
@@ -233,7 +235,8 @@ async fn get_usage_history(
     let mut db = state.db.acquire().await?;
     store::check_owned(&mut db, auth.user_id, id).await?;
     let points = usage::history(&mut *db, id).await?;
-    Ok(Json(UsageHistory { points }))
+    let bikes = usage::times_on_bikes(&mut *db, id).await?;
+    Ok(Json(UsageHistory { points, bikes }))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

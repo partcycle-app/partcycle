@@ -833,7 +833,7 @@
           "components"
         ],
         "summary": "Get a component's usage at each moment of its history.",
-        "description": "The moments are its services, its measurements, and when it was mounted\nand unmounted; match them by time. Computed on read, so it follows\ncorrected mounts and rides.",
+        "description": "The moments are its services, its measurements, and when it was mounted\nand unmounted or changed bikes with what it hangs on; match them by time. Computed on read, so it follows\ncorrected mounts and rides.",
         "operationId": "get_usage_history",
         "parameters": [
           {
@@ -12514,6 +12514,41 @@
           }
         }
       },
+      "TimeOnBike": {
+        "type": "object",
+        "description": "A time a component was on a bike, without a break.",
+        "required": [
+          "bike_id"
+        ],
+        "properties": {
+          "bike_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "`null` for a bike itself, which is always on itself."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "`null` while it is still there."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Timestamp": {
         "type": "string",
         "format": "date-time",
@@ -13053,7 +13088,8 @@
         "type": "object",
         "description": "How far a component had been ridden when.",
         "required": [
-          "points"
+          "points",
+          "bikes"
         ],
         "properties": {
           "points": {
@@ -13062,6 +13098,13 @@
               "$ref": "#/components/schemas/UsagePoint"
             },
             "description": "Oldest first, each moment once."
+          },
+          "bikes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeOnBike"
+            },
+            "description": "Where it was ridden, oldest first. Each start and end is one of the points."
           }
         }
       },

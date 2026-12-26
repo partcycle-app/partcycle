@@ -183,7 +183,7 @@ export interface paths {
 		/**
 		 * Get a component's usage at each moment of its history.
 		 * @description The moments are its services, its measurements, and when it was mounted
-		 *     and unmounted; match them by time. Computed on read, so it follows
+		 *     and unmounted or changed bikes with what it hangs on; match them by time. Computed on read, so it follows
 		 *     corrected mounts and rides.
 		 */
 		get: operations['get_usage_history'];
@@ -3849,6 +3849,13 @@ export interface components {
 			serviceable: boolean;
 			service_kinds: components['schemas']['ServiceKind'][];
 		};
+		/** @description A time a component was on a bike, without a break. */
+		TimeOnBike: {
+			/** Format: uuid */
+			bike_id: string;
+			from?: components['schemas']['Timestamp'] | null;
+			until?: components['schemas']['Timestamp'] | null;
+		};
 		/**
 		 * Format: date-time
 		 * @example 2027-03-01T10:00:00Z
@@ -4010,6 +4017,8 @@ export interface components {
 		UsageHistory: {
 			/** @description Oldest first, each moment once. */
 			points: components['schemas']['UsagePoint'][];
+			/** @description Where it was ridden, oldest first. Each start and end is one of the points. */
+			bikes: components['schemas']['TimeOnBike'][];
 		};
 		/** @description The usage of a component at one moment of its history. */
 		UsagePoint: {

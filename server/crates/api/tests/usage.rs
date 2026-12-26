@@ -458,8 +458,52 @@ async fn history_follows_the_wheel_a_part_hangs_on(db: PgPool) {
     .await
     .unwrap();
 
-    let points = usage::history(&db, f.tire).await.unwrap();
-    // Both bikes, without the indoor ride.
-    assert_eq!(points.last().unwrap().usage.distance, 140_000);
-    assert_eq!(points.len(), 2);
+    let points: Vec<_> = usage::history(&db, f.tire)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.at.0, p.usage.distance / 1000))
+        .collect();
+    let mar1 = datetime!(2027-03-01 00:00 UTC);
+    let jun1 = datetime!(2027-06-01 00:00 UTC);
+    // The wheel changed bikes in June. Without the indoor ride.
+    assert_eq!(points, [(mar1, 0), (jun1, 120), (checked, 140)]);
+
+    let bikes: Vec<_> = usage::times_on_bikes(&db, f.tire)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.bike_id, t.from.map(|at| at.0), t.until.map(|at| at.0)))
+        .collect();
+    assert_eq!(
+        bikes,
+        [
+            (f.gravel, Some(mar1), Some(jun1)),
+            (f.mtb, Some(jun1), None)
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn mounts_in_a_row_on_one_bike_are_one_time(db: PgPool) {
+    let f = setup(&db).await;
+    let u: Uuid = sqlx::query_scalar("SELECT user_id FROM component WHERE id = $1")
+        .bind(f.wheel)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    // Older than the wheel it hangs on: first directly on the bike.
+    let rotor = component(&db, u, "rotor", "Rotor").await;
+    let feb1 = datetime!(2027-02-01 00:00 UTC);
+    let mar1 = datetime!(2027-03-01 00:00 UTC);
+    mount(&db, rotor, f.gravel, None, feb1, Some(mar1))
+        .await
+        .unwrap();
+    mount(&db, rotor, f.wheel, Some("rotor"), mar1, None)
+        .await
+        .unwrap();
+    let bikes = usage::times_on_bikes(&db, rotor).await.unwrap();
+    assert_eq!(bikes.len(), 2);
+    assert_eq!(bikes[0].from.unwrap().0, feb1);
+    assert_eq!(bikes[1].bike_id, f.mtb);
 }

@@ -710,9 +710,11 @@ notify.
   `limit`. Lists leave it out.
 - `GET /v1/components/{id}/usage-history` returns `points`: the component's
   usage at each moment of its history (services, measurements, start and
-  end of its mounts), oldest first. Clients match them by time, e.g. to draw
-  wear over the distance ridden. A ride counts once it has started, and at
-  the same time the event comes first. Computed on read, bikes included.
+  end of its mounts and of its time on a bike), oldest first. Clients match
+  them by time, e.g. to draw wear over the distance ridden. A ride counts
+  once it has started, and at the same time the event comes first. `bikes`
+  lists where it was from when to when, through whatever it hung on.
+  Computed on read.
 
 ## Activities
 
