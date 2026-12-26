@@ -5,9 +5,9 @@
 	says the same in words.
 -->
 <script lang="ts">
-	import { FactoryIcon, LightbulbIcon, UserIcon } from 'phosphor-svelte';
 	import type { Status } from '#lib/garage.js';
 	import type { IntervalSource, Scale } from '#lib/rule-card.js';
+	import { sourceIcons } from '#lib/source-icons.js';
 	import { cn } from '#lib/utils.js';
 
 	let {
@@ -24,7 +24,6 @@
 		icons?: boolean;
 	} = $props();
 
-	const sourceIcons = { manufacturer: FactoryIcon, partcycle: LightbulbIcon, own: UserIcon };
 	const iconOf = (source: IntervalSource) => sourceIcons[source];
 	const percent = (share: number): string => `${String(share * 100)}%`;
 	const top = $derived(icons ? 30 : 0);

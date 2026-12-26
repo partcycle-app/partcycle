@@ -4,27 +4,33 @@
 	and spares from stock are offered first.
 -->
 <script lang="ts">
+	import { PlusIcon, TrashIcon } from 'phosphor-svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
-	import IntervalFields from '#lib/components/sheet/interval-fields.svelte';
 	import ModelField from '#lib/components/sheet/model-field.svelte';
 	import PlaceFields from '#lib/components/sheet/place-fields.svelte';
 	import RadioRow from '#lib/components/sheet/radio-row.svelte';
+	import ReminderForm from '#lib/components/sheet/reminder-form.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import Switch from '#lib/components/ui/switch.svelte';
 	import { formatDistance, type UnitSystem } from '#lib/format.js';
 	import {
 		findItem,
 		mountAt,
 		mountPlaces,
-		reminderRule,
-		remindersFor,
 		type AddPartData,
 		type MountPlace,
 		type PartKind
 	} from '#lib/mounting.js';
-	import { intervalProblem, type OwnTexts } from '#lib/rule-card.js';
+	import {
+		reminderKinds,
+		reminderRule,
+		reminderText,
+		type Reminder,
+		type ReminderHeader
+	} from '#lib/reminder.js';
+	import { ruleAction } from '#lib/garage.js';
 	import { stockFor, type Done } from '#lib/service.js';
 	import { parseDistance } from '#lib/setup.js';
 
@@ -37,6 +43,8 @@
 		fresh = false,
 		model: suggested = '',
 		units,
+		reminding = $bindable(false),
+		subheader,
 		ondone
 	}: {
 		data: AddPartData;
@@ -48,6 +56,10 @@
 		/** Brand and model picked before. */
 		model?: string;
 		units: UnitSystem;
+		/** A reminder is being set up, on a page of its own in place of the form. */
+		reminding?: boolean;
+		/** Title of that page, with the way back. */
+		subheader: Snippet<[ReminderHeader]>;
 		ondone: (done: Done, bikeId: string | null) => void;
 	} = $props();
 
@@ -79,24 +91,50 @@
 	const item = $derived(findItem(data.catalog, kind.type, model));
 	const fallback = $derived(model.trim() === '' ? kind.label : model.trim());
 	const subtype = $derived(kind.subtype ?? item?.subtype ?? null);
-	const reminders = $derived(
-		remindersFor({ type: kind.type, subtype }, data.templates, data.types, units)
-	);
-	/** The intervals of the reminders that were switched on, as their fields say. */
-	const wanted = $state<Partial<Record<ServiceKind, OwnTexts>>>({});
-	const rules = $derived(
-		reminders.flatMap((reminder) => {
-			const texts = wanted[reminder.kind];
-			return texts === undefined
-				? []
-				: [{ kind: reminder.kind, body: reminderRule(reminder, texts, units) }];
-		})
-	);
+	const templates = $derived(data.templates.filter((t) => t.component_type === kind.type));
+	const kindsNextTo = (others: Reminder[]): ServiceKind[] =>
+		reminderKinds(
+			{ type: kind.type, subtype },
+			data.types,
+			others.map((reminder) => reminder.kind)
+		);
+
+	let picked = $state.raw<Reminder[]>([]);
+	/** The model decides on the subtype, and that on the services. */
+	const reminders = $derived(picked.filter((reminder) => kindsNextTo([]).includes(reminder.kind)));
+	/** The reminder being changed; `null` for a new one. */
+	let changing = $state.raw<Reminder | null>(null);
+	const others = $derived(reminders.filter((reminder) => reminder !== changing));
+
+	let subpage: HTMLElement | undefined = $state();
+	let section: HTMLElement | undefined = $state();
+
+	async function remind(reminder: Reminder | null): Promise<void> {
+		changing = reminder;
+		reminding = true;
+		await tick();
+		// The keyboard goes on there, and the page starts at its top.
+		subpage?.focus();
+		subpage?.scrollIntoView({ block: 'end' });
+	}
+
+	async function closeReminder(): Promise<void> {
+		reminding = false;
+		await tick();
+		section?.focus();
+	}
+
+	function setReminder(reminder: Reminder): null {
+		picked =
+			changing === null
+				? [...reminders, reminder]
+				: reminders.map((r) => (r === changing ? reminder : r));
+		void closeReminder();
+		return null;
+	}
 
 	let saving = $state(false);
 	let riddenError = $state<string | null>(null);
-	/** An attempt to save found an interval missing. */
-	let checked = $state(false);
 	let failure = $state<string | null>(null);
 
 	// What an attempt got done before it failed, so trying again adds nothing twice.
@@ -122,18 +160,19 @@
 			}
 			created = { id: result.data.id, name: result.data.name };
 		}
-		for (const { kind: service, body } of rules) {
-			if (body === null || reminded.includes(service)) {
+		for (const reminder of reminders) {
+			const rule = reminderRule(reminder, templates, units);
+			if (rule === null || reminded.includes(reminder.kind)) {
 				continue;
 			}
 			const result = await api.POST('/v1/service-rules', {
-				body: { component_id: created.id, ...body }
+				body: { component_id: created.id, ...rule }
 			});
 			if (result.data === undefined) {
 				const problem = problemOf(result);
 				return problem.detail ?? problem.title;
 			}
-			reminded.push(service);
+			reminded.push(reminder.kind);
 		}
 		return created;
 	}
@@ -144,8 +183,7 @@
 			spare === null && parseDistance(ridden, units) === null
 				? `Enter a distance in ${unit}, or leave it empty.`
 				: null;
-		checked = true;
-		if (riddenError !== null || (spare === null && rules.some((rule) => rule.body === null))) {
+		if (riddenError !== null) {
 			return;
 		}
 		failure = null;
@@ -187,7 +225,37 @@
 		'block w-full bg-transparent font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground';
 </script>
 
-<form onsubmit={save} class="flex flex-1 flex-col gap-5" novalidate>
+<svelte:window
+	onkeydowncapture={reminding
+		? (event: KeyboardEvent) => {
+				if (event.key === 'Escape') {
+					// Back to the form, which would close otherwise.
+					event.preventDefault();
+					void closeReminder();
+				}
+			}
+		: undefined}
+/>
+
+{#if reminding}
+	<div bind:this={subpage} tabindex="-1" class="flex flex-col gap-4 outline-none">
+		{@render subheader({
+			title: changing === null ? 'Add reminder' : 'Change reminder',
+			note: ownName.trim() === '' ? fallback : ownName.trim(),
+			back: () => void closeReminder()
+		})}
+		<ReminderForm
+			kinds={kindsNextTo(others)}
+			{templates}
+			{units}
+			start={changing}
+			label={changing === null ? 'Add reminder' : 'Change reminder'}
+			save={setReminder}
+		/>
+	</div>
+{/if}
+
+<form onsubmit={save} class="flex flex-1 flex-col gap-5" hidden={reminding} novalidate>
 	{#if spares.length > 0}
 		<fieldset>
 			<legend class={heading}>Which {name}?</legend>
@@ -273,46 +341,52 @@
 		<PlaceFields {place} bind:goesTo bind:when />
 	{/if}
 
-	{#if spare === null && reminders.length > 0}
-		<section aria-labelledby={`${uid}-remind`}>
+	{#if spare === null && kindsNextTo([]).length > 0}
+		<section
+			bind:this={section}
+			tabindex="-1"
+			aria-labelledby={`${uid}-remind`}
+			class="outline-none"
+		>
 			<h2 id={`${uid}-remind`} class={heading}>Remind me</h2>
 			<div class="segments">
 				{#each reminders as reminder (reminder.kind)}
-					{const texts = $derived(wanted[reminder.kind])}
-					<div class="overflow-hidden">
-						<label class="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-raised">
-							<span class="min-w-0 flex-1">
-								<span id={`${uid}-${reminder.kind}`} class="block font-medium">
-									{reminder.action}
-								</span>
-								<span class="block text-small text-muted-foreground">{reminder.note}</span>
+					{const action = $derived(ruleAction(reminder.kind))}
+					<div class="flex items-center overflow-hidden pr-1">
+						<button
+							type="button"
+							class="min-w-0 flex-1 cursor-pointer px-4 py-2.5 text-left -outline-offset-2 hover:bg-raised"
+							onclick={() => void remind(reminder)}
+						>
+							<span class="block font-medium">{action}</span>
+							<span class="block text-small text-muted-foreground">
+								{reminderText(reminder, templates, units)}
 							</span>
-							<Switch
-								aria-labelledby={`${uid}-${reminder.kind}`}
-								checked={texts !== undefined}
-								onchange={(on: boolean) => {
-									wanted[reminder.kind] = on ? { ...reminder.texts } : undefined;
-								}}
-							/>
-						</label>
-						{#if texts !== undefined}
-							<div
-								role="group"
-								aria-labelledby={`${uid}-${reminder.kind}`}
-								class="flex flex-col gap-4 px-4 pt-1 pb-4"
-							>
-								<IntervalFields
-									kind={reminder.kind}
-									{units}
-									bind:texts={() => texts, (changed) => (wanted[reminder.kind] = changed)}
-								/>
-								{#if checked && reminderRule(reminder, texts, units) === null}
-									<FormError message={intervalProblem} />
-								{/if}
-							</div>
-						{/if}
+						</button>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={`Remove reminder: ${action}`}
+							class="flex-none"
+							onclick={() => {
+								picked = reminders.filter((r) => r !== reminder);
+								section?.focus();
+							}}
+						>
+							<TrashIcon class="size-5" aria-hidden="true" />
+						</Button>
 					</div>
 				{/each}
+				{#if kindsNextTo(reminders).length > 0}
+					<button
+						type="button"
+						class="flex min-h-touch cursor-pointer items-center gap-3 px-4 py-2.5 text-left font-medium -outline-offset-2 hover:bg-raised"
+						onclick={() => void remind(null)}
+					>
+						<PlusIcon size={20} weight="bold" aria-hidden="true" class="flex-none" />
+						{reminders.length === 0 ? 'Add reminder' : 'Add another reminder'}
+					</button>
+				{/if}
 			</div>
 		</section>
 	{/if}

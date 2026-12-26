@@ -8,7 +8,8 @@ import { statusOf, worst, type Status } from './garage.js';
 import { partLife, type PartLife } from './part-life.js';
 import { buildHistory, type HistoryEntry } from './part.js';
 import { loadProductNames, waxOnChain, type ProductNames, type WaxOnChain } from './products.js';
-import { ownKinds, suggestedRules, type SuggestedRule } from './suggested-rules.js';
+import { reminderKinds } from './reminder.js';
+import { suggestedRules, type SuggestedRule } from './suggested-rules.js';
 
 type Bike = components['schemas']['Bike'];
 type Component = components['schemas']['Component'];
@@ -46,8 +47,10 @@ export interface PartView {
 	measurements: Measurement[];
 	/** Reminders it could have, but has not. */
 	suggested: SuggestedRule[];
-	/** Services without a reminder, for one with an interval of the user's own. */
-	ownKinds: ServiceKind[];
+	/** Services it can get a reminder for. */
+	reminderKinds: ServiceKind[];
+	/** Suggested intervals for this very part. */
+	templates: RuleTemplate[];
 	history: HistoryEntry[];
 	/** The wax a chain runs on, if known. */
 	wax: WaxOnChain | null;
@@ -186,7 +189,15 @@ export async function loadPartView(
 		// Nothing comes up on a retired part any more.
 		rules: (part.data.retired_at ?? null) === null ? ownRules : [],
 		suggested: suggestedRules(part.data, own, ownRules, units),
-		ownKinds: ownKinds(part.data, types, ownRules),
+		reminderKinds:
+			(part.data.retired_at ?? null) === null
+				? reminderKinds(
+						part.data,
+						types,
+						ownRules.map((rule) => rule.kind)
+					)
+				: [],
+		templates: own,
 		services,
 		measurements,
 		history: buildHistory(services, measurements, mounts, nameOf, products, now),

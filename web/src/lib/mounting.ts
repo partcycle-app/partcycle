@@ -2,19 +2,12 @@ import { api, problemOf } from './api/client.js';
 import { allPages } from './api/pages.js';
 import type { components } from './api/schema';
 import { slotSuffix, typeLabel } from './bike.js';
-import type { UnitSystem } from './format.js';
-import { ruleAction } from './garage.js';
-import { fieldTexts, kindUnits, ownIntervals, readOwn, type OwnTexts } from './rule-card.js';
-import { fits, templateInterval } from './setup.js';
 
 type Bike = components['schemas']['Bike'];
 type CatalogItem = components['schemas']['CatalogItem'];
-type CreateRule = components['schemas']['CreateRule'];
-type ServiceKind = components['schemas']['ServiceKind'];
 type Component = components['schemas']['Component'];
 type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
-type RuleTemplate = components['schemas']['RuleTemplate'];
 
 /** What to add: a type, with the subtype where it changes the maintenance. */
 export interface PartKind {
@@ -142,64 +135,6 @@ export function mountPlaces(
 		walk(bike.id, 'bike', null, 0);
 	}
 	return places;
-}
-
-/** A service the new part can have a reminder for. */
-export interface Reminder {
-	kind: ServiceKind;
-	/** "Wax" */
-	action: string;
-	/** "Suggested every 400 km" */
-	note: string;
-	/** Where the suggested interval comes from; `null` without one. */
-	template: string | null;
-	/** What the interval's fields start with: the suggestion, else empty. */
-	texts: OwnTexts;
-}
-
-/** The reminders a part of this kind can have, those with a suggested interval first. */
-export function remindersFor(
-	{ type, subtype }: Pick<PartKind, 'type' | 'subtype'>,
-	templates: RuleTemplate[],
-	types: ComponentTypeEntry[],
-	units: UnitSystem
-): Reminder[] {
-	const entry = types.find((candidate) => candidate.key === type);
-	const suggested = templates
-		.filter((template) => template.component_type === type && fits(entry, subtype, template.kind))
-		.map((template) => ({
-			kind: template.kind,
-			action: ruleAction(template.kind),
-			note: `Suggested ${templateInterval(template, units)}`,
-			template: template.key,
-			texts: fieldTexts(template.kind, template, units)
-		}));
-	const others = (entry?.service_kinds ?? [])
-		.filter((kind) => fits(entry, subtype, kind) && !suggested.some((r) => r.kind === kind))
-		.map((kind) => ({
-			kind,
-			action: ruleAction(kind),
-			note: 'Set your own interval',
-			template: null,
-			texts: {}
-		}));
-	return [...suggested, ...others];
-}
-
-/**
- * The rule to create for a reminder whose fields say `texts`: a suggestion left
- * as it is keeps its source. `null` when they are no interval.
- */
-export function reminderRule(
-	{ kind, template, texts: start }: Reminder,
-	texts: OwnTexts,
-	units: UnitSystem
-): Omit<CreateRule, 'component_id'> | null {
-	if (template !== null && kindUnits(kind).every((unit) => texts[unit] === start[unit])) {
-		return { template };
-	}
-	const amounts = readOwn(kind, texts, units);
-	return amounts === null ? null : { kind, ...ownIntervals(amounts) };
 }
 
 /** "KMC X12", as it is typed and suggested. */

@@ -45,11 +45,12 @@ function optionOf(rule: ServiceRule, source: IntervalSource): IntervalOption | u
 
 /** "Every 400 km, manufacturer", "Every 10,000 km, recommendation". */
 export function ruleEvery(rule: ServiceRule, units: UnitSystem): string {
-	const from =
-		rule.interval_source === 'partcycle'
-			? 'recommendation'
-			: sourceLabels[rule.interval_source].toLowerCase();
-	return `Every ${ruleInterval(rule, units)}, ${from}`;
+	return `Every ${ruleInterval(rule, units)}, ${sourceText(rule.interval_source)}`;
+}
+
+/** The source behind an interval: "manufacturer", "recommendation", "your own". */
+export function sourceText(source: IntervalSource): string {
+	return source === 'partcycle' ? 'recommendation' : sourceLabels[source].toLowerCase();
 }
 
 export interface Choice {
@@ -89,12 +90,17 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 						? active && typeof option?.credit === 'string'
 							? `Based on ${option.credit}`
 							: ''
-						: [option?.maker, formOf(option)].filter(Boolean).join(', ');
+						: optionNote(option);
 		// The rule keeps the values it was given.
 		const intervals = active ? rule : (option ?? {});
 		choices.push({ source, label, note, value: ruleInterval(intervals, units) });
 	}
 	return choices;
+}
+
+/** Whose interval it is and for what: "Silca, drip wax"; empty for ours. */
+export function optionNote(option: IntervalOption | undefined): string {
+	return [option?.maker, formOf(option)].filter(Boolean).join(', ');
 }
 
 /** "drip wax" where an interval is only for that form of the product. */
