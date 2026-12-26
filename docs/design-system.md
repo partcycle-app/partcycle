@@ -173,6 +173,8 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   next" without a click.
 - **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
   and unmount happen in the pane, so the table stays visible; no dialogs.
+- **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps
+  its address. Its row is marked `selected`; `Esc` and the close button lead back.
 - **Hover** shows row actions (log service, swap, more). The same actions are in
   the row menu and the pane, so they never depend on hover.
 - **Keys**: arrows move the selection, `L` logs service, `S` swaps, `/` searches,

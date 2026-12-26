@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { CaretRightIcon, PlugsIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
@@ -30,7 +31,9 @@
 {:else}
 	<a
 		href={resolve('/(app)/more/intervals')}
-		class="flex items-center gap-3.5 px-4 py-2 -outline-offset-2 hover:bg-raised"
+		aria-current={page.url.pathname === resolve('/(app)/more/intervals') ? 'page' : undefined}
+		data-sveltekit-noscroll={page.url.pathname.startsWith(resolve('/(app)/more')) ? '' : undefined}
+		class="flex items-center gap-3.5 px-4 py-2 -outline-offset-2 hover:bg-raised aria-[current=page]:bg-selected"
 	>
 		<PlugsIcon size={24} aria-hidden="true" class="flex-none" />
 		<span class="min-w-0 flex-1">

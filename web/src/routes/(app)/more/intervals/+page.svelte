@@ -1,10 +1,12 @@
 <!--
   Intervals.icu, the source that brings rides on its own: connect, match the
-  bikes, then its state with "Sync now" and the way out.
+  bikes, then its state with "Sync now" and the way out. A page of its own, or
+  the pane beside the settings on wide screens.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { refreshAll } from '$app/navigation';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		ArrowsClockwiseIcon,
@@ -13,12 +15,15 @@
 		CaretRightIcon,
 		InfoIcon,
 		PlugsConnectedIcon,
-		PlugsIcon
+		PlugsIcon,
+		XIcon
 	} from 'phosphor-svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
+	import SidePane from '#lib/components/app/side-pane.svelte';
 	import { ConnectForm, SetupForm } from '#lib/components/intervals/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatShortDate } from '#lib/format.js';
+	import { hasModifier, isTaken } from '#lib/keys.js';
 	import { isRevoked, statusLine } from '#lib/intervals.js';
 	import { connectionOf, disconnect, link, syncNow, watchSync } from '#lib/sync.svelte.js';
 	import type { PageProps } from './$types';
@@ -29,6 +34,20 @@
 	const connection = $derived(connectionOf(data.integration));
 	const revoked = $derived(connection !== null && isRevoked(connection));
 	let editing = $state(false);
+
+	// Wide screens show it in the pane beside the settings (see the layout).
+	const wide = new MediaQuery('min-width: 80rem');
+
+	function onkeydown(event: KeyboardEvent): void {
+		if (!wide.current || event.key !== 'Escape' || isTaken(event) || hasModifier(event)) {
+			return;
+		}
+		if (editing) {
+			editing = false;
+		} else {
+			void goto(resolve('/(app)/more'), { reset: false });
+		}
+	}
 
 	const names = $derived(new Map(data.bikes.map((bike) => [bike.id, bike.name])));
 
@@ -66,11 +85,33 @@
 	<title>Intervals.icu</title>
 </svelte:head>
 
-<main
-	class="mx-auto flex max-w-3xl flex-col gap-4.5 px-4 pt-7 pb-6 xl:mx-0 xl:px-7 xl:pt-5 xl:pb-10"
->
-	<PageHeader title="Intervals.icu" back={{ href: resolve('/(app)/more'), label: 'Settings' }} />
+<svelte:window {onkeydown} />
 
+{#if wide.current}
+	<SidePane aria-labelledby="intervals-title" class="gap-4.5 p-6 pt-5 desktop:text-small">
+		<header class="flex items-center justify-between gap-3">
+			<h2 id="intervals-title" class="text-title font-semibold">Intervals.icu</h2>
+			<Button
+				href={resolve('/(app)/more')}
+				variant="ghost"
+				size="icon"
+				aria-label="Close"
+				class="-mr-2 flex-none"
+				data-sveltekit-noscroll
+			>
+				<XIcon class="size-5" aria-hidden="true" />
+			</Button>
+		</header>
+		{@render content()}
+	</SidePane>
+{:else}
+	<main class="mx-auto flex max-w-3xl flex-col gap-4.5 px-4 pt-7 pb-6">
+		<PageHeader title="Intervals.icu" back={{ href: resolve('/(app)/more'), label: 'Settings' }} />
+		{@render content()}
+	</main>
+{/if}
+
+{#snippet content()}
 	{#if connection === null}
 		{#if methods.length === 0}
 			<p class="px-1 text-muted-foreground">
@@ -203,7 +244,7 @@
 	{/if}
 
 	{#if connection !== null && !editing}
-		<section aria-label="Disconnect" class="segments">
+		<section aria-label="Disconnect" class={['segments', wide.current && 'mt-auto']}>
 			<button
 				type="button"
 				onclick={disconnect}
@@ -218,4 +259,4 @@
 			</button>
 		</section>
 	{/if}
-</main>
+{/snippet}
