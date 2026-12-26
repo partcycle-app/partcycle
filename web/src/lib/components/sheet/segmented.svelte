@@ -1,6 +1,7 @@
 <!-- Two or three exclusive options side by side (Stock / Retired). -->
 <script lang="ts" generics="T extends string">
 	import type { Component } from 'svelte';
+	import { choice, choiceTrack } from '#lib/components/ui/choice.js';
 	import { cn } from '#lib/utils.js';
 
 	let {
@@ -18,7 +19,11 @@
 	} = $props();
 </script>
 
-<div role="radiogroup" aria-label={label} class="grid auto-cols-fr grid-flow-col gap-segment">
+<div
+	role="radiogroup"
+	aria-label={label}
+	class={cn('grid auto-cols-fr grid-flow-col', choiceTrack)}
+>
 	{#each options as option (option.value)}
 		{const selected = $derived(option.value === value)}
 		<button
@@ -26,10 +31,7 @@
 			role="radio"
 			aria-checked={selected}
 			onclick={() => (value = option.value)}
-			class={cn(
-				'inline-flex min-h-touch items-center justify-center gap-2 rounded-sm bg-raised px-3 font-medium first:rounded-l-full last:rounded-r-full desktop:min-h-dense desktop:text-small',
-				selected ? 'rounded-full bg-foreground font-semibold text-background' : 'hover:bg-selected'
-			)}
+			class={cn(choice(selected), 'gap-2 px-3')}
 		>
 			{#if option.icon}
 				<option.icon size={20} aria-hidden="true" />
