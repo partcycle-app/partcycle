@@ -1,19 +1,19 @@
 <!-- Where the rides of each bike at Intervals.icu go, and how far back to read. -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { CalendarBlankIcon, CheckIcon } from 'phosphor-svelte';
+	import { CheckIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import BikeMatch from '#lib/components/ride/bike-match.svelte';
 	import RadioRow from '#lib/components/sheet/radio-row.svelte';
+	import DayField from '#lib/components/day/day-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { toDayInput } from '#lib/day.js';
 	import { formatDistance, type UnitSystem } from '#lib/format.js';
 	import type { BikeType } from '#lib/bike-type.js';
 	import { mapping, type Choice } from '#lib/import.js';
 	import { gearChoices, gearMappings } from '#lib/intervals.js';
-	import { toLocalInput } from '#lib/service.js';
 
 	type Schemas = components['schemas'];
 
@@ -33,7 +33,6 @@
 		oncancel?: () => void;
 	} = $props();
 
-	const today = toLocalInput(new Date()).slice(0, 10);
 	const first = $derived(connection.status === 'setup');
 
 	// What the form starts with; from then on it is the user's.
@@ -52,7 +51,7 @@
 			: `bike:${start.withoutGear}`
 	);
 	let history = $state<string | null>(start.from === null ? 'all' : 'from');
-	let from = $state(start.from ?? today);
+	let from = $state(start.from ?? toDayInput(new Date()));
 
 	let saving = $state(false);
 	let error = $state<string | null>(null);
@@ -142,19 +141,7 @@
 			/>
 			<RadioRow name="history" value="from" bind:group={history} title="Only rides from a day on" />
 			{#if history === 'from'}
-				<div class="flex items-center gap-3.5 py-1 pr-1.5 pl-4">
-					<CalendarBlankIcon size={24} aria-hidden="true" class="flex-none" />
-					<label for="history-from" class="flex-1 font-medium">First day</label>
-					<Input
-						id="history-from"
-						type="date"
-						required
-						min="1970-01-01"
-						max={today}
-						bind:value={from}
-						class="h-touch w-auto px-3"
-					/>
-				</div>
+				<DayField label="First day" about="Rides from Intervals.icu" bind:value={from} />
 			{/if}
 		</div>
 	</fieldset>

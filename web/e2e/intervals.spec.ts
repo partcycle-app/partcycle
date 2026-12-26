@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { setDay } from './support/pick-day.ts';
 import { intervalsUrl } from './support/env.ts';
 import { expect, ok, test, type Api } from './support/fixtures.ts';
 import { bikeWithChain } from './support/seed.ts';
@@ -96,7 +97,7 @@ test('connects with an API key and only takes rides from a day on', async ({ pag
 	await page.getByRole('button', { name: 'Connect with key' }).click();
 
 	await page.getByRole('radio', { name: 'Only rides from a day on' }).check();
-	await page.getByLabel('First day').fill('2026-02-01');
+	await setDay(page, page.getByRole('button', { name: /^First day:/ }), '2026-02-01');
 	await page.getByRole('button', { name: 'Bring in rides' }).click();
 	await expect(page.getByRole('region', { name: 'Where rides go' })).toContainText('Feb 1');
 	await expect(connection(page)).toContainText('Synced just now', { timeout: 15_000 });

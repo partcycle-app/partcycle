@@ -9,12 +9,12 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import MomentField from '#lib/components/day/moment-field.svelte';
 	import Toaster from '#lib/components/app/toaster.svelte';
 	import Chips from '#lib/components/sheet/chips.svelte';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
 	import { StatusIcon } from '#lib/components/status/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { toLocalInput } from '#lib/service.js';
 	import {
@@ -76,6 +76,8 @@
 			: (presets.find((p) => p.key === preset)?.until ?? presets[0].until)
 	);
 	const untilValid = $derived(!Number.isNaN(until.getTime()) && validUntil(until, now));
+
+	const outOfReach = 'Pick a time between 15 minutes and 30 days from now.';
 
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
@@ -204,14 +206,17 @@
 					]}
 				/>
 				{#if preset === 'custom'}
-					<label for="until" class="sr-only">Remind me at</label>
-					<Input
-						id="until"
-						type="datetime-local"
-						min={toLocalInput(new Date(now.getTime() + minAhead))}
-						max={toLocalInput(new Date(now.getTime() + maxAhead))}
-						bind:value={custom}
-					/>
+					<div class="segments">
+						<MomentField
+							label="Remind me at"
+							about="Up to 30 days from now"
+							start={custom}
+							min={toLocalInput(new Date(now.getTime() + minAhead))}
+							max={toLocalInput(new Date(now.getTime() + maxAhead))}
+							problem={untilValid ? null : outOfReach}
+							bind:value={() => custom, (value: string | null) => (custom = value ?? custom)}
+						/>
+					</div>
 				{/if}
 			</div>
 
@@ -221,7 +226,7 @@
 						notification.content
 					)}
 				{:else}
-					Pick a time between 15 minutes and 30 days from now.
+					{outOfReach}
 				{/if}
 			</p>
 			{#if notification.snoozed_until !== null && notification.snoozed_until !== undefined}

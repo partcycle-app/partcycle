@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { pickDay } from './support/pick-day.ts';
 import { dayInput, hoursAgo, importRides } from './support/seed.ts';
 
 test('adds the usual parts to a bike from an import', async ({ page, user, isMobile }) => {
@@ -57,23 +58,38 @@ test('gives parts a day of their own', async ({ page, user, isMobile }) => {
 		await next.click();
 	}
 
-	await page.getByRole('button', { name: /^Chain, mounted: First ride/ }).click();
-	await page.getByLabel('Mounted on').fill(dayInput(hoursAgo(-48)));
+	const dialog = page.getByRole('dialog');
+	const mounted = async (part: string, on: string) => {
+		await page.getByRole('button', { name: new RegExp(`^${part}, mounted`) }).click();
+		await dialog.getByRole('radio', { name: 'Own day' }).click();
+		await pickDay(page, on);
+	};
+	const done = dialog.getByRole('button', { name: 'Done' });
+
+	await mounted('Chain', day);
+	await dialog.getByLabel('Ridden before').fill('lots');
+	await expect(dialog.getByText('Enter a distance in km, or leave it empty.')).toBeVisible();
+	await done.click();
 	await next.click();
-	await expect(page.getByText('That day is still to come.')).toBeVisible();
-	await page.getByLabel('Mounted on').fill(day);
-	await page.getByLabel('Ridden before').fill('100');
+	await expect(page.getByText('Check the marked part.')).toBeVisible();
+	await page.getByRole('button', { name: /^Chain, mounted/ }).click();
+	await dialog.getByLabel('Ridden before').fill('100');
+	await expect(dialog.getByText(/^100 km plus all rides since /)).toBeVisible();
+	// Enter is "Done" there and does not send the page.
+	await page.keyboard.press('Enter');
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByText(/parts added$/)).toHaveCount(0);
 
 	// A brake newer than the bike: bleeding it is counted from its own day.
-	await page.getByRole('button', { name: /^Front brake, mounted/ }).click();
-	await page.getByLabel('Mounted on').fill(day);
+	await mounted('Front brake', day);
+	await done.click();
 
 	// What is on the wheel came with it, unless it says otherwise.
-	await page.getByRole('button', { name: /^Rear wheel, mounted/ }).click();
-	await page.getByLabel('Mounted on').fill(day);
+	await mounted('Rear wheel', day);
+	await done.click();
 	await expect(page.getByRole('button', { name: /^Rear tire, mounted: First/ })).toHaveCount(0);
-	await page.getByRole('button', { name: /^Cassette, mounted/ }).click();
-	await page.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 90)));
+	await mounted('Cassette', dayInput(hoursAgo(24 * 90)));
+	await done.click();
 
 	if (isMobile) {
 		await next.click();
@@ -83,7 +99,8 @@ test('gives parts a day of their own', async ({ page, user, isMobile }) => {
 	await page.getByRole('checkbox', { name: /^Bleed every 1 year\s*Front brake/ }).check();
 	await page.getByRole('checkbox', { name: /^Bleed every 1 year\s*Rear brake/ }).check();
 	await page.getByRole('button', { name: /^Wax every 400 km, Chain, last service: Never/ }).click();
-	await page.getByLabel('Last service', { exact: true }).fill(dayInput(hoursAgo(24 * 14)));
+	await pickDay(page, dayInput(hoursAgo(24 * 14)));
+	await done.click();
 	await page.getByRole('button', { name: isMobile ? /^Add \d+ parts$/ : 'Add parts' }).click();
 	await expect(page.getByText(/^\d+ parts added$/)).toBeVisible();
 
@@ -104,4 +121,28 @@ test('gives parts a day of their own', async ({ page, user, isMobile }) => {
 	expect(km('Rear tire')).toBe(20);
 	// Older than the wheel, but on the bike all the time.
 	expect(km('Cassette')).toBe(50);
+});
+
+test('picks the day with the keyboard, never one to come', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'needs a keyboard');
+	const bike = ok(await user.api.POST('/v1/bikes', { body: { name: 'Old' } }));
+	await page.goto(`/bikes/${bike.id}/setup`);
+	const chain = page.getByRole('button', { name: /^Chain, mounted/ });
+	await chain.click();
+	const dialog = page.getByRole('dialog', { name: /^Chain/ });
+	await dialog.getByRole('radio', { name: 'Own day' }).click();
+	await dialog.locator('button[aria-current="date"]').focus();
+	await expect(dialog.getByRole('button', { name: 'Next month' })).toBeDisabled();
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowUp');
+	await page.keyboard.press('Enter');
+	const week = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+	await expect(chain).toContainText(week.format(hoursAgo(24 * 7)));
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await expect(chain).toBeFocused();
+	await chain.click();
+	await dialog.getByRole('button', { name: 'Reset' }).click();
+	await expect(dialog.getByRole('radio', { name: 'With the bike' })).toBeChecked();
+	await expect(chain).toContainText('Today');
 });

@@ -16,6 +16,7 @@
 	import Kbd from '#lib/components/ui/kbd.svelte';
 	import { drawnAs, type WheelSide } from '#lib/drawn.js';
 	import type { UnitSystem } from '#lib/format.js';
+	import type { UsualStart } from '#lib/setup.js';
 	import BuildCards from './build-cards.svelte';
 	import SetupTable from './setup-table.svelte';
 
@@ -40,8 +41,7 @@
 		back: { href: string; label: string };
 		/** The bike's name, empty while it has none. */
 		bike: string;
-		/** Since when parts without a day of their own count, e.g. "First ride". */
-		usual: string;
+		usual: UsualStart;
 		units: UnitSystem;
 		/** Label of the button. */
 		submit: string;

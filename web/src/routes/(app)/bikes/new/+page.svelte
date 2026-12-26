@@ -42,6 +42,12 @@
 	let nameError = $state<string | null>(null);
 	let riddenError = $state<string | null>(null);
 
+	const usual = {
+		label: 'Today',
+		note: 'Everything the bike has ridden counts.',
+		rides: 'everything the bike has ridden'
+	};
+
 	const wide = new MediaQuery('min-width: 80rem');
 
 	let saving = $state(false);
@@ -215,7 +221,7 @@
 		title="Add bike"
 		back={{ href: resolve('/(app)'), label: 'Garage' }}
 		bike={name.trim()}
-		usual="Today"
+		{usual}
 		{units}
 		submit="Add bike"
 		{saving}
@@ -259,7 +265,7 @@
 					Untick what your bike doesn’t have; parts on an unticked wheel go with it. Set the day for
 					parts that are older or newer than the others. You can name the exact models later.
 				</p>
-				<PartPicker bind:parts={setup.parts} usual="Today" {units} />
+				<PartPicker bind:parts={setup.parts} {usual} {units} />
 			{:else}
 				<p class="px-4 text-muted-foreground">
 					Tick what you want to be reminded of; the rest you can set up later. Intervals count from

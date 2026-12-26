@@ -10,6 +10,7 @@
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import DayField from '#lib/components/day/day-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { dayProblem, startOfDay, toDayInput } from '#lib/day.js';
 	import { formatShortDate, type UnitSystem } from '#lib/format.js';
@@ -259,17 +260,13 @@
 	<div class="flex flex-col gap-2">
 		<div class="segments">
 			{#if subject.mount !== null}
-				<label class={row}>
-					<span class="font-medium">Mounted on</span>
-					<input
-						type="date"
-						max={toDayInput(now)}
-						bind:value={day}
-						aria-invalid={wrong?.field === 'day' ? true : undefined}
-						aria-describedby={`${uid}-day ${uid}-hint`}
-						class="ml-auto self-stretch bg-transparent font-semibold outline-none"
-					/>
-				</label>
+				<DayField
+					label="Mounted on"
+					about={subject.name}
+					usual={before.day}
+					bind:value={day}
+					describedby={`${uid}-hint`}
+				/>
 			{/if}
 			<label class={[row, 'cursor-text']}>
 				<span class="font-medium">Ridden before</span>
@@ -320,17 +317,14 @@
 			<legend class="px-4 pb-2 text-small font-medium text-muted-foreground">Last service</legend>
 			<div class="segments">
 				{#each lastDays as entry, index (entry.kind)}
-					<label class={row}>
-						<span class="font-medium">{ruleAction(entry.kind)}</span>
-						<input
-							type="date"
-							max={toDayInput(now)}
-							bind:value={last[index]}
-							aria-invalid={wrong?.index === index ? true : undefined}
-							aria-describedby={`${uid}-last ${uid}-last-hint`}
-							class="ml-auto self-stretch bg-transparent font-semibold outline-none"
-						/>
-					</label>
+					<DayField
+						label={ruleAction(entry.kind)}
+						about={`Last service, ${subject.name}`}
+						none="Never"
+						usual={entry.before}
+						bind:value={() => last[index] ?? '', (value) => (last[index] = value)}
+						describedby={`${uid}-last-hint`}
+					/>
 				{/each}
 			</div>
 			{@render problem('last')}

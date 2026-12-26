@@ -1,3 +1,4 @@
+import { formatShortDate } from './format.js';
 import { toLocalInput } from './service.js';
 
 /** The value of a date input for the day of `date`, in the rider's time zone. */
@@ -17,4 +18,15 @@ export function dayProblem(value: string, now: Date): string | null {
 		return 'Enter the day with its full year.';
 	}
 	return day > now ? 'That day is still to come.' : null;
+}
+
+const clock = new Intl.DateTimeFormat('en-US', {
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23'
+});
+
+/** "Dec 20, 14:30", with the year if it is another one. */
+export function formatMoment(date: Date, now: Date): string {
+	return `${formatShortDate(date, now)}, ${clock.format(date)}`;
 }

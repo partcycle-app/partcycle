@@ -1,7 +1,7 @@
 import type { components } from './api/schema';
 import { dayProblem, startOfDay } from './day';
 import { groupBySlot, groupLabels, groupOrder, type GroupKey } from './bike';
-import { formatDistance, formatHours, type UnitSystem } from './format';
+import { formatDistance, formatHours, formatShortDate, type UnitSystem } from './format';
 import { taskTitle } from './garage';
 import { formatDays } from './part';
 
@@ -76,6 +76,34 @@ export function isAdded(part: SetupPart, parts: SetupPart[]): boolean {
 /** The day a part was mounted, its own or that of the part it came with; empty: the usual. */
 export function mountedDay(part: SetupPart, parts: SetupPart[]): string {
 	return withParents(part, parts).find((p) => p.mountedOn !== '')?.mountedOn ?? '';
+}
+
+/** Since when parts without a day of their own count, in words. */
+export interface UsualStart {
+	/** "Today", "First ride" */
+	label: string;
+	/** What counts for such a part. */
+	note: string;
+	/** What counts on top of a distance of its own, e.g. "all rides of the bike". */
+	rides: string;
+}
+
+/** What counts for a part, in one sentence. */
+export function startNote(
+	part: SetupPart,
+	parts: SetupPart[],
+	usual: UsualStart,
+	units: UnitSystem,
+	now: Date
+): string {
+	const day = mountedDay(part, parts);
+	const rides =
+		day === '' ? usual.rides : `all rides since ${formatShortDate(startOfDay(day), now)}`;
+	const before = parseDistance(part.riddenBefore, units);
+	if (part.riddenBefore.trim() !== '' && before !== null) {
+		return `${formatDistance(before, units)} plus ${rides}.`;
+	}
+	return day === '' ? usual.note : `${rides.replace('all', 'All')} count.`;
 }
 
 /** What is wrong with a part's own start. */

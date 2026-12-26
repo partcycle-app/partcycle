@@ -52,7 +52,19 @@
 	const wide = new MediaQuery('min-width: 80rem');
 	const ridden = $derived(bike.usage.distance);
 	let since = $state<string | null>('first_ride');
-	const usual = $derived(ridden > 0 && since !== 'now' ? 'First ride' : 'Today');
+	const usual = $derived(
+		ridden > 0 && since !== 'now'
+			? {
+					label: 'First ride',
+					note: 'All rides of the bike count.',
+					rides: 'all rides of the bike'
+				}
+			: {
+					label: 'Today',
+					note: 'Rides from today on count.',
+					rides: 'all rides from today on'
+				}
+	);
 
 	let saving = $state(false);
 	let error = $state<string | null>(null);

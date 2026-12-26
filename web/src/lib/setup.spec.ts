@@ -11,6 +11,7 @@ import {
 	parseDistance,
 	setupParts,
 	setupRules,
+	startNote,
 	startProblem,
 	type SetupPart,
 	type SetupRule
@@ -180,6 +181,24 @@ describe('when parts were mounted', () => {
 			},
 			{ path: 'pads_front', mounted_at: null, initial_distance: 0 }
 		]);
+	});
+
+	it('says what counts', () => {
+		const now = new Date(2026, 11, 25);
+		const usual = { label: 'First ride', note: 'All rides count.', rides: 'all rides of the bike' };
+		const note = (path: string, starts: Record<string, Partial<SetupPart>>) => {
+			const parts = withStarts(starts);
+			return startNote(find(parts, path), parts, usual, 'metric', now);
+		};
+		const wheel = { rear_wheel: { mountedOn: '2026-06-01' } };
+		expect(note('chain', {})).toBe('All rides count.');
+		expect(note('chain', { chain: { riddenBefore: '1200' } })).toBe(
+			'1,200 km plus all rides of the bike.'
+		);
+		expect(note('rear_wheel/tire', wheel)).toBe('All rides since Jun 1 count.');
+		expect(note('rear_wheel/tire', { ...wheel, 'rear_wheel/tire': { riddenBefore: '50' } })).toBe(
+			'50 km plus all rides since Jun 1.'
+		);
 	});
 
 	it('says what is wrong', () => {

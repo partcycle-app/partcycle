@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { setMoment } from './support/pick-day.ts';
 import { bikeWithChain, hoursAgo } from './support/seed.ts';
 
 /** `date` as a `datetime-local` input takes it. */
@@ -36,12 +37,15 @@ test('a service with a wrong date is corrected from the history of its part', as
 	await edit.click();
 	const sheet = page.getByRole('dialog', { name: 'Edit service of Chain A' });
 
-	await sheet.getByLabel('Date').fill(momentInput(hoursAgo(-48)));
+	// The last minute of today; the calendar has no day after it.
+	const today = momentInput(new Date()).slice(0, 10);
+	const date = sheet.getByRole('button', { name: /^Date:/ });
+	await setMoment(page, date, `${today}T23:59`);
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(sheet.getByRole('alert')).toContainText('still to come');
 
 	const right = momentInput(hoursAgo(24 * 40));
-	await sheet.getByLabel('Date').fill(right);
+	await setMoment(page, sheet.getByRole('button', { name: /^Date:/ }), right);
 	await sheet.getByLabel('Note').fill('');
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(sheet).toHaveCount(0);
@@ -71,7 +75,7 @@ test('a service on the bike itself is corrected from the log', async ({ page, us
 	}
 	const sheet = page.getByRole('dialog', { name: `Edit service of ${bike.name}` });
 	const right = momentInput(hoursAgo(50));
-	await sheet.getByLabel('Date').fill(right);
+	await setMoment(page, sheet.getByRole('button', { name: /^Date:/ }), right);
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(sheet).toHaveCount(0);
 	const saved = ok(
