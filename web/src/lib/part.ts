@@ -42,11 +42,17 @@ export function mountedSince(mount: Pick<Mount, 'mounted_at' | 'on_bike_since'>)
 	return new Date(mount.on_bike_since ?? mount.mounted_at);
 }
 
-/** What a part is and where: "Chain, KMC X12, on Grinder since Nov 2". */
-export function partNote(part: Component, bike: { name: string } | null, now: Date): string {
+/** What a part is and where: "Chain, KMC X12, on Grinder since Nov 2", or without the day. */
+export function partNote(
+	part: Component,
+	bike: { name: string } | null,
+	now: Date,
+	withDay = true
+): string {
 	const mount = part.mount ?? null;
 	const retired = part.retired_at ?? null;
-	const since = mount === null ? '' : ` since ${formatShortDate(mountedSince(mount), now)}`;
+	const since =
+		mount === null || !withDay ? '' : ` since ${formatShortDate(mountedSince(mount), now)}`;
 	return [
 		partLabel(part.type, mount?.slot ?? null),
 		[part.brand, part.model].filter(Boolean).join(' '),
@@ -171,6 +177,11 @@ export interface HistoryEntry {
 	/** "Dec 10" */
 	date: string;
 	text: string;
+	kind: 'service' | 'measurement' | 'mount';
+	/** The service, measurement or mount it stands for. */
+	recordId: string;
+	/** Empty without one. */
+	note: string;
 	/** The service it stands for; `null` for anything else. */
 	service: LoggedService | null;
 }
@@ -191,7 +202,15 @@ export function buildHistory(
 	const entries: Omit<HistoryEntry, 'date'>[] = [];
 	for (const entry of services) {
 		const service = loggedService(entry);
-		entries.push({ id: `service-${service.id}`, at: service.at, text: service.text, service });
+		entries.push({
+			id: `service-${service.id}`,
+			at: service.at,
+			text: service.text,
+			kind: 'service',
+			recordId: service.id,
+			note: service.note.trim(),
+			service
+		});
 	}
 	for (const m of measurements) {
 		if (m.service_id !== null && m.service_id !== undefined) {
@@ -201,6 +220,9 @@ export function buildHistory(
 			id: `measurement-${m.id}`,
 			at: new Date(m.measured_at),
 			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${formatMeasurement(m.kind, m.value)}`,
+			kind: 'measurement',
+			recordId: m.id,
+			note: m.notes?.trim() ?? '',
 			service: null
 		});
 	}
@@ -214,6 +236,9 @@ export function buildHistory(
 				id: `mount-${mount.id}`,
 				at: new Date(mount.mounted_at),
 				text: `Mounted on ${parent}`,
+				kind: 'mount',
+				recordId: mount.id,
+				note: '',
 				service: null
 			});
 		}
@@ -226,6 +251,9 @@ export function buildHistory(
 				id: `unmount-${mount.id}`,
 				at: new Date(mount.unmounted_at),
 				text: `Unmounted from ${parent}`,
+				kind: 'mount',
+				recordId: mount.id,
+				note: '',
 				service: null
 			});
 		}

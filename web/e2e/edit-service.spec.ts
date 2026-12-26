@@ -9,7 +9,8 @@ function momentInput(date: Date): string {
 
 test('a service with a wrong date is corrected from the history of its part', async ({
 	page,
-	user
+	user,
+	isMobile
 }) => {
 	const { chain } = await bikeWithChain(user.api);
 	const service = ok(
@@ -28,8 +29,11 @@ test('a service with a wrong date is corrected from the history of its part', as
 	await page.goto(`/parts/${chain.id}`);
 	const history = page.getByRole('region', { name: 'History' });
 	// The day it was mounted is corrected with the part.
-	await expect(history.getByRole('button')).toHaveCount(1);
-	await history.getByRole('button', { name: /Lubed/ }).click();
+	const edit = isMobile
+		? history.getByRole('button')
+		: history.getByRole('button', { name: /^Edit/ });
+	await expect(edit).toHaveCount(1);
+	await edit.click();
 	const sheet = page.getByRole('dialog', { name: 'Edit service of Chain A' });
 
 	await sheet.getByLabel('Date').fill(momentInput(hoursAgo(-48)));

@@ -184,6 +184,26 @@ export function findItem(
 	);
 }
 
+/** Entries of `type` whose name has every word of `query`, generic ones first. */
+export function suggestItems(
+	items: CatalogItem[],
+	type: ComponentType,
+	query: string
+): CatalogItem[] {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	return items
+		.filter((item) => {
+			const name = itemName(item).toLowerCase();
+			return item.type === type && words.every((word) => name.includes(word));
+		})
+		.sort(
+			(a, b) =>
+				Number(b.generic) - Number(a.generic) ||
+				// "9-speed" before "10-speed".
+				itemName(a).localeCompare(itemName(b), 'en', { numeric: true })
+		);
+}
+
 /** Entries that contain every word of `query`, only of types that can be added. */
 export function searchItems(items: CatalogItem[], query: string): CatalogItem[] {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);

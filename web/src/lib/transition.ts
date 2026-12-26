@@ -33,6 +33,16 @@ export async function withTransition(update: () => Promise<void>): Promise<void>
 	}).updateCallbackDone;
 }
 
+/** On wide screens the pages below the settings are a pane beside them: only that moves. */
+function movesPane({ from, to }: Navigation): boolean {
+	const settings = '/(app)/more';
+	return (
+		from?.route.id?.startsWith(settings) === true &&
+		to?.route.id?.startsWith(settings) === true &&
+		matchMedia('(min-width: 80rem)').matches
+	);
+}
+
 /** For `onNavigate`: the promise lets the new page in once the old one is captured. */
 export function pageTransition(navigation: Navigation): Promise<void> | undefined {
 	if (!supported() || navigation.from?.url.pathname === navigation.to?.url.pathname) {
@@ -40,7 +50,9 @@ export function pageTransition(navigation: Navigation): Promise<void> | undefine
 	}
 	return new Promise((resolve) => {
 		const root = document.documentElement;
-		root.dataset.transition = 'page';
+		if (!movesPane(navigation)) {
+			root.dataset.transition = 'page';
+		}
 		const transition = start(async () => {
 			resolve();
 			// A navigation that fails shows its own error page.

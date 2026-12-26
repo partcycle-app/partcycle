@@ -2,13 +2,18 @@ import { api, problemOf } from './api/client.js';
 import { allPages } from './api/pages.js';
 import type { components } from './api/schema';
 import { buildSubtree, type SubtreeRow } from './bike.js';
+import { drawnAs, type PartOnBike, type WheelSide } from './drawn.js';
 import type { UnitSystem } from './format.js';
+import { statusOf, worst, type Status } from './garage.js';
+import { partLife, type PartLife } from './part-life.js';
 import { buildHistory, type HistoryEntry } from './part.js';
 import { ownKinds, suggestedRules, type SuggestedRule } from './suggested-rules.js';
 
 type Bike = components['schemas']['Bike'];
 type Component = components['schemas']['Component'];
 type ComponentDetail = components['schemas']['ComponentDetail'];
+type Measurement = components['schemas']['Measurement'];
+type Service = components['schemas']['Service'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
 type ServiceKind = components['schemas']['ServiceKind'];
@@ -30,8 +35,13 @@ export interface PartView {
 	part: ComponentDetail;
 	children: SubtreeRow[];
 	/** The bike the part sits on, through wheels and the like. */
-	bike: { id: string; name: string } | null;
+	bike: { id: string; name: string; type: Bike['bike_type'] } | null;
+	/** Where the drawing shows it, if it does. */
+	drawn: PartOnBike[];
 	rules: ServiceRule[];
+	/** Newest first. */
+	services: Service[];
+	measurements: Measurement[];
 	/** Reminders it could have, but has not. */
 	suggested: SuggestedRule[];
 	/** Services without a reminder, for one with an interval of the user's own. */
@@ -131,24 +141,60 @@ export async function loadPartView(
 
 	// Walk up the mount tree to the bike (a tire hangs on a wheel on a bike).
 	let bike = null;
+	let side: WheelSide | null = null;
 	let current = part.data.mount?.parent_id;
 	for (let depth = 0; depth < 16 && current !== undefined; depth += 1) {
 		bike = bikeById.get(current) ?? null;
 		if (bike !== null) {
 			break;
 		}
-		current = partById.get(current)?.mount?.parent_id;
+		const parent = partById.get(current);
+		if (parent?.type === 'front_wheel' || parent?.type === 'rear_wheel') {
+			side = parent.type === 'front_wheel' ? 'front' : 'rear';
+		}
+		current = parent?.mount?.parent_id;
 	}
-
+	const place = drawnAs(part.data.type, part.data.mount?.slot ?? null, side);
 	const ownRules = rules.filter((rule) => rule.component_id === id);
 	return {
 		part: part.data,
 		children: buildSubtree(part.data.id, parts, rules, units, now, templates),
-		bike: bike === null ? null : { id: bike.id, name: bike.name },
+		bike: bike === null ? null : { id: bike.id, name: bike.name, type: bike.bike_type },
+		drawn:
+			place === null
+				? []
+				: [{ id, drawn: place, status: ownRules.map(statusOf).reduce<Status>(worst, 'ok') }],
 		// Nothing comes up on a retired part any more.
 		rules: (part.data.retired_at ?? null) === null ? ownRules : [],
 		suggested: suggestedRules(part.data, own, ownRules, units),
 		ownKinds: ownKinds(part.data, types, ownRules),
+		services,
+		measurements,
 		history: buildHistory(services, measurements, mounts, nameOf, now)
 	};
+}
+
+/** The part page: the part, and what it went through over the distance ridden. */
+export interface PartPage extends PartView {
+	life: PartLife;
+}
+
+export async function loadPartPage(
+	fetch: Fetch,
+	id: string,
+	units: UnitSystem,
+	now: Date
+): Promise<PartPage> {
+	const lists = loadPartLists(fetch);
+	const [view, usage, { bikes }] = await Promise.all([
+		loadPartView(fetch, id, units, lists, now),
+		api.GET('/v1/components/{id}/usage-history', { fetch, params: { path: { id } } }),
+		lists
+	]);
+	if (usage.data === undefined) {
+		const problem = problemOf(usage);
+		throw new PartLoadError(problem.status, problem.detail ?? problem.title);
+	}
+	const names = new Map(bikes.map((bike) => [bike.id, bike.name]));
+	return { ...view, life: partLife(usage.data, (bike) => names.get(bike) ?? 'a removed bike') };
 }

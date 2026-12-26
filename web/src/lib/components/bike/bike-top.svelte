@@ -3,6 +3,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import type { PartOnBike } from '#lib/drawn.js';
 	import BikeDrawing from './bike-drawing.svelte';
+	import FigureTiles from './figure-tiles.svelte';
 
 	let {
 		type,
@@ -28,16 +29,5 @@
 		<!-- Bikes without a type yet get the gravel outline. -->
 		<BikeDrawing drawing={type ?? 'gravel'} {parts} {lit} {onhover} {onselect} />
 	</div>
-	<dl
-		class="grid flex-1 grid-cols-2 gap-segment overflow-hidden rounded-xl *:flex *:min-w-0 *:flex-col *:gap-0.5 *:rounded-xs *:bg-card *:px-4 *:py-2.5"
-	>
-		{#each figures as figure (figure.label)}
-			<div>
-				<dt class="text-muted-foreground">{figure.label}</dt>
-				<dd class="truncate text-lead leading-snug font-semibold" title={figure.value}>
-					{figure.value}
-				</dd>
-			</div>
-		{/each}
-	</dl>
+	<FigureTiles {figures} />
 </div>

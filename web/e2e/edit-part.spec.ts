@@ -1,7 +1,12 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { partForm } from './support/part-form.ts';
 import { bikeWithChain, dayInput, hoursAgo, importRides } from './support/seed.ts';
 
-test('corrects the model, the day and what a part had ridden before', async ({ page, user }) => {
+test('corrects the model, the day and what a part had ridden before', async ({
+	page,
+	user,
+	isMobile
+}) => {
 	const { chain } = await bikeWithChain(user.api);
 	await importRides(user.api, [
 		{ name: 'Last week', start: hoursAgo(24 * 7), minutes: 60, kmh: 20 }
@@ -9,7 +14,7 @@ test('corrects the model, the day and what a part had ridden before', async ({ p
 	await page.goto(`/parts/${chain.id}`);
 	await page.getByRole('link', { name: 'Edit part' }).click();
 
-	const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+	const sheet = partForm(page, isMobile, 'Edit Chain A');
 	await sheet.getByLabel('Name').fill(' ');
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(sheet).toContainText('Give the part a name.');
@@ -18,7 +23,7 @@ test('corrects the model, the day and what a part had ridden before', async ({ p
 	await sheet.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 30)));
 	await sheet.getByLabel('Ridden before').fill('300');
 	await sheet.getByRole('button', { name: 'Save' }).click();
-	await expect(sheet).toHaveCount(0);
+	await expect(sheet.getByRole('button', { name: 'Save' })).toHaveCount(0);
 	await expect(page.getByText('Chain B saved')).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Chain B' })).toBeVisible();
 
@@ -29,7 +34,7 @@ test('corrects the model, the day and what a part had ridden before', async ({ p
 	expect(Math.round(saved.usage.distance / 1000)).toBe(320);
 });
 
-test('moves a swap, but not before the old part went on', async ({ page, user }) => {
+test('moves a swap, but not before the old part went on', async ({ page, user, isMobile }) => {
 	const { bike, chain } = await bikeWithChain(user.api);
 	const fresh = ok(
 		await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } })
@@ -50,7 +55,7 @@ test('moves a swap, but not before the old part went on', async ({ page, user })
 
 	await page.goto(`/parts/${fresh.id}`);
 	await page.getByRole('link', { name: 'Edit part' }).click();
-	const sheet = page.getByRole('dialog', { name: 'Edit Chain B' });
+	const sheet = partForm(page, isMobile, 'Edit Chain B');
 	await sheet.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 40)));
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(sheet).toContainText('The part it replaced was mounted after that day.');

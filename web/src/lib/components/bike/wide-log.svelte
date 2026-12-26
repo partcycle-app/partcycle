@@ -8,7 +8,6 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import type { BikeOverview } from '#lib/bike.js';
 	import FormError from '#lib/components/app/form-error.svelte';
@@ -16,14 +15,14 @@
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
-	import { hiddenEntries, hide, settle, unhide } from '#lib/hidden.svelte.js';
+	import { hiddenEntries } from '#lib/hidden.svelte.js';
 	import { hasModifier, isTaken } from '#lib/keys.js';
 	import { logFigures, logLine, searchLog, type LogFilter, type LogLine } from '#lib/log.js';
 	import type { AddForm, PaneForm, PartAction } from '#lib/part-action.js';
 	import { sharedPartLists } from '#lib/part-page.js';
 	import { getPartSearch } from '#lib/part-search.js';
+	import { removeEntry } from '#lib/remove-entry.js';
 	import type { Done } from '#lib/service.js';
-	import { showToast } from '#lib/toast.svelte.js';
 	import { withTransition } from '#lib/transition.js';
 	import BikeTop from './bike-top.svelte';
 	import LogTable from './log-table.svelte';
@@ -136,33 +135,10 @@
 		}
 	}
 
-	/** Deleting waits behind the Undo toast: the API cannot bring an entry back. */
 	async function remove(gone: LogLine): Promise<void> {
-		const id = gone.recordId;
 		const at = shown.findIndex((l) => l.id === gone.id);
 		const next = shown[at + 1] ?? shown[at - 1];
-		hide(hiddenEntries, id);
-		showToast(
-			gone.kind === 'service' ? 'Deleted service' : 'Deleted measurement',
-			{
-				label: 'Undo',
-				run: () => {
-					unhide(hiddenEntries, id);
-				}
-			},
-			() => {
-				const options = { params: { path: { id } }, keepalive: true };
-				return settle(
-					hiddenEntries,
-					id,
-					() =>
-						gone.kind === 'service'
-							? api.DELETE('/v1/services/{id}', options)
-							: api.DELETE('/v1/measurements/{id}', options),
-					'The entry could not be deleted. It is back in the log.'
-				);
-			}
-		);
+		removeEntry(gone.kind === 'service' ? 'service' : 'measurement', gone.recordId);
 		await select(next?.id ?? null);
 	}
 

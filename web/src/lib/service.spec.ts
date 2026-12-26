@@ -235,7 +235,8 @@ describe('waxesOf', () => {
 		verified: true,
 		specs: {},
 		interfaces: [],
-		service_intervals: []
+		service_intervals: [],
+		wear_limits: []
 	});
 	const catalog = [
 		item('silca', 'hot_wax', 'Silca', 'Secret Chain Blend'),

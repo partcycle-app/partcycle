@@ -1,7 +1,8 @@
 <!--
   A part: what is left on its rules and wear, actions, distance, mounted parts
   and history. The part page shows it below its title; the wide bike page
-  shows it with a title of its own as the detail panel (`panel`).
+  shows it with a title of its own as the detail panel (`panel`). Next to the wide
+  part page it is `brief`.
 -->
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
@@ -51,7 +52,8 @@
 		units,
 		now,
 		panel = false,
-		titled = panel,
+		brief = false,
+		titled = panel && !brief,
 		marked = null,
 		onselect,
 		onaction
@@ -61,6 +63,8 @@
 		now: Date;
 		/** Shown beside the bike drawing: denser, with its own title. */
 		panel?: boolean;
+		/** Only what comes up and what can be done, next to a page that shows the rest. */
+		brief?: boolean;
 		/** With a title of its own; without, it says that it is about the part as it is now. */
 		titled?: boolean;
 		/** Entry of the history to mark, by its id. */
@@ -237,7 +241,11 @@
 		</header>
 	{/if}
 
-	{#if panel && !titled}
+	{#if brief}
+		<h2 id="detail-title" class="text-lead font-semibold">
+			{serviceable ? 'Service' : 'Actions'}
+		</h2>
+	{:else if panel && !titled}
 		<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
 	{/if}
 
@@ -368,6 +376,12 @@
 		{/if}
 	{/if}
 
+	{#if !brief}
+		{@render rest()}
+	{/if}
+{/snippet}
+
+{#snippet rest()}
 	<section aria-labelledby={`${idPrefix}ridden`} class="pt-1.5">
 		<svelte:element this={panel ? 'h3' : 'h2'} id={`${idPrefix}ridden`} class={label}>
 			Ridden on this part

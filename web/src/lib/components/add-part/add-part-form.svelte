@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import ModelField from '#lib/components/sheet/model-field.svelte';
 	import PlaceFields from '#lib/components/sheet/place-fields.svelte';
 	import RadioRow from '#lib/components/sheet/radio-row.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -13,7 +14,6 @@
 	import { formatDistance, type UnitSystem } from '#lib/format.js';
 	import {
 		findItem,
-		itemName,
 		mountAt,
 		mountPlaces,
 		remindersFor,
@@ -71,7 +71,6 @@
 	let when = $state<string | null>(null);
 
 	const item = $derived(findItem(data.catalog, kind.type, model));
-	const suggestions = $derived(data.catalog.filter((entry) => entry.type === kind.type));
 	const fallback = $derived(model.trim() === '' ? kind.label : model.trim());
 	const reminders = $derived(remindersFor(kind, data.templates, data.types, units));
 	/** Templates of the reminders that were switched on. */
@@ -197,18 +196,7 @@
 	{#if spare === null}
 		<div>
 			<div class="segments">
-				<label class={row}>
-					<span class="min-w-0 flex-1">
-						<span class="block text-small text-muted-foreground">Brand and model</span>
-						<input
-							bind:value={model}
-							list={`${uid}-models`}
-							autocomplete="off"
-							placeholder="Optional"
-							class={input}
-						/>
-					</span>
-				</label>
+				<ModelField bind:value={model} catalog={data.catalog} type={kind.type} stacked />
 				<label class={row}>
 					<span class="min-w-0 flex-1">
 						<span class="block text-small text-muted-foreground">Name</span>
@@ -240,11 +228,6 @@
 			{#if riddenError !== null}
 				<div class="px-4 pt-2"><FormError id={`${uid}-ridden`} message={riddenError} /></div>
 			{/if}
-			<datalist id={`${uid}-models`}>
-				{#each suggestions as entry (entry.id)}
-					<option value={itemName(entry)}></option>
-				{/each}
-			</datalist>
 		</div>
 	{/if}
 

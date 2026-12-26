@@ -1,5 +1,5 @@
 <!--
-  Right side of the wide bike page: the selected part, or in its place the
+  Right side of the wide bike page and part page: the selected part, or in its place the
   form for logging a service, swapping, mounting or adding. Only the pane loads; the
   table and the drawing stay as they are.
 -->
@@ -37,14 +37,17 @@
 		mountPlaces,
 		type AddPartData
 	} from '#lib/mounting.js';
-	import { loadPartView, type PartLists, type PartView } from '#lib/part-page.js';
+	import { loadPartView, type PartLists, type PartPage, type PartView } from '#lib/part-page.js';
 	import type { LogLine } from '#lib/log.js';
+	import { partFacts } from '#lib/part-life.js';
 	import type { Done } from '#lib/service.js';
 	import LogEntryDetail from './log-entry-detail.svelte';
+	import PartFacts from './part-facts.svelte';
 
 	let {
 		selected,
 		entry = null,
+		own,
 		form,
 		lists,
 		units,
@@ -59,6 +62,8 @@
 		selected: string | null;
 		/** An entry of the log to show above its part; the bike's own have no part. */
 		entry?: LogLine | null;
+		/** The part of the page itself, already loaded; the pane leaves out what the page shows. */
+		own?: PartPage;
 		/** Shown instead of the part. */
 		form: PaneForm | AddForm | null;
 		/** The same for every part, so they load once; new after a change. */
@@ -80,7 +85,8 @@
 
 	let pane: HTMLElement | undefined = $state();
 
-	let view = $state.raw<PartView | null>(null);
+	let other = $state.raw<PartView | null>(null);
+	const view = $derived(own ?? other);
 	let filled = $state.raw<{ form: PaneForm; data: PartActionData } | null>(null);
 	let adding = $state.raw<{ form: AddForm; data: AddPartData } | null>(null);
 	/** Label of the kind to add, where the form does not come with one. */
@@ -109,11 +115,11 @@
 	}
 
 	$effect(() => {
-		if (form !== null || selected === null) {
+		if (form !== null || selected === null || own !== undefined) {
 			return;
 		}
-		return latest(loadPartView(fetch, selected, units, lists(), new Date()), (loaded) => {
-			view = loaded;
+		return latest(loadPartView(fetch, selected, units, lists(), new Date()), (part) => {
+			other = part;
 		});
 	});
 
@@ -191,15 +197,17 @@
 	{#if slow.current}
 		<LoadingBar class="absolute inset-x-0 top-0" />
 	{/if}
-	<Button
-		variant="ghost"
-		size="icon"
-		aria-label="Close"
-		class="absolute top-4 right-4"
-		onclick={form?.action === 'add' ? oncancel : onclose}
-	>
-		<XIcon class="size-5" aria-hidden="true" />
-	</Button>
+	{#if own === undefined}
+		<Button
+			variant="ghost"
+			size="icon"
+			aria-label="Close"
+			class="absolute top-4 right-4"
+			onclick={form?.action === 'add' ? oncancel : onclose}
+		>
+			<XIcon class="size-5" aria-hidden="true" />
+		</Button>
+	{/if}
 
 	<div class="flex flex-1 flex-col gap-4 p-6 pt-5">
 		{#if failed}
@@ -283,14 +291,17 @@
 				{units}
 				now={new Date()}
 				panel
-				titled={line === null}
+				brief={own !== undefined}
+				titled={line === null && own === undefined}
 				marked={line?.historyId ?? null}
 				{onselect}
 				onaction={(action: PartAction, kind: string | null, pushBack = false) => {
 					onaction({ id: part.id, action, kind, pushBack });
 				}}
 			/>
-			{#if line === null}
+			{#if own !== undefined}
+				<PartFacts facts={partFacts(own, units)} />
+			{:else if line === null}
 				<a
 					href={resolve('/(app)/parts/[id]', { id: part.id })}
 					class="flex min-h-touch items-center gap-1.5 self-start text-small font-medium hover:underline desktop:min-h-dense"
@@ -322,7 +333,9 @@
 		class="sticky bottom-0 hidden flex-wrap items-center gap-x-3 gap-y-1 bg-panel px-6 py-3 text-small text-muted-foreground desktop:flex"
 	>
 		{#if form === null}
-			<span class="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> Select</span>
+			{#if own === undefined}
+				<span class="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> Select</span>
+			{/if}
 			{#if view?.part.serviceable === true && (view.part.retired_at ?? null) === null}
 				<span class="flex items-center gap-1"><Kbd>L</Kbd> Log service</span>
 			{/if}

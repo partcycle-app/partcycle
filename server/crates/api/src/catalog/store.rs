@@ -2,7 +2,10 @@
 
 use std::collections::HashMap;
 
-use domain::part::{ComponentType, InterfaceKind};
+use domain::{
+    measurement::MeasurementKind,
+    part::{ComponentType, InterfaceKind},
+};
 use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -116,6 +119,9 @@ pub struct CatalogItem {
     /// place of the general manufacturer's guidance for a component of this
     /// model, or for one last serviced with this product.
     pub service_intervals: Vec<ServiceInterval>,
+    /// The maker's own wear limits. They take the place of the general limit
+    /// for a component of this model; empty where the maker gives none.
+    pub wear_limits: Vec<WearLimit>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, ToSchema)]
@@ -141,6 +147,16 @@ pub struct ServiceInterval {
     pub source_url: String,
 }
 
+/// When the maker says a model is worn out.
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct WearLimit {
+    pub kind: MeasurementKind,
+    /// In the kind's unit: percent for chain elongation, else millimetres.
+    #[schema(example = 0.8)]
+    pub threshold: f64,
+    pub source_url: String,
+}
+
 #[derive(sqlx::FromRow)]
 struct ItemRow {
     id: Uuid,
@@ -161,6 +177,13 @@ struct IntervalRow {
     interval: ServiceInterval,
 }
 
+#[derive(sqlx::FromRow)]
+struct WearLimitRow {
+    catalog_item_id: Uuid,
+    #[sqlx(flatten)]
+    limit: WearLimit,
+}
+
 const ITEM_COLUMNS: &str = "ci.id, ci.type, ci.subtype, ci.brand, ci.model, ci.mpn, ci.generic, \
                             ci.verified, ci.specs";
 
@@ -175,7 +198,15 @@ struct InterfaceRow {
     interface: Interface,
 }
 
-/// Adds interfaces and intervals to the rows, keeping their order.
+/// What belongs to an item but is stored in tables of its own.
+#[derive(Default)]
+struct Extras {
+    interfaces: Vec<Interface>,
+    service_intervals: Vec<ServiceInterval>,
+    wear_limits: Vec<WearLimit>,
+}
+
+/// Adds interfaces, intervals and wear limits to the rows, keeping their order.
 async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<CatalogItem>, ApiError> {
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
     let interfaces: Vec<InterfaceRow> = sqlx::query_as(
@@ -199,25 +230,32 @@ async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<Catal
     .fetch_all(&mut *db)
     .await?;
 
-    let mut by_item: HashMap<Uuid, (Vec<Interface>, Vec<ServiceInterval>)> = HashMap::new();
+    let limits: Vec<WearLimitRow> = sqlx::query_as(
+        "SELECT catalog_item_id, kind, threshold::float8 AS threshold, source_url
+         FROM catalog_item_wear_limit WHERE catalog_item_id = ANY($1)
+         ORDER BY kind",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *db)
+    .await?;
+
+    let mut by_item: HashMap<Uuid, Extras> = HashMap::new();
     for row in interfaces {
-        by_item
-            .entry(row.catalog_item_id)
-            .or_default()
-            .0
-            .push(row.interface);
+        let extras = by_item.entry(row.catalog_item_id).or_default();
+        extras.interfaces.push(row.interface);
     }
     for row in intervals {
-        by_item
-            .entry(row.catalog_item_id)
-            .or_default()
-            .1
-            .push(row.interval);
+        let extras = by_item.entry(row.catalog_item_id).or_default();
+        extras.service_intervals.push(row.interval);
+    }
+    for row in limits {
+        let extras = by_item.entry(row.catalog_item_id).or_default();
+        extras.wear_limits.push(row.limit);
     }
     Ok(rows
         .into_iter()
         .map(|r| {
-            let (interfaces, service_intervals) = by_item.remove(&r.id).unwrap_or_default();
+            let extras = by_item.remove(&r.id).unwrap_or_default();
             CatalogItem {
                 id: r.id,
                 r#type: r.r#type,
@@ -228,8 +266,9 @@ async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<Catal
                 generic: r.generic,
                 verified: r.verified,
                 specs: r.specs,
-                interfaces,
-                service_intervals,
+                interfaces: extras.interfaces,
+                service_intervals: extras.service_intervals,
+                wear_limits: extras.wear_limits,
             }
         })
         .collect())

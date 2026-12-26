@@ -14,11 +14,12 @@
 	import { dayProblem, startOfDay, toDayInput } from '#lib/day.js';
 	import { formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { ruleAction } from '#lib/garage.js';
-	import { findItem, itemName } from '#lib/mounting.js';
+	import { findItem } from '#lib/mounting.js';
 	import type { PartEdit } from '#lib/part-action.js';
 	import { mountedSince } from '#lib/part.js';
 	import type { Done } from '#lib/service.js';
 	import { parseDistance } from '#lib/setup.js';
+	import ModelField from './model-field.svelte';
 
 	let {
 		subject,
@@ -250,24 +251,9 @@
 					class={input}
 				/>
 			</label>
-			<label class={[row, 'cursor-text']}>
-				<span class="font-medium">Brand and model</span>
-				<input
-					autocomplete="off"
-					maxlength={200}
-					list={`${uid}-models`}
-					placeholder="Optional"
-					bind:value={model}
-					class={input}
-				/>
-			</label>
+			<ModelField bind:value={model} catalog={edit.catalog} type={subject.type} />
 		</div>
 		{@render problem('name')}
-		<datalist id={`${uid}-models`}>
-			{#each edit.catalog as entry (entry.id)}
-				<option value={itemName(entry)}></option>
-			{/each}
-		</datalist>
 	</div>
 
 	<div class="flex flex-col gap-2">
