@@ -329,6 +329,8 @@ async fn adopts_templates(db: PgPool) {
     assert_eq!(
         keys,
         [
+            "bottom_bracket_check",
+            "bottom_bracket_overhaul",
             "brake_bleed",
             "chain_wax",
             "fork_lower_leg_service",
@@ -481,6 +483,60 @@ async fn catalog_intervals_replace_template_intervals(db: PgPool) {
     let reply = other.get(&templates).await;
     assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(reply.code(), "unknown_component");
+}
+
+/// Checking fits every bottom bracket, greasing only one that opens.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn bottom_brackets_are_checked_or_overhauled(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let part = client
+        .create(
+            "/v1/components",
+            json!({"type": "bottom_bracket", "name": "GXP"}),
+        )
+        .await;
+    let templates = client
+        .get(&format!(
+            "/v1/service-rule-templates?component_id={}",
+            id(&part)
+        ))
+        .await
+        .body;
+    let offered: Vec<_> = templates["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| (&t["key"], &t["optional"], &t["interval_source"]))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            (
+                &json!("bottom_bracket_check"),
+                &json!(false),
+                &json!("partcycle")
+            ),
+            (
+                &json!("bottom_bracket_overhaul"),
+                &json!(true),
+                &json!("manufacturer")
+            ),
+        ]
+    );
+    for (template, kind, distance) in [
+        ("bottom_bracket_check", "check", 4_000_000),
+        ("bottom_bracket_overhaul", "overhaul", 5_000_000),
+    ] {
+        let rule = client
+            .create(
+                "/v1/service-rules",
+                json!({"component_id": id(&part), "template": template}),
+            )
+            .await;
+        assert_eq!(rule["kind"], kind);
+        assert_eq!(rule["interval_distance"], distance);
+        assert_eq!(rule["deferral"], "allowed");
+    }
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

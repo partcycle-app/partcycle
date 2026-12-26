@@ -131,6 +131,7 @@ describe('remindersFor', () => {
 			kind: 'lower_leg_service',
 			interval_source: 'manufacturer',
 			interval_moving_time: 180_000,
+			optional: false,
 			options: []
 		}
 	];

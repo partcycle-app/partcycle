@@ -4,7 +4,7 @@ import type { components } from './api/schema';
 import { slotSuffix, typeLabel } from './bike.js';
 import type { UnitSystem } from './format.js';
 import { taskTitle } from './garage.js';
-import { fits, templateInterval } from './setup.js';
+import { fits, notForAll, templateInterval } from './setup.js';
 
 type Bike = components['schemas']['Bike'];
 type CatalogItem = components['schemas']['CatalogItem'];
@@ -163,7 +163,9 @@ export function remindersFor(
 		.map((template) => ({
 			template: template.key,
 			action: taskTitle(template.kind, null),
-			interval: templateInterval(template, units)
+			interval: [templateInterval(template, units), template.optional ? notForAll : '']
+				.filter(Boolean)
+				.join(', ')
 		}));
 }
 

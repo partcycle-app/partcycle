@@ -24,6 +24,8 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	await form.getByLabel('Already ridden').fill('12');
 	await expect(form.getByRole('radio', { name: /Stock/ })).toBeChecked();
 	await expect(form.getByRole('radio', { name: /Grinder/ })).toBeVisible();
+	// Nothing is set up unless it is switched on.
+	await expect(form.getByRole('switch', { checked: true })).toHaveCount(0);
 	await form.getByRole('switch').first().click();
 	await form.getByRole('button', { name: 'Add to stock' }).click();
 	await expect(page.getByText('Chain C is in stock')).toBeVisible();
@@ -33,13 +35,8 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	);
 	expect(added).toMatchObject({ brand: 'KMC', model: 'X12', initial_distance: 12_000 });
 	expect(added?.catalog_item_id).toBeTruthy();
-	const templates = ok(
-		await user.api.GET('/v1/service-rule-templates', {
-			params: { query: { component_type: 'chain' } }
-		})
-	).items;
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
-	expect(rules.length).toBe(templates.length - 1);
+	expect(rules).toMatchObject([{ component_id: added?.id, kind: 'wax' }]);
 
 	if (isMobile) {
 		await main.getByRole('link', { name: /Chain C/ }).click();

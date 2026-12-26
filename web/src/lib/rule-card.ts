@@ -84,7 +84,7 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 				: active && (outdated || option === undefined)
 					? 'Earlier value'
 					: source === 'partcycle'
-						? typeof option?.credit === 'string'
+						? active && typeof option?.credit === 'string'
 							? `Based on ${option.credit}`
 							: 'Our recommendation'
 						: [option?.maker, formOf(option)].filter(Boolean).join(', ');
@@ -107,8 +107,14 @@ export function guidanceText(option: IntervalOption, units: UnitSystem): string 
 	return form === '' ? `${every}.` : `${every} for ${form}.`;
 }
 
-/** Whose work our recommendation is based on, and where to read it; `null` for our own estimates. */
+/**
+ * Whose work the rule's interval is based on, and where to read it; `null` for
+ * our own estimates, and while our recommendation is only on offer.
+ */
 export function creditOf(rule: ServiceRule): { name: string; url: string } | null {
+	if (rule.interval_source !== 'partcycle') {
+		return null;
+	}
 	const { credit, source_url: url } = optionOf(rule, 'partcycle') ?? {};
 	return typeof credit === 'string' && typeof url === 'string' ? { name: credit, url } : null;
 }

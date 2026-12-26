@@ -2355,7 +2355,8 @@ export interface components {
 			source_url?: string | null;
 			/**
 			 * @description Whose tests or advice our recommendation is based on, only with source
-			 *     `partcycle`. Clients name it next to the interval ("Based on ZFC").
+			 *     `partcycle`. Clients name it ("Based on ZFC") once the rule uses the
+			 *     interval, not while it is only on offer.
 			 * @example ZFC
 			 */
 			credit?: string | null;
@@ -3084,6 +3085,12 @@ export interface components {
 				key: string;
 				component_type: components['schemas']['ComponentType'];
 				kind: components['schemas']['ServiceKind'];
+				/**
+				 * @description Only fits some parts of the type, e.g. greasing a bottom bracket whose
+				 *     bearings can be opened. Clients that set up all of a part's
+				 *     suggestions in one step leave it out.
+				 */
+				optional: boolean;
 				/** @description Where the intervals below come from. */
 				interval_source: components['schemas']['IntervalSource'];
 				/**
@@ -3464,6 +3471,12 @@ export interface components {
 			key: string;
 			component_type: components['schemas']['ComponentType'];
 			kind: components['schemas']['ServiceKind'];
+			/**
+			 * @description Only fits some parts of the type, e.g. greasing a bottom bracket whose
+			 *     bearings can be opened. Clients that set up all of a part's
+			 *     suggestions in one step leave it out.
+			 */
+			optional: boolean;
 			/** @description Where the intervals below come from. */
 			interval_source: components['schemas']['IntervalSource'];
 			/**
@@ -3500,11 +3513,8 @@ export interface components {
 			omit?: string[];
 			/** @description Paths of optional parts to add (they are left out otherwise). */
 			include?: string[];
-			/**
-			 * @description Service rules to start, from templates. Absent: every template that
-			 *     fits an added part or the bike.
-			 */
-			rules?: components['schemas']['BuildRule'][] | null;
+			/** @description Service rules to start, from templates. Absent: none. */
+			rules?: components['schemas']['BuildRule'][];
 			/** @description Parts that are older or newer than the others. */
 			starts?: components['schemas']['PartStart'][];
 		};

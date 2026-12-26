@@ -21,6 +21,7 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PartRow from '#lib/components/bike/part-row.svelte';
 	import RuleCard from '#lib/components/bike/rule-card.svelte';
+	import SetUpButton from '#lib/components/bike/set-up-button.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import EditServiceSheet from '#lib/components/sheet/edit-service-sheet.svelte';
@@ -217,7 +218,7 @@
 		<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
 	{/if}
 
-	{#if rules.length + wear.length > 0}
+	{#if rules.length + wear.length + view.suggested.length > 0}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- sheet() resolve()s the path -->
 		<div class="segments">
 			{#each rules as { rule, action }, index (rule.id)}
@@ -245,6 +246,21 @@
 					</span>
 					<RemainingValue status={entry.status} value={entry.value} left={entry.left} />
 				</a>
+			{/each}
+			{#each view.suggested as { template, action, note } (template)}
+				<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
+					<span class="min-w-0 flex-1">
+						<span class="block font-medium">{action}</span>
+						<span class="block text-small text-muted-foreground">{note}</span>
+					</span>
+					<SetUpButton
+						id={part.id}
+						templates={[template]}
+						label={`Set up reminder: ${action}, ${part.name}`}
+						{units}
+						class="flex-none"
+					/>
+				</div>
 			{/each}
 		</div>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -323,7 +339,7 @@
 			</svelte:element>
 			<ul class="segments">
 				{#each view.children as child (child.id)}
-					<PartRow icon row={child} depth={child.depth} {onselect} />
+					<PartRow icon row={child} {units} depth={child.depth} {onselect} />
 				{/each}
 			</ul>
 		</section>

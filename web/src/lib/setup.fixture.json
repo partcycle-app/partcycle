@@ -982,6 +982,28 @@
 	],
 	"templates": [
 		{
+			"key": "bottom_bracket_check",
+			"component_type": "bottom_bracket",
+			"kind": "check",
+			"interval_distance": 4000000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://rotorbike.com/blog/how-long-does-a-bike-bottom-bracket-last-a-complete-guide-to-understanding-its-real-lifespan.html",
+			"based_on": null,
+			"optional": false
+		},
+		{
+			"key": "bottom_bracket_overhaul",
+			"component_type": "bottom_bracket",
+			"kind": "overhaul",
+			"interval_distance": 5000000,
+			"interval_moving_time": null,
+			"interval_days": null,
+			"source_url": "https://ceramicspeed.com/pages/bearing-cleaning-maintenance",
+			"based_on": null,
+			"optional": true
+		},
+		{
 			"key": "brake_bleed",
 			"component_type": "brake",
 			"kind": "brake_bleed",
@@ -989,7 +1011,8 @@
 			"interval_moving_time": null,
 			"interval_days": 365,
 			"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "chain_wax",
@@ -999,7 +1022,8 @@
 			"interval_moving_time": null,
 			"interval_days": null,
 			"source_url": "https://silca.gorgias.help/en-US/how-do-i-maintain-my-waxed-chain-265361",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "fork_lower_leg_service",
@@ -1009,7 +1033,8 @@
 			"interval_moving_time": 180000,
 			"interval_days": null,
 			"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "fork_damper_service",
@@ -1019,7 +1044,8 @@
 			"interval_moving_time": 450000,
 			"interval_days": null,
 			"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "freehub_service",
@@ -1029,7 +1055,8 @@
 			"interval_moving_time": null,
 			"interval_days": null,
 			"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "front_wheel_true",
@@ -1039,7 +1066,8 @@
 			"interval_moving_time": null,
 			"interval_days": null,
 			"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "front_wheel_hub_service",
@@ -1049,7 +1077,8 @@
 			"interval_moving_time": null,
 			"interval_days": null,
 			"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "pads_check",
@@ -1059,7 +1088,8 @@
 			"interval_moving_time": null,
 			"interval_days": null,
 			"source_url": "https://support.sram.com/hc/en-us/articles/5927458875931-When-should-my-SRAM-brake-pads-be-replaced-",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "rear_shock_air_can_service",
@@ -1069,7 +1099,8 @@
 			"interval_moving_time": 180000,
 			"interval_days": null,
 			"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "rear_shock_damper_service",
@@ -1079,7 +1110,8 @@
 			"interval_moving_time": 450000,
 			"interval_days": null,
 			"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "rear_wheel_true",
@@ -1089,7 +1121,8 @@
 			"interval_moving_time": null,
 			"interval_days": null,
 			"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "rear_wheel_hub_service",
@@ -1099,7 +1132,8 @@
 			"interval_moving_time": null,
 			"interval_days": null,
 			"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		},
 		{
 			"key": "tire_sealant",
@@ -1109,7 +1143,8 @@
 			"interval_moving_time": null,
 			"interval_days": 90,
 			"source_url": "https://stans-etkmsbgxoap.gorgias.help/en-US/how-long-will-the-sealant-last-in-my-tire-440960",
-			"based_on": null
+			"based_on": null,
+			"optional": false
 		}
 	]
 }

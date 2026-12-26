@@ -5,15 +5,19 @@
 	import type { PartRow } from '#lib/bike.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
+	import type { UnitSystem } from '#lib/format.js';
 	import { cn, onPlainClick } from '#lib/utils.js';
+	import SetUpButton from './set-up-button.svelte';
 
 	let {
 		row,
+		units,
 		icon = false,
 		depth = 0,
 		onselect
 	}: {
 		row: PartRow;
+		units: UnitSystem;
 		/** With its icon, where no group header above has one. */
 		icon?: boolean;
 		/** Mounted on the part above it: one step further in. */
@@ -50,7 +54,18 @@
 			<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">{row.name}</span>
 			<span class="block text-small text-muted-foreground">{row.note}</span>
 		</span>
-		<RemainingValue status={row.status} value={row.value} left={row.left} />
-		<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+		{#if row.suggested.length === 0}
+			<RemainingValue status={row.status} value={row.value} left={row.left} />
+			<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+		{/if}
 	</a>
+	{#if row.suggested.length > 0}
+		<SetUpButton
+			id={row.id}
+			templates={row.suggested}
+			label={`Set up reminders for ${row.name}`}
+			{units}
+			class="mr-1 flex-none"
+		/>
+	{/if}
 </li>

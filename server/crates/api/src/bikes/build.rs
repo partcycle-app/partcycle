@@ -1,5 +1,5 @@
 //! The parts of a catalog build ([`crate::catalog::builds`]) mounted in their
-//! slots, with the suggested service rules: for a new bike, in the
+//! slots, with the service rules the user picked: for a new bike, in the
 //! transaction that creates it, or for one that has no parts yet.
 
 use std::collections::{HashMap, HashSet};
@@ -20,10 +20,7 @@ use crate::{
     components::{mounts, usage::Usage},
     error::ApiError,
     fields,
-    maintenance::{
-        rules::{store::create_from_template, templates},
-        services,
-    },
+    maintenance::{rules::store::create_from_template, services},
 };
 
 /// What to take from a build.
@@ -37,10 +34,9 @@ pub struct Selection {
     /// Paths of optional parts to add (they are left out otherwise).
     #[serde(default)]
     pub include: Vec<String>,
-    /// Service rules to start, from templates. Absent: every template that
-    /// fits an added part or the bike.
+    /// Service rules to start, from templates. Absent: none.
     #[serde(default)]
-    pub rules: Option<Vec<BuildRule>>,
+    pub rules: Vec<BuildRule>,
     /// Parts that are older or newer than the others.
     #[serde(default)]
     pub starts: Vec<PartStart>,
@@ -365,27 +361,15 @@ async fn mount_all(
     }
 
     let rules_at = |target: Uuid| bike_rules_at.filter(|_| target == bike_id);
-    if let Some(rules) = build.rules {
-        for rule in rules {
-            let target = match &rule.part {
-                None => bike_id,
-                Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
-            };
-            let id =
-                create_from_template(&mut *db, user_id, target, rule.template, rules_at(target))
-                    .await?;
-            if let Some(at) = rule.last_service_at {
-                services::store::insert_for_rule(&mut *db, id, at.0).await?;
-            }
-        }
-    } else {
-        // The bike itself may have rules already.
-        let targets =
-            std::iter::once(bike_id).chain(parts.iter().filter_map(|p| ids.get(&p.path).copied()));
-        for target in targets {
-            for template in templates::new_keys_for(&mut *db, user_id, target).await? {
-                create_from_template(&mut *db, user_id, target, template, rules_at(target)).await?;
-            }
+    for rule in build.rules {
+        let target = match &rule.part {
+            None => bike_id,
+            Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
+        };
+        let id = create_from_template(&mut *db, user_id, target, rule.template, rules_at(target))
+            .await?;
+        if let Some(at) = rule.last_service_at {
+            services::store::insert_for_rule(&mut *db, id, at.0).await?;
         }
     }
     Ok(())

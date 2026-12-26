@@ -24,6 +24,7 @@
 	import type { PartAction } from '#lib/part-action.js';
 	import { nextSort, type Sort, type SortKey } from '#lib/table.js';
 	import { cn, onPlainClick } from '#lib/utils.js';
+	import SetUpButton from './set-up-button.svelte';
 
 	let {
 		groups,
@@ -135,13 +136,26 @@
 							left={row.left}
 							class="flex-row-reverse items-center justify-end gap-3 *:font-medium"
 						/>
+					{:else if row.suggested.length > 0}
+						<!-- Above the link that covers the row. -->
+						<SetUpButton
+							id={row.id}
+							templates={row.suggested}
+							label={`Set up reminders for ${row.name}`}
+							{units}
+							class="relative z-1 -ml-2.5 px-2.5 desktop:h-8 desktop:min-h-0"
+						/>
 					{/if}
 				{:else if key === 'bike'}
 					{row.bike ?? 'In stock'}
 				{:else if key === 'type'}
 					{row.label}
 				{:else if key === 'next'}
-					{row.next}
+					{#if row.suggested.length > 0}
+						<span class="text-muted-foreground">No reminder</span>
+					{:else}
+						{row.next}
+					{/if}
 				{:else if key === 'ridden'}
 					{formatDistance(row.distance, units)}
 				{:else if key === 'last' && row.lastService !== null}

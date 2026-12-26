@@ -6,6 +6,7 @@ import { placesOf } from './garage';
 type Bike = components['schemas']['Bike'];
 type Component = components['schemas']['Component'];
 type ComponentType = components['schemas']['ComponentType'];
+type RuleTemplate = components['schemas']['RuleTemplate'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 /** Where a part is, as the parts page splits them. */
@@ -41,9 +42,10 @@ export function buildStock(
 	parts: Component[],
 	rules: ServiceRule[],
 	units: UnitSystem,
-	now: Date
+	now: Date,
+	templates: RuleTemplate[] = []
 ): Record<Place, StockGroup[]> {
-	const { row } = rowBuilder(rules, units, now);
+	const { row } = rowBuilder(rules, units, now, templates);
 	const placeOf = placesOf(bikes, parts);
 	const nameById = new Map(parts.map((part) => [part.id, part.name]));
 

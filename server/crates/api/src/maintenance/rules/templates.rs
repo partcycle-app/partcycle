@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::options::{self, IntervalOption};
-use crate::{components::store::part_kind, error::ApiError};
+use crate::error::ApiError;
 
 /// A suggested rule for a component type. Its intervals are those a new rule
 /// starts with, one of `options`.
@@ -22,6 +22,10 @@ pub struct RuleTemplate {
     pub key: String,
     pub component_type: ComponentType,
     pub kind: ServiceKind,
+    /// Only fits some parts of the type, e.g. greasing a bottom bracket whose
+    /// bearings can be opened. Clients that set up all of a part's
+    /// suggestions in one step leave it out.
+    pub optional: bool,
     /// Where the intervals below come from.
     pub interval_source: IntervalSource,
     /// Metres.
@@ -43,6 +47,7 @@ struct TemplateRow {
     key: String,
     component_type: ComponentType,
     kind: ServiceKind,
+    optional: bool,
 }
 
 impl TemplateRow {
@@ -53,6 +58,7 @@ impl TemplateRow {
             key: self.key,
             component_type: self.component_type,
             kind: self.kind,
+            optional: self.optional,
             interval_source: default.source,
             interval_distance: default.interval_distance,
             interval_moving_time: default.interval_moving_time,
@@ -77,7 +83,7 @@ pub async fn load(
     }
 
     let templates: Vec<TemplateRow> = sqlx::query_as(
-        "SELECT key, component_type, kind
+        "SELECT key, component_type, kind, optional
          FROM service_rule_template
          WHERE $1::text IS NULL OR component_type = $1
          ORDER BY component_type, position, key",
@@ -115,7 +121,7 @@ pub async fn for_component(
     component_id: Uuid,
 ) -> sqlx::Result<Vec<RuleTemplate>> {
     let templates: Vec<TemplateRow> = sqlx::query_as(
-        "SELECT t.key, t.component_type, t.kind
+        "SELECT t.key, t.component_type, t.kind, t.optional
          FROM component c
          JOIN service_rule_template t ON t.component_type = c.type
          WHERE c.id = $1
@@ -162,28 +168,4 @@ pub(crate) async fn find(
         .into_iter()
         .find(|t| t.key == key)
         .ok_or(ApiError::invalid("template_mismatch"))
-}
-
-/// Keys of the templates that fit a bike or part and that it has no rule of
-/// that kind for yet: its type, and a kind its subtype takes (none for a
-/// rigid fork).
-pub(crate) async fn new_keys_for(
-    db: &mut PgConnection,
-    user_id: Uuid,
-    component_id: Uuid,
-) -> Result<Vec<String>, ApiError> {
-    let Some(part) = part_kind(db, user_id, component_id).await? else {
-        return Ok(Vec::new());
-    };
-    let existing: Vec<ServiceKind> =
-        sqlx::query_scalar("SELECT kind FROM service_rule WHERE component_id = $1")
-            .bind(component_id)
-            .fetch_all(&mut *db)
-            .await?;
-    Ok(for_component(db, component_id)
-        .await?
-        .into_iter()
-        .filter(|t| t.kind.check_allowed(&part).is_ok() && !existing.contains(&t.kind))
-        .map(|t| t.key)
-        .collect())
 }

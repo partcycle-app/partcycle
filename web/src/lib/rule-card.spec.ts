@@ -81,10 +81,21 @@ describe('ruleChoices', () => {
 
 	it('names whose work our recommendation is based on', () => {
 		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
-		const credited = rule({ options: [silca, zfc] });
+		const credited = rule({
+			interval_source: 'partcycle',
+			interval_distance: ours.interval_distance,
+			options: [silca, zfc]
+		});
 		expect(texts(credited)[1]).toEqual(['partcycle', 'Based on ZFC', '350 km']);
 		expect(creditOf(credited)).toEqual({ name: 'ZFC', url: 'https://example.com/tests' });
-		expect(creditOf(rule({}))).toBeNull();
+		expect(creditOf(rule({ interval_source: 'partcycle' }))).toBeNull();
+	});
+
+	it('does not name it while our recommendation is only on offer', () => {
+		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
+		const offered = rule({ options: [silca, zfc] });
+		expect(texts(offered)[1]).toEqual(['partcycle', 'Our recommendation', '350 km']);
+		expect(creditOf(offered)).toBeNull();
 	});
 
 	it('says that a maker gives nothing only next to ours', () => {
