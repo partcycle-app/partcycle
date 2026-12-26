@@ -1,5 +1,13 @@
 import { api, problemOf } from './api/client.js';
 import { allPages } from './api/pages.js';
+import {
+	active,
+	loadBikes,
+	loadComponentTypes,
+	loadLubricants,
+	loadParts,
+	loadRules
+} from './data.js';
 import type { components } from './api/schema';
 import { buildSubtree, partLabel, typeLabel } from './bike.js';
 import { findKind, mountPlaces, placeKey } from './mounting.js';
@@ -8,7 +16,6 @@ import { formatDistance, type UnitSystem } from './format.js';
 import { ruleAction, ruleDetail, statusOf } from './garage.js';
 import { PartLoadError } from './part-page.js';
 import { stockFor } from './service.js';
-import { loadLubricants } from './products.js';
 
 type ComponentType = components['schemas']['ComponentType'];
 
@@ -112,15 +119,11 @@ export async function loadPartAction(
 	const path = { id };
 	const [component, rules, bikes, parts, types] = await Promise.all([
 		isBike ? null : api.GET('/v1/components/{id}', { fetch, params: { path } }),
-		allPages(() => api.GET('/v1/service-rules', { fetch })),
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
-		),
-		allPages((cursor) =>
-			api.GET('/v1/components', { fetch, params: { query: { limit: 200, cursor } } })
-		),
+		loadRules(fetch),
+		loadBikes(fetch).then(active),
+		loadParts(fetch).then(active),
 		// Which service kinds fit which part, and what is measured on it.
-		allPages(() => api.GET('/v1/component-types', { fetch }))
+		loadComponentTypes(fetch)
 	]);
 	const typeOf = (key: ComponentType, subtype: string | null = null) => {
 		const type = types.find((t) => t.key === key);

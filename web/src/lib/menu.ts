@@ -1,5 +1,4 @@
-import { api, problemOf } from './api/client.js';
-import { allPages } from './api/pages.js';
+import { active, countConflicts, loadBikes, loadParts, loadRules } from './data.js';
 import type { UnitSystem } from './format.js';
 import { buildGarage, type BikeSummary } from './garage.js';
 
@@ -42,22 +41,12 @@ export interface MenuData {
 	toResolve: number;
 }
 
-/** How many rides to resolve there are. Phones show it on Rides. */
-export async function loadToResolve(): Promise<number> {
-	const result = await api.GET('/v1/activity-conflicts/count');
-	if (result.data === undefined) {
-		const problem = problemOf(result);
-		throw new Error(problem.detail ?? problem.title);
-	}
-	return result.data.count;
-}
-
 export async function loadMenu(units: UnitSystem): Promise<MenuData> {
 	const [bikes, parts, rules, toResolve] = await Promise.all([
-		allPages((cursor) => api.GET('/v1/bikes', { params: { query: { limit: 200, cursor } } })),
-		allPages((cursor) => api.GET('/v1/components', { params: { query: { limit: 200, cursor } } })),
-		allPages(() => api.GET('/v1/service-rules')),
-		loadToResolve()
+		loadBikes(fetch).then(active),
+		loadParts(fetch).then(active),
+		loadRules(fetch),
+		countConflicts(fetch)
 	]);
 	return { bikes: buildGarage(bikes, parts, rules, units, new Date()).bikes, toResolve };
 }

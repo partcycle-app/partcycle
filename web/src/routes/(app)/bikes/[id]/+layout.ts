@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { api, problemOf } from '#lib/api/client.js';
-import { allPages } from '#lib/api/pages.js';
+import { loadComponentTypes, loadRuleTemplates, loadRules } from '#lib/data.js';
 import { buildOverview } from '#lib/bike.js';
 import type { LayoutLoad } from './$types';
 
@@ -10,11 +10,11 @@ export const load: LayoutLoad = async ({ fetch, params, parent }) => {
 		parent(),
 		api.GET('/v1/bikes/{id}', { fetch, params: { path: { id: params.id } } }),
 		// All of the user's rules: a handful per part, and one request instead of one per part.
-		allPages(() => api.GET('/v1/service-rules', { fetch })),
+		loadRules(fetch),
 		// The slots of a bike and its wheels, to offer the ones without a part.
-		allPages(() => api.GET('/v1/component-types', { fetch })),
+		loadComponentTypes(fetch),
 		// To offer a rule for the parts without one.
-		allPages(() => api.GET('/v1/service-rule-templates', { fetch }))
+		loadRuleTemplates(fetch)
 	]);
 	if (result.data !== undefined) {
 		const bike = result.data;

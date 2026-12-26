@@ -1,5 +1,12 @@
 import { api, problemOf } from './api/client.js';
-import { allPages } from './api/pages.js';
+import {
+	active,
+	loadBikes,
+	loadCatalog,
+	loadComponentTypes,
+	loadParts,
+	loadRuleTemplates
+} from './data.js';
 import type { components } from './api/schema';
 import { slotSuffix, typeLabel } from './bike.js';
 import type { UnitSystem } from './format.js';
@@ -218,17 +225,11 @@ export type AddPartData = Awaited<ReturnType<typeof loadAddPart>>;
 /** What the form for a new part needs, whatever its kind. */
 export async function loadAddPart(fetch: typeof globalThis.fetch) {
 	const [bikes, parts, types, templates, catalog] = await Promise.all([
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
-		),
-		allPages((cursor) =>
-			api.GET('/v1/components', { fetch, params: { query: { limit: 200, cursor } } })
-		),
-		allPages(() => api.GET('/v1/component-types', { fetch })),
-		allPages(() => api.GET('/v1/service-rule-templates', { fetch })),
-		allPages((cursor) =>
-			api.GET('/v1/catalog/items', { fetch, params: { query: { limit: 200, cursor } } })
-		)
+		loadBikes(fetch).then(active),
+		loadParts(fetch).then(active),
+		loadComponentTypes(fetch),
+		loadRuleTemplates(fetch),
+		loadCatalog(fetch)
 	]);
 	return { bikes, parts, types, templates, catalog };
 }

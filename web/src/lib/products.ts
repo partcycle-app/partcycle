@@ -1,6 +1,5 @@
-import { api } from './api/client.js';
-import { allPages } from './api/pages.js';
 import type { components } from './api/schema';
+import { loadLubricants } from './data.js';
 
 type CatalogItem = components['schemas']['CatalogItem'];
 type Service = components['schemas']['Service'];
@@ -16,16 +15,6 @@ export function productName({
 }: Pick<CatalogItem, 'brand' | 'model' | 'generic'>): string {
 	// Molten Speed Wax is brand and product in one.
 	return generic || brand === model ? model : `${brand} ${model}`;
-}
-
-/** The lubricants of the catalog, waxes included. */
-export function loadLubricants(fetch: typeof globalThis.fetch): Promise<CatalogItem[]> {
-	return allPages((cursor) =>
-		api.GET('/v1/catalog/items', {
-			fetch,
-			params: { query: { type: 'lubricant', limit: 200, cursor } }
-		})
-	);
 }
 
 export async function loadProductNames(fetch: typeof globalThis.fetch): Promise<ProductNames> {

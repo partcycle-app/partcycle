@@ -1,5 +1,6 @@
 import { api, problemOf } from './api/client.js';
 import { allPages } from './api/pages.js';
+import { loadBikes, loadComponentTypes, loadParts, loadRuleTemplates, loadRules } from './data.js';
 import type { components } from './api/schema';
 import { buildSubtree, type SubtreeRow } from './bike.js';
 import { drawnAs, type PartOnBike, type WheelSide } from './drawn.js';
@@ -57,18 +58,14 @@ export interface PartView {
 export async function loadPartLists(fetch: Fetch): Promise<PartLists> {
 	const [rules, bikes, parts, templates, types, products] = await Promise.all([
 		// All rules: the part's own and those of the parts mounted on it.
-		allPages(() => api.GET('/v1/service-rules', { fetch })),
+		loadRules(fetch),
 		// Names for the mount history, which also has retired ones, and the bike the part sits on.
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
-		),
-		allPages((cursor) =>
-			api.GET('/v1/components', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
-		),
+		loadBikes(fetch),
+		loadParts(fetch),
 		// To say which of the parts mounted on it could have a rule.
-		allPages(() => api.GET('/v1/service-rule-templates', { fetch })),
+		loadRuleTemplates(fetch),
 		// Which services fit which part.
-		allPages(() => api.GET('/v1/component-types', { fetch })),
+		loadComponentTypes(fetch),
 		// To name the wax of a service.
 		loadProductNames(fetch)
 	]);

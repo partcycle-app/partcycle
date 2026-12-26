@@ -2,6 +2,7 @@ import type { components } from './api/schema';
 import type { BikeType } from './bike-type';
 import { apiUrl, offline } from './api/client';
 import { toProblem, type Problem } from './api/problem';
+import { forgetLists } from './data';
 
 type Bike = components['schemas']['Bike'];
 type BikeMapping = components['schemas']['BikeMapping'];
@@ -166,6 +167,8 @@ export function uploadForm(
 			}
 		};
 		xhr.onload = () => {
+			// Not a request of the API client, which does this itself.
+			forgetLists();
 			if (xhr.status >= 200 && xhr.status < 300) {
 				resolve({ data: xhr.response as unknown });
 			} else {
@@ -173,6 +176,7 @@ export function uploadForm(
 			}
 		};
 		xhr.onerror = () => {
+			forgetLists();
 			resolve({ problem: offline });
 		};
 		xhr.send(form);
