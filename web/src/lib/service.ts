@@ -10,10 +10,13 @@ type ServiceKind = components['schemas']['ServiceKind'];
 type ServiceRule = components['schemas']['ServiceRule'];
 type Wear = components['schemas']['Wear'];
 
+/** Takes a change back; resolves with the answer of the API. */
+export type Undo = () => Promise<{ error?: unknown; response: Response }>;
+
 /** What a sheet hands back after saving: the toast to show and its undo. */
 export interface Done {
 	message: string;
-	undo?: (() => Promise<unknown>) | undefined;
+	undo?: Undo | undefined;
 	/** The part itself was deleted; there is nothing to go back to. */
 	gone?: boolean;
 	/** The part that took the place of the old one. */

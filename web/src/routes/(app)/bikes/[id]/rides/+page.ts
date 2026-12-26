@@ -18,8 +18,10 @@ export const load: PageLoad = async ({ fetch, params }) => {
 				params: { query: { bike_id: params.id, from, limit: 200, cursor } }
 			})
 		),
-		// A ride can go to another bike.
-		allPages((cursor) => api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } }))
+		// A ride can go to another bike; this one may be retired.
+		allPages((cursor) =>
+			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
+		)
 	]);
 	if (result.data === undefined) {
 		const problem = problemOf(result);

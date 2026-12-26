@@ -1,9 +1,16 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
 import { api, problemOf } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
+import { isWide } from '#lib/wide.js';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch, url }) => {
+	const ride = url.searchParams.get('ride');
+	if (ride !== null && ride !== '' && !isWide()) {
+		// An address from a wide screen: without the pane, the ride has a page of its own.
+		redirect(307, resolve('/(app)/rides/[id]', { id: ride }));
+	}
 	const [rides, conflicts, bikes] = await Promise.all([
 		api.GET('/v1/activities', { fetch, params: { query: { limit: 50 } } }),
 		// Oldest first. Any beyond these move up as they get resolved.

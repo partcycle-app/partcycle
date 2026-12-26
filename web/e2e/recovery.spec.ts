@@ -1,0 +1,220 @@
+import type { Page } from '@playwright/test';
+import { expect, ok, test } from './support/fixtures.ts';
+import { gpxRide } from './support/gpx.ts';
+import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
+
+// What the app does when a request gets no answer in the middle of things.
+
+/** Drops `times` requests as a lost connection would. */
+async function lose(page: Page, url: string, method: string, times: number): Promise<void> {
+	let left = times;
+	await page.route(url, async (route) => {
+		if (route.request().method() !== method || left === 0) {
+			await route.fallback();
+			return;
+		}
+		left -= 1;
+		await route.abort('aborted');
+	});
+}
+
+const morning = { name: 'Morning loop', start: hoursAgo(9), minutes: 60, kmh: 24 };
+const lunch = { name: 'Lunch lap', start: hoursAgo(6), minutes: 30, kmh: 24 };
+
+test('logs a service once when the swap after it fails', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	ok(await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } }));
+	await lose(page, '**/v1/components/*/replace', 'POST', 1);
+	await page.goto(`/parts/${chain.id}/service`);
+	await page.getByRole('radio', { name: 'Lube' }).click();
+	await page.getByRole('checkbox', { name: /Swap to Chain B/ }).check();
+	await page.getByRole('button', { name: 'Log lube' }).click();
+	await expect(page.getByRole('alert')).toContainText('Logged lube, but the swap failed.');
+
+	await page.getByRole('button', { name: 'Swap to Chain B' }).click();
+	await expect(page.getByText('Logged lube, now on Chain B')).toBeVisible();
+	const services = ok(
+		await user.api.GET('/v1/components/{id}/services', { params: { path: { id: chain.id } } })
+	);
+	expect(services.items).toHaveLength(1);
+});
+
+test('says when Undo did not work, and tries again', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	await lose(page, '**/v1/services/*', 'DELETE', 1);
+	await page.goto(`/parts/${chain.id}/service`);
+	await page.getByRole('radio', { name: 'Lube' }).click();
+	await page.getByRole('button', { name: 'Log lube' }).click();
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.getByText('Could not undo.')).toBeVisible();
+	await page.getByRole('button', { name: 'Try again' }).click();
+
+	const path = { id: chain.id };
+	await expect
+		.poll(
+			async () =>
+				ok(await user.api.GET('/v1/components/{id}/services', { params: { path } })).items.length
+		)
+		.toBe(0);
+	await expect(page.getByText('Could not undo.')).toHaveCount(0);
+});
+
+test('deletes a ride for good when signing out right after', async ({ page, user }) => {
+	await bikeWithChain(user.api);
+	await importRides(user.api, [morning]);
+	await page.goto('/rides');
+	await page.getByRole('link', { name: /Morning loop/ }).click();
+	await page.getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByText('Deleted Morning loop')).toBeVisible();
+	const deleted = page.waitForResponse(
+		(response) =>
+			response.request().method() === 'DELETE' && response.url().includes('/v1/activities/')
+	);
+	await page.getByRole('link', { name: /^(More|Settings)$/ }).click();
+	await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+	expect((await deleted).status()).toBe(204);
+	await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('pushes back after "Measure" was chosen', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, kind: 'lube', interval_distance: 10_000, starts_at: builtAt }
+		})
+	);
+	await importRides(user.api, [morning]);
+	await page.goto(`/parts/${chain.id}/service`);
+	await page.getByRole('radio', { name: 'Measure' }).click();
+	await page.getByRole('radio', { name: 'Push back' }).click();
+	await page.getByRole('button', { name: /^Push back/ }).click();
+	await expect(page.getByText(/^Pushed back/)).toBeVisible();
+});
+
+test('shows the rides of the chosen bike, or none', async ({ page, user }) => {
+	const { bike } = await bikeWithChain(user.api);
+	const second = ok(await user.api.POST('/v1/bikes', { body: { name: 'Commuter' } }));
+	await importRides(user.api, [morning]);
+	await importRides(user.api, [lunch], second.id);
+	await page.goto('/rides');
+	const main = page.getByRole('main');
+	await expect(main.getByRole('link', { name: /Morning loop/ })).toBeVisible();
+	await lose(page, '**/v1/activities?*', 'GET', 1);
+	await page.getByRole('radio', { name: 'Commuter' }).click();
+	await expect(main.getByRole('alert')).toBeVisible();
+	await expect(main.getByRole('link', { name: /Morning loop/ })).toHaveCount(0);
+	await main.getByRole('button', { name: 'Try again' }).click();
+	await expect(main.getByRole('link', { name: /Lunch lap/ })).toBeVisible();
+
+	// The arrow keys choose too, and the row is one stop for Tab.
+	const chosen = page.getByRole('radio', { name: 'Commuter' });
+	await chosen.focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect(page.getByRole('radio', { name: bike.name })).toBeChecked();
+	await expect(main.getByRole('link', { name: /Morning loop/ })).toBeVisible();
+	await page.keyboard.press('Tab');
+	await expect(page.getByRole('radio').and(page.locator(':focus'))).toHaveCount(0);
+});
+
+test('keeps older rides up to date after "Load more"', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'On a phone a ride is a page of its own, and the list starts over.');
+	await bikeWithChain(user.api);
+	await importRides(
+		user.api,
+		Array.from({ length: 55 }, (_, i) => ({
+			name: `Ride ${String(i + 1)}`,
+			start: hoursAgo(3 + i * 2),
+			minutes: 30,
+			kmh: 24
+		}))
+	);
+	await page.goto('/rides');
+	const main = page.getByRole('main');
+	await main.getByRole('button', { name: 'Load more' }).click();
+	await expect(main.getByRole('link', { name: 'Ride 55' })).toBeVisible();
+
+	// Deleted on another device; the next change here brings it up to date.
+	const all = ok(await user.api.GET('/v1/activities', { params: { query: { limit: 200 } } })).items;
+	const last = all.find((ride) => ride.name === 'Ride 55');
+	await user.api.DELETE('/v1/activities/{id}', { params: { path: { id: last?.id ?? '' } } });
+	await main.getByRole('link', { name: /^Ride 1\b/ }).click();
+	await page.getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByText('Deleted Ride 1')).toBeVisible();
+	await expect(main.getByRole('link', { name: 'Ride 55' })).toHaveCount(0, { timeout: 10_000 });
+	await expect(main.getByRole('link', { name: 'Ride 54' })).toBeVisible();
+});
+
+test('takes files that are added while others upload', async ({ page, user }) => {
+	await bikeWithChain(user.api);
+	await page.goto('/rides/import');
+	await expect(page.getByRole('heading', { name: 'Import', exact: true })).toBeVisible();
+	let release = (): void => undefined;
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route('**/v1/activities/import', async (route) => {
+		await held;
+		await route.fallback();
+	});
+	const drop = async (ride: typeof morning): Promise<void> => {
+		const data = await page.evaluateHandle(
+			({ name, text }) => {
+				const transfer = new DataTransfer();
+				transfer.items.add(new File([text], `${name}.gpx`));
+				return transfer;
+			},
+			{ name: ride.name, text: gpxRide(ride) }
+		);
+		await page.locator('body').dispatchEvent('drop', { dataTransfer: data });
+	};
+	await drop(morning);
+	await drop(lunch);
+	await expect(page.getByText(/Uploading .*, then 1 more/)).toBeVisible();
+	release();
+	await expect(page.getByText('2 rides added')).toBeVisible();
+	await expect(page.getByText('From 2 files')).toBeVisible();
+});
+
+test('opens an address of a wide screen on a phone', async ({ page, user, isMobile }) => {
+	test.skip(!isMobile, 'Wide screens open the pane.');
+	const { bike, chain } = await bikeWithChain(user.api);
+	await importRides(user.api, [morning]);
+	const [ride] = ok(await user.api.GET('/v1/activities')).items;
+	await page.goto(`/rides?ride=${ride?.id ?? ''}`);
+	await expect(page).toHaveURL(new RegExp(`/rides/${ride?.id ?? ''}$`));
+	await page.goto(`/bikes/${bike.id}?part=${chain.id}`);
+	await expect(page).toHaveURL(new RegExp(`/parts/${chain.id}$`));
+	await page.goto(`/parts?part=${chain.id}`);
+	await expect(page).toHaveURL(new RegExp(`/parts/${chain.id}$`));
+	await page.goto('/parts?add=&type=chain');
+	await expect(page).toHaveURL(/\/parts\/new\?type=chain$/);
+});
+
+test('the pane recovers after a part could not be loaded', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'The pane is for wide screens.');
+	const { bike, chain } = await bikeWithChain(user.api);
+	await page.goto(`/bikes/${bike.id}`);
+	const row = page.getByRole('row', { name: /Chain A/ });
+	await expect(row).toBeVisible();
+	const pane = page.getByRole('complementary');
+	await page.goto('/parts');
+	await expect(page.getByRole('heading', { name: 'Parts' })).toBeVisible();
+	await lose(page, '**/v1/component-types*', 'GET', 1);
+	await page.getByRole('radio', { name: 'Mounted' }).click();
+	await row.click();
+	await expect(pane.getByText("Couldn't load this part.")).toBeVisible();
+	await pane.getByRole('button', { name: 'Try again' }).click();
+	await expect(pane.getByRole('heading', { name: chain.name })).toBeVisible();
+});
+
+test('a retired bike is named on its rides', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'The pane is for wide screens.');
+	const { bike } = await bikeWithChain(user.api);
+	await importRides(user.api, [morning]);
+	await user.api.POST('/v1/bikes/{id}/retire', {
+		params: { path: { id: bike.id } },
+		body: { at: new Date().toISOString(), parts: 'stock' }
+	});
+	await page.goto(`/bikes/${bike.id}/rides`);
+	await expect(page.getByRole('complementary').getByLabel('Ridden on')).toHaveValue(bike.id);
+});

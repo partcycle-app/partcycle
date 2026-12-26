@@ -29,6 +29,7 @@
 		validUntil
 	} from '#lib/snooze.js';
 	import { showToast } from '#lib/toast.svelte.js';
+	import { undoAction } from '#lib/undo.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -88,15 +89,14 @@
 		await goto(resolve('/(app)'), { replace: true });
 	}
 
-	async function undo(): Promise<void> {
+	async function undo() {
 		const result = await api.DELETE('/v1/notifications/{id}/snooze', {
 			params: { path: { id: data.id }, query: { token: data.token } }
 		});
 		if (result.response.ok) {
 			snoozedFor = null;
-		} else {
-			showToast(problemOf(result).detail ?? 'Could not undo.');
 		}
+		return result;
 	}
 
 	async function remind(): Promise<void> {
@@ -121,7 +121,7 @@
 			return;
 		}
 		const when = formatWhen(until, new Date());
-		showToast(`Reminding you ${when}`, { label: 'Undo', run: undo });
+		showToast(`Reminding you ${when}`, undoAction(undo));
 		if (data.user === null) {
 			snoozedFor = when;
 			return;

@@ -56,6 +56,18 @@ export function reportRows(report: ImportReport | StravaImportResult, from: stri
 	return rows;
 }
 
+/** Two uploads as one, for files that were added while others went up. */
+export function mergeReports(a: ImportReport, b: ImportReport): ImportReport {
+	return {
+		created: a.created + b.created,
+		duplicates: a.duplicates + b.duplicates,
+		conflicts: a.conflicts + b.conflicts,
+		skipped: a.skipped + b.skipped,
+		failed: a.failed + b.failed,
+		results: [...a.results, ...b.results]
+	};
+}
+
 const fileErrors: Record<components['schemas']['FileCode'], string> = {
 	unsupported_file: 'not a FIT, GPX or TCX file',
 	invalid_file: 'could not be read',

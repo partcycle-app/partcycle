@@ -80,7 +80,14 @@ export function sharedPartLists(): (source: object) => Promise<PartLists> {
 	let loaded: { source: object; lists: Promise<PartLists> } | null = null;
 	return (source) => {
 		if (loaded?.source !== source) {
-			loaded = { source, lists: loadPartLists(fetch) };
+			const next = { source, lists: loadPartLists(fetch) };
+			loaded = next;
+			// Not kept if it failed: the next part asks again.
+			next.lists.catch(() => {
+				if (loaded === next) {
+					loaded = null;
+				}
+			});
 		}
 		return loaded.lists;
 	};

@@ -14,6 +14,7 @@
 	import type { RideView } from '#lib/ride-page.js';
 	import { formatElevation, sourceLabel } from '#lib/rides.js';
 	import { showToast } from '#lib/toast.svelte.js';
+	import { undoAction } from '#lib/undo.js';
 	import { cn } from '#lib/utils.js';
 	import RideEffects from './ride-effects.svelte';
 
@@ -61,14 +62,17 @@
 	let error = $state<string | null>(null);
 
 	// The pane may show another ride by the time of an Undo, so it gets the id.
+	const patchBike = (rideId: string, bikeId: string | null) =>
+		api.PATCH('/v1/activities/{id}', {
+			params: { path: { id: rideId } },
+			body: { bike_id: bikeId }
+		});
+
 	async function moveTo(rideId: string, bikeId: string | null): Promise<boolean> {
 		saving = true;
 		error = null;
 		try {
-			const result = await api.PATCH('/v1/activities/{id}', {
-				params: { path: { id: rideId } },
-				body: { bike_id: bikeId }
-			});
+			const result = await patchBike(rideId, bikeId);
 			if (result.data === undefined) {
 				const problem = problemOf(result);
 				error = problem.detail ?? problem.title;
@@ -94,12 +98,10 @@
 			return;
 		}
 		const name = bikes.find((b) => b.id === target)?.name;
-		showToast(name === undefined ? 'Ride has no bike now' : `Moved to ${name}`, {
-			label: 'Undo',
-			run: async () => {
-				await moveTo(rideId, before);
-			}
-		});
+		showToast(
+			name === undefined ? 'Ride has no bike now' : `Moved to ${name}`,
+			undoAction(() => patchBike(rideId, before))
+		);
 	}
 
 	/** Deleting waits behind the Undo toast: the API cannot bring a ride back. */

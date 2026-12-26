@@ -34,20 +34,22 @@
 
 	let loaded = $state.raw<{ view: RideView; source: object } | null>(null);
 	let failed = $state(false);
+	/** Counts "Try again". */
+	let tries = $state(0);
 
 	$effect(() => {
-		const wanted = { id: selected, source };
+		const wanted = { id: selected, source, mine: tries };
 		let current = true;
 		failed = false;
 		loadRideView(fetch, wanted.id).then(
 			(view) => {
 				// A later choice wins over a slow answer.
-				if (current) {
+				if (current && wanted.mine === tries) {
 					loaded = { view, source: wanted.source };
 				}
 			},
 			() => {
-				if (current) {
+				if (current && wanted.mine === tries) {
 					failed = true;
 				}
 			}
@@ -80,8 +82,9 @@
 	<div class="flex flex-1 flex-col gap-4 p-6 pt-5">
 		{#if failed}
 			<p id="ride-title" class="pr-12 text-destructive">
-				Couldn't load this ride. Reload to try again.
+				Couldn't load this ride. Check your connection and try again.
 			</p>
+			<Button onclick={() => (tries += 1)} class="self-start">Try again</Button>
 		{:else if loaded !== null}
 			{const { view } = $derived(loaded)}
 			<header class="pr-12">
