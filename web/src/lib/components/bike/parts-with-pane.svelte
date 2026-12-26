@@ -106,11 +106,16 @@
 
 	/** Opens the form for a new part, for a spot on the bike or with a free choice. */
 	export function add(free?: FreeSlot): void {
-		form = {
+		fill({
 			action: 'add',
 			type: free?.type ?? null,
 			place: free === undefined ? null : placeKey(free.parent, free.slot)
-		};
+		});
+	}
+
+	/** Opens the form for a new part with what is known of it. */
+	export function fill(next: AddForm): void {
+		form = next;
 	}
 
 	async function done(result: Done): Promise<void> {

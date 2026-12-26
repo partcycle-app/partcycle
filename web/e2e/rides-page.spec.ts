@@ -92,9 +92,11 @@ test('moves a ride to another bike and deletes it', async ({ page, user, isMobil
 	if (isMobile) {
 		await page.getByRole('link', { name: /Evening spin/ }).click();
 	} else {
-		// Wide screens show the ride in the pane; its page still works.
+		// Wide screens open the ride's address in the pane beside the table.
 		const [ride] = ok(await user.api.GET('/v1/activities')).items;
 		await page.goto(`/rides/${ride?.id ?? ''}`);
+		await expect(page).toHaveURL(new RegExp(`/rides\\?ride=${ride?.id ?? ''}$`));
+		await expect(page.getByRole('row', { name: /Evening spin/ })).toBeVisible();
 	}
 	await expect(page.getByRole('heading', { name: 'Evening spin' })).toBeVisible();
 	await expect(page.getByText('From GPX upload')).toBeVisible();

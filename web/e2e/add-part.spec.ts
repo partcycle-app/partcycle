@@ -106,3 +106,29 @@ test('fills a free spot and swaps in a new part without asking for the bike', as
 	const parts = ok(await user.api.GET('/v1/components', allParts)).items;
 	expect(parts.find((part) => part.name === 'Chain A')?.mount ?? null).toBeNull();
 });
+
+test('the address of "Add part" opens the form beside the table', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	test.skip(isMobile, 'a page of its own on phones');
+	const { bike } = await bikeWithChain(user.api);
+	const form = page.getByRole('complementary');
+
+	await page.goto('/parts/new?type=chain&model=KMC%20X12');
+	await expect(form.getByRole('heading', { name: 'Add chain' })).toBeVisible();
+	await expect(form.getByLabel('Brand and model')).toHaveValue('KMC X12');
+	await expect(page.getByRole('main').getByRole('button', { name: 'Add part' })).toBeVisible();
+	await expect(page).toHaveURL(/\/parts$/);
+	await page.keyboard.press('Escape');
+	await expect(form).toHaveCount(0);
+
+	// For a spot on a bike it does not ask where the part goes.
+	await page.goto(`/parts/new?type=pads&parent=${bike.id}&slot=pads_front`);
+	await expect(form.getByText('Grinder, front')).toBeVisible();
+	await expect(form.getByText('Where does it go?')).toHaveCount(0);
+	await form.getByRole('button', { name: 'Add to Grinder' }).click();
+	await expect(page.getByText('mounted on Grinder')).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Mounted' })).toBeChecked();
+});
