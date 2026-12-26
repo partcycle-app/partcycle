@@ -4,7 +4,8 @@
 	or due, whatever kind is chosen, with presets in the rule's unit.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { refreshAll } from '$app/navigation';
 	import { ArrowsLeftRightIcon, ClockClockwiseIcon, MinusIcon, PlusIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
@@ -46,6 +47,13 @@
 	type Wear = components['schemas']['Wear'];
 
 	type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
+
+	/** The swap that goes with a service, once that is saved. */
+	interface SwapStep {
+		done: Done;
+		at: string;
+		spare: Component;
+	}
 
 	let {
 		subject,
@@ -93,6 +101,14 @@
 	// Chain rotation: swap to the spare chain while logging the wax.
 	const spare = $derived(subject.type === 'chain' && subject.mounted ? stock[0] : undefined);
 	let swap = $state(false);
+	/** The service is saved, but the swap after it failed: only that is left to do. */
+	let logged = $state.raw<SwapStep | null>(null);
+	onDestroy(() => {
+		// Closed without the swap: the page behind does not know of the service yet.
+		if (logged !== null) {
+			void refreshAll();
+		}
+	});
 
 	const lastWax = untrack(() => waxes?.catalog.find((item) => item.id === waxes.last));
 	const usual = waxFormOf(lastWax) === null ? undefined : lastWax?.id;
@@ -174,18 +190,24 @@
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		failure = null;
-		const measured = parseMeasurement(value);
+		// The field is hidden while pushing back.
+		const measured = showMeasurement ? parseMeasurement(value) : null;
 		if (Number.isNaN(measured)) {
 			failure = 'Enter the measurement as a number, e.g. 0.35.';
 			return;
 		}
-		if (kind === 'measure' && measured === null) {
+		if (!checking && kind === 'measure' && measured === null) {
 			failure = 'Enter what you measured.';
 			return;
 		}
 		saving = true;
 		try {
-			const done = checking ? await pushBack() : await logService(measured);
+			const done =
+				logged !== null
+					? await swapTo(logged)
+					: checking
+						? await pushBack()
+						: await logService(measured);
 			if (done !== null) {
 				// Stays locked while the sheet closes, or a slow page behind it
 				// would leave time to save twice.
@@ -238,26 +260,29 @@
 			return fail(result);
 		}
 		const serviceId = result.data.id;
-		const logged = `Logged ${kindLabel(kind).toLowerCase()}`;
-
-		if (swap && spare !== undefined) {
-			const swapped = await api.POST('/v1/components/{id}/replace', {
-				params: { path: { id: subject.id } },
-				body: { replacement_id: spare.id, at: performedAt }
-			});
-			if (swapped.data === undefined) {
-				// The service is saved; say so and leave the sheet open for the swap.
-				const problem = problemOf(swapped);
-				failure = `${logged}, but the swap failed: ${problem.detail ?? problem.title}`;
-				swap = false;
-				return null;
-			}
-			return { message: `${logged}, now on ${spare.name}`, part: spare.id };
-		}
-		return {
-			message: logged,
+		const done: Done = {
+			message: `Logged ${kindLabel(kind).toLowerCase()}`,
 			undo: () => api.DELETE('/v1/services/{id}', { params: { path: { id: serviceId } } })
 		};
+		return swap && spare !== undefined ? swapTo({ done, at: performedAt, spare }) : done;
+	}
+
+	/** Leaves the sheet open if only the swap is left to do: saving again must not log twice. */
+	async function swapTo(step: SwapStep): Promise<Done | null> {
+		const result = await api
+			.POST('/v1/components/{id}/replace', {
+				params: { path: { id: subject.id } },
+				body: { replacement_id: step.spare.id, at: step.at }
+			})
+			.catch(() => null);
+		if (result?.data === undefined) {
+			const problem = result === null ? offline : problemOf(result);
+			failure = `${step.done.message}, but the swap failed. ${problem.detail ?? problem.title}`;
+			logged = step;
+			return null;
+		}
+		logged = null;
+		return { message: `${step.done.message}, now on ${step.spare.name}`, part: step.spare.id };
 	}
 
 	async function pushBack(): Promise<Done | null> {
@@ -291,163 +316,191 @@
 </script>
 
 <form onsubmit={save} class="flex flex-col gap-5" novalidate>
-	{#if pushed !== undefined}
-		<Segmented
-			label="What you did"
-			options={[
-				{ value: 'serviced', label: 'Log service' },
-				{ value: 'checked', label: 'Push back' }
-			]}
-			bind:value={mode}
-		/>
-	{/if}
-
-	{#if checking && pushed !== undefined}
-		<div class="flex flex-col gap-2">
-			<p class="px-4 text-small font-medium text-muted-foreground">
-				Still fine? Push the {kindLabel(pushed.kind).toLowerCase()} back by
-			</p>
-			<Chips
-				label="Push back by"
+	{#if logged === null}
+		{#if pushed !== undefined}
+			<Segmented
+				label="What you did"
 				options={[
-					...presets.map((p, i) => ({ value: i, label: p.label, disabled: p.disabled })),
-					{ value: 'custom' as const, label: 'Other' }
+					{ value: 'serviced', label: 'Log service' },
+					{ value: 'checked', label: 'Push back' }
 				]}
-				bind:value={preset}
+				bind:value={mode}
 			/>
-			{#if preset === 'custom'}
-				<div class="flex items-center gap-3 pt-1">
-					<label for="custom" class="sr-only">
-						Push back by, in {customUnit(pushed.push_back_unit, units)}
-					</label>
-					<Input
-						id="custom"
-						inputmode="decimal"
-						bind:value={custom}
-						placeholder="0"
-						class="w-28 text-center text-lead font-semibold"
-					/>
-					<span class="text-muted-foreground">{customUnit(pushed.push_back_unit, units)}</span>
-				</div>
-			{/if}
-			{#if budget !== null}
-				<p class="px-4 text-small text-muted-foreground">
-					Brakes can wait half an interval at most, {budgetText(pushed, budget)} left.
+		{/if}
+
+		{#if checking && pushed !== undefined}
+			<div class="flex flex-col gap-2">
+				<p class="px-4 text-small font-medium text-muted-foreground">
+					Still fine? Push the {kindLabel(pushed.kind).toLowerCase()} back by
 				</p>
-			{/if}
-		</div>
-
-		<div class="segments">
-			{#if amount !== null && !overBudget}
-				{const next = $derived(nextDue(pushed, amount, units, now))}
-				<p class="flex items-center gap-3.5 px-4 py-2.5">
-					<ClockClockwiseIcon size={24} aria-hidden="true" class="flex-none" />
-					<span class="flex-1 font-medium">Due again</span>
-					<span class="font-semibold">
-						{pushed.push_back_unit === 'days' ? next.value : `in ${next.value}`}
-					</span>
-				</p>
-			{/if}
-			<NoteField bind:value={note} />
-		</div>
-	{:else}
-		<div class="flex flex-col gap-2">
-			<p class="px-4 text-small font-medium text-muted-foreground">What did you do?</p>
-			<Chips
-				label="Service type"
-				options={kinds.map((k) => ({ value: k, label: kindLabel(k) }))}
-				bind:value={kind}
-			/>
-		</div>
-	{/if}
-
-	{#if kind === 'wax' && waxes !== null && !checking}
-		<WaxField catalog={waxes.catalog} {usual} bind:value={product} />
-	{/if}
-
-	{#if showMeasurement && measurement !== null}
-		{const stepper = $derived(stepperOf(measurement))}
-		<div class="flex flex-col gap-2">
-			<label for="measured" class="px-4 text-small font-medium text-muted-foreground">
-				{measurementLabels[measurement]}{kind === 'measure' ? '' : ' (optional)'}
-			</label>
-			<div class="flex items-center gap-2">
-				<Button
-					variant="tonal"
-					size="icon"
-					class="size-action desktop:size-action desktop:rounded-full"
-					aria-label="Less"
-					onclick={() => (value = stepValue(measurement, value, -1, latest?.value ?? null))}
-				>
-					<MinusIcon aria-hidden="true" />
-				</Button>
-				<Input
-					id="measured"
-					inputmode="decimal"
-					bind:value
-					placeholder={latest === null
-						? (0).toFixed(stepper.decimals)
-						: latest.value.toFixed(stepper.decimals)}
-					class="w-0 flex-1 text-center text-figure font-semibold"
+				<Chips
+					label="Push back by"
+					options={[
+						...presets.map((p, i) => ({ value: i, label: p.label, disabled: p.disabled })),
+						{ value: 'custom' as const, label: 'Other' }
+					]}
+					bind:value={preset}
 				/>
-				<span class="w-6 text-muted-foreground">
-					{measurement === 'chain_elongation' ? '%' : 'mm'}
-				</span>
-				<Button
-					variant="tonal"
-					size="icon"
-					class="size-action desktop:size-action desktop:rounded-full"
-					aria-label="More"
-					onclick={() => (value = stepValue(measurement, value, 1, latest?.value ?? null))}
-				>
-					<PlusIcon aria-hidden="true" />
-				</Button>
+				{#if preset === 'custom'}
+					<div class="flex items-center gap-3 pt-1">
+						<label for="custom" class="sr-only">
+							Push back by, in {customUnit(pushed.push_back_unit, units)}
+						</label>
+						<Input
+							id="custom"
+							inputmode="decimal"
+							bind:value={custom}
+							placeholder="0"
+							class="w-28 text-center text-lead font-semibold"
+						/>
+						<span class="text-muted-foreground">{customUnit(pushed.push_back_unit, units)}</span>
+					</div>
+				{/if}
+				{#if budget !== null}
+					<p class="px-4 text-small text-muted-foreground">
+						Brakes can wait half an interval at most, {budgetText(pushed, budget)} left.
+					</p>
+				{/if}
 			</div>
-			{#if latest !== null}
-				<p class="px-4 text-small text-muted-foreground">
-					Last {formatMeasurement(measurement, latest.value)}, {formatShortDate(latest.at, now)}
-				</p>
-			{/if}
-		</div>
-	{/if}
 
-	{#if !checking}
-		<div class="segments">
-			<WhenField bind:value={when} />
-			{#if subject.mounted}<DistanceRow />{/if}
-			{#if spare !== undefined && kind !== 'measure'}
-				<label class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 hover:bg-raised">
-					<ArrowsLeftRightIcon size={24} aria-hidden="true" class="flex-none" />
-					<span class="min-w-0 flex-1">
-						<span class="block font-medium">Swap to {spare.name}</span>
-						<span class="block text-small text-muted-foreground">
-							In stock, {spare.usage.distance === 0
-								? 'new'
-								: `${formatDistance(spare.usage.distance, units)} ridden`}
+			<div class="segments">
+				{#if amount !== null && !overBudget}
+					{const next = $derived(nextDue(pushed, amount, units, now))}
+					<p class="flex items-center gap-3.5 px-4 py-2.5">
+						<ClockClockwiseIcon size={24} aria-hidden="true" class="flex-none" />
+						<span class="flex-1 font-medium">Due again</span>
+						<span class="font-semibold">
+							{pushed.push_back_unit === 'days' ? next.value : `in ${next.value}`}
 						</span>
-					</span>
-					<input type="checkbox" bind:checked={swap} class="size-5.5 flex-none accent-foreground" />
+					</p>
+				{/if}
+				<NoteField bind:value={note} />
+			</div>
+		{:else}
+			<div class="flex flex-col gap-2">
+				<p class="px-4 text-small font-medium text-muted-foreground">What did you do?</p>
+				<Chips
+					label="Service type"
+					options={kinds.map((k) => ({ value: k, label: kindLabel(k) }))}
+					bind:value={kind}
+				/>
+			</div>
+		{/if}
+
+		{#if kind === 'wax' && waxes !== null && !checking}
+			<WaxField catalog={waxes.catalog} {usual} bind:value={product} />
+		{/if}
+
+		{#if showMeasurement && measurement !== null}
+			{const stepper = $derived(stepperOf(measurement))}
+			<div class="flex flex-col gap-2">
+				<label for="measured" class="px-4 text-small font-medium text-muted-foreground">
+					{measurementLabels[measurement]}{kind === 'measure' ? '' : ' (optional)'}
 				</label>
-			{/if}
-			<NoteField bind:value={note} />
-		</div>
+				<div class="flex items-center gap-2">
+					<Button
+						variant="tonal"
+						size="icon"
+						class="size-action desktop:size-action desktop:rounded-full"
+						aria-label="Less"
+						onclick={() => (value = stepValue(measurement, value, -1, latest?.value ?? null))}
+					>
+						<MinusIcon aria-hidden="true" />
+					</Button>
+					<Input
+						id="measured"
+						inputmode="decimal"
+						bind:value
+						placeholder={latest === null
+							? (0).toFixed(stepper.decimals)
+							: latest.value.toFixed(stepper.decimals)}
+						class="w-0 flex-1 text-center text-figure font-semibold"
+					/>
+					<span class="w-6 text-muted-foreground">
+						{measurement === 'chain_elongation' ? '%' : 'mm'}
+					</span>
+					<Button
+						variant="tonal"
+						size="icon"
+						class="size-action desktop:size-action desktop:rounded-full"
+						aria-label="More"
+						onclick={() => (value = stepValue(measurement, value, 1, latest?.value ?? null))}
+					>
+						<PlusIcon aria-hidden="true" />
+					</Button>
+				</div>
+				{#if latest !== null}
+					<p class="px-4 text-small text-muted-foreground">
+						Last {formatMeasurement(measurement, latest.value)}, {formatShortDate(latest.at, now)}
+					</p>
+				{/if}
+			</div>
+		{/if}
+
+		{#if !checking}
+			<div class="segments">
+				<WhenField bind:value={when} />
+				{#if subject.mounted}<DistanceRow />{/if}
+				{#if spare !== undefined && kind !== 'measure'}
+					<label class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 hover:bg-raised">
+						<ArrowsLeftRightIcon size={24} aria-hidden="true" class="flex-none" />
+						<span class="min-w-0 flex-1">
+							<span class="block font-medium">Swap to {spare.name}</span>
+							<span class="block text-small text-muted-foreground">
+								In stock, {spare.usage.distance === 0
+									? 'new'
+									: `${formatDistance(spare.usage.distance, units)} ridden`}
+							</span>
+						</span>
+						<input
+							type="checkbox"
+							bind:checked={swap}
+							class="size-5.5 flex-none accent-foreground"
+						/>
+					</label>
+				{/if}
+				<NoteField bind:value={note} />
+			</div>
+		{/if}
 	{/if}
 
 	{#if failure !== null}
 		<FormError message={failure} />
 	{/if}
 
-	<div class="flex flex-col gap-2.5">
-		<Button
-			type="submit"
-			size="lg"
-			loading={saving}
-			disabled={checking && (amount === null || overBudget)}
-		>
-			{checking ? `Push back ${amountText}`.trim() : kind === 'replace' ? 'Save' : logLabels[kind]}
-		</Button>
-		{#if hint !== ''}
-			<p class="text-center text-small text-muted-foreground">{hint}</p>
-		{/if}
-	</div>
+	{#if logged !== null}
+		{const { done, spare: other } = $derived(logged)}
+		<div class="flex flex-col gap-2.5">
+			<Button type="submit" size="lg" loading={saving}>Swap to {other.name}</Button>
+			<Button
+				variant="tonal"
+				size="lg"
+				disabled={saving}
+				onclick={() => {
+					logged = null;
+					ondone(done);
+				}}
+			>
+				Keep the old chain on
+			</Button>
+		</div>
+	{:else}
+		<div class="flex flex-col gap-2.5">
+			<Button
+				type="submit"
+				size="lg"
+				loading={saving}
+				disabled={checking && (amount === null || overBudget)}
+			>
+				{checking
+					? `Push back ${amountText}`.trim()
+					: kind === 'replace'
+						? 'Save'
+						: logLabels[kind]}
+			</Button>
+			{#if hint !== ''}
+				<p class="text-center text-small text-muted-foreground">{hint}</p>
+			{/if}
+		</div>
+	{/if}
 </form>
