@@ -33,6 +33,7 @@
 		ruleChoices,
 		ruleEvery,
 		ruleScale,
+		sourceLabels,
 		switchedText,
 		undoChange,
 		type Choice,
@@ -90,6 +91,7 @@
 	const newer = $derived(newerGuidance(rule));
 	const credit = $derived(creditOf(rule));
 	const icons = { manufacturer: FactoryIcon, partcycle: LightbulbIcon, own: UserIcon };
+	const SourceIcon = $derived(icons[rule.interval_source]);
 
 	async function save(source: IntervalSource, body: Body): Promise<void> {
 		if (chosen !== null) {
@@ -130,6 +132,38 @@
 	const muted = $derived(filled ? 'text-status-due-muted' : 'text-muted-foreground');
 	const strip = $derived(filled ? 'bg-status-due/12' : 'bg-raised');
 </script>
+
+{#snippet left()}
+	<span class="flex-none font-semibold whitespace-nowrap">{ruleDetail(rule, units, now)}</span>
+{/snippet}
+
+{#snippet arrow()}
+	<CaretDownIcon
+		size={18}
+		weight="bold"
+		aria-hidden="true"
+		class={cn('flex-none transition-transform motion-reduce:transition-none', open && 'rotate-180')}
+	/>
+{/snippet}
+
+{#snippet every()}
+	{const source = $derived(sourceLabels[rule.interval_source])}
+	<span class={cn('text-small', muted)}>
+		<span role="img" aria-label={source} title={source} class="mr-1 inline-block align-[-3px]">
+			<SourceIcon size={16} weight="bold" aria-hidden="true" />
+		</span>
+		{ruleEvery(rule, units)}
+		{#if rule.notify}
+			<BellIcon
+				size={14}
+				weight="bold"
+				role="img"
+				aria-label="Email reminder on"
+				class="ml-0.5 inline align-[-2px]"
+			/>
+		{/if}
+	</span>
+{/snippet}
 
 {#snippet choice({ source, label, note, value }: Choice)}
 	{const Icon = $derived(icons[source])}
@@ -214,54 +248,44 @@
 		onclick={() => (open = !open)}
 		class={cn(
 			'flex min-h-touch w-full items-center gap-3 rounded-sm text-left',
-			filled && 'outline-status-due'
+			filled && 'outline-status-due desktop:gap-2'
 		)}
 	>
 		{#if filled}
 			<WarningIcon size={24} weight="bold" role="img" aria-label="Due" class="flex-none" />
 		{/if}
-		<span class="min-w-0 flex-1">
-			<span
-				class={cn(
-					'block',
-					filled
-						? 'line-clamp-2 text-card-title leading-tight font-semibold wrap-anywhere desktop:text-lead'
-						: 'font-medium'
-				)}
-			>
-				{title}
+		{#if filled}
+			<!-- The value and the arrow would leave the title too little room beside it. -->
+			<span class="min-w-0 flex-1">
+				<span class="flex items-center gap-3">
+					<span
+						class="line-clamp-2 min-w-0 flex-1 text-card-title leading-tight font-semibold wrap-anywhere desktop:text-lead"
+					>
+						{title}
+					</span>
+					{@render arrow()}
+				</span>
+				<span class="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-2">
+					{@render every()}
+					{@render left()}
+				</span>
 			</span>
-			<span class={cn('block text-small', muted)}>
-				{ruleEvery(rule, units)}
-				{#if rule.notify}
-					<BellIcon
-						size={14}
-						weight="bold"
-						role="img"
-						aria-label="Email reminder on"
-						class="ml-0.5 inline align-[-2px]"
-					/>
-				{/if}
-			</span>
-		</span>
-		{#if filled || status === 'ok'}
-			<span class="flex-none font-semibold whitespace-nowrap">{ruleDetail(rule, units, now)}</span>
 		{:else}
-			<StatusChip
-				{status}
-				label={ruleDetail(rule, units, now)}
-				class="flex-none text-body desktop:text-small"
-			/>
+			<span class="min-w-0 flex-1">
+				<span class="block font-medium">{title}</span>
+				{@render every()}
+			</span>
+			{#if status === 'ok'}
+				{@render left()}
+			{:else}
+				<StatusChip
+					{status}
+					label={ruleDetail(rule, units, now)}
+					class="flex-none text-body desktop:text-small"
+				/>
+			{/if}
+			{@render arrow()}
 		{/if}
-		<CaretDownIcon
-			size={18}
-			weight="bold"
-			aria-hidden="true"
-			class={cn(
-				'flex-none transition-transform motion-reduce:transition-none',
-				open && 'rotate-180'
-			)}
-		/>
 	</button>
 
 	{#if scale !== null}

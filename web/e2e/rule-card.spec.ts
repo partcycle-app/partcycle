@@ -13,7 +13,7 @@ test('switches a rule to an own interval and back', async ({ page, user, isMobil
 		ok(await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } }));
 
 	await page.goto(`/parts/${chain.id}`);
-	await page.getByRole('button', { name: /^Wax Every 400 km, manufacturer/ }).click();
+	await page.getByRole('button', { name: /^Wax Manufacturer Every 400 km/ }).click();
 	const intervals = page.getByRole('radiogroup', { name: 'Interval for Wax' });
 	await expect(intervals.getByRole('radio', { name: /Manufacturer/ })).toBeChecked();
 	// Far from due there is nothing to push back.
@@ -28,7 +28,7 @@ test('switches a rule to an own interval and back', async ({ page, user, isMobil
 	await expect(sheet.getByLabel('Distance, in km')).toHaveCount(0);
 	if (!isMobile) {
 		// The pane comes back with its cards closed.
-		await page.getByRole('button', { name: /^Wax Every 550 km/ }).click();
+		await page.getByRole('button', { name: /^Wax Your own Every 550 km/ }).click();
 	}
 	await expect(intervals.getByRole('radio', { name: /Your own/ })).toBeChecked();
 	expect((await state()).interval_distance).toBe(550_000);
@@ -74,7 +74,7 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 
 	await expect(page.getByText('Silca recommends every 160 km for drip wax.')).toBeVisible();
 	await page.getByRole('button', { name: 'Use 160 km' }).click();
-	await expect(page.getByRole('button', { name: /^Wax Every 160 km, manufacturer/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Wax Manufacturer Every 160 km/ })).toBeVisible();
 	await expect(page.getByText(/Silca recommends/)).toHaveCount(0);
 
 	// The same wax is preselected next time; a product brings its own maker's interval.
@@ -115,7 +115,7 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	await expect(product).not.toBeFocused();
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
 	await expect(sheet).toHaveCount(0);
-	await expect(page.getByRole('button', { name: /^Wax Every 160 km, manufacturer/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Wax Manufacturer Every 160 km/ })).toBeVisible();
 	await expect(page.getByText(/recommends every/)).toHaveCount(0);
 });
 
