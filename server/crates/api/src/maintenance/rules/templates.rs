@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::options::{self, IntervalOption};
-use crate::{components::store::part_kind, error::ApiError};
+use crate::error::ApiError;
 
 /// A suggested rule for a component type. Its intervals are those a new rule
 /// starts with, one of `options`.
@@ -162,28 +162,4 @@ pub(crate) async fn find(
         .into_iter()
         .find(|t| t.key == key)
         .ok_or(ApiError::invalid("template_mismatch"))
-}
-
-/// Keys of the templates that fit a bike or part and that it has no rule of
-/// that kind for yet: its type, and a kind its subtype takes (none for a
-/// rigid fork).
-pub(crate) async fn new_keys_for(
-    db: &mut PgConnection,
-    user_id: Uuid,
-    component_id: Uuid,
-) -> Result<Vec<String>, ApiError> {
-    let Some(part) = part_kind(db, user_id, component_id).await? else {
-        return Ok(Vec::new());
-    };
-    let existing: Vec<ServiceKind> =
-        sqlx::query_scalar("SELECT kind FROM service_rule WHERE component_id = $1")
-            .bind(component_id)
-            .fetch_all(&mut *db)
-            .await?;
-    Ok(for_component(db, component_id)
-        .await?
-        .into_iter()
-        .filter(|t| t.kind.check_allowed(&part).is_ok() && !existing.contains(&t.kind))
-        .map(|t| t.key)
-        .collect())
 }

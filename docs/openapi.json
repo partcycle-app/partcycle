@@ -8900,7 +8900,7 @@
               "string",
               "null"
             ],
-            "description": "Whose tests or advice our recommendation is based on, only with source\n`partcycle`. Clients name it next to the interval (\"Based on ZFC\").",
+            "description": "Whose tests or advice our recommendation is based on, only with source\n`partcycle`. Clients name it (\"Based on ZFC\") once the rule uses the\ninterval, not while it is only on offer.",
             "example": "ZFC"
           },
           "product_subtype": {
@@ -11710,14 +11710,11 @@
             "description": "Paths of optional parts to add (they are left out otherwise)."
           },
           "rules": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/BuildRule"
             },
-            "description": "Service rules to start, from templates. Absent: every template that\nfits an added part or the bike."
+            "description": "Service rules to start, from templates. Absent: none."
           },
           "starts": {
             "type": "array",

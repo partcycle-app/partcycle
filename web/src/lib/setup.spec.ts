@@ -74,7 +74,7 @@ describe('setupParts', () => {
 });
 
 describe('setupRules', () => {
-	it('suggests what the server would adopt: no rules on a rigid fork', () => {
+	it('suggests what fits, nothing ticked: no rules on a rigid fork', () => {
 		const rules = setupRules(setupParts(build('gravel')), templates, types, 'metric');
 		const keys = rules.map((r) => r.key);
 		expect(keys).toContain('brake_front:brake_bleed');
@@ -82,6 +82,7 @@ describe('setupRules', () => {
 		expect(keys).toContain('rear_wheel/tire:tire_sealant');
 		expect(keys.some((k) => k.startsWith('fork:'))).toBe(false);
 		expect(rules).toHaveLength(12);
+		expect(rules.some((r) => r.selected)).toBe(false);
 		expect(rules.find((r) => r.key === 'chain:chain_wax')).toMatchObject({
 			title: 'Wax every 400 km',
 			subject: 'Chain'
@@ -108,9 +109,10 @@ describe('buildRequest', () => {
 				: p
 		);
 		expect(isAdded(find(parts, 'rear_wheel/tire'), parts)).toBe(false);
-		const rules = setupRules(parts, templates, types, 'metric').map((r) =>
-			r.key === 'chain:chain_wax' ? { ...r, selected: false } : r
-		);
+		const rules = setupRules(parts, templates, types, 'metric').map((r) => ({
+			...r,
+			selected: r.key !== 'chain:chain_wax'
+		}));
 		const request = buildRequest('b1', parts, rules, 'metric');
 		expect(request.omit).toEqual(['rear_wheel']);
 		expect(request.include).toEqual(['front_wheel/bearing_left']);
@@ -123,7 +125,7 @@ describe('last services', () => {
 	const chainWax = (change: Partial<SetupRule> = {}) =>
 		setupRules(setupParts(build('gravel')), templates, types, 'metric')
 			.filter((r) => r.key === 'chain:chain_wax')
-			.map((r) => ({ ...r, ...change }));
+			.map((r) => ({ ...r, selected: true, ...change }));
 
 	it('sends the day, and nothing without one', () => {
 		const last = (lastService: string) =>

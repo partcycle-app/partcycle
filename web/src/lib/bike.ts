@@ -22,6 +22,7 @@ type Component = components['schemas']['Component'];
 type ComponentNode = components['schemas']['ComponentNode'];
 type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
+type RuleTemplate = components['schemas']['RuleTemplate'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 /** Groups of the part tree, in their default order (docs/design-system.md). */
@@ -142,6 +143,8 @@ export interface PartRow {
 	serviceable: boolean;
 	/** In stock and not retired, so it can go on a bike. */
 	mountable?: boolean;
+	/** Templates to set up in one step while the part has no rule at all. */
+	suggested: string[];
 }
 
 /** A spot on the bike where a part is missing. */
@@ -159,7 +162,7 @@ export interface PartGroup {
 	label: string;
 	/** "2 parts" */
 	count: string;
-	/** The part that comes up first and the count: "Chain B, 2 parts". */
+	/** The part that comes up first, the count, and how many lack a rule: "Chain B, 2 parts". */
 	summary: string;
 	/** What is left on that part; "Due" or "2 due" once something is. */
 	value: string | null;
@@ -206,11 +209,15 @@ type RowOf = (
 	serviceable?: boolean
 ) => PartRow;
 
-/** Makes part rows: status and detail from the part's most urgent rule. */
+/**
+ * Makes part rows: status and detail from the part's most urgent rule. With
+ * `templates`, a part without rules says so.
+ */
 export function rowBuilder(
 	rules: ServiceRule[],
 	units: UnitSystem,
-	now: Date
+	now: Date,
+	templates: RuleTemplate[] = []
 ): { row: RowOf; hasRules: (id: string) => boolean } {
 	const rulesByPart = new Map<string, ServiceRule[]>();
 	for (const rule of rules) {
@@ -235,6 +242,12 @@ export function rowBuilder(
 			(r.status.last_service_id ?? null) === null ? [] : Date.parse(r.status.counted_from)
 		);
 		const status = top === undefined ? 'ok' : statusOf(top);
+		const suggested =
+			top === undefined && serviceable
+				? templates
+						.filter((template) => template.component_type === type)
+						.map((template) => template.key)
+				: [];
 		return {
 			id,
 			name,
@@ -244,7 +257,9 @@ export function rowBuilder(
 			note:
 				top !== undefined && status !== 'ok'
 					? `${label}: ${ruleAction(top.kind).toLowerCase()}`
-					: label,
+					: suggested.length > 0
+						? `${label}, no reminder`
+						: label,
 			value:
 				top === undefined
 					? `${formatDistance(distance, units)} ridden`
@@ -262,7 +277,8 @@ export function rowBuilder(
 							action: taskAction(top)
 						},
 			isBike: type === 'bike',
-			serviceable
+			serviceable,
+			suggested
 		};
 	}
 
@@ -284,9 +300,10 @@ export function buildSubtree(
 	parts: Component[],
 	rules: ServiceRule[],
 	units: UnitSystem,
-	now: Date
+	now: Date,
+	templates: RuleTemplate[] = []
 ): SubtreeRow[] {
-	const { row } = rowBuilder(rules, units, now);
+	const { row } = rowBuilder(rules, units, now, templates);
 	const children = new Map<string, Component[]>();
 	for (const part of parts) {
 		const parent = part.mount?.parent_id;
@@ -325,16 +342,18 @@ export function buildSubtree(
  * Builds the bike overview: the part tree in groups (urgent groups first,
  * urgent parts first within a group) and where the drawing shows each part.
  * `rules` may contain rules of other bikes; they are ignored. `types` says
- * which slots there are, so the ones without a part can be offered.
+ * which slots there are, so the ones without a part can be offered,
+ * `templates` which rules, so parts without one can get it.
  */
 export function buildOverview(
 	bike: BikeDetail,
 	rules: ServiceRule[],
 	units: UnitSystem,
 	now: Date,
-	types: ComponentTypeEntry[] = []
+	types: ComponentTypeEntry[] = [],
+	templates: RuleTemplate[] = []
 ): BikeOverview {
-	const { row, hasRules } = rowBuilder(rules, units, now);
+	const { row, hasRules } = rowBuilder(rules, units, now, templates);
 
 	const rowsByGroup = new Map<GroupKey, PartRow[]>();
 	const drawn: PartOnBike[] = [];
@@ -433,11 +452,14 @@ export function buildOverview(
 			.filter(Boolean)
 			.join(', ');
 		const first = byLeft(rows)[0];
+		const without = rows.filter((r) => r.suggested.length > 0).length;
 		const group: PartGroup = {
 			key,
 			label: groupLabels[key],
 			count,
-			summary: first === undefined ? count : `${first.name}, ${count}`,
+			summary: [first?.name, count, without === 0 ? '' : `${String(without)} without a reminder`]
+				.filter(Boolean)
+				.join(', '),
 			value: due === 0 ? (first?.value ?? null) : due === 1 ? 'Due' : `${String(due)} due`,
 			left: first?.left ?? null,
 			rows: sorted,

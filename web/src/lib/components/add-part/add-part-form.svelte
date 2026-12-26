@@ -74,7 +74,8 @@
 	const suggestions = $derived(data.catalog.filter((entry) => entry.type === kind.type));
 	const fallback = $derived(model.trim() === '' ? kind.label : model.trim());
 	const reminders = $derived(remindersFor(kind, data.templates, data.types, units));
-	let off = $state<string[]>([]);
+	/** Templates of the reminders that were switched on. */
+	let wanted = $state<string[]>([]);
 
 	let saving = $state(false);
 	let riddenError = $state<string | null>(null);
@@ -104,7 +105,7 @@
 			created = { id: result.data.id, name: result.data.name };
 		}
 		for (const { template } of reminders) {
-			if (off.includes(template) || reminded.includes(template)) {
+			if (!wanted.includes(template) || reminded.includes(template)) {
 				continue;
 			}
 			const result = await api.POST('/v1/service-rules', {
@@ -285,11 +286,11 @@
 						</span>
 						<Switch
 							aria-labelledby={`${uid}-${reminder.template}`}
-							checked={!off.includes(reminder.template)}
+							checked={wanted.includes(reminder.template)}
 							onchange={(on: boolean) => {
-								off = on
-									? off.filter((key) => key !== reminder.template)
-									: [...off, reminder.template];
+								wanted = on
+									? [...wanted, reminder.template]
+									: wanted.filter((key) => key !== reminder.template);
 							}}
 						/>
 					</label>

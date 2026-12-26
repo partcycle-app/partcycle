@@ -428,9 +428,9 @@ services point to (`catalog_item_id`, `product_id`).
   request, e.g. wheel bearings). Generic builds, one per bike type, back the
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with
   `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
-  those parts mounted and the service rules from the templates that fit
-  them (or only `rules`, a list of `{part, template, last_service_at}` with
-  `part` a path or `null` for the bike), all or nothing. A rule counts
+  those parts mounted and the service rules in `rules`, a list of
+  `{part, template, last_service_at}` with `part` a path or `null` for the
+  bike, all or nothing. Without `rules` there are none: the user picks them. A rule counts
   everything its part has ridden, or with `last_service_at` from then: that
   service is recorded, too. Leaving out a part leaves out what is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
   differs from the build's), `unknown_part`, and those of creating a rule.
@@ -554,7 +554,8 @@ in `options`, each with its `source`:
   whose maker gives no interval has no `manufacturer` option; a new rule from
   the template then starts with ours or else another maker's for that form.
 - `partcycle`: our recommendation, `source_url` says what it is based on.
-  `credit` names whose work that is, to be shown with it ("Based on ZFC").
+  `credit` names whose work that is, to be shown ("Based on ZFC") once the
+  rule uses the interval, not while it is only on offer.
   Like the maker's it can belong to the very product (`based_on`).
 - `own`: set by the user.
 
@@ -578,17 +579,17 @@ and `interval_source` are what a new rule starts with: the manufacturer's,
 unless only ours counts in the kind's main unit (hubs wear by riding, but
 makers give months).
 
-| Template                                               | Manufacturer                                                                           | PartCycle                                      |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `chain_wax`                                            | 480 km after a hot wax, 160 km after a drip wax, 400 km while neither is known (Silca) | 300 km after a hot wax, based on ZFC           |
-| `tire_sealant`                                         | 90 days (Stan's)                                                                       |                                                |
-| `brake_bleed`                                          | 365 days (SRAM)                                                                        |                                                |
-| `pads_check`                                           |                                                                                        | 500 km: pads wear with braking, not time       |
-| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                                        |                                                |
-| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                                    | 10,000 km                                      |
-| `freehub_service`                                      | 180 days (DT Swiss)                                                                    | 5,000 km, half the hub's like the maker's time |
-| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                                               |                                                |
-| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX; RockShox says 100 or 200 by model year)                           |                                                |
+| Template                                               | Manufacturer                                                                           | PartCycle                                                     |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `chain_wax`                                            | 480 km after a hot wax, 160 km after a drip wax, 400 km while neither is known (Silca) | 300 km after a hot wax, based on ZFC                          |
+| `tire_sealant`                                         | 90 days (Stan's)                                                                       |                                                               |
+| `brake_bleed`                                          | 365 days (SRAM)                                                                        |                                                               |
+| `pads_check`                                           |                                                                                        | 500 km: pads wear with braking, not time                      |
+| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                                        |                                                               |
+| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                                    | 10,000 km                                                     |
+| `freehub_service`                                      | 180 days (DT Swiss)                                                                    | 5,000 km, half the hub's like the maker's time                |
+| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                                               |                                                               |
+| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX; RockShox says 100 or 200 by model year)                           |                                                               |
 
 The waxing intervals of ours rest on the published advice and tests of
 [Zero Friction Cycling](https://zerofrictioncycling.com.au) (ZFC) for dry
@@ -597,9 +598,13 @@ roads. Some waxes have their own value: 650 km for the long-lasting ones
 for the others. ZFC gives no distance for drip waxes in general, so among
 them only CeramicSpeed UFO Drip has one.
 
+Bottom brackets have no template: how long they last and whether they can be
+opened differs too much between models. As for any part, the user can set a
+rule with an interval of their own.
+
 The makers' "or yearly" for suspension can be added as `interval_days`.
-Clients offer templates when a part is added; nothing is created
-automatically. `POST /v1/service-rules` with `"template": "chain_wax"` takes
+Clients offer templates when a part is added, and later on parts without a
+rule; nothing is created automatically. `POST /v1/service-rules` with `"template": "chain_wax"` takes
 `kind` and the intervals from it; `interval_source` picks another option, and
 intervals in the request replace the template's as the user's own
 (`unknown_template`, `template_mismatch` for another component type). With

@@ -28,7 +28,8 @@ pub struct IntervalOption {
     /// for the user's own.
     pub source_url: Option<String>,
     /// Whose tests or advice our recommendation is based on, only with source
-    /// `partcycle`. Clients name it next to the interval ("Based on ZFC").
+    /// `partcycle`. Clients name it ("Based on ZFC") once the rule uses the
+    /// interval, not while it is only on offer.
     #[schema(example = "ZFC")]
     pub credit: Option<String>,
     /// The form of the product the interval is for, a subtype of the catalog:

@@ -20,12 +20,11 @@ test('adds a bike from a build with its parts and reminders', async ({ page, use
 	await page.getByRole('checkbox', { name: /^Front bearing, left/ }).check();
 	await page.getByRole('button', { name: 'Continue' }).click();
 
-	// Step 3: the reminders that fit; drop waxing (this chain gets lube).
+	// Step 3: the reminders that fit; only what is ticked is set up.
 	await expect(page.getByRole('heading', { name: 'Reminders' })).toBeVisible();
-	await expect(
-		page.getByRole('checkbox', { name: /^Service lower legs every 50 h\s*Fork/ })
-	).toBeVisible();
-	await page.getByRole('checkbox', { name: /^Wax every 400 km\s*Chain/ }).uncheck();
+	await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0);
+	await page.getByRole('checkbox', { name: /^Service lower legs every 50 h\s*Fork/ }).check();
+	await page.getByRole('checkbox', { name: /^Pad check every 500 km\s*Front/ }).check();
 	await page.getByRole('button', { name: /^Add bike with \d+ parts$/ }).click();
 
 	await expect(page.getByRole('heading', { name: 'Trail' })).toBeVisible();
@@ -46,8 +45,7 @@ test('adds a bike from a build with its parts and reminders', async ({ page, use
 	expect(names).not.toContain('Rear bearing, left');
 	expect(parts.find((p) => p.type === 'chain')?.usage.distance).toBe(1_200_000);
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
-	expect(rules.some((r) => r.kind === 'lower_leg_service')).toBe(true);
-	expect(rules.some((r) => r.kind === 'wax')).toBe(false);
+	expect(rules.map((r) => r.kind).sort()).toEqual(['lower_leg_service', 'pad_check']);
 	// Never serviced, so a rule shorter than what the bike has ridden is due.
 	const pads = rules.find((r) => r.kind === 'pad_check');
 	expect(pads?.status).toMatchObject({ distance: 1_200_000, due: true });

@@ -122,7 +122,63 @@ test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
 	await page.goto(`/parts/${chain.id}`);
 	const main = page.getByRole('main');
 	await main.getByRole('button', { name: /Every 400 km, manufacturer/ }).click();
-	await expect(main.getByRole('link', { name: /zerofrictioncycling/ })).toBeVisible();
-	await main.getByRole('radio', { name: /Based on ZFC/ }).check();
+	// Whose work it is based on shows once it is chosen.
+	await expect(main.getByText(/ZFC/)).toHaveCount(0);
+	await main.getByRole('radio', { name: /^PartCycle/ }).check();
 	await expect(main.getByText('Every 650 km, PartCycle')).toBeVisible();
+	await expect(main.getByText('Based on ZFC')).toBeVisible();
+	await expect(main.getByRole('link', { name: /zerofrictioncycling/ })).toBeVisible();
+});
+
+test('sets up a reminder from the parts of a bike with one click', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	const { bike, chain } = await bikeWithChain(user.api);
+	const rules = async () => ok(await user.api.GET('/v1/service-rules')).items;
+	await page.goto(`/bikes/${bike.id}`);
+	const main = page.getByRole('main');
+	if (isMobile) {
+		await main.getByRole('button', { name: /Drivetrain.*1 without a reminder/ }).click();
+		await expect(main.getByText('Chain, no reminder')).toBeVisible();
+	}
+	const setUp = main.getByRole('button', { name: 'Set up reminders for Chain A' });
+	await setUp.click();
+	await expect(page.getByText('Reminder set up: wax every 400 km')).toBeVisible();
+	await expect(setUp).toHaveCount(0);
+	expect(await rules()).toMatchObject([{ component_id: chain.id, kind: 'wax' }]);
+
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(setUp).toBeVisible();
+	expect(await rules()).toEqual([]);
+});
+
+test('sets up your own reminder for a part without a suggestion', async ({ page, user }) => {
+	const part = ok(
+		await user.api.POST('/v1/components', { body: { name: 'GXP', type: 'bottom_bracket' } })
+	);
+	const rules = async () => ok(await user.api.GET('/v1/service-rules')).items;
+	await page.goto(`/parts/${part.id}`);
+	const main = page.getByRole('main');
+	await expect(main.getByRole('button', { name: /^Set up reminder/ })).toHaveCount(0);
+
+	const add = main.getByRole('button', { name: 'Add your own reminder, GXP' });
+	await add.click();
+	const form = page.getByRole('dialog', { name: 'Your own reminder: GXP' });
+	await form.getByRole('button', { name: 'Set up reminder' }).click();
+	await expect(form.getByText('Enter a number above zero.')).toBeVisible();
+	await form.getByRole('radio', { name: 'Replace' }).click();
+	await form.getByLabel('Distance, in km').fill('8000');
+	await form.getByRole('button', { name: 'Set up reminder' }).click();
+	await expect(page.getByText('Reminder set up: replace every 8,000 km')).toBeVisible();
+	await expect(main.getByText('Every 8,000 km, your own')).toBeVisible();
+	expect(await rules()).toMatchObject([
+		{ component_id: part.id, kind: 'replace', interval_source: 'own' }
+	]);
+
+	// Another service can still get one, not the same again.
+	await add.click();
+	await expect(form.getByRole('radio', { name: 'Check' })).toBeVisible();
+	await expect(form.getByRole('radio', { name: 'Replace' })).toHaveCount(0);
 });

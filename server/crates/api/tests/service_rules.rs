@@ -483,6 +483,36 @@ async fn catalog_intervals_replace_template_intervals(db: PgPool) {
     assert_eq!(reply.code(), "unknown_component");
 }
 
+/// Bottom brackets differ too much to suggest an interval; the rider sets one.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn bottom_brackets_only_take_own_intervals(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let part = client
+        .create(
+            "/v1/components",
+            json!({"type": "bottom_bracket", "name": "GXP"}),
+        )
+        .await;
+    let templates = client
+        .get(&format!(
+            "/v1/service-rule-templates?component_id={}",
+            id(&part)
+        ))
+        .await
+        .body;
+    assert_eq!(templates["items"], json!([]));
+    for kind in ["check", "overhaul", "replace"] {
+        let rule = client
+            .create(
+                "/v1/service-rules",
+                json!({"component_id": id(&part), "kind": kind, "interval_distance": 6_000_000}),
+            )
+            .await;
+        assert_eq!(rule["interval_source"], "own");
+        assert_eq!(rule["interval_distance"], 6_000_000);
+    }
+}
+
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn suspension_counts_ride_hours(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;

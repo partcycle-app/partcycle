@@ -175,9 +175,8 @@ export function templateInterval(template: RuleTemplate, units: UnitSystem): str
 }
 
 /**
- * The templates that fit the added parts and the bike itself, all ticked: the
- * same set the server adopts when the client sends no list, so unticking one is
- * the only reason to send it.
+ * The templates that fit the added parts and the bike itself, none ticked: the
+ * rider picks what to be reminded of.
  */
 export function setupRules(
 	parts: SetupPart[],
@@ -214,7 +213,7 @@ export function setupRules(
 				template: template.key,
 				title: interval === '' ? action : `${action} ${interval}`,
 				subject: target.name,
-				selected: true,
+				selected: false,
 				lastService: ''
 			});
 		}

@@ -14,6 +14,7 @@
 		MinusCircleIcon,
 		PencilSimpleIcon,
 		PlusCircleIcon,
+		PlusIcon,
 		TrashIcon,
 		WrenchIcon
 	} from 'phosphor-svelte';
@@ -21,10 +22,12 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PartRow from '#lib/components/bike/part-row.svelte';
 	import RuleCard from '#lib/components/bike/rule-card.svelte';
+	import SetUpButton from '#lib/components/bike/set-up-button.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import EditServiceSheet from '#lib/components/sheet/edit-service-sheet.svelte';
 	import OwnIntervalForm from '#lib/components/sheet/own-interval-form.svelte';
+	import OwnRuleForm from '#lib/components/sheet/own-rule-form.svelte';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -106,11 +109,29 @@
 	/** The rule whose own interval is being set. */
 	let editingId = $state<string | null>(null);
 	const editing = $derived(view.rules.find((rule) => rule.id === editingId) ?? null);
+	/** The part that gets a reminder of the user's own. */
+	let addingTo = $state<string | null>(null);
+	/** The form in place of the details. */
+	const form = $derived(
+		editing !== null
+			? {
+					title: 'Your own interval',
+					subtitle: `${ruleAction(editing.kind)}, ${part.name}`
+				}
+			: addingTo === part.id && view.ownKinds.length > 0
+				? { title: 'Your own reminder', subtitle: part.name }
+				: null
+	);
+
+	function closeForm(): void {
+		editingId = null;
+		addingTo = null;
+	}
 
 	async function saved(done: Done): Promise<void> {
 		showDone(done);
 		await refreshAll();
-		editingId = null;
+		closeForm();
 	}
 
 	/** The service of the history being corrected. */
@@ -162,46 +183,49 @@
 	<span class="flex-1">{entry.text}</span>
 {/snippet}
 
-{#snippet ownForm(rule: PartView['rules'][number])}
-	<OwnIntervalForm {rule} {units} {now} ondone={(done: Done) => void saved(done)} />
+{#snippet ownForm()}
+	{#if editing !== null}
+		<OwnIntervalForm rule={editing} {units} {now} ondone={(done: Done) => void saved(done)} />
+	{:else}
+		<OwnRuleForm
+			id={part.id}
+			kinds={view.ownKinds}
+			{units}
+			ondone={(done: Done) => void saved(done)}
+		/>
+	{/if}
 {/snippet}
 
-{#if editing !== null && panel}
+{#if form !== null && panel}
 	<header class="flex items-center gap-1.5 pr-12">
 		<Button
 			variant="ghost"
 			size="icon"
 			aria-label="Back"
 			class="-ml-3 flex-none"
-			onclick={() => {
-				editingId = null;
-			}}
+			onclick={closeForm}
 		>
 			<CaretLeftIcon class="size-5" aria-hidden="true" />
 		</Button>
 		<div class="min-w-0">
-			<h2 class="text-title leading-tight font-semibold">Your own interval</h2>
-			<p class="truncate text-small text-muted-foreground">
-				{ruleAction(editing.kind)}, {part.name}
-			</p>
+			<h2 class="text-title leading-tight font-semibold">{form.title}</h2>
+			<p class="truncate text-small text-muted-foreground">{form.subtitle}</p>
 		</div>
 	</header>
-	{@render ownForm(editing)}
+	{@render ownForm()}
 {:else}
 	{@render detail()}
 {/if}
 
-{#if editing !== null && !panel}
+{#if form !== null && !panel}
 	<Sheet
-		title="Your own interval"
-		subtitle={`${ruleAction(editing.kind)}, ${part.name}`}
-		label={`Your own interval: ${ruleAction(editing.kind)}, ${part.name}`}
-		onclose={() => {
-			editingId = null;
-		}}
+		title={form.title}
+		subtitle={form.subtitle}
+		label={`${form.title}: ${form.subtitle}`}
+		onclose={closeForm}
 	>
 		{#snippet icon()}<PartIcon type={part.type} class="size-7" />{/snippet}
-		{@render ownForm(editing)}
+		{@render ownForm()}
 	</Sheet>
 {/if}
 
@@ -217,7 +241,7 @@
 		<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
 	{/if}
 
-	{#if rules.length + wear.length > 0}
+	{#if rules.length + wear.length + view.suggested.length + view.ownKinds.length > 0}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- sheet() resolve()s the path -->
 		<div class="segments">
 			{#each rules as { rule, action }, index (rule.id)}
@@ -246,6 +270,41 @@
 					<RemainingValue status={entry.status} value={entry.value} left={entry.left} />
 				</a>
 			{/each}
+			{#each view.suggested as { template, action, note } (template)}
+				<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
+					<span class="min-w-0 flex-1">
+						<span class="block font-medium">{action}</span>
+						<span class="block text-small text-muted-foreground">{note}</span>
+					</span>
+					<SetUpButton
+						id={part.id}
+						templates={[template]}
+						label={`Set up reminder: ${action}, ${part.name}`}
+						{units}
+						class="flex-none"
+					/>
+				</div>
+			{/each}
+			{#if view.ownKinds.length > 0}
+				<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
+					<span class="min-w-0 flex-1">
+						<span class="block font-medium">Your own reminder</span>
+						<span class="block text-small text-muted-foreground">
+							Pick the service and interval
+						</span>
+					</span>
+					<Button
+						variant="ghost"
+						aria-label={`Add your own reminder, ${part.name}`}
+						class="flex-none"
+						onclick={() => {
+							addingTo = part.id;
+						}}
+					>
+						<PlusIcon weight="bold" aria-hidden="true" />Add
+					</Button>
+				</div>
+			{/if}
 		</div>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/if}
@@ -338,7 +397,7 @@
 			</svelte:element>
 			<ul class="segments">
 				{#each view.children as child (child.id)}
-					<PartRow icon row={child} depth={child.depth} {onselect} />
+					<PartRow icon row={child} {units} depth={child.depth} {onselect} />
 				{/each}
 			</ul>
 		</section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
@@ -13,8 +14,14 @@
 
 	const overview = $derived(data.overview);
 
-	// Groups with a due or soon part start open; the user's toggles win after that.
-	const open = $derived(new SvelteSet(overview.groups.filter((g) => g.open).map((g) => g.key)));
+	const bikeId = $derived(data.bike.id);
+	// Groups with a due or soon part start open; the user's toggles win after
+	// that, also when a change on the page loads the bike again.
+	const start = $derived({
+		bikeId,
+		open: untrack(() => new SvelteSet(overview.groups.filter((g) => g.open).map((g) => g.key)))
+	});
+	const open = $derived(start.open);
 
 	// With the side menu there is room for the drawing next to the parts.
 	const menu = new MediaQuery('min-width: 64rem');
@@ -77,7 +84,7 @@
 				<NoParts bike={data.bike} />
 			{/if}
 			{#if overview.groups.length > 0}
-				<PartTree groups={overview.groups} {first} {open} />
+				<PartTree groups={overview.groups} units={data.user.unit_system} {first} {open} />
 			{/if}
 		</section>
 	</div>

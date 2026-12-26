@@ -84,7 +84,7 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 				: active && (outdated || option === undefined)
 					? 'Earlier value'
 					: source === 'partcycle'
-						? typeof option?.credit === 'string'
+						? active && typeof option?.credit === 'string'
 							? `Based on ${option.credit}`
 							: 'Our recommendation'
 						: [option?.maker, formOf(option)].filter(Boolean).join(', ');
@@ -107,8 +107,14 @@ export function guidanceText(option: IntervalOption, units: UnitSystem): string 
 	return form === '' ? `${every}.` : `${every} for ${form}.`;
 }
 
-/** Whose work our recommendation is based on, and where to read it; `null` for our own estimates. */
+/**
+ * Whose work the rule's interval is based on, and where to read it; `null` for
+ * our own estimates, and while our recommendation is only on offer.
+ */
 export function creditOf(rule: ServiceRule): { name: string; url: string } | null {
+	if (rule.interval_source !== 'partcycle') {
+		return null;
+	}
 	const { credit, source_url: url } = optionOf(rule, 'partcycle') ?? {};
 	return typeof credit === 'string' && typeof url === 'string' ? { name: credit, url } : null;
 }
@@ -274,6 +280,30 @@ export function parseOwn(text: string, unit: Interval, units: UnitSystem): numbe
 	return amount > 0 ? amount : Number.NaN;
 }
 
+/** What the fields for the user's own interval say, one per unit. */
+export type OwnTexts = Partial<Record<Interval, string>>;
+
+export const intervalProblem = 'Enter a number above zero.';
+
+/** Reads the fields of `kind`; `null` when all are empty or one is not above zero. */
+export function readOwn(
+	kind: ServiceKind,
+	texts: OwnTexts,
+	units: UnitSystem
+): Partial<Record<Interval, number>> | null {
+	const amounts: Partial<Record<Interval, number>> = {};
+	for (const unit of kindUnits(kind)) {
+		const amount = parseOwn(texts[unit] ?? '', unit, units);
+		if (Number.isNaN(amount)) {
+			return null;
+		}
+		if (amount !== null) {
+			amounts[unit] = amount;
+		}
+	}
+	return Object.keys(amounts).length === 0 ? null : amounts;
+}
+
 /** "500 km", "50 h", "3 months" */
 export function amountText(amount: number, unit: Interval, units: UnitSystem): string {
 	switch (unit) {
@@ -286,13 +316,20 @@ export function amountText(amount: number, unit: Interval, units: UnitSystem): s
 	}
 }
 
-/** Four round values around `start` (the field's text), as texts for the field. */
-export function shortcuts(start: string, unit: Interval): string[] {
+/** Done every few hundred kilometres; the other kinds after thousands. */
+const frequent: ReadonlySet<ServiceKind> = new Set(['wax', 'lube', 'clean', 'pad_check']);
+
+/**
+ * Four round values as texts for the field: around `start` (the field's text),
+ * or of the size usual for `kind` when it is empty.
+ */
+export function shortcuts(start: string, unit: Interval, kind: ServiceKind): string[] {
 	if (unit === 'days') {
 		return ['30', '90', '180', '365'];
 	}
 	const around = parseNumber(start) ?? 0;
-	const base = around > 0 ? around : unit === 'distance' ? 500 : 50;
+	const usual = unit === 'moving_time' ? 50 : frequent.has(kind) ? 500 : 5000;
+	const base = around > 0 ? around : usual;
 	const power = 10 ** Math.floor(Math.log10(base / 4));
 	const steps = base / 4 / power;
 	const step = power * (steps < 1.5 ? 1 : steps < 3.5 ? 2 : steps < 7.5 ? 5 : 10);

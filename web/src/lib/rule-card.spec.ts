@@ -81,10 +81,21 @@ describe('ruleChoices', () => {
 
 	it('names whose work our recommendation is based on', () => {
 		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
-		const credited = rule({ options: [silca, zfc] });
+		const credited = rule({
+			interval_source: 'partcycle',
+			interval_distance: ours.interval_distance,
+			options: [silca, zfc]
+		});
 		expect(texts(credited)[1]).toEqual(['partcycle', 'Based on ZFC', '350 km']);
 		expect(creditOf(credited)).toEqual({ name: 'ZFC', url: 'https://example.com/tests' });
-		expect(creditOf(rule({}))).toBeNull();
+		expect(creditOf(rule({ interval_source: 'partcycle' }))).toBeNull();
+	});
+
+	it('does not name it while our recommendation is only on offer', () => {
+		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
+		const offered = rule({ options: [silca, zfc] });
+		expect(texts(offered)[1]).toEqual(['partcycle', 'Our recommendation', '350 km']);
+		expect(creditOf(offered)).toBeNull();
 	});
 
 	it('says that a maker gives nothing only next to ours', () => {
@@ -187,9 +198,11 @@ describe('the own interval', () => {
 	});
 
 	it('suggests round values around it', () => {
-		expect(shortcuts('400', 'distance')).toEqual(['300', '400', '500', '600']);
-		expect(shortcuts('10000', 'distance')).toEqual(['8000', '10000', '12000', '14000']);
-		expect(shortcuts('50', 'moving_time')).toEqual(['40', '50', '60', '70']);
+		expect(shortcuts('400', 'distance', 'wax')).toEqual(['300', '400', '500', '600']);
+		expect(shortcuts('10000', 'distance', 'wax')).toEqual(['8000', '10000', '12000', '14000']);
+		expect(shortcuts('', 'distance', 'lube')).toEqual(['400', '500', '600', '700']);
+		expect(shortcuts('', 'distance', 'check')).toEqual(['4000', '5000', '6000', '7000']);
+		expect(shortcuts('50', 'moving_time', 'lower_leg_service')).toEqual(['40', '50', '60', '70']);
 	});
 
 	it('counts what was ridden already', () => {

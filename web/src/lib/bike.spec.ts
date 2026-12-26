@@ -140,6 +140,33 @@ describe('buildOverview', () => {
 		expect(brakes).toMatchObject({ summary: '1 part', value: null });
 	});
 
+	it('offers a rule only for parts that have none and could have one', () => {
+		const template = (key: string, type: ComponentType, kind: ServiceRule['kind']) => ({
+			key,
+			component_type: type,
+			kind,
+			interval_source: 'partcycle' as const,
+			options: []
+		});
+		const { groups } = buildOverview(
+			bike,
+			rules,
+			'metric',
+			now,
+			[],
+			[
+				template('wax', 'chain', 'wax'),
+				template('check', 'bottom_bracket', 'check'),
+				template('legs', 'fork', 'lower_leg_service')
+			]
+		);
+		const rows = groups.flatMap((g) => g.rows).filter((r) => r.suggested.length > 0);
+		expect(rows).toMatchObject([
+			{ id: 'bb', suggested: ['check'], note: 'Bottom bracket, no reminder' }
+		]);
+		expect(groups[0]?.summary).toBe('Chain B, 3 parts, 1 without a reminder');
+	});
+
 	it('puts the most urgent due part on the due card', () => {
 		expect(overview.next?.task).toEqual({
 			title: 'Wax Chain B',

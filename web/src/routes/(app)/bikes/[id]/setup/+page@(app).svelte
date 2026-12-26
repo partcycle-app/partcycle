@@ -190,8 +190,9 @@
 			/>
 		{:else}
 			<p class="px-4 text-muted-foreground">
-				Intervals from the makers’ service guides. They count from the last service. Without one,
-				everything a part has ridden counts, so some may be due right away. We email you then.
+				Tick what you want to be reminded of; the rest you can set up later. Intervals count from
+				the last service. Without one, everything a part has ridden counts, so some may be due right
+				away. We email you then.
 			</p>
 			<RulePicker bind:rules bike={bike.name} />
 		{/if}

@@ -9,24 +9,22 @@
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import type { UnitSystem } from '#lib/format.js';
 	import {
 		amountText,
+		intervalProblem,
 		kindUnits,
 		nextText,
 		ownIntervals,
 		ownText,
-		parseOwn,
+		readOwn,
 		ruleChoices,
-		shortcuts,
 		switchedText,
-		undoChange
+		undoChange,
+		type OwnTexts
 	} from '#lib/rule-card.js';
-	import { customUnit, type Done } from '#lib/service.js';
-	import Chips from './chips.svelte';
-
-	type Interval = components['schemas']['Interval'];
+	import type { Done } from '#lib/service.js';
+	import IntervalFields from './interval-fields.svelte';
 
 	let {
 		rule,
@@ -40,31 +38,25 @@
 		ondone: (done: Done) => void;
 	} = $props();
 
-	const id = $props.id();
-	const fields = untrack(() =>
-		kindUnits(rule.kind).map((unit) => ({ unit, start: ownText(rule, unit, units) }))
+	const fields = untrack(() => kindUnits(rule.kind));
+	let texts = $state<OwnTexts>(
+		untrack(() => Object.fromEntries(fields.map((unit) => [unit, ownText(rule, unit, units)])))
 	);
-	const names: Record<Interval, string> = {
-		distance: 'Distance',
-		moving_time: 'Ride time',
-		days: 'Time'
-	};
-	const texts = $state(Object.fromEntries(fields.map((f) => [f.unit, f.start])));
-
-	const amounts = $derived(
-		fields.flatMap(({ unit }) => {
-			const amount = parseOwn(texts[unit] ?? '', unit, units);
-			return amount === null ? [] : [{ unit, amount }];
-		})
-	);
-	const valid = $derived(amounts.length > 0 && amounts.every((a) => !Number.isNaN(a.amount)));
+	const amounts = $derived(readOwn(rule.kind, texts, units));
 	const others = $derived(
 		ruleChoices(rule, units)
 			.filter((choice) => choice.source !== 'own' && choice.value !== null)
 			.map((choice) => `${choice.label} ${choice.value ?? ''}`)
 			.join(', ')
 	);
-	const first = $derived(valid && amounts.length === 1 ? amounts[0] : undefined);
+	/** The interval where it is a single one. */
+	const only = $derived.by(() => {
+		const set = fields.flatMap((unit) => {
+			const amount = amounts?.[unit];
+			return amount === undefined ? [] : [{ unit, amount }];
+		});
+		return set.length === 1 ? set[0] : undefined;
+	});
 
 	let saving = $state(false);
 	let failure = $state<string | null>(null);
@@ -74,8 +66,8 @@
 		if (saving) {
 			return;
 		}
-		if (!valid) {
-			failure = 'Enter a number above zero.';
+		if (amounts === null) {
+			failure = intervalProblem;
 			return;
 		}
 		failure = null;
@@ -85,7 +77,7 @@
 		try {
 			const result = await api.PATCH('/v1/service-rules/{id}', {
 				params: { path },
-				body: ownIntervals(Object.fromEntries(amounts.map((a) => [a.unit, a.amount])))
+				body: ownIntervals(amounts)
 			});
 			if (result.data !== undefined) {
 				// Stays locked while the form closes.
@@ -108,29 +100,7 @@
 </script>
 
 <form onsubmit={save} class="flex flex-col gap-5" novalidate>
-	{#each fields as { unit, start } (unit)}
-		<div class="flex flex-col gap-2">
-			<label for={`${id}-${unit}`} class="px-4 text-small font-medium text-muted-foreground">
-				{names[unit]}, in {customUnit(unit, units)}
-			</label>
-			<Input
-				id={`${id}-${unit}`}
-				inputmode="decimal"
-				autocomplete="off"
-				bind:value={texts[unit]}
-				placeholder={fields.length > 1 ? 'None' : '0'}
-				class="text-center text-figure font-semibold"
-			/>
-			<Chips
-				label={`${names[unit]}, shortcuts`}
-				options={shortcuts(start, unit).map((text) => ({
-					value: text,
-					label: unit === 'days' ? amountText(Number(text), unit, units) : text
-				}))}
-				bind:value={() => texts[unit] ?? '', (text) => (texts[unit] = text)}
-			/>
-		</div>
-	{/each}
+	<IntervalFields kind={rule.kind} {units} bind:texts />
 	<p class="px-4 text-small text-muted-foreground">
 		{#if fields.length > 1}Whichever is reached first counts.{/if}
 		{others}
@@ -140,13 +110,13 @@
 	{/if}
 	<div class="flex flex-col gap-2.5">
 		<Button type="submit" size="lg" loading={saving}>
-			{first === undefined
+			{only === undefined
 				? 'Use this interval'
-				: `Use ${amountText(first.amount, first.unit, units)}`}
+				: `Use ${amountText(only.amount, only.unit, units)}`}
 		</Button>
-		{#if first !== undefined}
+		{#if only !== undefined}
 			<p class="text-center text-small text-muted-foreground">
-				{nextText(rule, first.amount, first.unit, units, now)}
+				{nextText(rule, only.amount, only.unit, units, now)}
 			</p>
 		{/if}
 	</div>
