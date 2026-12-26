@@ -74,11 +74,38 @@ export interface paths {
 		get: operations['me'];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/**
+		 * Delete the account with everything in it, for good.
+		 * @description Ends all sessions and gives back the access to linked accounts. The same
+		 *     address can sign up again, with an empty account.
+		 */
+		delete: operations['delete_me'];
 		options?: never;
 		head?: never;
 		/** Change the logged-in user's settings (JSON merge patch). */
 		patch: operations['update_me'];
+		trace?: never;
+	};
+	'/v1/users/me/export': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Everything stored about the user, as a ZIP.
+		 * @description Holds `partcycle.json` with all data, the same as one CSV file per table,
+		 *     and a `README.txt` that explains them. Secrets, such as the access to
+		 *     linked accounts, are left out.
+		 */
+		get: operations['export_me'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/v1/component-types': {
@@ -4023,6 +4050,11 @@ export interface components {
 			limit: number;
 			unit: components['schemas']['MeasurementUnit'];
 		};
+		/**
+		 * Format: binary
+		 * @description A ZIP file.
+		 */
+		ZipFile: string;
 	};
 	responses: never;
 	parameters: never;
@@ -4248,6 +4280,42 @@ export interface operations {
 			};
 		};
 	};
+	delete_me: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deleted, cookie cleared */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	update_me: {
 		parameters: {
 			query?: never;
@@ -4281,6 +4349,46 @@ export interface operations {
 			};
 			/** @description `invalid_body` */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	export_me: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The ZIP file */
+			200: {
+				headers: {
+					/** @description With a file name */
+					'Content-Disposition'?: string;
+					[name: string]: unknown;
+				};
+				content: {
+					'application/zip': components['schemas']['ZipFile'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
 				headers: {
 					[name: string]: unknown;
 				};

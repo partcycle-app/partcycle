@@ -9,7 +9,6 @@
 		CodeIcon,
 		DevicesIcon,
 		DeviceMobileIcon,
-		DownloadSimpleIcon,
 		EnvelopeSimpleIcon,
 		PathIcon,
 		MonitorIcon,
@@ -23,6 +22,7 @@
 	} from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import { DeleteAccountSheet, ExportRow } from '#lib/components/account/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
@@ -138,6 +138,8 @@
 		}
 	}
 
+	let deleting = $state(false);
+
 	const heading = 'px-4 pb-2 text-small font-medium text-muted-foreground';
 	const row = 'flex items-center gap-3.5 px-4 py-2 desktop:min-h-row-dense!';
 </script>
@@ -240,10 +242,20 @@
 				<h2 id="account" class={heading}>Account</h2>
 				<div class="segments">
 					<ComingSoonRow icon={EnvelopeSimpleIcon} title="Change email address" />
-					<ComingSoonRow icon={DownloadSimpleIcon} title="Export my data" note="JSON or CSV" />
+					<ExportRow />
 					{@render leave('/v1/sessions/current', 'Sign out', SignOutIcon)}
 					{@render leave('/v1/sessions', 'Sign out on all devices', DevicesIcon)}
-					<ComingSoonRow icon={TrashIcon} title="Delete account" note="Everything, for good" />
+					<button
+						type="button"
+						onclick={() => (deleting = true)}
+						class={[row, 'text-left -outline-offset-2 hover:bg-raised']}
+					>
+						<TrashIcon size={24} aria-hidden="true" class="flex-none" />
+						<span class="min-w-0 flex-1">
+							<span class="block font-medium">Delete account</span>
+							<span class="block text-small text-muted-foreground">Everything, for good</span>
+						</span>
+					</button>
 				</div>
 				{#if error !== null}
 					<div class="px-4 pt-2"><FormError message={error} /></div>
@@ -273,6 +285,10 @@
 		</div>
 	</div>
 </main>
+
+{#if deleting}
+	<DeleteAccountSheet email={data.user.email} onclose={() => (deleting = false)} />
+{/if}
 
 {#snippet leave(path: Sessions, label: string, LeaveIcon: typeof SignOutIcon)}
 	<button

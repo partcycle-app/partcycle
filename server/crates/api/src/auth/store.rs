@@ -185,6 +185,24 @@ pub(super) async fn delete_sessions(db: &PgPool, user_id: Uuid) -> sqlx::Result<
     Ok(())
 }
 
+/// Deletes the user with everything that belongs to them, and the login codes
+/// of their address.
+pub(crate) async fn delete_user(db: &mut PgConnection, id: Uuid) -> sqlx::Result<()> {
+    let email: Option<String> =
+        sqlx::query_scalar("DELETE FROM app_user WHERE id = $1 RETURNING email")
+            .bind(id)
+            .fetch_optional(&mut *db)
+            .await?;
+    // `None`: deleted at the same time on another device.
+    if let Some(email) = email {
+        sqlx::query("DELETE FROM login_code WHERE lower(email) = lower($1)")
+            .bind(email)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
+}
+
 /// Deletes login codes of the day before, which no limit counts any more;
 /// returns how many.
 pub(crate) async fn delete_old_codes(db: &PgPool) -> sqlx::Result<u64> {

@@ -14,7 +14,7 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
-    AppState, activities, auth, bikes, catalog, client_errors, components,
+    AppState, account, activities, auth, bikes, catalog, client_errors, components,
     error::ApiError,
     headers, integrations, maintenance, notifications,
     openapi::{self, ApiDoc},
@@ -30,6 +30,7 @@ pub fn api_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi()).nest(
         "/v1",
         auth::router()
+            .merge(account::router())
             .merge(components::router())
             .merge(bikes::router())
             .merge(catalog::router())

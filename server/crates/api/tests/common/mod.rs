@@ -21,7 +21,7 @@ use api::{
 use axum::{
     Router,
     body::Body,
-    http::{Method, Request, StatusCode, header},
+    http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -238,6 +238,20 @@ impl Client {
             location,
             body,
         }
+    }
+
+    /// GET of a file: its headers and content.
+    pub async fn download(&self, path: &str) -> (HeaderMap, Vec<u8>) {
+        let mut req = Request::builder().uri(path);
+        if let Some(token) = &self.token {
+            req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let req = req.body(Body::empty()).unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let headers = res.headers().clone();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (headers, bytes.to_vec())
     }
 
     /// A `multipart/form-data` POST. Parts are (name, file name, content).

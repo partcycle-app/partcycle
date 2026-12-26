@@ -1,5 +1,5 @@
 <!--
-	Deletes a part or a bike for good. The API cannot bring it back and other
+	Deletes a part, a bike or the account for good. The API cannot bring it back and other
 	numbers change with it, so this says what is lost instead of offering Undo.
 	Something that was ridden is better retired; that is then the main action.
 -->
@@ -15,15 +15,21 @@
 		remove,
 		ondone,
 		retire = null,
+		check,
+		confirm,
 		children
 	}: {
-		/** "part", "bike" */
+		/** "part", "bike", "account" */
 		what: string;
 		remove: () => Promise<Parameters<typeof problemOf>[0]>;
 		/** It is gone. Stays locked until the screen has moved on. */
 		ondone: () => void;
 		/** The way to retire it instead, if it was ridden and is still in use. */
 		retire?: { href?: string; onclick?: (event: MouseEvent) => void } | null;
+		/** Says what is missing before it may be deleted; `null`: nothing. */
+		check?: () => string | null;
+		/** Fields for that, above the button. */
+		confirm?: Snippet;
 		/** What is lost, as list items. */
 		children: Snippet;
 	} = $props();
@@ -33,7 +39,10 @@
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		failure = null;
+		failure = check?.() ?? null;
+		if (failure !== null) {
+			return;
+		}
 		saving = true;
 		try {
 			const result = await remove();
@@ -61,6 +70,7 @@
 			Sold, worn out or broken? Retire it instead: it leaves your lists but keeps its history.
 		</p>
 	{/if}
+	{@render confirm?.()}
 	{#if failure !== null}
 		<FormError message={failure} />
 	{/if}

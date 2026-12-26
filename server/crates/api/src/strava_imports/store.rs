@@ -144,6 +144,14 @@ pub(super) async fn create(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Re
     Ok(())
 }
 
+/// The user's imports whose export waits to be read or is being read.
+pub(crate) async fn unread(db: &mut PgConnection, user_id: Uuid) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar("SELECT id FROM strava_import WHERE user_id = $1 AND status = 'processing'")
+        .bind(user_id)
+        .fetch_all(db)
+        .await
+}
+
 /// Whether the import is still there and waits to be read.
 pub(super) async fn is_processing(db: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
