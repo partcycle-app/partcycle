@@ -146,8 +146,8 @@
 	const row = $derived(
 		cn('flex items-center gap-3.5 px-4 py-2.5 hover:bg-raised', panel && 'desktop:min-h-row-dense')
 	);
-	const grouped =
-		'min-w-0 flex-1 gap-1.5 rounded-sm px-2 first:rounded-l-full last:rounded-r-full desktop:px-2';
+	// Equal widths, unless a label needs more on a small phone.
+	const actionButton = 'min-w-fit flex-1 gap-1.5 px-1 min-[22.5rem]:px-2 desktop:px-2';
 
 	const historyRow = 'flex min-w-0 flex-1 items-center gap-3.5 px-4 py-2';
 </script>
@@ -264,21 +264,36 @@
 
 	{#if serviceable || (part.retired_at ?? null) === null}
 		<!-- The panel is too narrow for icons next to the labels. -->
-		<div class={cn('flex gap-segment', panel && '[&_svg]:hidden')}>
+		<div class={cn('flex gap-2', panel && '[&_svg]:hidden')}>
 			{#if serviceable}
-				<Button href={sheet('service')} onclick={open('service')} variant="tonal" class={grouped}>
+				<Button
+					href={sheet('service')}
+					onclick={open('service')}
+					variant="tonal"
+					class={actionButton}
+				>
 					<WrenchIcon aria-hidden="true" />Service
 				</Button>
 			{/if}
 			{#if mount !== null}
-				<Button href={sheet('swap')} onclick={open('swap')} variant="tonal" class={grouped}>
+				<Button href={sheet('swap')} onclick={open('swap')} variant="tonal" class={actionButton}>
 					<ArrowsLeftRightIcon aria-hidden="true" />Swap
 				</Button>
-				<Button href={sheet('unmount')} onclick={open('unmount')} variant="tonal" class={grouped}>
+				<Button
+					href={sheet('unmount')}
+					onclick={open('unmount')}
+					variant="tonal"
+					class={actionButton}
+				>
 					<MinusCircleIcon aria-hidden="true" />Unmount
 				</Button>
 			{:else}
-				<Button href={sheet('retire')} onclick={open('retire')} variant="tonal" class={grouped}>
+				<Button
+					href={sheet('retire')}
+					onclick={open('retire')}
+					variant="tonal"
+					class={actionButton}
+				>
 					<ArchiveIcon aria-hidden="true" />Retire
 				</Button>
 			{/if}

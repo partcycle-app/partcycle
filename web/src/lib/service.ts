@@ -351,6 +351,22 @@ export function canPushBack(rule: ServiceRule | undefined): rule is ServiceRule 
 	return rule !== undefined && rule.deferral !== 'measure_instead' && statusOf(rule) !== 'ok';
 }
 
+/**
+ * The rule "Push back" is about: the one of the chosen kind, else the most
+ * urgent other one. So it stays on offer whatever kind is chosen, as long as
+ * the part has a rule to push back.
+ */
+export function ruleToPushBack(
+	kinds: SheetKind[],
+	rules: ServiceRule[],
+	chosen: SheetKind
+): ServiceRule | undefined {
+	const pushable = rules
+		.filter((r) => kinds.includes(r.kind) && canPushBack(r))
+		.sort((a, b) => b.status.progress - a.status.progress);
+	return pushable.find((r) => r.kind === chosen) ?? pushable[0];
+}
+
 /** Why a `datetime-local` value cannot be when something was done, `null` if it can. */
 export function momentProblem(value: string, now: Date): string | null {
 	const at = new Date(value);
