@@ -395,3 +395,115 @@ async fn a_part_older_than_its_wheel_moves_with_it(db: PgPool) {
     let err = mount(&db, bottom, a, None, feb, None).await.unwrap_err();
     assert!(err.to_string().contains("mount_open_has_slot"), "{err}");
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn history_has_the_usage_at_each_event(db: PgPool) {
+    let f = setup(&db).await;
+    sqlx::query("UPDATE component SET initial_distance = 7000 WHERE id = $1")
+        .bind(f.chain_a)
+        .execute(&db)
+        .await
+        .unwrap();
+    // Waxed and measured at once, at the very start of a ride: it counts for what follows.
+    let waxed = datetime!(2027-03-20 18:00 UTC);
+    sqlx::query(
+        "INSERT INTO service_event (component_id, performed_at, kind) VALUES ($1, $2, 'wax')",
+    )
+    .bind(f.chain_a)
+    .bind(waxed)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO measurement (component_id, kind, value, measured_at)
+         VALUES ($1, 'chain_elongation', 0.1, $2), ($1, 'chain_elongation', 0.2, $3)",
+    )
+    .bind(f.chain_a)
+    .bind(waxed)
+    .bind(datetime!(2027-07-01 00:00 UTC))
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let points: Vec<_> = usage::history(&db, f.chain_a)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.at.0, p.usage.distance / 1000))
+        .collect();
+    assert_eq!(
+        points,
+        [
+            (datetime!(2027-03-01 00:00 UTC), 7),
+            (waxed, 57),
+            (datetime!(2027-04-15 12:00 UTC), 112),
+            // Off the bike in between: the 40 km of April belong to chain B.
+            (datetime!(2027-06-01 00:00 UTC), 112),
+            (datetime!(2027-07-01 00:00 UTC), 172),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn history_follows_the_wheel_a_part_hangs_on(db: PgPool) {
+    let f = setup(&db).await;
+    let checked = datetime!(2027-06-07 00:00 UTC);
+    sqlx::query(
+        "INSERT INTO measurement (component_id, kind, value, measured_at)
+         VALUES ($1, 'tread_depth', 3, $2)",
+    )
+    .bind(f.tire)
+    .bind(checked)
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let points: Vec<_> = usage::history(&db, f.tire)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.at.0, p.usage.distance / 1000))
+        .collect();
+    let mar1 = datetime!(2027-03-01 00:00 UTC);
+    let jun1 = datetime!(2027-06-01 00:00 UTC);
+    // The wheel changed bikes in June. Without the indoor ride.
+    assert_eq!(points, [(mar1, 0), (jun1, 120), (checked, 140)]);
+
+    let bikes: Vec<_> = usage::times_on_bikes(&db, f.tire)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.bike_id, t.from.map(|at| at.0), t.until.map(|at| at.0)))
+        .collect();
+    assert_eq!(
+        bikes,
+        [
+            (f.gravel, Some(mar1), Some(jun1)),
+            (f.mtb, Some(jun1), None)
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn mounts_in_a_row_on_one_bike_are_one_time(db: PgPool) {
+    let f = setup(&db).await;
+    let u: Uuid = sqlx::query_scalar("SELECT user_id FROM component WHERE id = $1")
+        .bind(f.wheel)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    // Older than the wheel it hangs on: first directly on the bike.
+    let rotor = component(&db, u, "rotor", "Rotor").await;
+    let feb1 = datetime!(2027-02-01 00:00 UTC);
+    let mar1 = datetime!(2027-03-01 00:00 UTC);
+    mount(&db, rotor, f.gravel, None, feb1, Some(mar1))
+        .await
+        .unwrap();
+    mount(&db, rotor, f.wheel, Some("rotor"), mar1, None)
+        .await
+        .unwrap();
+    let bikes = usage::times_on_bikes(&db, rotor).await.unwrap();
+    assert_eq!(bikes.len(), 2);
+    assert_eq!(bikes[0].from.unwrap().0, feb1);
+    assert_eq!(bikes[1].bike_id, f.mtb);
+}

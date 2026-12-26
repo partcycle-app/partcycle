@@ -173,6 +173,28 @@ export interface paths {
 		patch: operations['update_component'];
 		trace?: never;
 	};
+	'/v1/components/{id}/usage-history': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get a component's usage at each moment of its history.
+		 * @description The moments are its services, its measurements, and when it was mounted
+		 *     and unmounted or changed bikes with what it hangs on; match them by time. Computed on read, so it follows
+		 *     corrected mounts and rides.
+		 */
+		get: operations['get_usage_history'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/bikes': {
 		parameters: {
 			query?: never;
@@ -3827,6 +3849,13 @@ export interface components {
 			serviceable: boolean;
 			service_kinds: components['schemas']['ServiceKind'][];
 		};
+		/** @description A time a component was on a bike, without a break. */
+		TimeOnBike: {
+			/** Format: uuid */
+			bike_id: string;
+			from?: components['schemas']['Timestamp'] | null;
+			until?: components['schemas']['Timestamp'] | null;
+		};
 		/**
 		 * Format: date-time
 		 * @example 2027-03-01T10:00:00Z
@@ -3983,6 +4012,19 @@ export interface components {
 			 * @description Seconds.
 			 */
 			moving_time: number;
+		};
+		/** @description How far a component had been ridden when. */
+		UsageHistory: {
+			/** @description Oldest first, each moment once. */
+			points: components['schemas']['UsagePoint'][];
+			/** @description Where it was ridden, oldest first. Each start and end is one of the points. */
+			bikes: components['schemas']['TimeOnBike'][];
+		};
+		/** @description The usage of a component at one moment of its history. */
+		UsagePoint: {
+			at: components['schemas']['Timestamp'];
+			/** @description By the activities that started before `at`, with the initial values. */
+			usage: components['schemas']['Usage'];
 		};
 		User: {
 			/** Format: uuid */
@@ -4713,6 +4755,56 @@ export interface operations {
 			};
 			/** @description Validation failed, e.g. `catalog_item_mismatch`, `unknown_subtype` or `invalid_interval` */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_usage_history: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Bike or component id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The usage over time */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['UsageHistory'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};

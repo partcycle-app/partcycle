@@ -12,6 +12,7 @@ use super::{
     mounts,
     store::{self, Component, Status},
     types::{self, ComponentTypeEntry},
+    usage::{self, TimeOnBike, UsagePoint},
     wear::{self, Wear},
 };
 use crate::{
@@ -27,6 +28,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(list_component_types))
         .routes(routes!(list_components, create_component))
         .routes(routes!(get_component, update_component, delete_component))
+        .routes(routes!(get_usage_history))
 }
 
 /// List component types.
@@ -199,6 +201,42 @@ pub struct ComponentDetail {
     /// measurement or a limit, e.g. chain elongation for a chain. Empty
     /// for types without measurements.
     pub wear: Vec<Wear>,
+}
+
+/// How far a component had been ridden when.
+#[derive(Debug, Serialize, ToSchema)]
+struct UsageHistory {
+    /// Oldest first, each moment once.
+    points: Vec<UsagePoint>,
+    /// Where it was ridden, oldest first. Each start and end is one of the points.
+    bikes: Vec<TimeOnBike>,
+}
+
+/// Get a component's usage at each moment of its history.
+///
+/// The moments are its services, its measurements, and when it was mounted
+/// and unmounted or changed bikes with what it hangs on; match them by time. Computed on read, so it follows
+/// corrected mounts and rides.
+#[utoipa::path(
+    get,
+    path = "/components/{id}/usage-history",
+    tag = "components",
+    params(("id" = Uuid, Path, description = "Bike or component id")),
+    responses(
+        (status = 200, description = "The usage over time", body = UsageHistory),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn get_usage_history(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+) -> Result<Json<UsageHistory>, ApiError> {
+    let mut db = state.db.acquire().await?;
+    store::check_owned(&mut db, auth.user_id, id).await?;
+    let points = usage::history(&mut *db, id).await?;
+    let bikes = usage::times_on_bikes(&mut *db, id).await?;
+    Ok(Json(UsageHistory { points, bikes }))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
