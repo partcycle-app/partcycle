@@ -1,7 +1,8 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { partForm } from './support/part-form.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
-test('swaps the chain for a spare from stock', async ({ page, user }) => {
+test('swaps the chain for a spare from stock', async ({ page, user, isMobile }) => {
 	const { bike, chain } = await bikeWithChain(user.api);
 	const spare = ok(
 		await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } })
@@ -9,7 +10,7 @@ test('swaps the chain for a spare from stock', async ({ page, user }) => {
 
 	await page.goto(`/parts/${chain.id}`);
 	await page.getByRole('link', { name: 'Swap', exact: true }).click();
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await sheet.getByRole('radio', { name: /Chain B/ }).check();
 	await sheet.getByRole('button', { name: 'Swap', exact: true }).click();
 	await expect(page.getByText('Swapped to Chain B')).toBeVisible();
@@ -36,7 +37,7 @@ test('says why a part cannot come off before it was mounted', async ({ page, use
 	);
 });
 
-test('unmounts a wheel together with its tire', async ({ page, user }) => {
+test('unmounts a wheel together with its tire', async ({ page, user, isMobile }) => {
 	const { bike, builtAt } = await bikeWithChain(user.api);
 	const wheel = ok(
 		await user.api.POST('/v1/components', {
@@ -59,7 +60,7 @@ test('unmounts a wheel together with its tire', async ({ page, user }) => {
 
 	await page.goto(`/parts/${wheel.id}`);
 	await page.getByRole('link', { name: 'Unmount', exact: true }).click();
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await expect(sheet).toContainText('Rear tire');
 	await sheet.getByRole('button', { name: 'Unmount', exact: true }).click();
 	await expect(page.getByRole('status')).toContainText(/Rear wheel/);

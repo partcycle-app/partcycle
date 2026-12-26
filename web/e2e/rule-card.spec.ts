@@ -1,7 +1,8 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { partForm } from './support/part-form.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
-test('switches a rule to an own interval and back', async ({ page, user }) => {
+test('switches a rule to an own interval and back', async ({ page, user, isMobile }) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	const rule = ok(
 		await user.api.POST('/v1/service-rules', {
@@ -20,11 +21,15 @@ test('switches a rule to an own interval and back', async ({ page, user }) => {
 	await expect(page.getByRole('link', { name: 'Push back' })).toHaveCount(0);
 
 	await intervals.getByRole('button', { name: /Your own/ }).click();
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await sheet.getByLabel('Distance, in km').fill('550');
 	await sheet.getByRole('button', { name: 'Use 550 km' }).click();
 	await expect(page.getByText('Wax now every 550 km')).toBeVisible();
-	await expect(sheet).toHaveCount(0);
+	await expect(sheet.getByLabel('Distance, in km')).toHaveCount(0);
+	if (!isMobile) {
+		// The pane comes back with its cards closed.
+		await page.getByRole('button', { name: /^Wax Every 550 km/ }).click();
+	}
 	await expect(intervals.getByRole('radio', { name: /Your own/ })).toBeChecked();
 	expect((await state()).interval_distance).toBe(550_000);
 
@@ -36,7 +41,7 @@ test('switches a rule to an own interval and back', async ({ page, user }) => {
 	expect((await state()).interval_distance).toBe(550_000);
 });
 
-test('offers to push a due rule back on its card', async ({ page, user }) => {
+test('offers to push a due rule back on its card', async ({ page, user, isMobile }) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	ok(
 		await user.api.POST('/v1/service-rules', {
@@ -47,7 +52,7 @@ test('offers to push a due rule back on its card', async ({ page, user }) => {
 
 	await page.goto(`/parts/${chain.id}`);
 	await page.getByRole('link', { name: 'Push back' }).click();
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await expect(sheet.getByRole('radio', { name: 'Push back' })).toBeChecked();
 	await sheet.getByRole('button', { name: /^Push back/ }).click();
 	await expect(page.getByText(/Pushed back/)).toBeVisible();
