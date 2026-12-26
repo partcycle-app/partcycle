@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import { snapshot } from '$app/navigation';
+	import { afterNavigate, goto, snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { MagnifyingGlassIcon, PlusIcon } from 'phosphor-svelte';
@@ -17,6 +17,7 @@
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance } from '#lib/format.js';
+	import { addFormOf, type AddForm } from '#lib/part-action.js';
 	import { places, type Place } from '#lib/stock.js';
 	import { searchGroups, type SortKey } from '#lib/table.js';
 	import type { PageProps } from './$types';
@@ -40,7 +41,18 @@
 	const groups = $derived(data.stock[place]);
 	const selected = $derived(requested && holds(place, requested) ? requested : null);
 
-	let table: { add: () => void } | undefined = $state();
+	let table: { add: () => void; fill: (form: AddForm) => void } | undefined = $state();
+
+	// "Add part" by its address: the form opens in the pane.
+	afterNavigate(({ to }) => {
+		const form = to === null ? null : addFormOf(to.url.searchParams);
+		if (form === null) {
+			return;
+		}
+		table?.fill(form);
+		// Off the address again, or a reload would ask for one more part.
+		void goto(resolve('/(app)/parts'), { shallow: true, replace: true, state: { part: '' } });
+	});
 
 	let query = $state('');
 	let searching = $state(false);

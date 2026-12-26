@@ -188,6 +188,8 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   and unmount happen in the pane, so the table stays visible; no dialogs.
 - **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps
   its address. Its row is marked `selected`; `Esc` and the close button lead back.
+- **Address of one thing** (`/rides/…`, `/parts/new`): wide screens open it in the pane beside
+  its table, phones as a page. A part has a page of its own on both.
 - **Hover** shows row actions (log service, swap, more). The same actions are in
   the row menu and the pane, so they never depend on hover.
 - **Keys**: arrows move the selection, `L` logs service, `S` swaps, `/` searches,

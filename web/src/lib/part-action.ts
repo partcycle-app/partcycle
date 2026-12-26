@@ -2,7 +2,7 @@ import { api, problemOf } from './api/client.js';
 import { allPages } from './api/pages.js';
 import type { components } from './api/schema';
 import { buildSubtree, partLabel, typeLabel } from './bike.js';
-import { mountPlaces } from './mounting.js';
+import { findKind, mountPlaces, placeKey } from './mounting.js';
 import { drawnAs, type WheelSide } from './drawn.js';
 import { formatDistance, type UnitSystem } from './format.js';
 import { ruleAction, ruleDetail, statusOf } from './garage.js';
@@ -30,10 +30,32 @@ export interface PaneForm {
 export interface AddForm {
 	action: 'add';
 	type: ComponentType | null;
+	subtype?: string | null;
+	/** Brand and model picked before. */
+	model?: string;
 	/** Key of the spot it goes to when that is settled (see `placeKey`). */
 	place: string | null;
 	/** Puts in a new part even if a spare is in stock. */
 	fresh?: boolean;
+}
+
+/** The form that an address of "Add part" asks for, `null` if it is about something else. */
+export function addFormOf(search: URLSearchParams): AddForm | null {
+	if (!search.has('add')) {
+		return null;
+	}
+	const kind = findKind(search.get('type'), search.get('subtype'));
+	const parent = search.get('parent');
+	const slot = search.get('slot');
+	return {
+		action: 'add',
+		type: kind?.type ?? null,
+		subtype: kind?.subtype ?? null,
+		model: search.get('model') ?? '',
+		// A spot is only settled for a known kind.
+		place: kind === null || parent === null || slot === null ? null : placeKey(parent, slot),
+		fresh: search.has('fresh')
+	};
 }
 
 type CatalogItem = components['schemas']['CatalogItem'];
