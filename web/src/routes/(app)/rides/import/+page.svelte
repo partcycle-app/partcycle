@@ -5,6 +5,7 @@
   dropped anywhere on the page.
 -->
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		BicycleIcon,
@@ -33,6 +34,7 @@
 		defaultChoices,
 		mapping,
 		mappings,
+		mergeReports,
 		reportRows,
 		uploadForm,
 		type Choice
@@ -65,25 +67,51 @@
 	let fileError = $state<string | null>(null);
 	let lastUpload = $state<{ files: number; report: ImportReport } | null>(null);
 
+	/** Added while others upload; each keeps the bike chosen for it. */
+	let waiting = $state.raw<{ files: File[]; target: string }[]>([]);
+	const waitingFiles = $derived(waiting.reduce((sum, batch) => sum + batch.files.length, 0));
+
+	/** "Uploading 40 %, then 3 more" */
+	const uploading = $derived(
+		`Uploading ${String(Math.floor((uploadShare ?? 0) * 100))} %${waitingFiles === 0 ? '' : `, then ${String(waitingFiles)} more`}`
+	);
+
 	async function uploadFiles(files: File[]): Promise<void> {
-		if (files.length === 0 || uploadShare !== null) {
+		if (files.length === 0) {
 			return;
 		}
+		waiting = [...waiting, { files, target }];
+		if (uploadShare !== null) {
+			return;
+		}
+		fileError = null;
+		applied = null;
+		lastUpload = null;
+		let imported = false;
+		for (let batch = waiting[0]; batch !== undefined; batch = waiting[0]) {
+			waiting = waiting.slice(1);
+			imported = (await uploadBatch(batch.files, batch.target)) || imported;
+		}
+		uploadShare = null;
+		if (imported) {
+			await refreshAll();
+		}
+	}
+
+	async function uploadBatch(files: File[], bike: string): Promise<boolean> {
 		const form = new FormData();
 		for (const file of files) {
 			form.append('files', file);
 		}
-		if (target === 'none') {
+		if (bike === 'none') {
 			form.append('unassigned', 'true');
-		} else if (target !== 'default') {
-			form.append('bike_id', target);
+		} else if (bike !== 'default') {
+			form.append('bike_id', bike);
 		}
-		fileError = null;
 		uploadShare = 0;
 		const result = await uploadForm('/v1/activities/import', form, (share) => {
 			uploadShare = share;
 		});
-		uploadShare = null;
 		if ('problem' in result) {
 			fileError =
 				result.problem.status === 413
@@ -91,10 +119,17 @@
 					: result.problem.code === 'uploads_busy'
 						? 'Many riders are uploading right now. Try again in a minute.'
 						: (result.problem.detail ?? result.problem.title);
-			return;
+			return false;
 		}
-		applied = null;
-		lastUpload = { files: files.length, report: result.data as ImportReport };
+		const report = result.data as ImportReport;
+		lastUpload =
+			lastUpload === null
+				? { files: files.length, report }
+				: {
+						files: lastUpload.files + files.length,
+						report: mergeReports(lastUpload.report, report)
+					};
+		return true;
 	}
 
 	// ---- Strava bulk export ----
@@ -240,11 +275,16 @@
 				return;
 			}
 			forget();
+			lastUpload = null;
 			applied = result.data;
 		} catch {
 			stravaError = offline.detail ?? offline.title;
 		} finally {
 			applying = false;
+		}
+		// The new bikes, for the menu and the choices here.
+		if (applied !== null) {
+			await refreshAll();
 		}
 	}
 
@@ -551,9 +591,7 @@
 					onclick={() => fileInput?.click()}
 					loading={uploadShare !== null}
 				>
-					{uploadShare === null
-						? 'Choose files'
-						: `Uploading ${String(Math.floor(uploadShare * 100))} %`}
+					{uploadShare === null ? 'Choose files' : uploading}
 				</Button>
 			</div>
 			{#if bikes.length > 0}
@@ -606,9 +644,7 @@
 					<span class="min-w-0 flex-1">
 						<span class="block font-medium">FIT, GPX or TCX files</span>
 						<span class="block text-small text-muted-foreground">
-							{uploadShare === null
-								? 'Single rides from a device'
-								: `Uploading ${String(Math.floor(uploadShare * 100))} %`}
+							{uploadShare === null ? 'Single rides from a device' : uploading}
 						</span>
 					</span>
 					<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
