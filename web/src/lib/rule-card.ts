@@ -43,13 +43,9 @@ function optionOf(rule: ServiceRule, source: IntervalSource): IntervalOption | u
 	return rule.options.find((o) => o.source === source);
 }
 
-/** "Every 400 km, manufacturer", "Every 10,000 km, recommendation". */
+/** "Every 400 km"; whose interval it is, the card says with an icon. */
 export function ruleEvery(rule: ServiceRule, units: UnitSystem): string {
-	const from =
-		rule.interval_source === 'partcycle'
-			? 'recommendation'
-			: sourceLabels[rule.interval_source].toLowerCase();
-	return `Every ${ruleInterval(rule, units)}, ${from}`;
+	return `Every ${ruleInterval(rule, units)}`;
 }
 
 export interface Choice {

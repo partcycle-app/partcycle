@@ -59,11 +59,7 @@ function rule(
 
 describe('ruleEvery', () => {
 	it('says where the interval comes from', () => {
-		expect(ruleEvery(rule({}), 'metric')).toBe('Every 400 km, manufacturer');
-		expect(ruleEvery(rule({ interval_source: 'partcycle' }), 'metric')).toBe(
-			'Every 400 km, recommendation'
-		);
-		expect(ruleEvery(rule({ interval_source: 'own' }), 'metric')).toBe('Every 400 km, your own');
+		expect(ruleEvery(rule({}), 'metric')).toBe('Every 400 km');
 	});
 });
 

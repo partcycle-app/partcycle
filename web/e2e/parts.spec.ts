@@ -122,11 +122,11 @@ test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
 
 	await page.goto(`/parts/${chain.id}`);
 	const main = page.getByRole('main');
-	await main.getByRole('button', { name: /Every 400 km, manufacturer/ }).click();
+	await main.getByRole('button', { name: /Manufacturer Every 400 km/ }).click();
 	// Whose work it is based on shows once it is chosen.
 	await expect(main.getByText(/ZFC/)).toHaveCount(0);
 	await main.getByRole('radio', { name: /^Our recommendation/ }).check();
-	await expect(main.getByText('Every 650 km, recommendation')).toBeVisible();
+	await expect(main.getByRole('button', { name: /Our recommendation Every 650 km/ })).toBeVisible();
 	await expect(main.getByText('Based on ZFC')).toBeVisible();
 	await expect(main.getByRole('link', { name: /zerofrictioncycling/ })).toBeVisible();
 });
@@ -173,7 +173,7 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	await form.getByLabel('Distance, in km').fill('8000');
 	await form.getByRole('button', { name: 'Set up reminder' }).click();
 	await expect(page.getByText('Reminder set up: replace every 8,000 km')).toBeVisible();
-	await expect(main.getByText('Every 8,000 km, your own')).toBeVisible();
+	await expect(main.getByRole('button', { name: /Your own Every 8,000 km/ })).toBeVisible();
 	expect(await rules()).toMatchObject([
 		{ component_id: part.id, kind: 'replace', interval_source: 'own' }
 	]);

@@ -181,6 +181,8 @@
 		}
 		return last;
 	});
+	/** Whether the pane ends with "Edit entry" and "Delete entry"; those of the part would look the same. */
+	const entryActions = $derived(line !== null && line.kind !== 'parts' && ondelete !== undefined);
 	const slow = delayed(() => loading);
 	const heading = $derived(ready === null ? null : actionHeading(ready, units, new Date()));
 
@@ -310,6 +312,7 @@
 				brief={own !== undefined}
 				titled={line === null && own === undefined}
 				marked={line?.historyId ?? null}
+				editable={!entryActions}
 				{onselect}
 				onaction={(action: PartAction, kind: string | null, pushBack = false) => {
 					onaction({ id: part.id, action, kind, pushBack });
@@ -326,7 +329,7 @@
 				</a>
 			{/if}
 		{/if}
-		{#if !failed && form === null && line !== null && line.kind !== 'parts' && ondelete}
+		{#if !failed && form === null && line !== null && entryActions && ondelete}
 			<div class="mt-auto grid auto-cols-fr grid-flow-col gap-2">
 				{#if line.service !== null}
 					<Button variant="tonal" onclick={() => (correcting = line)}>

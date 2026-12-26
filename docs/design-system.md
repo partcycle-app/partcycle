@@ -87,8 +87,10 @@ Status is never told by colour alone. It always has its own shape and its own wo
   once, with Undo. An interval in another unit is only in the list. Newer guidance is
   offered in a box with "Use" and "Keep", never applied by itself. "Push back" shows
   once the rule is soon or due, before that there is nothing to push back.
-  Our interval is "recommendation" in the subtitle and "Our recommendation" in the
-  list, never "PartCycle". Waxing also says what the chain runs on, right below the
+  Closed, the active source is only its icon before the interval, with the name for
+  screen readers and the mouse; the list has the names: "Manufacturer", "Our
+  recommendation" (never "PartCycle"), "Your own". On the due card "186 km over" stands
+  beside the interval, so the title has the whole width. Waxing also says what the chain runs on, right below the
   bar: "On the chain: Silca Secret Chain Blend, since Nov 20". The name wraps, it is not
   cut off. The line is gone if the wax is not known or the chain was lubed since.
 - **Product of a service**: its name is a second, muted line below what was done
