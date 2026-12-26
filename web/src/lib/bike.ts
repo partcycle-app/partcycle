@@ -48,8 +48,8 @@ export const groupLabels: Record<GroupKey, string> = {
 
 /**
  * Slots that decide the group of the part in them, wherever they are: the
- * front wheel sits in the fork and the cassette on the rear wheel. Parts in
- * other slots go with the part they are mounted on.
+ * cassette sits on the rear wheel. Parts in other slots go with the part they
+ * are mounted on.
  */
 export const groupBySlot: Record<string, GroupKey> = {
 	chain: 'drivetrain',
@@ -146,7 +146,7 @@ export interface PartRow {
 
 /** A spot on the bike where a part is missing. */
 export interface FreeSlot {
-	/** The bike, or the wheel or fork the slot belongs to. */
+	/** The bike, or the wheel the slot belongs to. */
 	parent: string;
 	slot: string;
 	type: ComponentType;

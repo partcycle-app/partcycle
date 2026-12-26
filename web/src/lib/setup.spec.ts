@@ -7,7 +7,6 @@ import {
 	isAdded,
 	keepRules,
 	lastServiceProblem,
-	laterParent,
 	mountedDay,
 	parseDistance,
 	setupParts,
@@ -42,8 +41,8 @@ function find(parts: SetupPart[], path: string): SetupPart {
 describe('setupParts', () => {
 	it('puts wheel parts in their wheel’s group and leaves bearings unticked', () => {
 		const parts = setupParts(build('gravel'));
-		expect(find(parts, 'fork/front_wheel/tire')).toMatchObject({
-			parent: 'fork/front_wheel',
+		expect(find(parts, 'front_wheel/tire')).toMatchObject({
+			parent: 'front_wheel',
 			group: 'front_wheel',
 			name: 'Front tire',
 			selected: true
@@ -104,7 +103,7 @@ describe('setupRules', () => {
 describe('buildRequest', () => {
 	it('sends what changed against the build and the ticked rules', () => {
 		const parts = setupParts(build('road')).map((p) =>
-			p.path === 'rear_wheel' || p.path === 'fork/front_wheel/bearing_left'
+			p.path === 'rear_wheel' || p.path === 'front_wheel/bearing_left'
 				? { ...p, selected: !p.selected }
 				: p
 		);
@@ -114,7 +113,7 @@ describe('buildRequest', () => {
 		);
 		const request = buildRequest('b1', parts, rules, 'metric');
 		expect(request.omit).toEqual(['rear_wheel']);
-		expect(request.include).toEqual(['fork/front_wheel/bearing_left']);
+		expect(request.include).toEqual(['front_wheel/bearing_left']);
 		expect(request.rules?.some((r) => r.template === 'chain_wax')).toBe(false);
 		expect(request.rules?.some((r) => r.part?.startsWith('rear_wheel') === true)).toBe(false);
 	});
@@ -161,10 +160,7 @@ describe('when parts were mounted', () => {
 		});
 		expect(mountedDay(find(parts, 'chain'), parts)).toBe('');
 		expect(mountedDay(find(parts, 'rear_wheel/tire'), parts)).toBe('2026-06-01');
-		expect(laterParent(find(parts, 'rear_wheel/tire'), parts)).toBeNull();
 		expect(mountedDay(find(parts, 'rear_wheel/cassette'), parts)).toBe('2025-01-10');
-		expect(laterParent(find(parts, 'rear_wheel/cassette'), parts)?.path).toBe('rear_wheel');
-		expect(laterParent(find(parts, 'rear_wheel/rotor'), parts)).toBeNull();
 	});
 
 	it('sends only parts that differ and are added', () => {

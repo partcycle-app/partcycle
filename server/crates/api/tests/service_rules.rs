@@ -1060,7 +1060,7 @@ async fn migrates_rules_without_a_date(db: PgPool) {
 /// Bleeding moves from the bike to both of its brakes, with what is due when.
 #[sqlx::test(migrations = false)]
 async fn migrates_bleeding_from_the_bike_to_its_brakes(db: PgPool) {
-    const BRAKES: i64 = 20_261_226_000_029;
+    const BRAKES: i64 = 20_261_226_000_032;
     for m in api::MIGRATOR.iter().filter(|m| m.version < BRAKES) {
         sqlx::raw_sql(m.sql.clone()).execute(&db).await.unwrap();
     }

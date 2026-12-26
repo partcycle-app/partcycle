@@ -33,7 +33,7 @@ pub struct CatalogBuild {
 #[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
 pub struct BuildPart {
     /// Slot keys from the bike down to this part, e.g.
-    /// `fork/front_wheel/tire`. The last key is its slot, the rest the path
+    /// `front_wheel/tire`. The last key is its slot, the rest the path
     /// of the part it is mounted on.
     #[schema(example = "rear_wheel/tire")]
     pub path: String,
@@ -160,8 +160,8 @@ mod tests {
 
     #[test]
     fn splits_path_into_parent_and_slot() {
-        let p = part("fork/front_wheel/tire", false);
-        assert_eq!(p.parent(), Some("fork/front_wheel"));
+        let p = part("front_wheel/tire", false);
+        assert_eq!(p.parent(), Some("front_wheel"));
         assert_eq!(p.slot(), "tire");
         let top = part("chain", false);
         assert_eq!(top.parent(), None);

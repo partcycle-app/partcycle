@@ -126,8 +126,46 @@ test('moves the parts that came with a wheel along', async ({ page, user }) => {
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByText('rear_wheel saved')).toBeVisible();
 
+	const moved = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(dayInput(new Date(moved.mount?.mounted_at ?? ''))).toBe(day);
+
+	// The tyre stays on when the wheel is newer: its rides before that count.
+	const older = dayInput(hoursAgo(24 * 60));
+	await page.goto(`/parts/${tire.id}/edit`);
+	const before = page.getByLabel(/^On Grinder before the/);
+	await expect(before).toHaveCount(0);
+	await page.getByLabel('Mounted on').fill(older);
+	await expect(before).toBeChecked();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('tire saved')).toBeVisible();
+	const changed = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(dayInput(new Date(changed.mount?.on_bike_since ?? ''))).toBe(older);
+	expect(changed.mount?.mounted_at).toBe(moved.mount?.mounted_at);
+
+	// Its history shows the one day, and so does the form.
+	await page.goto(`/parts/${tire.id}`);
+	await expect(page.getByText('Mounted on Grinder')).toHaveCount(1);
+	await expect(page.getByText('Mounted on rear_wheel')).toHaveCount(0);
+	await expect(page.getByText(/^Unmounted/)).toHaveCount(0);
+	await page.goto(`/parts/${tire.id}/edit`);
+	await expect(page.getByLabel('Mounted on')).toHaveValue(older);
+	await expect(before).toBeChecked();
+
+	// Not on the bike then, but on the wheel: one mount again.
+	await before.uncheck();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('tire saved')).toBeVisible();
+	const onWheel = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(onWheel.mount?.on_bike_since).toBeNull();
+	expect(dayInput(new Date(onWheel.mount?.mounted_at ?? ''))).toBe(older);
+
 	const mounted = async (id: string) =>
 		ok(await user.api.GET('/v1/components/{id}', { params: { path: { id } } })).mount?.mounted_at;
-	expect(dayInput(new Date((await mounted(tire.id)) ?? ''))).toBe(day);
 	expect(await mounted(cassette.id)).toBe(cassette.mount?.mounted_at);
 });

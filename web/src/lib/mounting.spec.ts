@@ -34,7 +34,8 @@ function part(id: string, type: ComponentType, on?: [string, string]): Schemas['
 			id: `m-${id}`,
 			parent_id: on[0],
 			slot: on[1],
-			mounted_at: '2026-01-01T00:00:00Z'
+			mounted_at: '2026-01-01T00:00:00Z',
+			on_bike_since: null
 		}
 	};
 }
@@ -65,12 +66,13 @@ const types = [
 	entry('bike', [
 		['chain', 'chain'],
 		['rear_wheel', 'rear_wheel'],
+		['front_wheel', 'front_wheel'],
 		['pads_front', 'pads'],
 		['pads_rear', 'pads'],
 		['fork', 'fork'],
 		['rear_shock', 'rear_shock', ['full_suspension']]
 	]),
-	entry('fork', [['front_wheel', 'front_wheel']], ['lower_leg_service']),
+	entry('fork', [], ['lower_leg_service']),
 	entry('front_wheel', [['tire', 'tire']]),
 	entry('rear_wheel', [
 		['tire', 'tire'],
@@ -81,7 +83,7 @@ const bikes = [bike('Grinder', 'gravel'), bike('Enduro', 'full_suspension')];
 const parts = [
 	part('Chain B', 'chain', ['Grinder', 'chain']),
 	part('Fork', 'fork', ['Grinder', 'fork']),
-	part('Front', 'front_wheel', ['Fork', 'front_wheel']),
+	part('Front', 'front_wheel', ['Grinder', 'front_wheel']),
 	part('Rear', 'rear_wheel', ['Grinder', 'rear_wheel']),
 	part('G-One', 'tire', ['Rear', 'tire']),
 	part('Spare', 'chain')
@@ -98,7 +100,7 @@ describe('mountPlaces', () => {
 		]);
 	});
 
-	it('says which wheel or side, down to the wheel in the fork', () => {
+	it('says which wheel or side', () => {
 		expect(places('tire')).toEqual([
 			['Grinder, rear wheel', 'G-One'],
 			['Grinder, front wheel', null]

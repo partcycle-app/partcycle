@@ -68,7 +68,6 @@ test('gives parts a day of their own', async ({ page, user }) => {
 	await expect(page.getByRole('button', { name: /^Rear tire, mounted: First/ })).toHaveCount(0);
 	await page.getByRole('button', { name: /^Cassette, mounted/ }).click();
 	await page.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 90)));
-	await expect(page.getByText(/^The rear wheel came on/)).toBeVisible();
 
 	await page.getByRole('button', { name: 'Continue' }).click();
 	// Waxed before last week's ride, which counts for the reminder then.
@@ -92,5 +91,6 @@ test('gives parts a day of their own', async ({ page, user }) => {
 	expect(km('Front tire')).toBe(50);
 	expect(km('Chain')).toBe(120);
 	expect(km('Rear tire')).toBe(20);
-	expect(km('Cassette')).toBe(20);
+	// Older than the wheel, but on the bike all the time.
+	expect(km('Cassette')).toBe(50);
 });
