@@ -145,6 +145,8 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
+      # The nightly backup: its Worker and the image of its container.
+      - run: pnpm exec wrangler deploy --dry-run --config backup/wrangler.jsonc
       # Generated files must match their sources: the API types docs/openapi.json
       # (written by the server), the CSS tokens design/tokens/.
       - name: Generated files up to date

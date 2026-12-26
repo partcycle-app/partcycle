@@ -1,0 +1,37 @@
+// The nightly backup of the hosted database on Cloudflare, deployed by
+// .github/workflows/deploy.yml. See "Backups" in docs/deployment.md. Not needed for
+// self-hosting.
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "partcycle-backup",
+	"main": "index.ts",
+	"compatibility_date": "2026-12-15",
+	"workers_dev": false,
+	"preview_urls": false,
+	// A workflow and not a plain cron trigger: it tries again by itself, and the
+	// dashboard shows every run and can start one.
+	"workflows": [
+		{
+			"name": "partcycle-backup",
+			"binding": "BACKUP",
+			"class_name": "Backup",
+			"jurisdiction": "eu",
+			"schedules": ["23 2 * * *"]
+		}
+	],
+	"containers": [
+		{
+			"class_name": "Database",
+			// index.ts chooses its size and, by the object's jurisdiction, the EU.
+			"scheduling_policy": "durable_object",
+			"images": { "backup": { "dockerfile": "./Dockerfile", "jurisdictions": ["eu"] } },
+			"observability": { "enabled": true }
+		}
+	],
+	"durable_objects": { "bindings": [{ "name": "DATABASE", "class_name": "Database" }] },
+	"exports": { "Database": { "type": "durable-object", "storage": "sqlite" } },
+	"r2_buckets": [{ "binding": "BUCKET", "bucket_name": "partcycle-backups", "jurisdiction": "eu" }],
+	// Free for verified destination addresses, see "Alerts" in docs/deployment.md.
+	"send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerts@partcycle.app"] }],
+	"observability": { "enabled": true }
+}

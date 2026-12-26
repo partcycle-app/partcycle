@@ -2,7 +2,7 @@ node_modules
 
 # Output
 /.svelte-kit
-/.wrangler
+.wrangler
 /build
 /test-results
 /playwright-report
@@ -16,6 +16,7 @@ Thumbs.db
 .env.*
 !.env.example
 !.env.test
+.dev.vars
 
 # Vite
 vite.config.js.timestamp-*

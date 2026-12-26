@@ -32,6 +32,7 @@ export default defineConfig({
 		include: [
 			'src/**/*.{test,spec}.{js,ts}',
 			'worker/**/*.{test,spec}.ts',
+			'backup/**/*.{test,spec}.ts',
 			'scripts/**/*.{test,spec}.ts'
 		],
 		environment: 'node'
