@@ -57,8 +57,9 @@ impl MeasurementKind {
         }
     }
 
-    /// The value at which the part is worn out and should be replaced,
-    /// from maker guidance; `None` where makers give none (tyres: judge by
+    /// The value at which the part is worn out and should be replaced, unless
+    /// the maker of its catalog model gives another one (SRAM: 0.8 %);
+    /// from general guidance; `None` where makers give none (tyres: judge by
     /// wear indicators and cuts). `chain_speeds` is the chain's speed count
     /// if known (from its catalog model). Users can set their own per
     /// component.

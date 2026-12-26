@@ -6990,7 +6990,8 @@
           "verified",
           "specs",
           "interfaces",
-          "service_intervals"
+          "service_intervals",
+          "wear_limits"
         ],
         "properties": {
           "id": {
@@ -7049,6 +7050,13 @@
               "$ref": "#/components/schemas/ServiceInterval"
             },
             "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
+          },
+          "wear_limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WearLimit"
+            },
+            "description": "The maker's own wear limits. They take the place of the general limit\nfor a component of this model; empty where the maker gives none."
           }
         }
       },
@@ -10090,7 +10098,8 @@
                 "verified",
                 "specs",
                 "interfaces",
-                "service_intervals"
+                "service_intervals",
+                "wear_limits"
               ],
               "properties": {
                 "id": {
@@ -10149,6 +10158,13 @@
                     "$ref": "#/components/schemas/ServiceInterval"
                   },
                   "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
+                },
+                "wear_limits": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WearLimit"
+                  },
+                  "description": "The maker's own wear limits. They take the place of the general limit\nfor a component of this model; empty where the maker gives none."
                 }
               }
             }
@@ -13035,7 +13051,7 @@
               "null"
             ],
             "format": "double",
-            "description": "The part's own limit, else the maker default; `null` if there is\nnone (tyres without an own limit)."
+            "description": "The part's own limit, else the maker's for its catalog model, else the\ngeneral default; `null` if there is none (tyres without an own limit)."
           },
           "first": {
             "oneOf": [
@@ -13072,6 +13088,29 @@
           "grows",
           "shrinks"
         ]
+      },
+      "WearLimit": {
+        "type": "object",
+        "description": "When the maker says a model is worn out.",
+        "required": [
+          "kind",
+          "threshold",
+          "source_url"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MeasurementKind"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double",
+            "description": "In the kind's unit: percent for chain elongation, else millimetres.",
+            "example": 0.8
+          },
+          "source_url": {
+            "type": "string"
+          }
+        }
       },
       "WearValue": {
         "type": "object",

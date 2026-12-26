@@ -164,7 +164,8 @@ describe('catalog', () => {
 		verified: true,
 		specs: {},
 		interfaces: [],
-		service_intervals: []
+		service_intervals: [],
+		wear_limits: []
 	});
 	const items = [
 		item('x12', 'chain', 'KMC', 'X12'),

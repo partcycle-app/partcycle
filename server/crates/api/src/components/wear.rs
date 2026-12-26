@@ -2,7 +2,8 @@
 //! of pad material or a chain at 0.5 % elongation.
 //!
 //! Each measurement kind has a limit: the component's own
-//! (`component_wear_limit`) or else the maker default
+//! (`component_wear_limit`), else the one the maker gives for its catalog
+//! model (`catalog_item_wear_limit`), else the general default
 //! ([`MeasurementKind::default_limit`]). [`crate::maintenance::wear_alerts`] tells the
 //! user when a part reaches it.
 
@@ -17,16 +18,21 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// The limit for `kind` on `component_id`: its own, else the maker default
-/// (for chains by the speeds of the chain's catalog model).
+/// The limit for `kind` on `component_id`: its own, else the one of its
+/// catalog model, else the general default (for chains by the speeds of the
+/// model).
 async fn limit(
     db: &mut PgConnection,
     component_id: Uuid,
     kind: MeasurementKind,
 ) -> sqlx::Result<Option<f64>> {
-    let (own, speeds): (Option<f64>, Option<i32>) = sqlx::query_as(
-        "SELECT (SELECT threshold::float8 FROM component_wear_limit
-                 WHERE component_id = c.id AND kind = $2),
+    let (set, speeds): (Option<f64>, Option<i32>) = sqlx::query_as(
+        "SELECT coalesce(
+                    (SELECT threshold FROM component_wear_limit
+                     WHERE component_id = c.id AND kind = $2),
+                    (SELECT threshold FROM catalog_item_wear_limit
+                     WHERE catalog_item_id = c.catalog_item_id AND kind = $2)
+                )::float8,
                 (SELECT max(i.standard::int) FROM catalog_item_interface i
                  WHERE i.catalog_item_id = c.catalog_item_id
                    AND i.slot IS NULL AND i.kind = 'chain_speed')
@@ -36,7 +42,7 @@ async fn limit(
     .bind(kind)
     .fetch_one(db)
     .await?;
-    Ok(own.or(kind.default_limit(speeds)))
+    Ok(set.or(kind.default_limit(speeds)))
 }
 
 /// The measurements of `kind` on `component_id`, newest first.
@@ -98,8 +104,8 @@ pub struct Wear {
     /// Value of a new part where it is fixed (`0` for chain elongation),
     /// else `null`: then `first` is the best start of the bar.
     pub new_value: Option<f64>,
-    /// The part's own limit, else the maker default; `null` if there is
-    /// none (tyres without an own limit).
+    /// The part's own limit, else the maker's for its catalog model, else the
+    /// general default; `null` if there is none (tyres without an own limit).
     pub limit: Option<f64>,
     /// The earliest measurement, `null` if never measured.
     pub first: Option<WearValue>,
