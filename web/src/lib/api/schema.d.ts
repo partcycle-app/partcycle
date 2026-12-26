@@ -1441,7 +1441,7 @@ export interface components {
 		BuildPart: {
 			/**
 			 * @description Slot keys from the bike down to this part, e.g.
-			 *     `fork/front_wheel/tire`. The last key is its slot, the rest the path
+			 *     `front_wheel/tire`. The last key is its slot, the rest the path
 			 *     of the part it is mounted on.
 			 * @example rear_wheel/tire
 			 */
@@ -1853,10 +1853,11 @@ export interface components {
 			parent_id: string;
 			/**
 			 * @description A slot of the parent's type that takes this component's type
-			 *     (see `/v1/component-types`).
+			 *     (see `/v1/component-types`). Omit if the place is not known, which is
+			 *     allowed for an ended mount directly on a bike.
 			 * @example chain
 			 */
-			slot: string;
+			slot?: string | null;
 			mounted_at: components['schemas']['Timestamp'];
 			unmounted_at?: components['schemas']['Timestamp'] | null;
 		};
@@ -1930,6 +1931,7 @@ export interface components {
 			/** @example bearing_left */
 			slot: string;
 			mounted_at: components['schemas']['Timestamp'];
+			on_bike_since?: components['schemas']['Timestamp'] | null;
 		};
 		/**
 		 * Format: date
@@ -2410,8 +2412,11 @@ export interface components {
 					component: components['schemas']['LogPart'];
 					/** @description The bike or part it was mounted on. */
 					parent: components['schemas']['LogPart'];
-					/** @example chain */
-					slot: string;
+					/**
+					 * @description `null` if its place on the bike is unknown.
+					 * @example chain
+					 */
+					slot?: string | null;
 					/** @enum {string} */
 					kind: 'mounted';
 			  }
@@ -2419,8 +2424,11 @@ export interface components {
 					component: components['schemas']['LogPart'];
 					/** @description The bike or part it came off. */
 					parent: components['schemas']['LogPart'];
-					/** @example chain */
-					slot: string;
+					/**
+					 * @description `null` if its place on the bike is unknown.
+					 * @example chain
+					 */
+					slot?: string | null;
 					/** @enum {string} */
 					kind: 'unmounted';
 			  }
@@ -2526,10 +2534,14 @@ export interface components {
 			 * @description The bike or component it hangs on.
 			 */
 			parent_id: string;
-			/** @example bearing_left */
-			slot: string;
+			/**
+			 * @description `null` for an ended mount directly on a bike whose place is unknown.
+			 * @example bearing_left
+			 */
+			slot?: string | null;
 			mounted_at: components['schemas']['Timestamp'];
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			on_bike_since?: components['schemas']['Timestamp'] | null;
 		};
 		MountComponent: {
 			/**
@@ -3023,10 +3035,14 @@ export interface components {
 				 * @description The bike or component it hangs on.
 				 */
 				parent_id: string;
-				/** @example bearing_left */
-				slot: string;
+				/**
+				 * @description `null` for an ended mount directly on a bike whose place is unknown.
+				 * @example bearing_left
+				 */
+				slot?: string | null;
 				mounted_at: components['schemas']['Timestamp'];
 				unmounted_at?: components['schemas']['Timestamp'] | null;
+				on_bike_since?: components['schemas']['Timestamp'] | null;
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -3165,10 +3181,13 @@ export interface components {
 			name: string;
 			/**
 			 * Format: uuid
-			 * @description What it was mounted on; `null` for the bike.
+			 * @description What it was mounted on, `null` for the bike.
 			 */
 			parent_id?: string | null;
-			/** @description The slot it was in; `null` for the bike. */
+			/**
+			 * @description The slot it was in; `null` for the bike, and for a part directly on it
+			 *     whose place then is unknown.
+			 */
 			slot?: string | null;
 			counted?: components['schemas']['Usage'] | null;
 			/** @description Usage of the part up to and including the activity. */
@@ -3868,6 +3887,7 @@ export interface components {
 			slot?: string | null;
 			mounted_at?: components['schemas']['Timestamp'] | null;
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			on_bike_since?: components['schemas']['Timestamp'] | null;
 			/**
 			 * @description For a corrected `mounted_at`: the part this one replaced (same place,
 			 *     off at the moment this one went on) also comes off at the new time.
@@ -3876,7 +3896,8 @@ export interface components {
 			/**
 			 * @description For a corrected `mounted_at`: the parts on this one that went on at the
 			 *     same moment (they came with it, e.g. the tyre with the wheel) move to
-			 *     the new time too. Those that were elsewhere then stay as they are.
+			 *     the new time too. Those that were elsewhere then stay as they are, and
+			 *     those with an `on_bike_since` keep it.
 			 */
 			move_parts?: boolean;
 		};
@@ -5424,7 +5445,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
+			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -5594,7 +5615,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `invalid_slot`, `slot_type_mismatch` or `invalid_interval` */
+			/** @description `invalid_slot`, `slot_type_mismatch`, `invalid_interval` or `not_on_bike` (`on_bike_since` on a parent in stock) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -5730,7 +5751,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
+			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
 			422: {
 				headers: {
 					[name: string]: unknown;

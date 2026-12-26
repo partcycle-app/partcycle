@@ -13,7 +13,7 @@ type RuleTemplate = components['schemas']['RuleTemplate'];
 
 /** One part of the build in the setup guide, ticked or not. */
 export interface SetupPart {
-	/** Slot path from the bike, e.g. `fork/front_wheel/tire`. */
+	/** Slot path from the bike, e.g. `front_wheel/tire`. */
 	path: string;
 	/** Path of the part it is mounted on, `null` for the bike. */
 	parent: string | null;
@@ -76,16 +76,6 @@ export function isAdded(part: SetupPart, parts: SetupPart[]): boolean {
 /** The day a part was mounted, its own or that of the part it came with; empty: the usual. */
 export function mountedDay(part: SetupPart, parts: SetupPart[]): string {
 	return withParents(part, parts).find((p) => p.mountedOn !== '')?.mountedOn ?? '';
-}
-
-/** The part it hangs on, if that came to the bike later: rides before don't count. */
-export function laterParent(part: SetupPart, parts: SetupPart[]): SetupPart | null {
-	const own = mountedDay(part, parts);
-	const later = withParents(part, parts)
-		.slice(1)
-		.filter((p) => p.mountedOn > own)
-		.sort((a, b) => b.mountedOn.localeCompare(a.mountedOn));
-	return own === '' ? null : (later[0] ?? null);
 }
 
 /** What is wrong with a part's own start. */

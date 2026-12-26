@@ -67,6 +67,7 @@ async fn lists_component_types(db: PgPool) {
         bike_slots,
         [
             "rear_wheel",
+            "front_wheel",
             "chain",
             "bottom_bracket",
             "headset",
@@ -76,13 +77,14 @@ async fn lists_component_types(db: PgPool) {
             "rear_shock"
         ]
     );
-    assert!(bike["slots"][6].get("bike_types").is_none());
-    assert_eq!(bike["slots"][7]["bike_types"], json!(["full_suspension"]));
+    assert!(bike["slots"][7].get("bike_types").is_none());
+    assert_eq!(bike["slots"][8]["bike_types"], json!(["full_suspension"]));
     assert_eq!(
-        fork["slots"],
-        json!([{"key": "front_wheel", "component_type": "front_wheel",
-                "interface_kinds": ["axle", "wheel_size"]}])
+        bike["slots"][1],
+        json!({"key": "front_wheel", "component_type": "front_wheel",
+               "interface_kinds": ["axle", "wheel_size"]})
     );
+    assert_eq!(fork["slots"], json!([]));
     assert_eq!(tire["slots"], json!([]));
 
     let rear = reply.body["items"]

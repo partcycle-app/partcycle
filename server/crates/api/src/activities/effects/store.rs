@@ -31,9 +31,10 @@ pub struct PartEffect {
     pub id: Uuid,
     pub r#type: ComponentType,
     pub name: String,
-    /// What it was mounted on; `null` for the bike.
+    /// What it was mounted on, `null` for the bike.
     pub parent_id: Option<Uuid>,
-    /// The slot it was in; `null` for the bike.
+    /// The slot it was in; `null` for the bike, and for a part directly on it
+    /// whose place then is unknown.
     pub slot: Option<String>,
     /// What the part counted of the activity; `null` if its type does not
     /// count this type of activity, e.g. tyres a `virtual_ride`.
@@ -86,37 +87,48 @@ struct PartRow {
     counts: bool,
 }
 
-/// The bike and everything mounted on it at `at`. The depth limit only
-/// guards against corrupt data, mounting rejects cycles.
+/// The bike and everything mounted on it at `at`, parents before their parts.
 async fn parts_at(
     db: &mut PgConnection,
     bike_id: Uuid,
     at: OffsetDateTime,
     activity: &Activity,
 ) -> sqlx::Result<Vec<PartRow>> {
-    sqlx::query_as(
-        "WITH RECURSIVE tree (id, parent_id, slot, depth) AS (
-             SELECT $1::uuid, NULL::uuid, NULL::text, 0
-           UNION ALL
-             SELECT m.child_id, m.parent_id, m.slot, tree.depth + 1
-             FROM tree
-             JOIN mount m ON m.parent_id = tree.id
-             WHERE tstzrange(m.mounted_at, m.unmounted_at) @> $2 AND tree.depth < 16
+    let mut parts: Vec<PartRow> = sqlx::query_as(
+        "WITH there AS (
+             SELECT p.component_id AS id
+             FROM part_on_bike(ARRAY(
+                 SELECT c.id FROM component c
+                 JOIN component bike ON bike.user_id = c.user_id
+                 WHERE bike.id = $1)) p
+             WHERE p.bike_id = $1 AND p.during @> $2
          )
-         SELECT c.id, c.type, c.name, tree.parent_id, tree.slot,
+         SELECT c.id, c.type, c.name, m.slot, m.parent_id,
                 $3 = ANY (t.counted_activity_types) AS counts
-         FROM tree
-         JOIN component c ON c.id = tree.id
+         FROM there
+         JOIN component c ON c.id = there.id
          JOIN component_type t ON t.key = c.type
-         LEFT JOIN component p ON p.id = tree.parent_id
-         LEFT JOIN slot s ON s.parent_type = p.type AND s.key = tree.slot
-         ORDER BY tree.depth, s.position, c.id",
+         LEFT JOIN mount m
+                ON m.child_id = c.id AND tstzrange(m.mounted_at, m.unmounted_at) @> $2
+         LEFT JOIN component p ON p.id = m.parent_id
+         LEFT JOIN slot s ON s.parent_type = p.type AND s.key = m.slot
+         ORDER BY s.position, c.id",
     )
     .bind(bike_id)
     .bind(at)
     .bind(activity.r#type)
     .fetch_all(db)
-    .await
+    .await?;
+
+    let parents: HashMap<Uuid, Option<Uuid>> = parts.iter().map(|p| (p.id, p.parent_id)).collect();
+    // The bound only guards against corrupt data, mounting rejects cycles.
+    let depth = |part: &PartRow| {
+        std::iter::successors(part.parent_id, |id| parents.get(id).copied().flatten())
+            .take(16)
+            .count()
+    };
+    parts.sort_by_cached_key(depth);
+    Ok(parts)
 }
 
 /// Adds what the activity counted for.

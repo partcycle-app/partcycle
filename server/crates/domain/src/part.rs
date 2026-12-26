@@ -28,7 +28,7 @@ pub enum ComponentType {
     Bearing,
     BottomBracket,
     Headset,
-    /// Suspension or rigid fork; carries the front wheel.
+    /// Suspension or rigid fork.
     Fork,
     RearShock,
 }

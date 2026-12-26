@@ -6,14 +6,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { startOfDay, toDayInput } from '#lib/day.js';
 	import { formatShortDate, type UnitSystem } from '#lib/format.js';
-	import {
-		groupParts,
-		isAdded,
-		laterParent,
-		mountedDay,
-		startProblem,
-		type SetupPart
-	} from '#lib/setup.js';
+	import { groupParts, isAdded, mountedDay, startProblem, type SetupPart } from '#lib/setup.js';
 	import { cn } from '#lib/utils.js';
 
 	/** `parts` is the page's own state: ticking changes it. */
@@ -60,7 +53,6 @@
 				{const wrong = $derived(added ? startProblem(part, units, now) : null)}
 				{const expanded = $derived(added && (open === part.path || wrong !== null))}
 				{const mounted = $derived(mountedDay(part, parts))}
-				{const later = $derived(laterParent(part, parts))}
 				{const id = $derived(`${uid}-${part.path}`)}
 				<li class="grid grid-cols-1 overflow-hidden desktop:min-h-row-dense">
 					<div
@@ -134,13 +126,7 @@
 								<FormError id={`${id}-hint`} message={wrong.message} />
 							{:else}
 								<p id={`${id}-hint`} class="text-small text-muted-foreground">
-									{#if later !== null}
-										The {later.name.toLowerCase()} came on {day(later.mountedOn)}. Rides before that
-										don’t count here; add them as ridden before.
-									{:else}
-										Rides from that day on count. Add what it had ridden before, e.g. on another
-										bike.
-									{/if}
+									Rides from that day on count. Add what it had ridden before, e.g. on another bike.
 								</p>
 							{/if}
 							{#if part.mountedOn !== '' || part.riddenBefore !== ''}

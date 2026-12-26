@@ -32,7 +32,7 @@
 	import { ruleAction, statusOf, taskAction } from '#lib/garage.js';
 	import type { PartAction } from '#lib/part-action.js';
 	import type { PartView } from '#lib/part-page.js';
-	import { partNote, wearRow } from '#lib/part.js';
+	import { mountedSince, partNote, wearRow } from '#lib/part.js';
 	import type { Done } from '#lib/service.js';
 	import { cn, onPlainClick } from '#lib/utils.js';
 
@@ -279,9 +279,7 @@
 		<dl class="grid grid-cols-2 gap-segment *:flex *:flex-col-reverse *:bg-card *:px-4 *:py-3">
 			<div class="rounded-l-xl rounded-r-xs">
 				<dt class="text-small text-muted-foreground">
-					{mount === null
-						? 'in total'
-						: `mounted ${formatShortDate(new Date(mount.mounted_at), now)}`}
+					{mount === null ? 'in total' : `mounted ${formatShortDate(mountedSince(mount), now)}`}
 				</dt>
 				<dd class={cn('font-semibold', panel ? 'text-lead' : 'text-figure')}>
 					{formatDistance(part.usage.distance, units)}

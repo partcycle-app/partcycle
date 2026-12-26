@@ -55,7 +55,8 @@ pub struct PartStart {
     pub path: String,
     /// When it was mounted. Absent: like the part it hangs on, else like
     /// the other parts. Rides before that don't count for it, nor what the
-    /// bike had ridden before its first ride here.
+    /// bike had ridden before its first ride here. Those after it do, also
+    /// where the part it hangs on is newer.
     #[serde(default)]
     pub mounted_at: Option<Timestamp>,
     /// Metres it had ridden before, on top of the rides that count. Absent:
@@ -298,6 +299,8 @@ async fn mount_all(
     let mut ids: HashMap<String, Uuid> = HashMap::new();
     // What parts mounted on each one start with, see `PartStart`.
     let mut passed_on: HashMap<&str, Start> = HashMap::new();
+    // Since when each one is on the bike with all that it hangs on.
+    let mut there: HashMap<&str, OffsetDateTime> = HashMap::new();
     for part in &parts {
         let (parent, inherited) = match part.parent() {
             None => (bike_id, start),
@@ -334,15 +337,30 @@ async fn mount_all(
         .bind(initial.moving_time)
         .fetch_one(&mut *db)
         .await?;
-        mounts::mount(
-            &mut *db,
-            user_id,
-            id,
+        // What an older part hung on before is not known, only the bike.
+        let from = part
+            .parent()
+            .and_then(|path| there.get(path).copied())
+            .map_or(begins.mounted_at, |parent| parent.max(begins.mounted_at));
+        there.insert(&part.path, from);
+        if begins.mounted_at < from {
+            let earlier = mounts::Planned {
+                child: id,
+                parent: bike_id,
+                slot: None,
+                from: begins.mounted_at,
+                until: Some(from),
+            };
+            mounts::insert(&mut *db, user_id, earlier).await?;
+        }
+        let mount = mounts::Planned {
+            child: id,
             parent,
-            part.slot().to_owned(),
-            begins.mounted_at,
-        )
-        .await?;
+            slot: Some(part.slot().to_owned()),
+            from,
+            until: None,
+        };
+        mounts::insert(&mut *db, user_id, mount).await?;
         ids.insert(part.path.clone(), id);
     }
 
