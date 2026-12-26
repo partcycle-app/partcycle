@@ -169,12 +169,7 @@ describe('buildOverview', () => {
 	});
 
 	it('shows rules on the bike itself in the frame group', () => {
-		const withBikeRule = buildOverview(
-			bike,
-			[rule('b', 'bike', 'brake_bleed', 1.1)],
-			'metric',
-			now
-		);
+		const withBikeRule = buildOverview(bike, [rule('b', 'bike', 'clean', 1.1)], 'metric', now);
 		const frame = withBikeRule.groups[0];
 		expect(frame?.key).toBe('frame');
 		expect(frame?.rows[0]).toMatchObject({ name: 'Frame', isBike: true, status: 'due' });
@@ -251,6 +246,7 @@ describe('partLabel', () => {
 	it('adds the side for parts that come in pairs', () => {
 		expect(partLabel('bearing', 'bearing_right')).toBe('Bearing, right');
 		expect(partLabel('pads', 'pads_rear')).toBe('Brake pads, rear');
+		expect(partLabel('brake', 'brake_front')).toBe('Brake, front');
 		expect(partLabel('chain', 'chain')).toBe('Chain');
 	});
 });
@@ -322,14 +318,14 @@ describe('buildNextUp', () => {
 			[
 				rule('1', 'chain', 'wax', 0.4),
 				rule('2', 'tire', 'replace', 0.9),
-				rule('3', 'bike', 'brake_bleed', 1.1),
+				rule('3', 'bike', 'clean', 1.1),
 				rule('4', 'spare chain', 'wax', 0.2)
 			],
 			'metric',
 			now
 		);
 		expect(rows.map((r) => [r.name, r.bike, r.next, r.spares])).toEqual([
-			['Frame', 'Gravel', 'Bleed brakes', null],
+			['Frame', 'Gravel', 'Clean', null],
 			['tire', 'Gravel', 'Replace', 1],
 			['chain', 'Gravel', 'Wax', null]
 		]);

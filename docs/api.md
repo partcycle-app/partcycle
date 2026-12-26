@@ -343,7 +343,7 @@ Two parts of the same type without a slot are not checked against each other.
 Every other mount names a slot of the parent. Slots are defined per parent type
 (table `slot`, listed by `GET /v1/component-types`): a bike has
 `rear_wheel`, `front_wheel`, `chain`, `bottom_bracket`, `headset`,
-`pads_front`, `pads_rear`, `fork` and, on full suspension bikes only,
+`brake_front`, `brake_rear`, `pads_front`, `pads_rear`, `fork` and, on full suspension bikes only,
 `rear_shock`. Only what really moves together is nested, so the front wheel
 hangs on the bike and stays when the fork is swapped. A rear wheel
 has `tire`, `cassette`, `freehub`, `rotor`, `bearing_left`, `bearing_right`. Each slot takes one component of one type, so "two bearings"
@@ -466,7 +466,8 @@ type's `measurement` and whether clients offer to record it on its own
 
 | Component type                         | Service kinds                                             |
 | -------------------------------------- | --------------------------------------------------------- |
-| `bike`                                 | `clean`, `brake_bleed`, `check`, `overhaul`               |
+| `bike`                                 | `clean`, `check`, `overhaul`                              |
+| `brake`                                | `brake_bleed`, `check`, `overhaul`, `replace`             |
 | `chain`                                | `wax`, `lube`, `clean`, `replace`                         |
 | `cassette`, `rotor`                    | `clean`, `check`, `replace`                               |
 | `tire`                                 | `sealant_refresh`, `check`, `replace`                     |
@@ -563,7 +564,7 @@ makers give months).
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | `chain_wax`                                            | 480 km after a hot wax, 160 km after a drip wax, 400 km while neither is known (Silca) | 300 km after a hot wax, based on ZFC           |
 | `tire_sealant`                                         | 90 days (Stan's)                                                                       |                                                |
-| `bike_brake_bleed`                                     | 365 days (SRAM)                                                                        |                                                |
+| `brake_bleed`                                          | 365 days (SRAM)                                                                        |                                                |
 | `pads_check`                                           |                                                                                        | 500 km: pads wear with braking, not time       |
 | `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                                        |                                                |
 | `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                                    | 10,000 km                                      |

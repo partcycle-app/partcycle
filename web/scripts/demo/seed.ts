@@ -438,7 +438,9 @@ class Garage {
 		await this.service('gravel/front_wheel/tire', work('sealant_refresh', days(35), days(95)));
 		await this.service('gravel/rear_wheel', work('truing', km(900), km(3000)));
 		await this.service('gravel/front_wheel', work('truing', km(900), km(3000)));
-		await this.service('gravel', work('brake_bleed', days(200), days(365)));
+		for (const brake of ['gravel/brake_front', 'gravel/brake_rear']) {
+			await this.service(brake, work('brake_bleed', days(200), days(365)));
+		}
 
 		await this.service('road/old-chain', {
 			...work('wax', km(120), km(380)),
@@ -462,7 +464,9 @@ class Garage {
 		}
 		await this.service('road/rear_wheel', work('truing', km(700), km(3100)));
 		await this.service('road/front_wheel', work('truing', km(700), km(3100)));
-		await this.service('road', work('brake_bleed', days(330), days(365)));
+		for (const brake of ['road/brake_front', 'road/brake_rear']) {
+			await this.service(brake, work('brake_bleed', days(330), days(365)));
+		}
 
 		await this.service('hardtail/chain', {
 			...work('wax', km(90), km(210)),
@@ -480,7 +484,9 @@ class Garage {
 			await this.service(tire, work('sealant_refresh', days(98), days(100)));
 		}
 		await this.service('hardtail/fork', work('lower_leg_service', hours(18), hours(50)));
-		await this.service('hardtail', work('brake_bleed', days(120), days(365)));
+		for (const brake of ['hardtail/brake_front', 'hardtail/brake_rear']) {
+			await this.service(brake, work('brake_bleed', days(120), days(365)));
+		}
 
 		await this.service('fully/chain', {
 			...work('wax', km(210), km(300)),
@@ -498,7 +504,9 @@ class Garage {
 		}
 		await this.service('fully/fork', work('lower_leg_service', hours(43), hours(50)));
 		await this.service('fully/rear_shock', work('air_can_service', hours(20), hours(50)));
-		await this.service('fully', work('brake_bleed', days(90), days(365)));
+		for (const brake of ['fully/brake_front', 'fully/brake_rear']) {
+			await this.service(brake, work('brake_bleed', days(90), days(365)));
+		}
 	}
 
 	/** The suggested rules for every part in use, counting from the first day. */

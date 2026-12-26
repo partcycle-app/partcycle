@@ -140,8 +140,7 @@ async fn create_component(
     // Parsed here, not by serde, so an unknown type is `unknown_type` like
     // `bike` rather than a generic `invalid_body`.
     let r#type = ComponentType::parse(&req.r#type)
-        // Brakes are known, but the database has no such type yet.
-        .filter(|t| !matches!(t, ComponentType::Bike | ComponentType::Brake))
+        .filter(|t| *t != ComponentType::Bike)
         .ok_or(ApiError::invalid("unknown_type"))?;
     let mut tx = state.db.begin().await?;
     let id = store::create(

@@ -129,8 +129,8 @@
 				adding = { form: wanted, data };
 			});
 		}
-		const { id, action, kind, pushBack } = wanted;
-		return latest(loadPartAction(fetch, id, action, kind, units, pushBack), (data) => {
+		const { id, action, kind, pushBack, isBike } = wanted;
+		return latest(loadPartAction(fetch, id, action, kind, units, pushBack, isBike), (data) => {
 			filled = { form: wanted, data };
 		});
 	});

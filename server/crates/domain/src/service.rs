@@ -105,7 +105,7 @@ impl ServiceKind {
             LowerLegService, Lube, Overhaul, PadCheck, Replace, SealantRefresh, Truing, Wax,
         };
         match component_type {
-            ComponentType::Bike => &[Clean, BrakeBleed, Check, Overhaul],
+            ComponentType::Bike => &[Clean, Check, Overhaul],
             ComponentType::Chain => &[Wax, Lube, Clean, Replace],
             ComponentType::Cassette | ComponentType::Rotor => &[Clean, Check, Replace],
             ComponentType::Tire => &[SealantRefresh, Check, Replace],

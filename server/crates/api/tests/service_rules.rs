@@ -172,11 +172,17 @@ async fn lists_most_urgent_first_and_filters(db: PgPool) {
             json!({"component_id": id(&chain), "kind": "clean", "interval_distance": 100_000, "starts_at": start}),
         )
         .await;
+    let brake = client
+        .create(
+            "/v1/components",
+            json!({"type": "brake", "name": "Front brake"}),
+        )
+        .await;
     // Days only: long overdue since it counts from 2020.
     let overhaul = client
         .create(
             "/v1/service-rules",
-            json!({"component_id": id(&bike), "kind": "brake_bleed", "interval_days": 365,
+            json!({"component_id": id(&brake), "kind": "brake_bleed", "interval_days": 365,
                    "starts_at": "2020-01-01T00:00:00Z", "notify": false}),
         )
         .await;
@@ -308,7 +314,7 @@ async fn validates_updates_and_deletes_rules(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn adopts_templates(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
-    let (bike, chain) = bike_with_chain(&client).await;
+    let (_, chain) = bike_with_chain(&client).await;
     let tire = client
         .create("/v1/components", json!({"type": "tire", "name": "Front"}))
         .await;
@@ -323,7 +329,7 @@ async fn adopts_templates(db: PgPool) {
     assert_eq!(
         keys,
         [
-            "bike_brake_bleed",
+            "brake_bleed",
             "chain_wax",
             "fork_lower_leg_service",
             "fork_damper_service",
@@ -366,10 +372,16 @@ async fn adopts_templates(db: PgPool) {
         .await;
     assert_eq!(sealant["kind"], "sealant_refresh");
     assert_eq!(sealant["interval_days"], 60);
+    let brake = client
+        .create(
+            "/v1/components",
+            json!({"type": "brake", "name": "Front brake"}),
+        )
+        .await;
     let bleed = client
         .create(
             "/v1/service-rules",
-            json!({"component_id": id(&bike), "template": "bike_brake_bleed"}),
+            json!({"component_id": id(&brake), "template": "brake_bleed"}),
         )
         .await;
     assert_eq!(bleed["interval_days"], 365);
@@ -986,7 +998,7 @@ async fn counts_the_whole_life_before_the_first_service(db: PgPool) {
     let rule = client
         .create(
             "/v1/service-rules",
-            json!({"component_id": id(&bike), "template": "bike_brake_bleed"}),
+            json!({"component_id": id(&bike), "kind": "clean", "interval_distance": 500_000}),
         )
         .await;
     let created = bike["created_at"].as_str().unwrap();
@@ -1043,4 +1055,95 @@ async fn migrates_rules_without_a_date(db: PgPool) {
             ("wax".to_owned(), true)
         ]
     );
+}
+
+/// Bleeding moves from the bike to both of its brakes, with what is due when.
+#[sqlx::test(migrations = false)]
+async fn migrates_bleeding_from_the_bike_to_its_brakes(db: PgPool) {
+    const BRAKES: i64 = 20_261_226_000_032;
+    for m in api::MIGRATOR.iter().filter(|m| m.version < BRAKES) {
+        sqlx::raw_sql(m.sql.clone()).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO app_user (email) VALUES ('a@example.com');
+         INSERT INTO component (user_id, type, name, initial_distance, retired_at)
+         SELECT u.id, 'bike', v.name, 7000, v.retired_at FROM app_user u, (VALUES
+             ('Imported', NULL), ('Set up', NULL), ('Untouched', NULL),
+             ('Sold', '2026-05-01'::timestamptz)) v (name, retired_at);
+         INSERT INTO activity (user_id, bike_id, type, started_at, ended_at, moving_time, distance, source)
+         SELECT user_id, id, 'ride', v.at, v.at + interval '1 hour', 3600, 1000, 'manual'
+         FROM component, LATERAL (SELECT '2024-01-01'::timestamptz + length(name) * interval '1 hour') v (at)
+         WHERE name <> 'Untouched';
+         INSERT INTO service_rule
+             (component_id, kind, interval_days, starts_at, from_start, reminded_from)
+         SELECT c.id, 'brake_bleed', 365, v.starts_at, v.from_start, v.reminded_from
+         FROM component c JOIN (VALUES
+             ('Imported', now(), true, '2024-01-01 08:00'::timestamptz),
+             ('Set up', '2026-06-01'::timestamptz, false, NULL)) v (name, starts_at, from_start, reminded_from)
+             USING (name);
+         INSERT INTO service_rule_deferral
+             (component_id, kind, inspected_at, extend_days, used_distance, used_moving_time)
+         SELECT id, 'brake_bleed', '2026-12-01', 14, 0, 0 FROM component WHERE name = 'Imported';
+         INSERT INTO service_event (component_id, performed_at, kind, notes)
+         SELECT id, '2025-04-01', 'brake_bleed', 'DOT 5.1' FROM component WHERE name = 'Sold';",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let migration = api::MIGRATOR.iter().find(|m| m.version == BRAKES).unwrap();
+    sqlx::raw_sql(migration.sql.clone())
+        .execute(&db)
+        .await
+        .unwrap();
+
+    // Each brake: since when, ridden before, retired, its rule, what was done.
+    let brakes: Vec<(String, String, String, i64, bool, String)> = sqlx::query_as(
+        "SELECT b.name, m.slot, to_char(m.mounted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'),
+                c.initial_distance, c.retired_at IS NOT NULL AND m.unmounted_at = c.retired_at,
+                concat_ws(' ',
+                    (SELECT concat(r.interval_days, CASE WHEN r.from_start THEN ' from start' END,
+                                   CASE WHEN r.reminded_from = m.mounted_at THEN ' reminded' END)
+                     FROM service_rule r WHERE r.component_id = c.id AND r.kind = 'brake_bleed'),
+                    (SELECT '+' || d.extend_days FROM service_rule_deferral d WHERE d.component_id = c.id),
+                    (SELECT e.notes FROM service_event e WHERE e.component_id = c.id))
+         FROM component c
+         JOIN mount m ON m.child_id = c.id JOIN component b ON b.id = m.parent_id
+         WHERE c.type = 'brake' ORDER BY b.name, m.slot",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    let mut expected = Vec::new();
+    for (bike, since, before, retired, rest) in [
+        (
+            "Imported",
+            "2024-01-01",
+            7000,
+            false,
+            "365 from start reminded +14",
+        ),
+        ("Set up", "2026-06-01", 0, false, "365 from start"),
+        ("Sold", "2024-01-01", 7000, true, "DOT 5.1"),
+    ] {
+        for slot in ["brake_front", "brake_rear"] {
+            expected.push((
+                bike.to_owned(),
+                slot.to_owned(),
+                since.to_owned(),
+                before,
+                retired,
+                rest.to_owned(),
+            ));
+        }
+    }
+    assert_eq!(brakes, expected);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM component c WHERE c.type = 'bike'
+           AND (EXISTS (SELECT 1 FROM service_rule r WHERE r.component_id = c.id)
+                OR EXISTS (SELECT 1 FROM service_event e WHERE e.component_id = c.id))",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(left, 0, "nothing stays on the bikes");
 }

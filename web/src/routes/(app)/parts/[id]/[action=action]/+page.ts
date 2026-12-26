@@ -12,7 +12,8 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
 			params.action,
 			url.searchParams.get('kind'),
 			user.unit_system,
-			url.searchParams.has('push')
+			url.searchParams.has('push'),
+			url.searchParams.has('bike')
 		);
 	} catch (e) {
 		if (e instanceof PartLoadError) {

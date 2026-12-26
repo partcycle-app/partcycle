@@ -120,7 +120,7 @@ export const pastTense: Record<ServiceKind, string> = {
 	lube: 'Lubed',
 	clean: 'Cleaned',
 	sealant_refresh: 'Topped up sealant',
-	brake_bleed: 'Bled brakes',
+	brake_bleed: 'Bled',
 	replace: 'Replaced',
 	truing: 'Trued',
 	pad_check: 'Checked pads',

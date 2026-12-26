@@ -6,7 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { components } from '#lib/api/schema.js';
-	import type { BikeOverview } from '#lib/bike.js';
+	import { byLeft, type BikeOverview } from '#lib/bike.js';
 	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { getPartSearch } from '#lib/part-search.js';
 	import BikeTop from './bike-top.svelte';
@@ -34,11 +34,13 @@
 
 	// Shallow routing keeps `page.url` as it was; the choice lives in `page.state`.
 	const requested = $derived(page.state.part ?? page.url.searchParams.get('part'));
+	// Not `overview.next`: that can be the bike itself, which has no details.
+	const urgent = $derived(byLeft(parts.filter((row) => row.status === 'due'))[0]);
 	/** The most urgent part until one is chosen; empty once the pane is closed. */
 	const selected = $derived(
 		requested === ''
 			? null
-			: ((parts.find((row) => row.id === requested) ?? overview.next ?? parts[0])?.id ?? null)
+			: ((parts.find((row) => row.id === requested) ?? urgent ?? parts[0])?.id ?? null)
 	);
 	let table: { select: (id: string) => Promise<void> } | undefined = $state();
 

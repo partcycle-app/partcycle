@@ -17,7 +17,7 @@ import {
 } from './setup';
 
 // /v1/catalog/builds, /v1/component-types and /v1/service-rule-templates as
-// the API answered on 2026-12-21.
+// the API answered on 2026-12-21, with the brakes added since.
 const builds = fixture.builds as components['schemas']['CatalogBuild'][];
 const types = fixture.types as components['schemas']['ComponentTypeEntry'][];
 const templates = fixture.templates as components['schemas']['RuleTemplate'][];
@@ -77,17 +77,18 @@ describe('setupRules', () => {
 	it('suggests what the server would adopt: no rules on a rigid fork', () => {
 		const rules = setupRules(setupParts(build('gravel')), templates, types, 'metric');
 		const keys = rules.map((r) => r.key);
-		expect(keys).toContain('bike:bike_brake_bleed');
+		expect(keys).toContain('brake_front:brake_bleed');
+		expect(keys.some((k) => k.startsWith('bike:'))).toBe(false);
 		expect(keys).toContain('rear_wheel/tire:tire_sealant');
 		expect(keys.some((k) => k.startsWith('fork:'))).toBe(false);
-		expect(rules).toHaveLength(11);
+		expect(rules).toHaveLength(12);
 		expect(rules.find((r) => r.key === 'chain:chain_wax')).toMatchObject({
 			title: 'Wax every 400 km',
 			subject: 'Chain'
 		});
-		expect(rules.find((r) => r.key === 'bike:bike_brake_bleed')).toMatchObject({
-			title: 'Bleed brakes every 1 year',
-			subject: null
+		expect(rules.find((r) => r.key === 'brake_rear:brake_bleed')).toMatchObject({
+			title: 'Bleed every 1 year',
+			subject: 'Rear brake'
 		});
 	});
 

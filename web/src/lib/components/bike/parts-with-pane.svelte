@@ -97,10 +97,11 @@
 
 	async function open(next: PaneForm): Promise<void> {
 		// The part stays selected behind its form; a bike itself is no part.
-		if (next.id !== selected && rows.some((row) => row.id === next.id && !row.isBike)) {
+		const isBike = rows.some((row) => row.id === next.id && row.isBike);
+		if (next.id !== selected && !isBike && rows.some((row) => row.id === next.id)) {
 			await select(next.id);
 		}
-		form = next;
+		form = { ...next, isBike };
 	}
 
 	/** Opens the form for a new part, for a spot on the bike or with a free choice. */

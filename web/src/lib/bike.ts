@@ -191,7 +191,7 @@ export function byUrgency(a: WithStatus, b: WithStatus): number {
 }
 
 /** Parts with rules, what comes up first on top. */
-function byLeft<Row extends PartRow>(rows: Row[]): Row[] {
+export function byLeft<Row extends PartRow>(rows: Row[]): Row[] {
 	return rows
 		.filter((r) => r.left !== null)
 		.toSorted((a, b) => rank[b.status] - rank[a.status] || (a.left ?? 0) - (b.left ?? 0));
@@ -406,7 +406,7 @@ export function buildOverview(
 		add(node, key);
 	}
 
-	// Rules on the bike itself (e.g. bleeding brakes) sit in the frame group.
+	// Rules on the bike itself (e.g. cleaning it) sit in the frame group.
 	if (hasRules(bike.id)) {
 		const rows = rowsByGroup.get('frame') ?? [];
 		rows.unshift(row(bike.id, 'Frame', 'bike', null, bike.usage.distance));

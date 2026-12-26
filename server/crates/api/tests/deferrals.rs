@@ -197,7 +197,7 @@ async fn amounts_move_the_other_intervals_by_the_same_share(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn kind_of_rule_decides_whether_it_can_move(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
-    let (bike, chain) = bike_with_chain(&client).await;
+    let (_, chain) = bike_with_chain(&client).await;
 
     // Chain wear is measured: no deferral.
     let replace = client
@@ -219,6 +219,12 @@ async fn kind_of_rule_decides_whether_it_can_move(db: PgPool) {
     assert_eq!(reply.code(), "measure_instead");
 
     // Bleeding brakes: at most half the interval per cycle.
+    let brake = client
+        .create(
+            "/v1/components",
+            json!({"type": "brake", "name": "Front brake"}),
+        )
+        .await;
     let now = OffsetDateTime::now_utc();
     let starts_at = (now - time::Duration::days(300))
         .format(&time::format_description::well_known::Rfc3339)
@@ -226,7 +232,7 @@ async fn kind_of_rule_decides_whether_it_can_move(db: PgPool) {
     let bleed = client
         .create(
             "/v1/service-rules",
-            json!({"component_id": id(&bike), "kind": "brake_bleed", "interval_days": 365,
+            json!({"component_id": id(&brake), "kind": "brake_bleed", "interval_days": 365,
                    "starts_at": starts_at}),
         )
         .await;
