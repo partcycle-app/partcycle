@@ -92,19 +92,22 @@
 	/** Label of the kind to add, where the form does not come with one. */
 	let kindLabel = $state('Chain');
 	let failed = $state(false);
+	/** Counts "Try again". */
+	let tries = $state(0);
 
 	/** Runs `load` for what is shown now; a later choice wins over a slow answer. */
 	function latest<T>(load: Promise<T>, show: (loaded: T) => void): () => void {
 		let current = true;
+		const mine = tries;
 		failed = false;
 		load.then(
 			(loaded) => {
-				if (current) {
+				if (current && mine === tries) {
 					show(loaded);
 				}
 			},
 			() => {
-				if (current) {
+				if (current && mine === tries) {
 					failed = true;
 				}
 			}
@@ -212,11 +215,14 @@
 	<div class="flex flex-1 flex-col gap-4 p-6 pt-5">
 		{#if failed}
 			<p id="detail-title" class="pr-12 text-destructive">
-				Couldn't load this part. Reload to try again.
+				Couldn't load this part. Check your connection and try again.
 			</p>
-			{#if form !== null}
-				<Button variant="tonal" onclick={oncancel}>Back</Button>
-			{/if}
+			<div class="flex gap-2">
+				<Button onclick={() => (tries += 1)}>Try again</Button>
+				{#if form !== null}
+					<Button variant="tonal" onclick={oncancel}>Back</Button>
+				{/if}
+			</div>
 		{:else if form !== null}
 			{#if add !== null}
 				<header class="pr-12">
