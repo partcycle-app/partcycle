@@ -54,7 +54,8 @@ from shadows or outlines. Only menus have a shadow.
 
 **Amber means "this needs you" or "do this".** It marks what is due or soon and
 fills the main action. It never marks a selection: selected options, switches and
-the focus ring use `foreground` on `background`, the selected row `selected`.
+the focus ring use `foreground` on `background`, the selected row `selected`. The
+one exception is the logo, whose upper half is always amber.
 
 In light mode amber is only ever a fill with dark text. Amber text uses the darker
 `status.soon.fg`.
@@ -160,6 +161,8 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   is no More. A mouse on the closed menu opens it over the page after 0.12 s, and it
   closes again once the mouse is gone; nothing moves. The button at the top opens or
   closes it for good: then the page makes room, and the browser remembers it.
+  Open for good, it has the logo at the top, which leads to Garage, and the button to
+  the right of it. Closed, also under the mouse, there is only the button.
 - **Main column**: a sortable table with a heading per group. It answers "what is
   next" without a click.
 - **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
