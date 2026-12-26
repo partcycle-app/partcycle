@@ -260,7 +260,18 @@ const metresPerMile = 1609.344;
 
 /** What the field for the user's own interval starts with: theirs, or the active one. */
 export function ownText(rule: ServiceRule, unit: Interval, units: UnitSystem): string {
-	const value = valueOf(optionOf(rule, 'own') ?? rule, unit);
+	return fieldText(optionOf(rule, 'own') ?? rule, unit, units);
+}
+
+/** What the fields for an interval of `kind` start with when these are suggested. */
+export function fieldTexts(kind: ServiceKind, intervals: Intervals, units: UnitSystem): OwnTexts {
+	return Object.fromEntries(
+		kindUnits(kind).map((unit) => [unit, fieldText(intervals, unit, units)])
+	);
+}
+
+function fieldText(intervals: Intervals, unit: Interval, units: UnitSystem): string {
+	const value = valueOf(intervals, unit);
 	if (value === null) {
 		return '';
 	}

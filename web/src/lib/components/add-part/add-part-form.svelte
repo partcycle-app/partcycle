@@ -5,7 +5,9 @@
 -->
 <script lang="ts">
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import IntervalFields from '#lib/components/sheet/interval-fields.svelte';
 	import ModelField from '#lib/components/sheet/model-field.svelte';
 	import PlaceFields from '#lib/components/sheet/place-fields.svelte';
 	import RadioRow from '#lib/components/sheet/radio-row.svelte';
@@ -16,13 +18,17 @@
 		findItem,
 		mountAt,
 		mountPlaces,
+		reminderRule,
 		remindersFor,
 		type AddPartData,
 		type MountPlace,
 		type PartKind
 	} from '#lib/mounting.js';
+	import { intervalProblem, type OwnTexts } from '#lib/rule-card.js';
 	import { stockFor, type Done } from '#lib/service.js';
 	import { parseDistance } from '#lib/setup.js';
+
+	type ServiceKind = components['schemas']['ServiceKind'];
 
 	let {
 		data,
@@ -72,24 +78,37 @@
 
 	const item = $derived(findItem(data.catalog, kind.type, model));
 	const fallback = $derived(model.trim() === '' ? kind.label : model.trim());
-	const reminders = $derived(remindersFor(kind, data.templates, data.types, units));
-	/** Templates of the reminders that were switched on. */
-	let wanted = $state<string[]>([]);
+	const subtype = $derived(kind.subtype ?? item?.subtype ?? null);
+	const reminders = $derived(
+		remindersFor({ type: kind.type, subtype }, data.templates, data.types, units)
+	);
+	/** The intervals of the reminders that were switched on, as their fields say. */
+	const wanted = $state<Partial<Record<ServiceKind, OwnTexts>>>({});
+	const rules = $derived(
+		reminders.flatMap((reminder) => {
+			const texts = wanted[reminder.kind];
+			return texts === undefined
+				? []
+				: [{ kind: reminder.kind, body: reminderRule(reminder, texts, units) }];
+		})
+	);
 
 	let saving = $state(false);
 	let riddenError = $state<string | null>(null);
+	/** An attempt to save found an interval missing. */
+	let checked = $state(false);
 	let failure = $state<string | null>(null);
 
 	// What an attempt got done before it failed, so trying again adds nothing twice.
 	let created: { id: string; name: string } | null = null;
-	const reminded: string[] = [];
+	const reminded: ServiceKind[] = [];
 
 	async function add(): Promise<{ id: string; name: string } | string> {
 		if (created === null) {
 			const result = await api.POST('/v1/components', {
 				body: {
 					type: kind.type,
-					subtype: kind.subtype ?? item?.subtype ?? null,
+					subtype,
 					name: ownName.trim() === '' ? fallback : ownName.trim(),
 					brand: item === null || item.generic ? null : item.brand,
 					model: item?.model ?? (model.trim() === '' ? null : model.trim()),
@@ -103,18 +122,18 @@
 			}
 			created = { id: result.data.id, name: result.data.name };
 		}
-		for (const { template } of reminders) {
-			if (!wanted.includes(template) || reminded.includes(template)) {
+		for (const { kind: service, body } of rules) {
+			if (body === null || reminded.includes(service)) {
 				continue;
 			}
 			const result = await api.POST('/v1/service-rules', {
-				body: { component_id: created.id, template }
+				body: { component_id: created.id, ...body }
 			});
 			if (result.data === undefined) {
 				const problem = problemOf(result);
 				return problem.detail ?? problem.title;
 			}
-			reminded.push(template);
+			reminded.push(service);
 		}
 		return created;
 	}
@@ -125,7 +144,8 @@
 			spare === null && parseDistance(ridden, units) === null
 				? `Enter a distance in ${unit}, or leave it empty.`
 				: null;
-		if (riddenError !== null) {
+		checked = true;
+		if (riddenError !== null || (spare === null && rules.some((rule) => rule.body === null))) {
 			return;
 		}
 		failure = null;
@@ -257,26 +277,41 @@
 		<section aria-labelledby={`${uid}-remind`}>
 			<h2 id={`${uid}-remind`} class={heading}>Remind me</h2>
 			<div class="segments">
-				{#each reminders as reminder (reminder.template)}
-					<label class="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-raised">
-						<span class="min-w-0 flex-1">
-							<span id={`${uid}-${reminder.template}`} class="block font-medium">
-								{reminder.action}
+				{#each reminders as reminder (reminder.kind)}
+					{const texts = $derived(wanted[reminder.kind])}
+					<div class="overflow-hidden">
+						<label class="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-raised">
+							<span class="min-w-0 flex-1">
+								<span id={`${uid}-${reminder.kind}`} class="block font-medium">
+									{reminder.action}
+								</span>
+								<span class="block text-small text-muted-foreground">{reminder.note}</span>
 							</span>
-							<span class="block text-small text-muted-foreground first-letter:uppercase">
-								{reminder.interval}
-							</span>
-						</span>
-						<Switch
-							aria-labelledby={`${uid}-${reminder.template}`}
-							checked={wanted.includes(reminder.template)}
-							onchange={(on: boolean) => {
-								wanted = on
-									? [...wanted, reminder.template]
-									: wanted.filter((key) => key !== reminder.template);
-							}}
-						/>
-					</label>
+							<Switch
+								aria-labelledby={`${uid}-${reminder.kind}`}
+								checked={texts !== undefined}
+								onchange={(on: boolean) => {
+									wanted[reminder.kind] = on ? { ...reminder.texts } : undefined;
+								}}
+							/>
+						</label>
+						{#if texts !== undefined}
+							<div
+								role="group"
+								aria-labelledby={`${uid}-${reminder.kind}`}
+								class="flex flex-col gap-4 px-4 pt-1 pb-4"
+							>
+								<IntervalFields
+									kind={reminder.kind}
+									{units}
+									bind:texts={() => texts, (changed) => (wanted[reminder.kind] = changed)}
+								/>
+								{#if checked && reminderRule(reminder, texts, units) === null}
+									<FormError message={intervalProblem} />
+								{/if}
+							</div>
+						{/if}
+					</div>
 				{/each}
 			</div>
 		</section>

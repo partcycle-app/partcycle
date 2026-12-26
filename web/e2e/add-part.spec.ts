@@ -26,7 +26,15 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	await expect(form.getByRole('radio', { name: /Grinder/ })).toBeVisible();
 	// Nothing is set up unless it is switched on.
 	await expect(form.getByRole('switch', { checked: true })).toHaveCount(0);
-	await form.getByRole('switch').first().click();
+	// Waxing as suggested, lubing with an interval of its own.
+	await form.getByRole('switch', { name: 'Wax' }).click();
+	const wax = form.getByRole('group', { name: 'Wax' });
+	await expect(wax.getByLabel('Distance, in km')).toHaveValue('400');
+	await form.getByRole('switch', { name: 'Lube' }).click();
+	await form.getByRole('button', { name: 'Add to stock' }).click();
+	const lube = form.getByRole('group', { name: 'Lube' });
+	await expect(lube.getByText('Enter a number above zero.')).toBeVisible();
+	await lube.getByLabel('Distance, in km').fill('150');
 	await form.getByRole('button', { name: 'Add to stock' }).click();
 	await expect(page.getByText('Chain C is in stock')).toBeVisible();
 
@@ -36,7 +44,13 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	expect(added).toMatchObject({ brand: 'KMC', model: 'X12', initial_distance: 12_000 });
 	expect(added?.catalog_item_id).toBeTruthy();
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
-	expect(rules).toMatchObject([{ component_id: added?.id, kind: 'wax' }]);
+	expect(rules.every((rule) => rule.component_id === added?.id)).toBe(true);
+	expect(rules).toHaveLength(2);
+	expect(rules.find((rule) => rule.kind === 'wax')?.interval_source).toBe('manufacturer');
+	expect(rules.find((rule) => rule.kind === 'lube')).toMatchObject({
+		interval_source: 'own',
+		interval_distance: 150_000
+	});
 
 	if (isMobile) {
 		await main.getByRole('link', { name: /Chain C/ }).click();

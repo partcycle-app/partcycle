@@ -4,6 +4,7 @@ import {
 	findItem,
 	findKind,
 	mountPlaces,
+	reminderRule,
 	remindersFor,
 	searchItems,
 	suggestItems
@@ -145,14 +146,40 @@ describe('remindersFor', () => {
 	it('suggests what fits the kind', () => {
 		expect(remindersFor({ type: 'fork', subtype: null }, templates, types, 'metric')).toEqual([
 			{
-				template: 'fork_lower_leg_service',
+				kind: 'lower_leg_service',
 				action: 'Service lower legs',
-				interval: 'every 50 h'
+				note: 'Suggested every 50 h',
+				template: 'fork_lower_leg_service',
+				texts: { moving_time: '50', days: '' }
 			}
 		]);
 		expect(remindersFor({ type: 'fork', subtype: 'rigid' }, templates, types, 'metric')).toEqual(
 			[]
 		);
+	});
+
+	it('offers the other services without an interval', () => {
+		const chain = [entry('chain', [], ['wax', 'lube'])];
+		expect(remindersFor({ type: 'chain', subtype: null }, [], chain, 'metric')).toMatchObject([
+			{ kind: 'wax', template: null, texts: {} },
+			{ kind: 'lube', note: 'Set your own interval' }
+		]);
+	});
+
+	it('keeps the suggestion until its interval is changed', () => {
+		const [legs] = remindersFor({ type: 'fork', subtype: null }, templates, types, 'imperial');
+		if (legs === undefined) {
+			throw new Error('no reminder');
+		}
+		expect(reminderRule(legs, { ...legs.texts }, 'metric')).toEqual({
+			template: 'fork_lower_leg_service'
+		});
+		expect(reminderRule(legs, { ...legs.texts, moving_time: '40' }, 'metric')).toMatchObject({
+			kind: 'lower_leg_service',
+			interval_moving_time: 144_000,
+			interval_days: null
+		});
+		expect(reminderRule(legs, { moving_time: '', days: '' }, 'metric')).toBeNull();
 	});
 });
 
