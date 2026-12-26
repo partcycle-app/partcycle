@@ -10,11 +10,11 @@
 	import { page } from '$app/state';
 	import type { components } from '#lib/api/schema.js';
 	import type { BikeOverview } from '#lib/bike.js';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import ListEnd from '#lib/components/app/list-end.svelte';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
+	import type { PagedList } from '#lib/paged-list.svelte.js';
 	import { hiddenEntries } from '#lib/hidden.svelte.js';
 	import { hasModifier, isTaken } from '#lib/keys.js';
 	import { logFigures, logLine, searchLog, type LogFilter, type LogLine } from '#lib/log.js';
@@ -37,9 +37,7 @@
 		units,
 		entries,
 		products,
-		more,
-		loading,
-		failure,
+		list,
 		source
 	}: {
 		bike: Pick<Schemas['BikeDetail'], 'id' | 'bike_type'>;
@@ -48,10 +46,8 @@
 		/** Loaded so far, newest first. */
 		entries: Schemas['LogEntry'][];
 		products: ProductNames;
-		/** Loads the next page; `null` after the last one. */
-		more: (() => void) | null;
-		loading: boolean;
-		failure: string | null;
+		/** Where the entries come from. */
+		list: PagedList<Schemas['LogEntry']>;
 		/** The loaded page data; the pane loads again once it changes. */
 		source: object;
 	} = $props();
@@ -65,13 +61,13 @@
 	const kept = $derived(entries.filter((entry) => !hiddenEntries.ids.includes(entry.id)));
 	const lines = $derived(kept.map((entry) => logLine(entry, bike.id, products, now)));
 	const shown = $derived(searchLog(lines, filter, search.query));
-	const figures = $derived(logFigures(lines, more === null, now));
+	const figures = $derived(logFigures(lines, !list.more, now));
 
 	// A search is for the whole log, not for the pages that happen to be here.
 	const searching = $derived(filter !== 'all' || search.query.trim() !== '');
 	$effect(() => {
-		if (searching && !loading && failure === null) {
-			more?.();
+		if (searching && list.more && !list.loading && list.failure === null) {
+			list.loadMore();
 		}
 	});
 
@@ -220,7 +216,7 @@
 				hoveredRow = id;
 			}}
 		/>
-	{:else if more === null || !searching}
+	{:else if !list.more || !searching}
 		<p role="status" class="rounded-xl bg-card px-4 py-5 text-muted-foreground">
 			{#if search.query.trim() !== ''}
 				Nothing in the log matches “{search.query}”.
@@ -231,12 +227,7 @@
 			{/if}
 		</p>
 	{/if}
-	{#if more !== null}
-		<Button variant="tonal" onclick={more} {loading} class="self-start">Load more</Button>
-	{/if}
-	{#if failure !== null}
-		<FormError message={failure} />
-	{/if}
+	<ListEnd {list} class="self-start" />
 </section>
 
 {#if line !== null || form !== null}

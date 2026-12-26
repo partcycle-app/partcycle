@@ -6,10 +6,10 @@
 	import { resolve } from '$app/paths';
 	import type { components } from '#lib/api/schema.js';
 	import type { BikeOverview } from '#lib/bike.js';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import ListEnd from '#lib/components/app/list-end.svelte';
 	import RidesWithPane from '#lib/components/ride/rides-with-pane.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatHours, type UnitSystem } from '#lib/format.js';
+	import type { PagedList } from '#lib/paged-list.svelte.js';
 	import { rideFigures } from '#lib/rides.js';
 	import BikeTop from './bike-top.svelte';
 
@@ -22,9 +22,7 @@
 		rides,
 		recent,
 		bikes,
-		more,
-		loading,
-		failure,
+		list,
 		source,
 		onchanged
 	}: {
@@ -36,10 +34,8 @@
 		/** All rides of this month and the last. */
 		recent: Schemas['Activity'][];
 		bikes: Schemas['Bike'][];
-		/** Loads the next page; `null` after the last one. */
-		more: (() => void) | null;
-		loading: boolean;
-		failure: string | null;
+		/** Where the rides come from. */
+		list: PagedList<Schemas['Activity']>;
 		/** The loaded page data; the pane loads again once it changes. */
 		source: object;
 		onchanged: (ride: Schemas['Activity']) => Promise<void>;
@@ -66,10 +62,5 @@
 			{onchanged}
 		/>
 	{/if}
-	{#if more !== null}
-		<Button variant="tonal" onclick={more} {loading} class="self-start">Load more</Button>
-	{/if}
-	{#if failure !== null}
-		<FormError message={failure} />
-	{/if}
+	<ListEnd {list} class="self-start" />
 </section>

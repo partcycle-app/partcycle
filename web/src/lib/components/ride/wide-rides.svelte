@@ -8,10 +8,11 @@
 	import type { components } from '#lib/api/schema.js';
 	import { ComingSoonSearch } from '#lib/components/coming-soon/index.js';
 	import { SyncButton } from '#lib/components/intervals/index.js';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import ListEnd from '#lib/components/app/list-end.svelte';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
+	import type { PagedList } from '#lib/paged-list.svelte.js';
 	import RidesWithPane from './rides-with-pane.svelte';
 	import SameRides from './same-rides.svelte';
 
@@ -23,9 +24,7 @@
 		bikes,
 		bikeOptions,
 		filter = $bindable(),
-		more,
-		loading,
-		failure,
+		list,
 		units,
 		intervals,
 		source,
@@ -38,10 +37,8 @@
 		bikeOptions: { value: string; label: string }[];
 		/** One of `bikeOptions`. */
 		filter: string;
-		/** Loads the next page; `null` after the last one. */
-		more: (() => void) | null;
-		loading: boolean;
-		failure: string | null;
+		/** Where the rides come from. */
+		list: PagedList<Schemas['Activity']>;
 		units: UnitSystem;
 		intervals: Schemas['Integration'] | null;
 		/** The loaded page data; the pane loads again once it changes. */
@@ -88,14 +85,9 @@
 				href={resolve('/(app)/rides')}
 				{onchanged}
 			/>
-		{:else if !loading && failure === null}
+		{:else if !list.loading && list.failure === null}
 			<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No rides here.</p>
 		{/if}
 	</div>
-	{#if more !== null}
-		<Button variant="tonal" onclick={more} {loading} class="self-start">Load more</Button>
-	{/if}
-	{#if failure !== null}
-		<FormError message={failure} />
-	{/if}
+	<ListEnd {list} class="self-start" />
 </main>
