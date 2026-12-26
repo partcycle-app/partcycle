@@ -9,6 +9,7 @@
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import type { UnitSystem } from '#lib/format.js';
+	import RideShare from './ride-share.svelte';
 	import { buildEffects, type EffectRow } from '#lib/ride-effects.js';
 	import { cn } from '#lib/utils.js';
 
@@ -80,10 +81,17 @@
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			<PartIcon type={row.type} class={panel ? 'desktop:size-5' : undefined} />
 			<span class="min-w-0 flex-1">
-				<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">{row.name}</span>
-				<span class="block text-small text-muted-foreground">{row.note}</span>
+				<span class={cn('flex items-center gap-3.5', panel && 'gap-2.5')}>
+					<span class="min-w-0 flex-1">
+						<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">{row.name}</span>
+						<span class="block text-small text-muted-foreground">{row.note}</span>
+					</span>
+					<RemainingValue status={row.status} value={row.value} left={row.left} bar={false} />
+				</span>
+				{#if row.share !== null}
+					<RideShare share={row.share} status={row.status} />
+				{/if}
 			</span>
-			<RemainingValue status={row.status} value={row.value} left={row.left} />
 		</a>
 	</li>
 {/snippet}
@@ -142,6 +150,16 @@
 				{/if}
 			{/each}
 		</div>
-		<p class="px-4 pt-2 text-small text-muted-foreground">As it was right after this ride.</p>
+		<div
+			class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 text-small text-muted-foreground"
+		>
+			{#if [...first, ...rest].some((row) => (row.share?.label ?? null) !== null)}
+				<p class="flex items-center gap-1.5">
+					<span aria-hidden="true" class="h-1.5 w-4 rounded-full bg-foreground"></span>
+					Added by this ride
+				</p>
+			{/if}
+			<p>As it was right after this ride.</p>
+		</div>
 	{/if}
 </section>

@@ -71,7 +71,8 @@ Status is never told by colour alone. It always has its own shape and its own wo
 
 - **Bars show what is left**, never what is used up. A bar is amber when the part
   is soon or due, otherwise `gauge`. It is decoration (`aria-hidden`); the value
-  next to it says the same. The one exception is the rule card, see below.
+  next to it says the same. The exceptions are the rule card and the parts of a
+  ride, see below.
 - **Every distance says what it is**: "left" or "over" for a rule, "ridden" for
   distance behind the part. Where a column header says it, the cell doesn't repeat it.
 - **Due card**: the most urgent job on a page is an amber card at the top of its
@@ -85,6 +86,11 @@ Status is never told by colour alone. It always has its own shape and its own wo
   once, with Undo. An interval in another unit is only in the list. Newer guidance is
   offered in a box with "Use" and "Keep", never applied by itself. "Push back" shows
   once the rule is soon or due, before that there is nothing to push back.
+- **Parts of a ride**: the bar runs along the row and fills with what was _ridden_ up
+  to and including the ride, towards the limit. The piece the ride added is
+  `foreground` at the end of the fill, with its share of the interval beside it
+  ("+8%"). Once over, a mark shows where the limit was. A rule whose days run out
+  first has no such piece, the ride took nothing of it.
 - **Badges**: the side menu shows "1 due" as a pill and "5 days" as soon next to a
   bike. Rides carries a neutral badge with the number of rides that need a decision.
 

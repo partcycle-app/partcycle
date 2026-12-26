@@ -218,6 +218,7 @@ test('shows what a ride did to the parts', async ({ page, user }) => {
 	await expect(parts.getByRole('link', { name: /Chain A/ })).toContainText(
 		/Wax, was 40\skm.*15 km left/
 	);
+	await expect(parts.getByText('This ride used 63% of the interval')).toBeAttached();
 	const more = parts.getByRole('button', { name: /1 more part/ });
 	await expect(parts.getByRole('link', { name: /DT 1800/ })).toHaveCount(0);
 	await more.click();
