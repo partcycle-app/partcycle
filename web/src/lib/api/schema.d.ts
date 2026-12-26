@@ -184,13 +184,82 @@ export interface paths {
 		 * Delete a bike.
 		 * @description Components mounted on it are unmounted and lose the mount history on this
 		 *     bike; its activities become unassigned. To keep the history, retire the
-		 *     bike instead (`PATCH` with `retired_at`).
+		 *     bike instead (`POST /bikes/{id}/retire`).
 		 */
 		delete: operations['delete_bike'];
 		options?: never;
 		head?: never;
 		/** Update a bike (JSON merge patch). */
 		patch: operations['update_bike'];
+		trace?: never;
+	};
+	'/v1/bikes/{id}/retire': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Retire a bike.
+		 * @description It keeps its rides, distance and history, but is left out of lists,
+		 *     reminders and new rides: it stops being the default bike. Its parts go
+		 *     to stock or are retired with it.
+		 */
+		post: operations['retire_bike'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/bikes/{id}/restore': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Bring a retired bike back.
+		 * @description The parts that came off when it was retired go back on as if they had
+		 *     never been off. Parts that were used elsewhere, retired on their own or
+		 *     replaced since stay as they are. The bike becomes the default bike if
+		 *     there is none.
+		 */
+		post: operations['restore_bike'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/bikes/{id}/build': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Add the usual parts to a bike without any.
+		 * @description For bikes that came with an import. The bike gets the build's parts in
+		 *     their slots, the service rules from the templates that fit them and that
+		 *     it doesn't have yet (or those listed in `rules`), and the build's
+		 *     `bike_type`. The rules count from now on, whatever `since` says.
+		 *     Everything is added or nothing.
+		 */
+		post: operations['add_build'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/v1/bikes/{id}/log': {
@@ -539,6 +608,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/activity-conflicts/count': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Count the conflicts to resolve. */
+		get: operations['count_conflicts'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/activity-conflicts/{id}': {
 		parameters: {
 			query?: never;
@@ -729,7 +815,8 @@ export interface paths {
 		 * Create a service rule.
 		 * @description At least one interval is needed; the rule is due at whichever is reached
 		 *     first. One rule per component and kind. With `template`, intervals sent
-		 *     in the request replace all of the template's.
+		 *     in the request replace all of the template's and are the user's own
+		 *     (`interval_source` `own`).
 		 */
 		post: operations['create_rule'];
 		delete?: never;
@@ -1106,6 +1193,57 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/notifications/{id}/unsubscribe': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Open the unsubscribe page.
+		 * @description For mail apps that open the unsubscribe address in a browser instead of
+		 *     calling it. Changes nothing, as scanners follow links in emails: the web
+		 *     app's page asks first.
+		 */
+		get: operations['open_unsubscribe_page'];
+		put?: never;
+		/**
+		 * Unsubscribe from a kind of notification.
+		 * @description Turns off the notification's kind (e.g. `service_due`) on the channel
+		 *     it came on, like the switch in the notification settings. Needs no
+		 *     session, only the `token` from the delivered message, and works again
+		 *     and again. Mail apps call it for their own unsubscribe button (RFC 8058);
+		 *     what they send in the body does not matter.
+		 */
+		post: operations['unsubscribe'];
+		/** Undo unsubscribing: turns the kind on again. */
+		delete: operations['undo_unsubscribe'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/client-errors': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Report an error that happened in the web app.
+		 * @description It is written to the server's log and not stored.
+		 */
+		post: operations['report_client_error'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1179,6 +1317,11 @@ export interface components {
 			/** @description The activities it overlaps now; empty if they were deleted meanwhile. */
 			existing: components['schemas']['Activity'][];
 		};
+		/** @description The number of conflicts to resolve. */
+		ActivityConflictCount: {
+			/** Format: int64 */
+			count: number;
+		};
 		/** @description New entries in the user's `/v1/activity-conflicts`, all from one import. */
 		ActivityConflicts: {
 			/** @description Where the rides came from. */
@@ -1201,6 +1344,13 @@ export interface components {
 		 */
 		ActivityType:
 			'ride' | 'gravel_ride' | 'mtb_ride' | 'e_bike_ride' | 'e_mtb_ride' | 'virtual_ride';
+		/**
+		 * @description Add the parts of a build to a bike without any
+		 *     (`POST /v1/bikes/{id}/build`).
+		 */
+		AddBuild: components['schemas']['Selection'] & {
+			since: components['schemas']['PartsSince'];
+		};
 		ApplyStravaImport: {
 			/**
 			 * @description One entry per Strava bike that has rides; bikes without rides may be
@@ -1291,7 +1441,7 @@ export interface components {
 		BuildPart: {
 			/**
 			 * @description Slot keys from the bike down to this part, e.g.
-			 *     `fork/front_wheel/tire`. The last key is its slot, the rest the path
+			 *     `front_wheel/tire`. The last key is its slot, the rest the path
 			 *     of the part it is mounted on.
 			 * @example rear_wheel/tire
 			 */
@@ -1324,6 +1474,7 @@ export interface components {
 			 * @example chain_wax
 			 */
 			template: string;
+			last_service_at?: components['schemas']['Timestamp'] | null;
 		};
 		/** @description A bike as it comes: its type and parts. */
 		CatalogBuild: {
@@ -1368,9 +1519,9 @@ export interface components {
 			 */
 			interfaces: components['schemas']['Interface'][];
 			/**
-			 * @description Default service intervals from the maker. They replace the template's
-			 *     when a rule is created from it for a component of this model, or for
-			 *     one last serviced with this product.
+			 * @description The maker's service intervals. In rules and templates they take the
+			 *     place of the general manufacturer's guidance for a component of this
+			 *     model, or for one last serviced with this product.
 			 */
 			service_intervals: components['schemas']['ServiceInterval'][];
 		};
@@ -1389,6 +1540,31 @@ export interface components {
 		/** @description One entry per channel. */
 		Channels: {
 			email: components['schemas']['ChannelSetting'];
+		};
+		/**
+		 * @description An error in a client. Must not hold personal data: no texts from the
+		 *     screen, and addresses without their query.
+		 */
+		ClientError: {
+			/**
+			 * @description Class of the error.
+			 * @example TypeError
+			 */
+			name: string;
+			/** @example Cannot read properties of undefined (reading 'id') */
+			message: string;
+			/** @description Where it happened in the code, one call per line. */
+			stack?: string | null;
+			/**
+			 * @description The page as a route, without ids.
+			 * @example /(app)/bikes/[id]
+			 */
+			page?: string | null;
+			/**
+			 * @description Version of the client.
+			 * @example v0.2.0 (abc1234)
+			 */
+			version: string;
 		};
 		/** @description A component with its current mount and usage. */
 		Component: {
@@ -1468,6 +1644,7 @@ export interface components {
 			| 'tire'
 			| 'rotor'
 			| 'pads'
+			| 'brake'
 			| 'front_wheel'
 			| 'rear_wheel'
 			| 'freehub'
@@ -1677,10 +1854,11 @@ export interface components {
 			parent_id: string;
 			/**
 			 * @description A slot of the parent's type that takes this component's type
-			 *     (see `/v1/component-types`).
+			 *     (see `/v1/component-types`). Omit if the place is not known, which is
+			 *     allowed for an ended mount directly on a bike.
 			 * @example chain
 			 */
-			slot: string;
+			slot?: string | null;
 			mounted_at: components['schemas']['Timestamp'];
 			unmounted_at?: components['schemas']['Timestamp'] | null;
 		};
@@ -1711,6 +1889,7 @@ export interface components {
 			interval_moving_time?: number | null;
 			/** Format: int32 */
 			interval_days?: number | null;
+			interval_source?: components['schemas']['IntervalSource'] | null;
 			/** @description Send a reminder when due. Default `true`. */
 			notify?: boolean | null;
 			starts_at?: components['schemas']['Timestamp'] | null;
@@ -1753,6 +1932,7 @@ export interface components {
 			/** @example bearing_left */
 			slot: string;
 			mounted_at: components['schemas']['Timestamp'];
+			on_bike_since?: components['schemas']['Timestamp'] | null;
 		};
 		/**
 		 * Format: date
@@ -1861,16 +2041,21 @@ export interface components {
 			/** @description The name of the bike the component hangs on, if any. */
 			bike?: string | null;
 			kind: components['schemas']['ServiceKind'];
-			/** @description Since when the rule counts (its latest service, else `starts_at`). */
+			/** @description Since when the rule counts, like the rule's `status.counted_from`. */
 			counted_from: components['schemas']['Timestamp'];
 			/**
+			 * @description No service of the kind yet: `distance` and `moving_time` are all the
+			 *     component has ridden, also before `counted_from`.
+			 */
+			never_serviced?: boolean;
+			/**
 			 * Format: int64
-			 * @description Metres ridden since `counted_from`.
+			 * @description Metres ridden since then.
 			 */
 			distance: number;
 			/**
 			 * Format: int64
-			 * @description Seconds ridden since `counted_from`.
+			 * @description Seconds ridden since then.
 			 */
 			moving_time: number;
 			/**
@@ -1940,21 +2125,7 @@ export interface components {
 			code?: components['schemas']['FileCode'] | null;
 		};
 		/** @description Create the bike from a build (`POST /v1/bikes`). */
-		FromBuild: {
-			/**
-			 * Format: uuid
-			 * @description A build from `/v1/catalog/builds`.
-			 */
-			id: string;
-			/** @description Paths of parts to leave out; parts mounted on them go too. */
-			omit?: string[];
-			/** @description Paths of optional parts to add (they are left out otherwise). */
-			include?: string[];
-			/**
-			 * @description Service rules to start, from templates. Absent: every template that
-			 *     fits an added part or the bike.
-			 */
-			rules?: components['schemas']['BuildRule'][] | null;
+		FromBuild: components['schemas']['Selection'] & {
 			mounted_at?: components['schemas']['Timestamp'] | null;
 		};
 		/** @description Multipart form of an upload. */
@@ -2130,6 +2301,57 @@ export interface components {
 		 * @enum {string}
 		 */
 		Interval: 'distance' | 'moving_time' | 'days';
+		/** @description An interval a rule can use. */
+		IntervalOption: {
+			source: components['schemas']['IntervalSource'];
+			/**
+			 * @description Whose guidance it is, only with source `manufacturer`.
+			 * @example Silca
+			 */
+			maker?: string | null;
+			/**
+			 * Format: int64
+			 * @description Metres.
+			 */
+			interval_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds.
+			 */
+			interval_moving_time?: number | null;
+			/** Format: int32 */
+			interval_days?: number | null;
+			/**
+			 * @description The maker's guidance, or what our recommendation is based on; `null`
+			 *     for the user's own.
+			 */
+			source_url?: string | null;
+			/**
+			 * @description Whose tests or advice our recommendation is based on, only with source
+			 *     `partcycle`. Clients name it next to the interval ("Based on ZFC").
+			 * @example ZFC
+			 */
+			credit?: string | null;
+			/**
+			 * @description The form of the product the interval is for, a subtype of the catalog:
+			 *     a drip wax lasts far shorter than a hot wax. `null` if it does not
+			 *     depend on it, or no product was named at the latest service.
+			 * @example drip_wax
+			 */
+			product_subtype?: string | null;
+			/**
+			 * Format: uuid
+			 * @description The catalog entry the interval belongs to: the product of the
+			 *     component's latest service of this kind (e.g. the drip wax used) or
+			 *     else its own model. `null` for general guidance.
+			 */
+			based_on?: string | null;
+		};
+		/**
+		 * @description Where a rule's interval comes from.
+		 * @enum {string}
+		 */
+		IntervalSource: 'manufacturer' | 'partcycle' | 'own';
 		/** @description Whether a kind goes out on each channel. */
 		KindChannels: {
 			email: boolean;
@@ -2191,8 +2413,11 @@ export interface components {
 					component: components['schemas']['LogPart'];
 					/** @description The bike or part it was mounted on. */
 					parent: components['schemas']['LogPart'];
-					/** @example chain */
-					slot: string;
+					/**
+					 * @description `null` if its place on the bike is unknown.
+					 * @example chain
+					 */
+					slot?: string | null;
 					/** @enum {string} */
 					kind: 'mounted';
 			  }
@@ -2200,8 +2425,11 @@ export interface components {
 					component: components['schemas']['LogPart'];
 					/** @description The bike or part it came off. */
 					parent: components['schemas']['LogPart'];
-					/** @example chain */
-					slot: string;
+					/**
+					 * @description `null` if its place on the bike is unknown.
+					 * @example chain
+					 */
+					slot?: string | null;
 					/** @enum {string} */
 					kind: 'unmounted';
 			  }
@@ -2307,10 +2535,14 @@ export interface components {
 			 * @description The bike or component it hangs on.
 			 */
 			parent_id: string;
-			/** @example bearing_left */
-			slot: string;
+			/**
+			 * @description `null` for an ended mount directly on a bike whose place is unknown.
+			 * @example bearing_left
+			 */
+			slot?: string | null;
 			mounted_at: components['schemas']['Timestamp'];
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			on_bike_since?: components['schemas']['Timestamp'] | null;
 		};
 		MountComponent: {
 			/**
@@ -2572,9 +2804,9 @@ export interface components {
 				 */
 				interfaces: components['schemas']['Interface'][];
 				/**
-				 * @description Default service intervals from the maker. They replace the template's
-				 *     when a rule is created from it for a component of this model, or for
-				 *     one last serviced with this product.
+				 * @description The maker's service intervals. In rules and templates they take the
+				 *     place of the general manufacturer's guidance for a component of this
+				 *     model, or for one last serviced with this product.
 				 */
 				service_intervals: components['schemas']['ServiceInterval'][];
 			}[];
@@ -2804,10 +3036,14 @@ export interface components {
 				 * @description The bike or component it hangs on.
 				 */
 				parent_id: string;
-				/** @example bearing_left */
-				slot: string;
+				/**
+				 * @description `null` for an ended mount directly on a bike whose place is unknown.
+				 * @example bearing_left
+				 */
+				slot?: string | null;
 				mounted_at: components['schemas']['Timestamp'];
 				unmounted_at?: components['schemas']['Timestamp'] | null;
+				on_bike_since?: components['schemas']['Timestamp'] | null;
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -2821,6 +3057,8 @@ export interface components {
 				key: string;
 				component_type: components['schemas']['ComponentType'];
 				kind: components['schemas']['ServiceKind'];
+				/** @description Where the intervals below come from. */
+				interval_source: components['schemas']['IntervalSource'];
 				/**
 				 * Format: int64
 				 * @description Metres.
@@ -2833,16 +3071,16 @@ export interface components {
 				interval_moving_time?: number | null;
 				/** Format: int32 */
 				interval_days?: number | null;
-				/** @description Where the interval comes from, e.g. the maker's service guide. */
-				source_url: string;
+				/** @description The maker's guidance, or what our recommendation is based on. */
+				source_url?: string | null;
 				/**
 				 * Format: uuid
-				 * @description The catalog entry whose maker intervals replace the template's for
-				 *     this component: the product of its latest service of this kind
-				 *     (e.g. the drip wax used) or else the component's own model. Only
-				 *     with `component_id`.
+				 * @description The catalog entry the intervals belong to, only with `component_id`
+				 *     (see `based_on` of the options).
 				 */
 				based_on?: string | null;
+				/** @description All intervals on offer, manufacturer first. */
+				options: components['schemas']['IntervalOption'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -2880,6 +3118,8 @@ export interface components {
 				component_id: string;
 				/** @description The service kind that resets it. */
 				kind: components['schemas']['ServiceKind'];
+				/** @description Where the active intervals below come from. */
+				interval_source: components['schemas']['IntervalSource'];
 				/**
 				 * Format: int64
 				 * @description Metres.
@@ -2893,10 +3133,16 @@ export interface components {
 				interval_moving_time?: number | null;
 				/** Format: int32 */
 				interval_days?: number | null;
+				/**
+				 * @description The intervals the rule can use: the manufacturer's, PartCycle's and
+				 *     the user's own, where there are any. Those of the first two are as of
+				 *     now. The rule keeps the values it was given: where they differ from
+				 *     its source's option, there is newer guidance to offer.
+				 */
+				options: components['schemas']['IntervalOption'][];
 				/** @description Send a reminder when it is due. */
 				notify: boolean;
-				/** @description Counting starts here until the first service of this kind. */
-				starts_at: components['schemas']['Timestamp'];
+				starts_at?: components['schemas']['Timestamp'] | null;
 				created_at: components['schemas']['Timestamp'];
 				/**
 				 * @description Whether the user may push the due point back after checking the part
@@ -2936,10 +3182,13 @@ export interface components {
 			name: string;
 			/**
 			 * Format: uuid
-			 * @description What it was mounted on; `null` for the bike.
+			 * @description What it was mounted on, `null` for the bike.
 			 */
 			parent_id?: string | null;
-			/** @description The slot it was in; `null` for the bike. */
+			/**
+			 * @description The slot it was in; `null` for the bike, and for a part directly on it
+			 *     whose place then is unknown.
+			 */
 			slot?: string | null;
 			counted?: components['schemas']['Usage'] | null;
 			/** @description Usage of the part up to and including the activity. */
@@ -2951,10 +3200,43 @@ export interface components {
 			 */
 			rules: components['schemas']['RuleEffect'][];
 		};
+		/**
+		 * @description Since when one part of the build is on the bike. Parts mounted on it
+		 *     start with it unless they have a start of their own.
+		 */
+		PartStart: {
+			/**
+			 * @description Path of the part.
+			 * @example rear_wheel/cassette
+			 */
+			path: string;
+			mounted_at?: components['schemas']['Timestamp'] | null;
+			/**
+			 * Format: int64
+			 * @description Metres it had ridden before, on top of the rides that count. Absent:
+			 *     none with `mounted_at`, else like the other parts.
+			 */
+			initial_distance?: number | null;
+			/**
+			 * Format: int64
+			 * @description Seconds, the same way; none with only `initial_distance`.
+			 */
+			initial_moving_time?: number | null;
+		};
 		/** @description One or more parts of a user that reached their wear limit. */
 		PartWorn: {
 			items: components['schemas']['WornItem'][];
 		};
+		/**
+		 * @description What happens to the parts of a bike that is retired.
+		 * @enum {string}
+		 */
+		PartsGoTo: 'stock' | 'retired';
+		/**
+		 * @description What the added parts have been through.
+		 * @enum {string}
+		 */
+		PartsSince: 'first_ride' | 'now';
 		/** @description A position in WGS 84 degrees. */
 		Point: {
 			/**
@@ -3056,6 +3338,11 @@ export interface components {
 			service_id: string;
 			performed_at: components['schemas']['Timestamp'];
 		};
+		RetireBike: {
+			/** @description When it was sold, broken or given away. */
+			at: components['schemas']['Timestamp'];
+			parts: components['schemas']['PartsGoTo'];
+		};
 		/** @description A service rule before and after an activity. */
 		RuleEffect: {
 			/** Format: uuid */
@@ -3088,21 +3375,25 @@ export interface components {
 		};
 		/** @description How far a rule is towards being due. */
 		RuleStatus: {
-			/** @description The latest service of the rule's kind, or `starts_at` without one. */
+			/**
+			 * @description The latest service of the rule's kind. Without one `starts_at`, or if
+			 *     that is `null` the first mount (of a bike: its first ride or part).
+			 */
 			counted_from: components['schemas']['Timestamp'];
 			/**
 			 * Format: uuid
-			 * @description That service, `null` if counting from `starts_at`.
+			 * @description That service, `null` before the first one.
 			 */
 			last_service_id?: string | null;
 			/**
 			 * Format: int64
-			 * @description Metres ridden since `counted_from`.
+			 * @description Metres ridden since `counted_from`. Without a service and `starts_at`
+			 *     also what the component had ridden before.
 			 */
 			distance: number;
 			/**
 			 * Format: int64
-			 * @description Seconds ridden since `counted_from`.
+			 * @description Seconds ridden, the same way.
 			 */
 			moving_time: number;
 			/** @description Pushed back by deferrals in this cycle; added to the intervals below. */
@@ -3134,7 +3425,10 @@ export interface components {
 			progress: number;
 			due: boolean;
 		};
-		/** @description A suggested rule for a component type, from maker guidance. */
+		/**
+		 * @description A suggested rule for a component type. Its intervals are those a new rule
+		 *     starts with, one of `options`.
+		 */
 		RuleTemplate: {
 			/**
 			 * @description Pass as `template` when creating a rule.
@@ -3143,6 +3437,8 @@ export interface components {
 			key: string;
 			component_type: components['schemas']['ComponentType'];
 			kind: components['schemas']['ServiceKind'];
+			/** @description Where the intervals below come from. */
+			interval_source: components['schemas']['IntervalSource'];
 			/**
 			 * Format: int64
 			 * @description Metres.
@@ -3155,16 +3451,35 @@ export interface components {
 			interval_moving_time?: number | null;
 			/** Format: int32 */
 			interval_days?: number | null;
-			/** @description Where the interval comes from, e.g. the maker's service guide. */
-			source_url: string;
+			/** @description The maker's guidance, or what our recommendation is based on. */
+			source_url?: string | null;
 			/**
 			 * Format: uuid
-			 * @description The catalog entry whose maker intervals replace the template's for
-			 *     this component: the product of its latest service of this kind
-			 *     (e.g. the drip wax used) or else the component's own model. Only
-			 *     with `component_id`.
+			 * @description The catalog entry the intervals belong to, only with `component_id`
+			 *     (see `based_on` of the options).
 			 */
 			based_on?: string | null;
+			/** @description All intervals on offer, manufacturer first. */
+			options: components['schemas']['IntervalOption'][];
+		};
+		/** @description What to take from a build. */
+		Selection: {
+			/**
+			 * Format: uuid
+			 * @description A build from `/v1/catalog/builds`.
+			 */
+			id: string;
+			/** @description Paths of parts to leave out; parts mounted on them go too. */
+			omit?: string[];
+			/** @description Paths of optional parts to add (they are left out otherwise). */
+			include?: string[];
+			/**
+			 * @description Service rules to start, from templates. Absent: every template that
+			 *     fits an added part or the bike.
+			 */
+			rules?: components['schemas']['BuildRule'][] | null;
+			/** @description Parts that are older or newer than the others. */
+			starts?: components['schemas']['PartStart'][];
 		};
 		/** @description Maintenance done on a component. */
 		Service: {
@@ -3254,6 +3569,8 @@ export interface components {
 			component_id: string;
 			/** @description The service kind that resets it. */
 			kind: components['schemas']['ServiceKind'];
+			/** @description Where the active intervals below come from. */
+			interval_source: components['schemas']['IntervalSource'];
 			/**
 			 * Format: int64
 			 * @description Metres.
@@ -3267,10 +3584,16 @@ export interface components {
 			interval_moving_time?: number | null;
 			/** Format: int32 */
 			interval_days?: number | null;
+			/**
+			 * @description The intervals the rule can use: the manufacturer's, PartCycle's and
+			 *     the user's own, where there are any. Those of the first two are as of
+			 *     now. The rule keeps the values it was given: where they differ from
+			 *     its source's option, there is newer guidance to offer.
+			 */
+			options: components['schemas']['IntervalOption'][];
 			/** @description Send a reminder when it is due. */
 			notify: boolean;
-			/** @description Counting starts here until the first service of this kind. */
-			starts_at: components['schemas']['Timestamp'];
+			starts_at?: components['schemas']['Timestamp'] | null;
 			created_at: components['schemas']['Timestamp'];
 			/**
 			 * @description Whether the user may push the due point back after checking the part
@@ -3565,6 +3888,19 @@ export interface components {
 			slot?: string | null;
 			mounted_at?: components['schemas']['Timestamp'] | null;
 			unmounted_at?: components['schemas']['Timestamp'] | null;
+			on_bike_since?: components['schemas']['Timestamp'] | null;
+			/**
+			 * @description For a corrected `mounted_at`: the part this one replaced (same place,
+			 *     off at the moment this one went on) also comes off at the new time.
+			 */
+			move_replaced?: boolean;
+			/**
+			 * @description For a corrected `mounted_at`: the parts on this one that went on at the
+			 *     same moment (they came with it, e.g. the tyre with the wheel) move to
+			 *     the new time too. Those that were elsewhere then stay as they are, and
+			 *     those with an `on_bike_since` keep it.
+			 */
+			move_parts?: boolean;
 		};
 		/**
 		 * @description Changes to the notification settings (JSON merge patch). `null` resets a
@@ -3576,9 +3912,11 @@ export interface components {
 		};
 		UpdateRule: {
 			kind?: components['schemas']['ServiceKind'] | null;
+			interval_source?: components['schemas']['IntervalSource'] | null;
 			/**
 			 * Format: int64
-			 * @description `null` removes the interval; at least one must remain.
+			 * @description Changing an interval makes the rule's intervals the user's own.
+			 *     `null` removes the interval; at least one must remain.
 			 */
 			interval_distance?: number | null;
 			/** Format: int32 */
@@ -4560,6 +4898,209 @@ export interface operations {
 			};
 		};
 	};
+	retire_bike: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Bike id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RetireBike'];
+			};
+		};
+		responses: {
+			/** @description Retired */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['BikeDetail'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `already_retired` */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `invalid_interval`: `at` is not after a part was mounted */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	restore_bike: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Bike id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Back in use */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['BikeDetail'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_retired` */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	add_build: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Bike id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['AddBuild'];
+			};
+		};
+		responses: {
+			/** @description Added */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['BikeDetail'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `has_parts`: a part is mounted on the bike; `component_retired`; `rule_exists` (a listed rule that the bike has already) */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch` */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	get_bike_log: {
 		parameters: {
 			query?: {
@@ -4905,7 +5446,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
+			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -5075,7 +5616,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `invalid_slot`, `slot_type_mismatch` or `invalid_interval` */
+			/** @description `invalid_slot`, `slot_type_mismatch`, `invalid_interval` or `not_on_bike` (`on_bike_since` on a parent in stock) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -5211,7 +5752,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
+			/** @description Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -5849,6 +6390,44 @@ export interface operations {
 			};
 			/** @description `invalid_query` or `invalid_cursor` */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	count_conflicts: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description How many there are */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ActivityConflictCount'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -6713,7 +7292,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork) */
+			/** @description Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `source_without_interval` (the source has none for this kind and part), `intervals_not_own` (intervals sent with another source than `own`), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6883,7 +7462,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `kind_not_allowed`, `no_interval`, `invalid_interval` or `unit_interval_missing` */
+			/** @description `kind_not_allowed`, `no_interval`, `invalid_interval`, `unit_interval_missing`, `source_without_interval` or `intervals_not_own` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -8194,6 +8773,183 @@ export interface operations {
 			/** @description `already_resurfaced` */
 			409: {
 				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	open_unsubscribe_page: {
+		parameters: {
+			query: {
+				/** @description The token from a link in the delivered message. */
+				token: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description To the page in the web app */
+			303: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description `not_found`: the server knows no web app (`WEB_URL`) */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	unsubscribe: {
+		parameters: {
+			query: {
+				/** @description The token from a link in the delivered message. */
+				token: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Turned off */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description No valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	undo_unsubscribe: {
+		parameters: {
+			query: {
+				/** @description The token from a link in the delivered message. */
+				token: string;
+			};
+			header?: never;
+			path: {
+				/** @description Notification id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Turned on */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description No valid `token` */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	report_client_error: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ClientError'];
+			};
+		};
+		responses: {
+			/** @description Noted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description `payload_too_large` */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Too many reports from this client or altogether; see `Retry-After` */
+			429: {
+				headers: {
+					/** @description Seconds until the next report is taken */
+					'Retry-After'?: number;
 					[name: string]: unknown;
 				};
 				content: {

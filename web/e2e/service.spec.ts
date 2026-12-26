@@ -58,3 +58,37 @@ test('a due service shows up in the garage and is logged from the sheet', async 
 	).toBeVisible();
 	await expect(page.getByRole('region', { name: /Needs attention/ })).toHaveCount(0);
 });
+
+test('logs a service on the bike itself', async ({ page, user, isMobile }) => {
+	const { bike } = await bikeWithChain(user.api);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: {
+				component_id: bike.id,
+				kind: 'clean',
+				interval_distance: 20_000,
+				starts_at: hoursAgo(24).toISOString()
+			}
+		})
+	);
+	await importRides(user.api, [{ name: 'Mud', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
+
+	// A bike is no component to the API: asking for one is a 404, which the
+	// fixtures don't let pass.
+	await page.goto(`/bikes/${bike.id}`);
+	const main = page.getByRole('main');
+	if (isMobile) {
+		await main.getByRole('link', { name: /^Log cleaning/ }).click();
+	} else {
+		// The pane starts with a part, although only the bike is due.
+		await expect(main.getByRole('heading', { name: 'Chain A' })).toBeVisible();
+		await main.getByRole('link', { name: 'Frame' }).click();
+	}
+	await page.getByRole('button', { name: 'Log cleaning' }).click();
+	await expect
+		.poll(async () => {
+			const params = { path: { id: bike.id } };
+			return ok(await user.api.GET('/v1/components/{id}/services', { params })).items.length;
+		})
+		.toBe(1);
+});

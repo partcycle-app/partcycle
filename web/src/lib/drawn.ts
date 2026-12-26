@@ -45,6 +45,9 @@ export function drawnAs(
 			return type;
 		case 'pads':
 			return slot === 'pads_front' ? 'pads_front' : 'pads_rear';
+		case 'brake':
+			// The caliper is where its pads are.
+			return slot === 'brake_front' ? 'pads_front' : 'pads_rear';
 		case 'tire':
 		case 'rotor':
 			return `${side ?? 'rear'}_${type}`;

@@ -83,7 +83,6 @@
 	}
 
 	async function show(id: string | null): Promise<void> {
-		form = null;
 		// In the URL, so reload and a shared link keep the part.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page resolve()s it
 		await goto(id === null ? href : `${href}?part=${id}`, {
@@ -92,14 +91,17 @@
 			// Empty: closed on purpose, so no part is chosen in its place.
 			state: { part: id ?? '' }
 		});
+		// Only now, or the pane would load the part it is leaving.
+		form = null;
 	}
 
 	async function open(next: PaneForm): Promise<void> {
 		// The part stays selected behind its form; a bike itself is no part.
-		if (next.id !== selected && rows.some((row) => row.id === next.id && !row.isBike)) {
+		const isBike = rows.some((row) => row.id === next.id && row.isBike);
+		if (next.id !== selected && !isBike && rows.some((row) => row.id === next.id)) {
 			await select(next.id);
 		}
-		form = next;
+		form = { ...next, isBike };
 	}
 
 	/** Opens the form for a new part, for a spot on the bike or with a free choice. */
@@ -113,6 +115,10 @@
 
 	async function done(result: Done): Promise<void> {
 		showDone(result);
+		if (result.gone === true) {
+			// Closed first: the pane cannot load a part that is gone.
+			await select(null);
+		}
 		await refreshAll();
 		form = null;
 		if (result.part !== undefined) {

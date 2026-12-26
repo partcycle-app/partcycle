@@ -1,21 +1,28 @@
 use anyhow::Context;
 use api::{
     AppParts, AppState, MIGRATOR, check_postgres_version, config::Config, idle, jobs, mail::Mailer,
-    routes,
+    routes, telemetry,
 };
 use axum::middleware::from_fn_with_state;
+use riverqueue::RunHandle;
 use sqlx::postgres::PgPoolOptions;
 use std::{net::SocketAddr, time::Duration};
+use tokio::sync::oneshot;
 use tower_http::trace::TraceLayer;
-use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
+
+fn main() -> anyhow::Result<()> {
+    // Outlives the runtime, so that the last logs are sent as well.
+    let telemetry = telemetry::init()?;
+    let result = run();
+    if let Err(err) = &result {
+        tracing::error!(error = format!("{err:#}"), "the app stopped with an error");
+    }
+    telemetry.shutdown();
+    result
+}
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::registry()
-        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-
+async fn run() -> anyhow::Result<()> {
     let config = Config::from_env()?;
 
     let db = PgPoolOptions::new()
@@ -59,13 +66,18 @@ async fn main() -> anyhow::Result<()> {
         imports: config.imports,
         integrations: config.integrations,
         web_url: config.web_url,
+        api_url: config.api_url,
         reminder_check_every: config.reminder_check_every,
     })
     .context("failed to set up jobs")?;
-    let mut job_runner = state.jobs.start().context("failed to start job workers")?;
+    let job_runner = state.jobs.start().context("failed to start job workers")?;
     let activity = idle::Activity::new();
     let app = routes::router(state)
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(telemetry::request_span)
+                .on_response(telemetry::on_response),
+        )
         .layer(from_fn_with_state(activity.clone(), idle::track));
 
     let listener = tokio::net::TcpListener::bind(config.listen_addr)
@@ -74,27 +86,49 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(addr = %config.listen_addr, "listening");
 
     let app = app.into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async move {
-            tokio::select! {
-                () = shutdown_signal() => {},
-                () = idle_exit(&db, &activity, config.idle_exit) => {},
-            }
-        })
-        .await?;
-    // Running jobs get a moment to finish. Then they are cancelled: those
-    // that stop on cancellation are handed out again right away, without
-    // using up an attempt; the others are aborted and retried. Without
-    // this, the platform kills the app mid-job and River only rescues the
-    // job once it has been `running` for jobs::RESCUE_AFTER.
-    let stopped = tokio::time::timeout(config.job_stop_timeout, job_runner.stop()).await;
-    if let Ok(result) = stopped {
+    let (stopping, stop_requested) = oneshot::channel();
+    let server = tokio::spawn(
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async move {
+                tokio::select! {
+                    () = shutdown_signal() => {},
+                    () = idle_exit(&db, &activity, config.idle_exit) => {},
+                }
+                stopping.send(()).ok();
+            })
+            .into_future(),
+    );
+    // Also returns when the server ends without having been asked to.
+    stop_requested.await.ok();
+
+    // At the same time, so that a slow upload cannot use up the time that the
+    // jobs have before the platform kills the app.
+    let (requests, jobs) = tokio::join!(
+        tokio::time::timeout(config.job_stop_timeout, server),
+        stop_jobs(job_runner, config.job_stop_timeout),
+    );
+    jobs?;
+    if let Ok(result) = requests {
+        result??;
+    } else {
+        tracing::warn!("requests still running, closing their connections");
+    }
+
+    Ok(())
+}
+
+/// Running jobs get a moment to finish. Then they are cancelled: those that
+/// stop on cancellation are handed out again right away, without using up an
+/// attempt; the others are aborted and retried. Without this, the platform
+/// kills the app mid-job and River only rescues the job once it has been
+/// `running` for `jobs::RESCUE_AFTER`.
+async fn stop_jobs(mut runner: RunHandle, finish_within: Duration) -> anyhow::Result<()> {
+    if let Ok(result) = tokio::time::timeout(finish_within, runner.stop()).await {
         result?;
     } else {
         tracing::warn!("jobs still running, cancelling them");
-        job_runner.stop_and_cancel().await?;
+        runner.stop_and_cancel().await?;
     }
-
     Ok(())
 }
 

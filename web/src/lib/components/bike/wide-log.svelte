@@ -169,7 +169,7 @@
 	function act(action: PartAction): void {
 		const row = overview.groups.flatMap((group) => group.rows).find((r) => r.id === line?.part.id);
 		if (row !== undefined && (action === 'service' ? row.serviceable : !row.isBike)) {
-			form = { id: row.id, action, kind: null };
+			form = { id: row.id, action, kind: null, isBike: row.isBike };
 		}
 	}
 

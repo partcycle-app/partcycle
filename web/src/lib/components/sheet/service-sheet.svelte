@@ -1,9 +1,10 @@
 <!--
 	Log service: what was done (the due kind preselected), an optional
 	measurement, date and note. Rules that may be pushed back have a second tab
-	with presets in the rule's unit.
+	once they are soon or due, with presets in the rule's unit.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { ArrowsLeftRightIcon, ClockClockwiseIcon, MinusIcon, PlusIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
@@ -26,14 +27,19 @@
 		sheetKinds,
 		stepValue,
 		stepperOf,
+		waxesOf,
+		waxFormOf,
 		type Done,
-		type SheetKind
+		type SheetKind,
+		type WaxForm
 	} from '#lib/service.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import type { Waxes } from '#lib/part-action.js';
 	import Chips from './chips.svelte';
 	import DistanceRow from './distance-row.svelte';
 	import NoteField from './note-field.svelte';
+	import ProductPicker from './product-picker.svelte';
 	import Segmented from './segmented.svelte';
 	import WhenField from './when-field.svelte';
 
@@ -48,7 +54,9 @@
 		componentType,
 		rules,
 		stock,
+		waxes,
 		requested,
+		pushBack: checkedFirst = false,
 		units,
 		ondone
 	}: {
@@ -56,7 +64,11 @@
 		componentType: Pick<ComponentTypeEntry, 'service_kinds' | 'measurement' | 'measure_alone'>;
 		rules: ServiceRule[];
 		stock: Component[];
+		/** Only for parts that are waxed. */
+		waxes: Waxes | null;
 		requested: string | null;
+		/** Starts on the "Push back" tab. */
+		pushBack?: boolean;
 		units: UnitSystem;
 		ondone: (done: Done) => void;
 	} = $props();
@@ -66,7 +78,7 @@
 	// The preselection is read once; the user changes it from there.
 	// svelte-ignore state_referenced_locally
 	let kind: SheetKind = $state(defaultKind(kinds, rules, requested));
-	let mode = $state<'serviced' | 'checked'>('serviced');
+	let mode = $state<'serviced' | 'checked'>(untrack(() => (checkedFirst ? 'checked' : 'serviced')));
 
 	const rule = $derived(rules.find((r) => r.kind === kind));
 	const pushable = $derived(kind !== 'measure' && canPushBack(rule));
@@ -83,6 +95,23 @@
 	// Chain rotation: swap to the spare chain while logging the wax.
 	const spare = $derived(subject.type === 'chain' && subject.mounted ? stock[0] : undefined);
 	let swap = $state(false);
+
+	// Hot and drip wax last differently, so the makers' interval depends on it.
+	const lastWax = untrack(() => waxes?.catalog.find((item) => item.id === waxes.last));
+	let wax: WaxForm | '' = $state(waxFormOf(lastWax) ?? '');
+	/** The catalog entry of the wax. */
+	let product: string | undefined = $state(waxFormOf(lastWax) === null ? undefined : lastWax?.id);
+	const products = $derived(wax === '' || waxes === null ? [] : waxesOf(waxes.catalog, wax));
+
+	function chooseWax(form: WaxForm | ''): void {
+		if (form === '' || form === wax) {
+			return;
+		}
+		wax = form;
+		// Back on the form used last, the product used last; else any other.
+		product =
+			waxFormOf(lastWax) === form ? lastWax?.id : waxesOf(waxes?.catalog ?? [], form)[0]?.id;
+	}
 
 	let when: string | null = $state(null);
 
@@ -212,6 +241,7 @@
 				component_id: subject.id,
 				kind,
 				performed_at: performedAt,
+				product_id: kind === 'wax' ? (product ?? null) : null,
 				notes: noteText(),
 				measurements:
 					measurement === null || measured === null ? [] : [{ kind: measurement, value: measured }]
@@ -341,6 +371,23 @@
 				options={kinds.map((k) => ({ value: k, label: kindLabel(k) }))}
 				bind:value={kind}
 			/>
+		</div>
+	{/if}
+
+	{#if kind === 'wax' && waxes !== null && !checking}
+		<div class="flex flex-col gap-2">
+			<p class="px-4 text-small font-medium text-muted-foreground">Which wax?</p>
+			<Chips
+				label="Which wax"
+				options={[
+					{ value: 'hot_wax' as const, label: 'Hot wax' },
+					{ value: 'drip_wax' as const, label: 'Drip wax' }
+				]}
+				bind:value={() => wax, chooseWax}
+			/>
+			{#if products.length > 0}
+				{#key wax}<ProductPicker {products} bind:value={product} />{/key}
+			{/if}
 		</div>
 	{/if}
 

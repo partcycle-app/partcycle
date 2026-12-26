@@ -38,24 +38,42 @@ async function signIn(email: string): Promise<string> {
 	return session.data.token;
 }
 
+/** How Chromium and WebKit say that the page was left before the answer came. */
+const cancelled = ['net::ERR_ABORTED', 'Load request cancelled'];
+/**
+ * What WebKit's scripts see of such a request. A request that really fails
+ * shows up as a failed request or a 404 as well.
+ */
+const cancelledInScript = /^(?:TypeError: )?(?:Load failed|Importing a module script failed\.)$/;
+
 export const test = base.extend<{ user: User; noErrors: undefined }>({
 	// Every test fails on a script error, a missing file or a server error,
 	// even when the screen looked right. Other 4xx answers are part of the
 	// flows (signed out, wrong code), and the browser logs every failed
 	// request to the console, so those messages are left out.
 	noErrors: [
-		async ({ page }, use) => {
+		async ({ page, browserName }, use) => {
 			const errors: string[] = [];
+			const wasLeft = (message: string): boolean =>
+				browserName === 'webkit' && cancelledInScript.test(message);
 			page.on('console', (message) => {
-				if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) {
+				if (
+					message.type() === 'error' &&
+					!message.text().startsWith('Failed to load resource') &&
+					!wasLeft(message.text())
+				) {
 					errors.push(`console: ${message.text()}`);
 				}
 			});
-			page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+			page.on('pageerror', (error) => {
+				if (!wasLeft(error.message)) {
+					errors.push(`page: ${error.message}`);
+				}
+			});
 			page.on('requestfailed', (request) => {
 				const reason = request.failure()?.errorText ?? '';
 				// Leaving a page cancels the requests it still had running.
-				if (reason !== 'net::ERR_ABORTED') {
+				if (!cancelled.includes(reason)) {
 					errors.push(`failed: ${request.method()} ${request.url()} ${reason}`);
 				}
 			});

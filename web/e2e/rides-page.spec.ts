@@ -44,6 +44,40 @@ test('resolves an overlap by tapping the ride to keep', async ({ page, user, isM
 	await expect(page.getByRole('link', { name: /Morning loop/ })).toHaveCount(0);
 });
 
+test('folds a long list of overlaps', async ({ page, user, isMobile }) => {
+	await bikeWithChain(user.api);
+	const days = [1, 2, 3, 4, 5];
+	await importRides(
+		user.api,
+		days.map((day) => ({ name: 'Loop', start: hoursAgo(day * 24), minutes: 60, kmh: 24 }))
+	);
+	const report = await importRides(
+		user.api,
+		days.map((day) => ({ name: 'Longer', start: hoursAgo(day * 24 - 0.5), minutes: 60, kmh: 30 }))
+	);
+	expect(report.conflicts).toBe(5);
+
+	await page.goto('/');
+	if (isMobile) {
+		await page.getByRole('link', { name: '5 rides recorded twice' }).click();
+	} else {
+		await page.getByRole('link', { name: '4 more to resolve' }).click();
+	}
+	const toResolve = page.getByRole('region', { name: 'Same ride twice' });
+	await expect(toResolve).toHaveCount(3);
+
+	// The next one moves up.
+	await toResolve
+		.first()
+		.getByRole('button', { name: /Longer/ })
+		.click();
+	await expect(page.getByRole('button', { name: 'Show 1 more to resolve' })).toBeVisible();
+	await expect(toResolve).toHaveCount(3);
+	await page.getByRole('button', { name: 'Show 1 more to resolve' }).click();
+	await expect(toResolve).toHaveCount(4);
+	await expect(page.getByRole('button', { name: /more to resolve/ })).toHaveCount(0);
+});
+
 test('moves a ride to another bike and deletes it', async ({ page, user, isMobile }) => {
 	const { bike } = await bikeWithChain(user.api);
 	const other = ok(await user.api.POST('/v1/bikes', { body: { name: 'Commuter' } }));
@@ -77,6 +111,70 @@ test('moves a ride to another bike and deletes it', async ({ page, user, isMobil
 	await expect(page.getByRole('link', { name: /Evening spin/ })).toHaveCount(0);
 	await expect(page.getByText('Deleted Evening spin')).toBeHidden({ timeout: 10_000 });
 	await expect.poll(async () => ok(await user.api.GET('/v1/activities')).items.length).toBe(0);
+});
+
+test('keeps the list right after "Load more"', async ({ page, user, isMobile }) => {
+	const { bike } = await bikeWithChain(user.api);
+	// Two more than fit on a page. "Ride 1" is the latest.
+	await importRides(
+		user.api,
+		Array.from({ length: 52 }, (_, i) => ({
+			name: `Ride ${String(i + 1)}`,
+			start: hoursAgo(i + 2),
+			minutes: 1,
+			kmh: 24
+		}))
+	);
+	const ride = (n: number) =>
+		page.getByRole(isMobile ? 'link' : 'row', { name: new RegExp(`Ride ${String(n)}\\b`) });
+	const more = page.getByRole('button', { name: 'Load more' });
+
+	await page.goto('/rides');
+	await expect(ride(50)).toHaveCount(1);
+	await expect(ride(51)).toHaveCount(0);
+	await more.click();
+	await expect(ride(52)).toHaveCount(1);
+	await expect(more).toHaveCount(0);
+
+	if (!isMobile) {
+		// The first page loads again without the deleted ride and gets Ride 51.
+		await ride(3).click();
+		await page.getByRole('complementary').getByRole('button', { name: 'Delete ride' }).click();
+		await expect(page.getByText('Deleted Ride 3')).toBeVisible();
+		await expect(page.getByText('Deleted Ride 3')).toBeHidden({ timeout: 10_000 });
+		await expect
+			.poll(
+				async () =>
+					ok(
+						await user.api.GET('/v1/activities', {
+							params: { query: { limit: 100 } }
+						})
+					).items.length
+			)
+			.toBe(51);
+		await expect(ride(3)).toHaveCount(0);
+		await expect(ride(51)).toHaveCount(1);
+		await expect(ride(52)).toHaveCount(1);
+	}
+
+	// An answer that comes after the filter changed is not for this list.
+	await page.reload();
+	let release = (): void => undefined;
+	const held = new Promise<void>((done) => (release = done));
+	await page.route('**/v1/activities?*cursor=*', async (route) => {
+		await held;
+		await route.continue();
+	});
+	await more.click();
+	await page.getByRole('radio', { name: 'No bike' }).click();
+	await expect(page.getByText('No rides here.')).toBeVisible();
+	const late = page.waitForResponse('**/v1/activities?*cursor=*');
+	release();
+	await (await late).finished();
+	await expect(page.getByText('No rides here.')).toBeVisible();
+	await expect(ride(52)).toHaveCount(0);
+	await page.getByRole('radio', { name: bike.name }).click();
+	await expect(ride(1)).toHaveCount(1);
 });
 
 test('shows what a ride did to the parts', async ({ page, user }) => {

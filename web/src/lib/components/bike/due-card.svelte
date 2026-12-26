@@ -27,10 +27,14 @@
 		onopen?: () => void;
 	} = $props();
 
-	const href = $derived(
-		resolve('/(app)/parts/[id]/[action=action]', { id, action: action.sheet }) +
-			(action.kind === null ? '' : `?kind=${action.kind}`)
-	);
+	const href = $derived.by(() => {
+		const query = [
+			...(action.kind === null ? [] : [`kind=${action.kind}`]),
+			...(type === 'bike' ? ['bike'] : [])
+		].join('&');
+		const path = resolve('/(app)/parts/[id]/[action=action]', { id, action: action.sheet });
+		return query === '' ? path : `${path}?${query}`;
+	});
 </script>
 
 <div

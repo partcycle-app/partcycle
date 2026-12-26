@@ -1,0 +1,77 @@
+import { expect, ok, test } from './support/fixtures.ts';
+import { bikeWithChain, hoursAgo } from './support/seed.ts';
+
+/** `date` as a `datetime-local` input takes it. */
+function momentInput(date: Date): string {
+	const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+	return local.toISOString().slice(0, 16);
+}
+
+test('a service with a wrong date is corrected from the history of its part', async ({
+	page,
+	user
+}) => {
+	const { chain } = await bikeWithChain(user.api);
+	const service = ok(
+		await user.api.POST('/v1/services', {
+			body: {
+				component_id: chain.id,
+				kind: 'lube',
+				performed_at: hoursAgo(20).toISOString(),
+				notes: 'Muddy'
+			}
+		})
+	);
+	const saved = async () =>
+		ok(await user.api.GET('/v1/services/{id}', { params: { path: { id: service.id } } }));
+
+	await page.goto(`/parts/${chain.id}`);
+	const history = page.getByRole('region', { name: 'History' });
+	// The day it was mounted is corrected with the part.
+	await expect(history.getByRole('button')).toHaveCount(1);
+	await history.getByRole('button', { name: /Lubed/ }).click();
+	const sheet = page.getByRole('dialog', { name: 'Edit service of Chain A' });
+
+	await sheet.getByLabel('Date').fill(momentInput(hoursAgo(-48)));
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet.getByRole('alert')).toContainText('still to come');
+
+	const right = momentInput(hoursAgo(24 * 40));
+	await sheet.getByLabel('Date').fill(right);
+	await sheet.getByLabel('Note').fill('');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(page.getByText('Service saved')).toBeVisible();
+	expect(momentInput(new Date((await saved()).performed_at))).toBe(right);
+	expect((await saved()).notes ?? null).toBeNull();
+
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect.poll(async () => (await saved()).performed_at).toBe(service.performed_at);
+	expect((await saved()).notes).toBe('Muddy');
+});
+
+test('a service on the bike itself is corrected from the log', async ({ page, user, isMobile }) => {
+	const { bike } = await bikeWithChain(user.api);
+	const service = ok(
+		await user.api.POST('/v1/services', {
+			body: { component_id: bike.id, kind: 'clean', performed_at: hoursAgo(20).toISOString() }
+		})
+	);
+
+	await page.goto(`/bikes/${bike.id}/log`);
+	if (isMobile) {
+		await page.getByRole('button', { name: /Cleaned/ }).click();
+	} else {
+		await page.getByRole('row', { name: /Cleaned/ }).click();
+		await page.getByRole('button', { name: 'Edit entry' }).click();
+	}
+	const sheet = page.getByRole('dialog', { name: `Edit service of ${bike.name}` });
+	const right = momentInput(hoursAgo(50));
+	await sheet.getByLabel('Date').fill(right);
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toHaveCount(0);
+	const saved = ok(
+		await user.api.GET('/v1/services/{id}', { params: { path: { id: service.id } } })
+	);
+	expect(momentInput(new Date(saved.performed_at))).toBe(right);
+});

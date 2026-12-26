@@ -28,7 +28,7 @@ export interface StockGroup {
 const kinds: { key: string; label: string; types: ComponentType[] }[] = [
 	{ key: 'chains', label: 'Chains', types: ['chain'] },
 	{ key: 'drivetrain', label: 'Drivetrain', types: ['cassette', 'freehub'] },
-	{ key: 'brakes', label: 'Brakes', types: ['pads', 'rotor'] },
+	{ key: 'brakes', label: 'Brakes', types: ['brake', 'pads', 'rotor'] },
 	{ key: 'tires', label: 'Tires', types: ['tire'] },
 	{ key: 'wheels', label: 'Wheels', types: ['front_wheel', 'rear_wheel'] },
 	{ key: 'suspension', label: 'Suspension', types: ['fork', 'rear_shock'] },

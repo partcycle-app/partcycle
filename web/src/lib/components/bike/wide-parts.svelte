@@ -6,10 +6,11 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { components } from '#lib/api/schema.js';
-	import type { BikeOverview } from '#lib/bike.js';
+	import { byLeft, type BikeOverview } from '#lib/bike.js';
 	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { getPartSearch } from '#lib/part-search.js';
 	import BikeTop from './bike-top.svelte';
+	import NoParts from './no-parts.svelte';
 	import PartsWithPane from './parts-with-pane.svelte';
 
 	let {
@@ -19,7 +20,7 @@
 		lastRide,
 		lastService
 	}: {
-		bike: Pick<components['schemas']['BikeDetail'], 'id' | 'bike_type'>;
+		bike: Pick<components['schemas']['BikeDetail'], 'id' | 'bike_type' | 'retired_at'>;
 		overview: BikeOverview;
 		units: UnitSystem;
 		lastRide: { at: Date; distance: number } | null;
@@ -33,11 +34,13 @@
 
 	// Shallow routing keeps `page.url` as it was; the choice lives in `page.state`.
 	const requested = $derived(page.state.part ?? page.url.searchParams.get('part'));
+	// Not `overview.next`: that can be the bike itself, which has no details.
+	const urgent = $derived(byLeft(parts.filter((row) => row.status === 'due'))[0]);
 	/** The most urgent part until one is chosen; empty once the pane is closed. */
 	const selected = $derived(
 		requested === ''
 			? null
-			: ((parts.find((row) => row.id === requested) ?? overview.next ?? parts[0])?.id ?? null)
+			: ((parts.find((row) => row.id === requested) ?? urgent ?? parts[0])?.id ?? null)
 	);
 	let table: { select: (id: string) => Promise<void> } | undefined = $state();
 
@@ -83,10 +86,11 @@
 	onselect={(id: string) => void table?.select(id)}
 />
 
-<section aria-label="Parts">
-	{#if overview.groups.length === 0}
-		<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No parts on this bike yet.</p>
-	{:else}
+<section aria-label="Parts" class="flex flex-col gap-4">
+	{#if overview.parts === 0}
+		<NoParts {bike} />
+	{/if}
+	{#if overview.groups.length > 0}
 		<PartsWithPane
 			bind:this={table}
 			groups={overview.groups}

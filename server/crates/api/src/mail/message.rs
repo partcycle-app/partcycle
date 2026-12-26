@@ -54,6 +54,8 @@ pub struct Button {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Footer {
     pub reason: String,
+    /// The web app's page to stop this kind of email.
+    pub unsubscribe: Option<String>,
     /// The notification settings in the web app.
     pub settings: Option<String>,
 }

@@ -1,4 +1,4 @@
-//! "Remind me later" on notifications.
+//! What a notification email's links do: "remind me later" and unsubscribe.
 
 #![allow(
     clippy::unwrap_used,
@@ -13,7 +13,7 @@ use api::{
     resurface::resurface,
 };
 use axum::http::StatusCode;
-use common::{Client, WEB_URL};
+use common::{API_URL, Client, WEB_URL};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -82,18 +82,25 @@ async fn reminded(client: &Client, db: &PgPool) -> (Value, Uuid, String) {
         .await
         .unwrap();
     let (mailer, outbox) = Mailer::memory();
-    let transport = EmailTransport::new(mailer).with_web_url(Some(format!("{WEB_URL}/")));
+    let transport = EmailTransport::new(mailer)
+        .with_web_url(Some(format!("{WEB_URL}/")))
+        .with_api_url(Some(API_URL.to_owned()));
     assert!(
         Notifier::new(db.clone(), vec![transport.into()])
             .deliver(notification, Channel::Email)
             .await
             .unwrap()
     );
-    let body = outbox.lock().unwrap()[0].text.clone();
+    let email = outbox.lock().unwrap()[0].clone();
+    let body = email.text;
     let prefix = format!("{WEB_URL}/notifications/{notification}/snooze?token=");
     let start = body.find(&prefix).expect(&body) + prefix.len();
     let token = body[start..].lines().next().unwrap().to_owned();
     assert_eq!(token.len(), 64);
+    assert_eq!(
+        email.unsubscribe.unwrap(),
+        format!("{API_URL}/v1/notifications/{notification}/unsubscribe?token={token}")
+    );
     (chain, notification, token)
 }
 
@@ -340,4 +347,67 @@ async fn links_stop_working_after_60_days(db: PgPool) {
             .unwrap();
         assert_eq!(client.anonymous().get(&link).await.status, status);
     }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn unsubscribing_turns_off_that_kind_of_email(db: PgPool) {
+    const SETTINGS: &str = "/v1/users/me/notification-settings";
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_, notification, token) = reminded(&client, &db).await;
+    let path = format!("/v1/notifications/{notification}/unsubscribe");
+    let link = format!("{path}?token={token}");
+    let anonymous = client.anonymous();
+
+    // Opening the link only leads to the page that asks.
+    let reply = anonymous.get(&link).await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        reply.location.unwrap(),
+        format!("{WEB_URL}/notifications/{notification}/unsubscribe?token={token}")
+    );
+    let kinds = client.get(SETTINGS).await.body["kinds"].clone();
+    assert_eq!(kinds["service_due"]["email"], true);
+
+    // As mail apps call it; a second call changes nothing.
+    for _ in 0..2 {
+        let one_click: &[u8] = b"One-Click";
+        let reply = anonymous
+            .upload(&link, &[("List-Unsubscribe", None, one_click)])
+            .await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{:?}", reply.body);
+        let settings = client.get(SETTINGS).await.body;
+        assert_eq!(settings["kinds"]["service_due"]["email"], false);
+        assert_eq!(settings["kinds"]["part_worn"]["email"], true);
+        assert_eq!(settings["channels"]["email"]["enabled"], true);
+    }
+
+    let undone = anonymous.delete(&link).await;
+    assert_eq!(undone.status, StatusCode::NO_CONTENT);
+    let kinds = client.get(SETTINGS).await.body["kinds"].clone();
+    assert_eq!(kinds["service_due"]["email"], true);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn unsubscribing_needs_the_token_of_that_email(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (_, notification, token) = reminded(&client, &db).await;
+    let wrong = "0".repeat(64);
+    for link in [
+        format!("/v1/notifications/{notification}/unsubscribe?token={wrong}"),
+        format!(
+            "/v1/notifications/{}/unsubscribe?token={token}",
+            Uuid::nil()
+        ),
+    ] {
+        let reply = client.post(&link, json!({})).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+    }
+
+    sqlx::query("UPDATE notification SET created_at = now() - interval '61 days'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let old = format!("/v1/notifications/{notification}/unsubscribe?token={token}");
+    let reply = client.post(&old, json!({})).await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
 }

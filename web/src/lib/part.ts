@@ -37,11 +37,16 @@ export function formatDays(days: number): string {
 	return plural(days, 'day', 'days');
 }
 
+/** The day a part went on its bike, also if what it hangs on came later. */
+export function mountedSince(mount: Pick<Mount, 'mounted_at' | 'on_bike_since'>): Date {
+	return new Date(mount.on_bike_since ?? mount.mounted_at);
+}
+
 /** What a part is and where: "Chain, KMC X12, on Grinder since Nov 2". */
 export function partNote(part: Component, bike: { name: string } | null, now: Date): string {
 	const mount = part.mount ?? null;
 	const retired = part.retired_at ?? null;
-	const since = mount === null ? '' : ` since ${formatShortDate(new Date(mount.mounted_at), now)}`;
+	const since = mount === null ? '' : ` since ${formatShortDate(mountedSince(mount), now)}`;
 	return [
 		partLabel(part.type, mount?.slot ?? null),
 		[part.brand, part.model].filter(Boolean).join(' '),
@@ -59,7 +64,10 @@ export function partNote(part: Component, bike: { name: string } | null, now: Da
 }
 
 /** "500 km", "400 km or 3 months"; empty for a rule without intervals. */
-export function ruleInterval(rule: ServiceRule, units: UnitSystem): string {
+export function ruleInterval(
+	rule: Pick<ServiceRule, 'interval_distance' | 'interval_moving_time' | 'interval_days'>,
+	units: UnitSystem
+): string {
 	const every: string[] = [];
 	if (rule.interval_distance !== null && rule.interval_distance !== undefined) {
 		every.push(formatDistance(rule.interval_distance, units));
@@ -112,7 +120,7 @@ export const pastTense: Record<ServiceKind, string> = {
 	lube: 'Lubed',
 	clean: 'Cleaned',
 	sealant_refresh: 'Topped up sealant',
-	brake_bleed: 'Bled brakes',
+	brake_bleed: 'Bled',
 	replace: 'Replaced',
 	truing: 'Trued',
 	pad_check: 'Checked pads',
@@ -138,18 +146,40 @@ export function serviceText(
 	return `${done}, measured ${measured}`;
 }
 
+/** A service as its form edits it. */
+export interface LoggedService {
+	id: string;
+	at: Date;
+	/** "Waxed, measured 0.25 %" */
+	text: string;
+	/** Empty without one. */
+	note: string;
+}
+
+function loggedService(service: Service): LoggedService {
+	return {
+		id: service.id,
+		at: new Date(service.performed_at),
+		text: serviceText(service.kind, service.measurements),
+		note: service.notes ?? ''
+	};
+}
+
 export interface HistoryEntry {
 	id: string;
 	at: Date;
 	/** "Dec 10" */
 	date: string;
 	text: string;
+	/** The service it stands for; `null` for anything else. */
+	service: LoggedService | null;
 }
 
 /**
  * The part's history, newest first: services (with what was measured),
  * measurements taken on their own, and mounts. `nameOf` names a parent
- * (bike or part) by id.
+ * (bike or part) by id. Of a part older than the one it hangs on, only its own
+ * day shows: nothing happened to it when that one came.
  */
 export function buildHistory(
 	services: Service[],
@@ -159,12 +189,9 @@ export function buildHistory(
 	now: Date
 ): HistoryEntry[] {
 	const entries: Omit<HistoryEntry, 'date'>[] = [];
-	for (const service of services) {
-		entries.push({
-			id: `service-${service.id}`,
-			at: new Date(service.performed_at),
-			text: serviceText(service.kind, service.measurements)
-		});
+	for (const entry of services) {
+		const service = loggedService(entry);
+		entries.push({ id: `service-${service.id}`, at: service.at, text: service.text, service });
 	}
 	for (const m of measurements) {
 		if (m.service_id !== null && m.service_id !== undefined) {
@@ -173,21 +200,33 @@ export function buildHistory(
 		entries.push({
 			id: `measurement-${m.id}`,
 			at: new Date(m.measured_at),
-			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${formatMeasurement(m.kind, m.value)}`
+			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${formatMeasurement(m.kind, m.value)}`,
+			service: null
 		});
 	}
+	const stayedOn = new Set(
+		mounts.filter((m) => (m.on_bike_since ?? null) !== null).map((m) => m.mounted_at)
+	);
 	for (const mount of mounts) {
 		const parent = nameOf(mount.parent_id);
-		entries.push({
-			id: `mount-${mount.id}`,
-			at: new Date(mount.mounted_at),
-			text: `Mounted on ${parent}`
-		});
-		if (mount.unmounted_at !== null && mount.unmounted_at !== undefined) {
+		if (!stayedOn.has(mount.mounted_at)) {
+			entries.push({
+				id: `mount-${mount.id}`,
+				at: new Date(mount.mounted_at),
+				text: `Mounted on ${parent}`,
+				service: null
+			});
+		}
+		if (
+			mount.unmounted_at !== null &&
+			mount.unmounted_at !== undefined &&
+			!stayedOn.has(mount.unmounted_at)
+		) {
 			entries.push({
 				id: `unmount-${mount.id}`,
 				at: new Date(mount.unmounted_at),
-				text: `Unmounted from ${parent}`
+				text: `Unmounted from ${parent}`,
+				service: null
 			});
 		}
 	}
@@ -210,6 +249,8 @@ export interface BikeLogEntry {
 	 * "on Commuter" or "in stock"; `null` on this bike.
 	 */
 	elsewhere: string | null;
+	/** The service it stands for; `null` for anything else. */
+	service: LoggedService | null;
 }
 
 /**
@@ -223,7 +264,8 @@ export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEnt
 		id: `${entry.kind}-${entry.id}`,
 		at,
 		date: formatShortDate(at, now),
-		elsewhere: where === null ? 'in stock' : where.id === bikeId ? null : `on ${where.name}`
+		elsewhere: where === null ? 'in stock' : where.id === bikeId ? null : `on ${where.name}`,
+		service: null
 	};
 	const part = {
 		id: entry.component.id,
@@ -232,8 +274,10 @@ export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEnt
 		isBike: entry.component.type === 'bike'
 	};
 	switch (entry.kind) {
-		case 'service':
-			return { ...base, part, text: serviceText(entry.service.kind, entry.service.measurements) };
+		case 'service': {
+			const service = loggedService(entry.service);
+			return { ...base, part, text: service.text, service };
+		}
 		case 'measurement': {
 			const { kind, value } = entry.measurement;
 			return {

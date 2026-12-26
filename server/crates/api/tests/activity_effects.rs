@@ -461,3 +461,27 @@ async fn rides_without_a_bike_and_of_others(db: PgPool) {
         StatusCode::UNAUTHORIZED
     );
 }
+
+/// A rule without a service and a date counts what the part had ridden before.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn counts_the_whole_life_before_the_first_service(db: PgPool) {
+    let s = setup(db).await;
+    s.client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&s.chain), "kind": "replace", "interval_distance": 5_000_000}),
+        )
+        .await;
+    let ride = s
+        .client
+        .create(
+            "/v1/activities",
+            json!({"bike_id": id(&s.bike), "type": "ride", "started_at": "2027-03-02T10:00:00Z",
+                   "distance": 30_000, "moving_time": 3600}),
+        )
+        .await;
+    let parts = effects(&s.client, &ride).await;
+    let rules = find(&parts, &s.chain)["rules"].as_array().unwrap();
+    let rule = rules.iter().find(|r| r["kind"] == "replace").unwrap();
+    assert_eq!(rule["after"]["distance"], 1_030_000);
+}

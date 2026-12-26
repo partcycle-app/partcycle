@@ -153,7 +153,7 @@
 			const was = strava?.status;
 			strava = result.data;
 			if (result.data.status === 'ready' && was !== 'ready' && result.data.summary) {
-				choices = defaultChoices(result.data.summary, bikes, new Date());
+				choices = defaultChoices(result.data.summary, data.bikes, new Date());
 				types = {};
 				withoutGear = defaultBike === undefined ? 'unassigned' : `bike:${defaultBike.id}`;
 			}
@@ -262,7 +262,8 @@
 				forget();
 				return;
 			}
-			stravaError = problemOf(result).title;
+			const problem = problemOf(result);
+			stravaError = problem.detail ?? problem.title;
 		} catch {
 			stravaError = offline.detail ?? offline.title;
 		}
@@ -480,7 +481,7 @@
 						]
 							.filter(Boolean)
 							.join(', ')}
-						{bikes}
+						bikes={data.bikes}
 						create
 						bind:value={choices[bike.key]}
 						bind:type={types[bike.key]}

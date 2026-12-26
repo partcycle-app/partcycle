@@ -40,6 +40,7 @@ export const kindGroups: { label: string; kinds: PartKind[] }[] = [
 			kindOf('front_wheel'),
 			kindOf('rear_wheel'),
 			{ ...kindOf('bearing'), label: 'Wheel bearing' },
+			kindOf('brake'),
 			kindOf('pads'),
 			kindOf('rotor')
 		]
@@ -65,7 +66,7 @@ export interface MountPlace {
 	/** Unique among all bikes, see `placeKey`. */
 	key: string;
 	bike: { id: string; name: string };
-	/** The bike, or the wheel or fork the slot belongs to. */
+	/** The bike, or the wheel the slot belongs to. */
 	parent: string;
 	slot: string;
 	/** "Grinder", "Grinder, rear wheel", "Grinder, front" */

@@ -162,6 +162,24 @@ pub struct NewService {
     pub measurements: Vec<NewMeasurement>,
 }
 
+/// Records that what a rule asks for was done at `at`, before the rule was
+/// there. It counts from then.
+pub(crate) async fn insert_for_rule(
+    db: &mut PgConnection,
+    rule_id: Uuid,
+    at: OffsetDateTime,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO service_event (component_id, performed_at, kind)
+         SELECT component_id, $2, kind FROM service_rule WHERE id = $1",
+    )
+    .bind(rule_id)
+    .bind(at)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Records a service with its measurements, and tells the user if one shows
 /// the part worn out.
 pub async fn create(
@@ -201,8 +219,24 @@ pub async fn create(
     load(tx, user_id, id, false).await
 }
 
-/// Writes the changed fields of `service`.
-pub async fn update(db: &mut PgConnection, service: &Service) -> sqlx::Result<()> {
+/// Writes the changed fields of `service`. What was measured at it moves to
+/// its new time, unless it has been given a time of its own.
+pub async fn update(db: &mut PgConnection, service: &mut Service) -> sqlx::Result<()> {
+    let moved: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE measurement m SET measured_at = $2
+         FROM service_event s
+         WHERE s.id = $1 AND m.service_event_id = s.id AND m.measured_at = s.performed_at
+         RETURNING m.id",
+    )
+    .bind(service.id)
+    .bind(service.performed_at.0)
+    .fetch_all(&mut *db)
+    .await?;
+    for m in &mut service.measurements {
+        if moved.contains(&m.id) {
+            m.measured_at = service.performed_at;
+        }
+    }
     sqlx::query(
         "UPDATE service_event SET kind = $2, performed_at = $3, product_id = $4, notes = $5
          WHERE id = $1",

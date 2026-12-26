@@ -41,7 +41,9 @@
 				<option value="create_retired">New bike, retired</option>
 			{/if}
 			{#each bikes as bike (bike.id)}
-				<option value={`bike:${bike.id}`}>{bike.name}</option>
+				<option value={`bike:${bike.id}`}>
+					{bike.name}{(bike.retired_at ?? null) === null ? '' : ', retired'}
+				</option>
 			{/each}
 			<option value="unassigned">No bike</option>
 			{#if perRide}

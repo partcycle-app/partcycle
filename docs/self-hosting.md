@@ -43,8 +43,8 @@ servers, set them by hand.
 
 The web app can also run at another address than the API. Build it with
 `VITE_API_URL=https://api.example.com pnpm build` and set the server's `WEB_URL`
-to the web app's address. Both must share a domain, or the session cookie does
-not work between them.
+to the web app's address and `API_URL` to its own. Both must share a domain, or
+the session cookie does not work between them.
 
 The first sign-in with an email address creates its account. `ALLOWED_EMAILS`
 limits who can do that.
@@ -61,6 +61,7 @@ Environment variables of the server:
 | `LOG_EMAILS` | `false` | Development only, instead of `SMTP_URL`: `true` writes emails, login codes included, to the log |
 | `MAIL_FROM` | `PartCycle <noreply@localhost>` | Sender of outgoing email |
 | `WEB_URL` | unset | Where the web app runs, e.g. `https://app.example.com`; links in emails ("remind me later") point there, and their logo is loaded from it. If the API has another address (`api.example.com`), this is also the only one whose pages may call it from the browser. Unset: emails carry no links and no logo, and the web app must share the API's address |
+| `API_URL` | `WEB_URL` | The API's own address, e.g. `https://api.example.com`, if it is not the web app's. Mail apps call it when the user presses their unsubscribe button |
 | `ALLOWED_EMAILS` | unset | Only these email addresses, separated by commas, can sign in; e.g. for a closed test. Unset: everybody |
 | `COOKIE_SECURE` | `true` | Set `false` only for local development over plain HTTP |
 | `CLIENT_IP_HEADER` | unset | Behind a proxy: the header in which it passes the client's IP address, e.g. `X-Forwarded-For` (the last address counts). Limits how many login codes one client can request; use a header the proxy always sets itself, as clients could make it up otherwise |
@@ -70,8 +71,11 @@ Environment variables of the server:
 | `STRAVA_IMPORT_MAX_BYTES` | `1073741824` | Largest Strava export accepted (1 GiB) |
 | `SPOOL_MAX_BYTES` | `10737418240` | How much may wait in `SPOOL_DIR` or the bucket altogether (10 GiB), in `SPOOL_DIR` with uploads in progress; beyond that, new exports are refused for the moment. For a folder, keep it below the size of the volume, and the volume apart from the database's |
 | `UPLOAD_MEMORY_MAX_BYTES` | `536870912` | Memory that uploads of FIT, GPX and TCX files may take altogether per machine (512 MiB); beyond that, new ones wait |
-| `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long running background jobs get to finish before they are cancelled and handed out again. Keep it a few seconds below your platform's kill timeout |
+| `JOB_STOP_TIMEOUT_SECS` | `15` | On shutdown, how long background jobs and requests get to finish before they are cancelled. Jobs are handed out again, an upload has to be repeated. Keep it a few seconds below your platform's kill timeout |
 | `REMINDER_CHECK_SECS` | `3600` | How often service rules are checked for due reminders. Only lower it for tests |
+| `RUST_LOG` | `info` | What goes to the log, e.g. `warn` or `info,api=debug` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Also sends logs and traces to this OpenTelemetry backend (OTLP over HTTP), e.g. `http://localhost:4318`. Unset: nothing is sent anywhere. What is sent holds no email addresses, IP addresses or names of rides, but ids of users. Errors in the web app are part of the logs, with the browser's `User-Agent` |
+| `OTEL_EXPORTER_OTLP_HEADERS` | unset | Credentials for it, e.g. `Authorization=Bearer <token>`. If logs and traces need different ones: `OTEL_EXPORTER_OTLP_LOGS_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` |
 | `IDLE_EXIT_SECS` | unset | Ends the app after this many seconds without successful requests and without jobs, for platforms that start it again with the next request. Reminders and syncs only run while the app does, so wake it regularly |
 | `IMPORT_WORKERS` | `2` | Exports read at the same time per machine; each uses all cores |
 | `TOKEN_ENCRYPTION_KEY` | unset | 32 random bytes as hex (`openssl rand -hex 32`); seals linked accounts' tokens. Needed for Intervals.icu linking |

@@ -4,6 +4,7 @@
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
 	import DueCard from '#lib/components/bike/due-card.svelte';
 	import LogList from '#lib/components/bike/log-list.svelte';
+	import NoParts from '#lib/components/bike/no-parts.svelte';
 	import PartTree from '#lib/components/bike/part-tree.svelte';
 	import WideParts from '#lib/components/bike/wide-parts.svelte';
 	import type { PageProps } from './$types';
@@ -71,10 +72,11 @@
 			</div>
 		{/if}
 
-		<section aria-label="Parts">
-			{#if overview.groups.length === 0}
-				<p class="rounded-xl bg-card px-4 py-5 text-muted-foreground">No parts on this bike yet.</p>
-			{:else}
+		<section aria-label="Parts" class="flex flex-col gap-3">
+			{#if overview.parts === 0}
+				<NoParts bike={data.bike} />
+			{/if}
+			{#if overview.groups.length > 0}
 				<PartTree groups={overview.groups} {first} {open} />
 			{/if}
 		</section>

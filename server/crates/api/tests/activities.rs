@@ -8,10 +8,17 @@
 
 mod common;
 
+use api::activities::{
+    store::{self, Clash, NewActivity},
+    timeline::{Placement, Timeline},
+};
 use axum::http::StatusCode;
 use common::Client;
+use domain::activity::{ActivityType, Source};
+use rand::{RngExt, SeedableRng, rngs::StdRng};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use time::{Duration, macros::datetime};
 
 fn id(v: &Value) -> String {
     v["id"].as_str().unwrap().to_owned()
@@ -366,4 +373,59 @@ async fn e_bike_rides_count_on_tyres_but_virtual_rides_do_not(db: PgPool) {
     }
     let tire = client.get(&format!("/v1/components/{tire}")).await;
     assert_eq!(tire.body["usage"]["distance"], 20_000);
+}
+
+/// Imports compare rides in memory, everything else asks the database. Both
+/// must agree, also on rides that touch, have no duration or come twice.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn compares_rides_in_memory_like_in_the_database(db: PgPool) {
+    Client::logged_in(db.clone(), "rider@example.com").await;
+    let mut tx = db.begin().await.unwrap();
+    let user = sqlx::query_scalar("SELECT id FROM app_user")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let mut rng = StdRng::seed_from_u64(1);
+    let mut timeline = Timeline::load(&mut tx, user, Source::Strava).await.unwrap();
+    let mut seen = [0; 3];
+    for n in 0..600 {
+        let minutes = |m: i64| Duration::minutes(m * 10);
+        let elapsed = minutes(rng.random_range(0..7)).whole_seconds();
+        let new = NewActivity {
+            bike_id: None,
+            r#type: ActivityType::Ride,
+            name: None,
+            started_at: datetime!(2027-03-01 00:00 UTC) + minutes(rng.random_range(0..1_000)),
+            distance: rng.random_range(0..3) * 1_000,
+            moving_time: elapsed,
+            elapsed_time: elapsed,
+            elevation_gain: None,
+            elevation_loss: None,
+            start: None,
+            source: Source::Strava,
+            external_id: Some(rng.random_range(0..2_000).to_string()),
+            source_gear_id: None,
+            origin: None,
+            device_name: None,
+        };
+        // Loaded again now and then, it must know the same as while growing.
+        if n % 100 == 0 {
+            timeline = Timeline::load(&mut tx, user, Source::Strava).await.unwrap();
+        }
+        let clash = store::find_clash(&mut tx, user, &new, None).await.unwrap();
+        let expected = match clash {
+            Clash::None => Placement::Free,
+            Clash::Duplicate(_) => Placement::Duplicate,
+            Clash::Overlap(_) => Placement::Overlap,
+        };
+        assert_eq!(timeline.place(&new), expected, "ride {n}: {new:?}");
+        seen[expected as usize] += 1;
+        if expected == Placement::Free {
+            store::insert_all(&mut tx, user, std::slice::from_ref(&new))
+                .await
+                .unwrap();
+            timeline.add(&new);
+        }
+    }
+    assert!(seen.iter().all(|&count| count > 20), "{seen:?}");
 }

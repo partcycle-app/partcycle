@@ -1,5 +1,7 @@
 //! Storing the rides of uploaded files.
 
+use std::slice;
+
 use import::ParsedFile;
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -208,7 +210,7 @@ async fn store(
             }
             Clash::None => {
                 let id = new.insert(db, user_id).await?;
-                conflicts::forget(db, user_id, &new).await?;
+                conflicts::forget(db, user_id, slice::from_ref(&new)).await?;
                 results.push(result(Outcome::Created, Some(id), None));
             }
         }

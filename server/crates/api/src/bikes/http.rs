@@ -1,14 +1,18 @@
 //! `/v1/bikes`.
 
 use axum::{Json, extract::State, http::StatusCode};
-use domain::part::{BikeType, ComponentType};
+use domain::{
+    part::{BikeType, ComponentType},
+    timestamp::Timestamp,
+};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::{
-    build::{self, FromBuild},
+    build::{self, AddBuild, FromBuild},
     log::{self, LogEntry},
+    retire::{self, PartsGoTo},
     store::{self, Bike, BikeDetail},
 };
 use crate::{
@@ -28,6 +32,9 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_bikes, create_bike))
         .routes(routes!(get_bike, update_bike, delete_bike))
+        .routes(routes!(retire_bike))
+        .routes(routes!(restore_bike))
+        .routes(routes!(add_build))
         .routes(routes!(get_bike_log))
 }
 
@@ -112,7 +119,7 @@ async fn create_bike(
     let bike_type = match &req.build {
         None => req.bike_type,
         Some(from) => {
-            let of_build = builds::bike_type_of(&mut tx, from.id).await?;
+            let of_build = builds::bike_type_of(&mut tx, from.selection.id).await?;
             if req.bike_type.is_some_and(|t| t != of_build) {
                 return Err(ApiError::invalid("build_mismatch"));
             }
@@ -197,11 +204,111 @@ async fn update_bike(
     Ok(Json(bike))
 }
 
+/// Add the usual parts to a bike without any.
+///
+/// For bikes that came with an import. The bike gets the build's parts in
+/// their slots, the service rules from the templates that fit them and that
+/// it doesn't have yet (or those listed in `rules`), and the build's
+/// `bike_type`. The rules count from now on, whatever `since` says.
+/// Everything is added or nothing.
+#[utoipa::path(
+    post,
+    path = "/bikes/{id}/build",
+    tag = "bikes",
+    params(("id" = Uuid, Path, description = "Bike id")),
+    request_body = AddBuild,
+    responses(
+        (status = 200, description = "Added", body = BikeDetail),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`has_parts`: a part is mounted on the bike; `component_retired`; `rule_exists` (a listed rule that the bike has already)", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn add_build(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<AddBuild>,
+) -> Result<Json<BikeDetail>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    build::add(&mut tx, auth.user_id, id, req).await?;
+    let bike = store::load(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok(Json(bike))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+struct RetireBike {
+    /// When it was sold, broken or given away.
+    at: Timestamp,
+    parts: PartsGoTo,
+}
+
+/// Retire a bike.
+///
+/// It keeps its rides, distance and history, but is left out of lists,
+/// reminders and new rides: it stops being the default bike. Its parts go
+/// to stock or are retired with it.
+#[utoipa::path(
+    post,
+    path = "/bikes/{id}/retire",
+    tag = "bikes",
+    params(("id" = Uuid, Path, description = "Bike id")),
+    request_body = RetireBike,
+    responses(
+        (status = 200, description = "Retired", body = BikeDetail),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`already_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid_interval`: `at` is not after a part was mounted", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn retire_bike(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+    JsonBody(req): JsonBody<RetireBike>,
+) -> Result<Json<BikeDetail>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    retire::retire(&mut tx, auth.user_id, id, req.at.0, req.parts).await?;
+    let bike = store::load(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok(Json(bike))
+}
+
+/// Bring a retired bike back.
+///
+/// The parts that came off when it was retired go back on as if they had
+/// never been off. Parts that were used elsewhere, retired on their own or
+/// replaced since stay as they are. The bike becomes the default bike if
+/// there is none.
+#[utoipa::path(
+    post,
+    path = "/bikes/{id}/restore",
+    tag = "bikes",
+    params(("id" = Uuid, Path, description = "Bike id")),
+    responses(
+        (status = 200, description = "Back in use", body = BikeDetail),
+        (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`not_retired`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn restore_bike(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    IdPath(id): IdPath,
+) -> Result<Json<BikeDetail>, ApiError> {
+    let mut tx = state.db.begin().await?;
+    retire::restore(&mut tx, auth.user_id, id).await?;
+    let bike = store::load(&mut tx, auth.user_id, id).await?;
+    tx.commit().await?;
+    Ok(Json(bike))
+}
+
 /// Delete a bike.
 ///
 /// Components mounted on it are unmounted and lose the mount history on this
 /// bike; its activities become unassigned. To keep the history, retire the
-/// bike instead (`PATCH` with `retired_at`).
+/// bike instead (`POST /bikes/{id}/retire`).
 #[utoipa::path(
     delete,
     path = "/bikes/{id}",

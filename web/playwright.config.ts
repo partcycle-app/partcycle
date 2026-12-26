@@ -10,23 +10,34 @@ import { apiUrl, intervalsUrl, webUrl } from './e2e/support/env.ts';
 
 const ci = process.env.CI !== undefined;
 
+// A Chromium that is already installed, e.g. in a container image.
+const chromium = { executablePath: process.env.CHROMIUM_PATH };
+
+// Runs as a project of its own and brings its own browser.
+const lighthouse = 'lighthouse.spec.ts';
+
 export default defineConfig({
 	testDir: 'e2e',
 	fullyParallel: true,
+	testIgnore: lighthouse,
 	forbidOnly: ci,
 	retries: ci ? 1 : 0,
 	reporter: ci ? [['list'], ['html', { open: 'never' }]] : 'list',
 	use: {
 		baseURL: webUrl,
-		trace: 'retain-on-failure',
-		launchOptions: {
-			// A Chromium that is already installed, e.g. in a container image.
-			executablePath: process.env.CHROMIUM_PATH
-		}
+		trace: 'retain-on-failure'
 	},
 	projects: [
-		{ name: 'mobile', use: { ...devices['Pixel 7'] } },
-		{ name: 'desktop', use: { ...devices['Desktop Chrome'] } }
+		{ name: 'mobile', use: { ...devices['Pixel 7'], launchOptions: chromium } },
+		{ name: 'desktop', use: { ...devices['Desktop Chrome'], launchOptions: chromium } },
+		// WebKit, the engine of every browser on the iPhone.
+		{ name: 'iphone', use: { ...devices['iPhone 15'] } },
+		{
+			name: 'lighthouse',
+			testIgnore: [],
+			testMatch: lighthouse,
+			use: { launchOptions: chromium }
+		}
 	],
 	webServer: [
 		{
@@ -46,6 +57,7 @@ export default defineConfig({
 				SMTP_URL: process.env.SMTP_URL ?? 'smtp://localhost:1025',
 				MAIL_FROM: 'PartCycle <noreply@partcycle.test>',
 				WEB_URL: webUrl,
+				API_URL: apiUrl,
 				COOKIE_SECURE: 'false',
 				// Reminders within seconds instead of the hourly check.
 				REMINDER_CHECK_SECS: '2',

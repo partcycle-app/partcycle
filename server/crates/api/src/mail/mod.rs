@@ -17,8 +17,13 @@ use std::sync::{Arc, Mutex};
 use anyhow::Context;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
-    message::{Mailbox, MultiPart},
+    message::{
+        Mailbox, MultiPart,
+        header::{HeaderName, HeaderValue},
+    },
 };
+
+use crate::telemetry;
 
 /// A message as handed to the mailer, before transport encoding.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +38,9 @@ pub struct Email {
     /// a copy sent again after a crash carries the same ID and mail
     /// providers can drop it.
     pub id: Option<uuid::Uuid>,
+    /// Where a `POST` stops this kind of email, for the mail app's own
+    /// unsubscribe button (RFC 8058).
+    pub unsubscribe: Option<String>,
 }
 
 impl Email {
@@ -51,6 +59,7 @@ impl Email {
             text: text::render(message),
             html: html::render(message, web_url)?,
             id,
+            unsubscribe: None,
         })
     }
 }
@@ -89,14 +98,20 @@ impl Mailer {
     pub async fn send(&self, email: Email) -> anyhow::Result<()> {
         match self {
             Self::Smtp { transport, from } => {
+                let to = email.to.clone();
                 let message = mime(email, from.clone())?;
-                transport
-                    .send(message)
-                    .await
-                    .context("SMTP delivery failed")?;
+                // The error ends up in logs; mail servers like to repeat the
+                // address in it.
+                transport.send(message).await.map_err(|err| {
+                    let reason = format!("{:#}", anyhow::Error::from(err));
+                    anyhow::anyhow!(
+                        "SMTP delivery failed: {}",
+                        reason.replace(&to, "<recipient>")
+                    )
+                })?;
             }
             Self::Log => {
-                tracing::info!(to = %email.to, subject = %email.subject, body = %email.text, "email (not sent, LOG_EMAILS is on)");
+                tracing::info!(target: telemetry::PRIVATE, to = %email.to, subject = %email.subject, body = %email.text, "email (not sent, LOG_EMAILS is on)");
             }
             Self::Memory(outbox) => {
                 outbox.lock().expect("outbox lock poisoned").push(email);
@@ -110,12 +125,27 @@ impl Mailer {
 /// the last one they can.
 fn mime(email: Email, from: Mailbox) -> anyhow::Result<lettre::Message> {
     let message_id = email.id.map(|id| format!("<{id}@{}>", from.email.domain()));
-    Ok(lettre::Message::builder()
+    let mut message = lettre::Message::builder()
         .from(from)
         .message_id(message_id)
         .to(email.to.parse().context("invalid recipient")?)
         .subject(email.subject)
-        .multipart(MultiPart::alternative_plain_html(email.text, email.html))?)
+        .multipart(MultiPart::alternative_plain_html(email.text, email.html))?;
+    if let Some(url) = email.unsubscribe {
+        for (name, value) in [
+            ("List-Unsubscribe", format!("<{url}>")),
+            (
+                "List-Unsubscribe-Post",
+                "List-Unsubscribe=One-Click".to_owned(),
+            ),
+        ] {
+            message.headers_mut().insert_raw(HeaderValue::new(
+                HeaderName::new_from_ascii_str(name),
+                value,
+            ));
+        }
+    }
+    Ok(message)
 }
 
 #[cfg(test)]
@@ -134,11 +164,28 @@ mod tests {
         let id = uuid::Uuid::nil();
         let email = Email::new("rider@example.com".into(), Some(id), &message, None).unwrap();
         let from = "App <noreply@example.com>".parse().unwrap();
+        let url = format!(
+            "https://api.example.com/v1/notifications/{id}/unsubscribe?token={}",
+            "a".repeat(64)
+        );
+        let email = Email {
+            unsubscribe: Some(url.clone()),
+            ..email
+        };
         let raw = String::from_utf8(mime(email, from).unwrap().formatted()).unwrap();
 
         assert!(raw.contains("Subject: A subject\r\n"), "{raw}");
         assert!(
             raw.contains(&format!("Message-ID: <{id}@example.com>\r\n")),
+            "{raw}"
+        );
+        // Whole, however long it is.
+        assert!(
+            raw.contains(&format!("List-Unsubscribe: <{url}>\r\n")),
+            "{raw}"
+        );
+        assert!(
+            raw.contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"),
             "{raw}"
         );
         assert!(

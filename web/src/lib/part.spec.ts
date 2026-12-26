@@ -19,6 +19,8 @@ function rule(patch: Partial<ServiceRule>): ServiceRule {
 		id: 'r',
 		component_id: 'c',
 		kind: 'wax',
+		interval_source: 'own',
+		options: [],
 		notify: true,
 		deferral: 'allowed',
 		push_back_unit: 'distance',
@@ -109,6 +111,7 @@ describe('buildHistory', () => {
 					parent_id: 'bike',
 					slot: 'chain',
 					mounted_at: '2025-11-02T10:00:00Z',
+					on_bike_since: null,
 					unmounted_at: '2026-10-01T10:00:00Z'
 				}
 			],
@@ -119,6 +122,41 @@ describe('buildHistory', () => {
 			['Dec 15', 'Measured elongation 0.30 %'],
 			['Dec 10', 'Waxed, measured 0.25 %'],
 			['Oct 1', 'Unmounted from Gravel'],
+			['Nov 2, 2025', 'Mounted on Gravel']
+		]);
+		// Only a service can be corrected from here.
+		expect(history.map((e) => e.service?.id)).toEqual([undefined, 's1', undefined, undefined]);
+	});
+
+	it('shows one day for a part older than its wheel', () => {
+		const base = { component_id: 'c', on_bike_since: null };
+		const history = buildHistory(
+			[],
+			[],
+			[
+				{
+					...base,
+					id: 'm2',
+					parent_id: 'wheel',
+					slot: 'cassette',
+					mounted_at: '2026-10-01T10:00:00Z',
+					on_bike_since: '2025-11-02T10:00:00Z',
+					unmounted_at: '2026-12-01T10:00:00Z'
+				},
+				{
+					...base,
+					id: 'm1',
+					parent_id: 'bike',
+					slot: null,
+					mounted_at: '2025-11-02T10:00:00Z',
+					unmounted_at: '2026-10-01T10:00:00Z'
+				}
+			],
+			(id) => (id === 'bike' ? 'Gravel' : 'DT 1800'),
+			now
+		);
+		expect(history.map((e) => [e.date, e.text])).toEqual([
+			['Dec 1', 'Unmounted from DT 1800'],
 			['Nov 2, 2025', 'Mounted on Gravel']
 		]);
 	});
@@ -229,7 +267,8 @@ describe('byMonth', () => {
 		date: '',
 		text: 'Waxed',
 		part: { id: 'chain', name: 'Chain B', type: 'chain' as const, isBike: false },
-		elsewhere: null
+		elsewhere: null,
+		service: null
 	});
 
 	it('puts entries under one heading per month, newest first', () => {

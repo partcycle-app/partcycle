@@ -1,17 +1,22 @@
 //! Parking, listing and resolving conflicts in the database.
 
+use std::{collections::HashMap, slice};
+
 use domain::{
     activity::{ActivityType, Source},
     timestamp::Timestamp,
 };
 use serde::Serialize;
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{AssertSqlSafe, PgConnection, Postgres, Transaction, postgres::PgBindIterExt};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
-    activities::store::{self as activities, Activity, NewActivity, Point},
+    activities::store::{
+        self as activities, ACTIVITY_COLUMNS, Activity, ActivityRow, NEW_COLUMNS, NewActivity,
+        Point, SELECT_NEW, column_values,
+    },
     error::ApiError,
     notifications::activity_conflicts::{ActivityConflicts, ConflictItem},
 };
@@ -24,12 +29,35 @@ pub async fn park(
     user_id: Uuid,
     new: &NewActivity,
 ) -> Result<(Uuid, bool), ApiError> {
-    let parked = sqlx::query_as(
-        "INSERT INTO activity_conflict (user_id, bike_id, type, name, started_at, ended_at,
-                                        moving_time, distance, elevation_gain, elevation_loss,
-                                        start_lat, start_lon, source, external_id,
-                                        source_gear_id, origin, device_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $17, $10, $11, $12, $13, $14, $15, $16)
+    let values = column_values(user_id, slice::from_ref(new))?;
+    let parked = sqlx::query_as_with(
+        AssertSqlSafe(format!("{} RETURNING id, xmax = 0", park_sql())),
+        values,
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(parked)
+}
+
+/// Parks many rides at once, like [`park`]. Each ride (source and external
+/// id) may be among them only once.
+pub async fn park_all(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    new: &[NewActivity],
+) -> Result<(), ApiError> {
+    if new.is_empty() {
+        return Ok(());
+    }
+    sqlx::query_with(AssertSqlSafe(park_sql()), column_values(user_id, new)?)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+fn park_sql() -> String {
+    format!(
+        "INSERT INTO activity_conflict (user_id, {NEW_COLUMNS}) {SELECT_NEW}
          ON CONFLICT (user_id, source, external_id) DO UPDATE
          SET bike_id = EXCLUDED.bike_id, type = EXCLUDED.type, name = EXCLUDED.name,
              started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at,
@@ -37,43 +65,26 @@ pub async fn park(
              elevation_gain = EXCLUDED.elevation_gain,
              elevation_loss = EXCLUDED.elevation_loss, start_lat = EXCLUDED.start_lat,
              start_lon = EXCLUDED.start_lon, source_gear_id = EXCLUDED.source_gear_id,
-             origin = EXCLUDED.origin, device_name = EXCLUDED.device_name
-         RETURNING id, xmax = 0",
+             origin = EXCLUDED.origin, device_name = EXCLUDED.device_name"
     )
-    .bind(user_id)
-    .bind(new.bike_id)
-    .bind(new.r#type)
-    .bind(&new.name)
-    .bind(new.started_at)
-    .bind(new.ended_at())
-    .bind(new.moving_time)
-    .bind(new.distance)
-    .bind(new.elevation_gain)
-    .bind(new.start.map(|p| p.lat))
-    .bind(new.start.map(|p| p.lon))
-    .bind(new.source)
-    .bind(new.external_id.as_deref().unwrap_or_default())
-    .bind(&new.source_gear_id)
-    .bind(&new.origin)
-    .bind(&new.device_name)
-    .bind(new.elevation_loss)
-    .fetch_one(db)
-    .await?;
-    Ok(parked)
 }
 
-/// Drops a parked entry of the same ride, e.g. once it was stored after all.
+/// Drops the parked entries of these rides, e.g. once they were stored after
+/// all.
 pub async fn forget(
     db: &mut PgConnection,
     user_id: Uuid,
-    new: &NewActivity,
+    stored: &[NewActivity],
 ) -> Result<(), ApiError> {
     sqlx::query(
-        "DELETE FROM activity_conflict WHERE user_id = $1 AND source = $2 AND external_id = $3",
+        "DELETE FROM activity_conflict c
+         USING unnest($2::text[], $3::text[]) AS stored (source, external_id)
+         WHERE c.user_id = $1 AND c.source = stored.source
+           AND c.external_id = stored.external_id",
     )
     .bind(user_id)
-    .bind(new.source)
-    .bind(new.external_id.as_deref().unwrap_or_default())
+    .bind(stored.iter().map(|a| a.source.as_str()).bind_iter())
+    .bind(stored.iter().map(|a| a.external_id.as_deref()).bind_iter())
     .execute(db)
     .await?;
     Ok(())
@@ -156,6 +167,29 @@ impl ConflictRow {
             device_name: self.device_name.clone(),
         }
     }
+
+    fn into_conflict(self, existing: Vec<Activity>) -> ActivityConflict {
+        let new = self.new_activity();
+        ActivityConflict {
+            id: self.id,
+            created_at: self.created_at.into(),
+            incoming: IncomingActivity {
+                bike_id: new.bike_id,
+                r#type: new.r#type,
+                name: new.name,
+                started_at: new.started_at.into(),
+                distance: new.distance,
+                moving_time: new.moving_time,
+                elapsed_time: new.elapsed_time,
+                elevation_gain: new.elevation_gain,
+                elevation_loss: new.elevation_loss,
+                start: new.start,
+                source: new.source,
+                external_id: self.external_id,
+            },
+            existing,
+        }
+    }
 }
 
 const CONFLICT_COLUMNS: &str = "id, bike_id, type, name, started_at, ended_at, moving_time, \
@@ -163,7 +197,7 @@ const CONFLICT_COLUMNS: &str = "id, bike_id, type, name, started_at, ended_at, m
      source_gear_id, origin, device_name, created_at";
 
 async fn load_row(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<ConflictRow, ApiError> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {CONFLICT_COLUMNS} FROM activity_conflict WHERE id = $1 AND user_id = $2"
     )))
     .bind(id)
@@ -173,36 +207,66 @@ async fn load_row(db: &mut PgConnection, user_id: Uuid, id: Uuid) -> Result<Conf
     .ok_or_else(ApiError::not_found)
 }
 
-async fn to_response(
+/// An activity that a conflict clashes with.
+#[derive(sqlx::FromRow)]
+struct ExistingRow {
+    conflict_id: Uuid,
+    /// The very ride of the conflict, stored meanwhile.
+    is_same: bool,
+    #[sqlx(flatten)]
+    activity: ActivityRow,
+}
+
+/// Adds the activities that the rides clash with, by the rule of
+/// [`find_clash`](activities::find_clash), with one query for all of them.
+async fn with_existing(
     db: &mut PgConnection,
     user_id: Uuid,
-    row: ConflictRow,
-) -> Result<ActivityConflict, ApiError> {
-    let new = row.new_activity();
-    let ids = activities::find_clash(db, user_id, &new, None).await?.ids();
-    let mut existing = Vec::with_capacity(ids.len());
-    for id in ids {
-        existing.push(activities::load(db, user_id, id).await?);
+    rows: Vec<ConflictRow>,
+) -> Result<Vec<ActivityConflict>, ApiError> {
+    let clashes: Vec<ExistingRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT c.id AS conflict_id, a.* FROM activity_conflict c
+         CROSS JOIN LATERAL (
+             SELECT true AS is_same, {ACTIVITY_COLUMNS} FROM activity a
+             WHERE a.user_id = $1 AND a.source = c.source AND a.external_id = c.external_id
+             UNION ALL
+             SELECT false, {ACTIVITY_COLUMNS} FROM activity a
+             WHERE a.user_id = $1 AND {}
+         ) a
+         WHERE c.user_id = $1 AND c.id = ANY ($2)
+         ORDER BY a.is_same DESC, a.started_at",
+        activities::overlaps_sql("c.started_at", "c.ended_at")
+    )))
+    .bind(user_id)
+    .bind(rows.iter().map(|row| row.id).bind_iter())
+    .fetch_all(db)
+    .await?;
+
+    let mut existing: HashMap<Uuid, (bool, Vec<Activity>)> = HashMap::new();
+    for clash in clashes {
+        let (found_same, found) = existing.entry(clash.conflict_id).or_default();
+        // The same ride comes first and leaves out all others.
+        if !*found_same {
+            *found_same = clash.is_same;
+            found.push(clash.activity.into_activity());
+        }
     }
-    Ok(ActivityConflict {
-        id: row.id,
-        created_at: row.created_at.into(),
-        incoming: IncomingActivity {
-            bike_id: new.bike_id,
-            r#type: new.r#type,
-            name: new.name,
-            started_at: new.started_at.into(),
-            distance: new.distance,
-            moving_time: new.moving_time,
-            elapsed_time: new.elapsed_time,
-            elevation_gain: new.elevation_gain,
-            elevation_loss: new.elevation_loss,
-            start: new.start,
-            source: new.source,
-            external_id: row.external_id,
-        },
-        existing,
-    })
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let (_, existing) = existing.remove(&row.id).unwrap_or_default();
+            row.into_conflict(existing)
+        })
+        .collect())
+}
+
+/// How many rides wait for the user.
+pub async fn count(db: &mut PgConnection, user_id: Uuid) -> Result<i64, ApiError> {
+    let count = sqlx::query_scalar("SELECT count(*) FROM activity_conflict WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_one(db)
+        .await?;
+    Ok(count)
 }
 
 /// The user's conflicts, oldest first, those after the id `after`, at most
@@ -213,7 +277,7 @@ pub async fn list(
     after: Option<Uuid>,
     limit: i64,
 ) -> Result<Vec<ActivityConflict>, ApiError> {
-    let rows: Vec<ConflictRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let rows: Vec<ConflictRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {CONFLICT_COLUMNS} FROM activity_conflict
          WHERE user_id = $1 AND ($2::uuid IS NULL OR id > $2)
          ORDER BY id LIMIT $3"
@@ -223,11 +287,7 @@ pub async fn list(
     .bind(limit)
     .fetch_all(&mut *db)
     .await?;
-    let mut items = Vec::with_capacity(rows.len());
-    for row in rows {
-        items.push(to_response(&mut *db, user_id, row).await?);
-    }
-    Ok(items)
+    with_existing(db, user_id, rows).await
 }
 
 /// One conflict with the activities it overlaps.
@@ -237,7 +297,8 @@ pub async fn load(
     id: Uuid,
 ) -> Result<ActivityConflict, ApiError> {
     let row = load_row(&mut *db, user_id, id).await?;
-    to_response(db, user_id, row).await
+    let conflict = with_existing(db, user_id, vec![row]).await?.pop();
+    conflict.ok_or_else(ApiError::not_found)
 }
 
 /// Stores the incoming ride in place of the activities it overlaps.

@@ -6,6 +6,12 @@ export function hoursAgo(hours: number): Date {
 	return new Date(Date.now() - hours * 3_600_000);
 }
 
+/** The day of `date` as a date input takes it, in the time zone of the browser and the tests. */
+export function dayInput(date: Date): string {
+	const pad = (n: number): string => String(n).padStart(2, '0');
+	return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /**
  * A gravel bike with a chain, built a day ago: what the setup guide will
  * create once it exists in the web app.

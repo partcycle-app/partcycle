@@ -5,12 +5,19 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowSquareOutIcon, CaretLeftIcon, TrashIcon, XIcon } from 'phosphor-svelte';
+	import {
+		ArrowSquareOutIcon,
+		CaretLeftIcon,
+		PencilSimpleIcon,
+		TrashIcon,
+		XIcon
+	} from 'phosphor-svelte';
 	import SidePane from '#lib/components/app/side-pane.svelte';
 	import AddPartForm from '#lib/components/add-part/add-part-form.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
 	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
 	import ActionForm from '#lib/components/sheet/action-form.svelte';
+	import EditServiceSheet from '#lib/components/sheet/edit-service-sheet.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Kbd from '#lib/components/ui/kbd.svelte';
 	import Select from '#lib/components/ui/select.svelte';
@@ -68,6 +75,9 @@
 		ondelete?: (entry: LogLine) => void;
 	} = $props();
 
+	/** The entry whose service is being corrected. */
+	let correcting = $state.raw<LogLine | null>(null);
+
 	let pane: HTMLElement | undefined = $state();
 
 	let view = $state.raw<PartView | null>(null);
@@ -119,7 +129,8 @@
 				adding = { form: wanted, data };
 			});
 		}
-		return latest(loadPartAction(fetch, wanted.id, wanted.action, wanted.kind, units), (data) => {
+		const { id, action, kind, pushBack, isBike } = wanted;
+		return latest(loadPartAction(fetch, id, action, kind, units, pushBack, isBike), (data) => {
 			filled = { form: wanted, data };
 		});
 	});
@@ -255,6 +266,9 @@
 						onaction({ id: ready.subject.id, action: 'swap', kind: null });
 					}}
 					{onadd}
+					onretire={() => {
+						onaction({ id: ready.subject.id, action: 'retire', kind: null });
+					}}
 				/>
 			{/if}
 		{:else if line !== null && (selected === null || view === null)}
@@ -272,8 +286,8 @@
 				titled={line === null}
 				marked={line?.historyId ?? null}
 				{onselect}
-				onaction={(action: PartAction, kind: string | null) => {
-					onaction({ id: part.id, action, kind });
+				onaction={(action: PartAction, kind: string | null, pushBack = false) => {
+					onaction({ id: part.id, action, kind, pushBack });
 				}}
 			/>
 			{#if line === null}
@@ -286,15 +300,21 @@
 			{/if}
 		{/if}
 		{#if !failed && form === null && line !== null && line.kind !== 'parts' && ondelete}
-			<Button
-				variant="tonal"
-				class="mt-auto w-full"
-				onclick={() => {
-					ondelete(line);
-				}}
-			>
-				<TrashIcon aria-hidden="true" />Delete entry
-			</Button>
+			<div class="mt-auto grid auto-cols-fr grid-flow-col gap-2">
+				{#if line.service !== null}
+					<Button variant="tonal" onclick={() => (correcting = line)}>
+						<PencilSimpleIcon aria-hidden="true" />Edit entry
+					</Button>
+				{/if}
+				<Button
+					variant="tonal"
+					onclick={() => {
+						ondelete(line);
+					}}
+				>
+					<TrashIcon aria-hidden="true" />Delete entry
+				</Button>
+			</div>
 		{/if}
 	</div>
 
@@ -317,3 +337,11 @@
 		{/if}
 	</p>
 </SidePane>
+
+{#if correcting?.service}
+	<EditServiceSheet
+		service={correcting.service}
+		partName={correcting.part.name}
+		onclose={() => (correcting = null)}
+	/>
+{/if}

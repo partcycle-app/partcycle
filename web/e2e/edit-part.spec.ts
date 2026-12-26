@@ -1,0 +1,171 @@
+import { expect, ok, test } from './support/fixtures.ts';
+import { bikeWithChain, dayInput, hoursAgo, importRides } from './support/seed.ts';
+
+test('corrects the model, the day and what a part had ridden before', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	await importRides(user.api, [
+		{ name: 'Last week', start: hoursAgo(24 * 7), minutes: 60, kmh: 20 }
+	]);
+	await page.goto(`/parts/${chain.id}`);
+	await page.getByRole('link', { name: 'Edit part' }).click();
+
+	const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+	await sheet.getByLabel('Name').fill(' ');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toContainText('Give the part a name.');
+	await sheet.getByLabel('Name').fill('Chain B');
+	await sheet.getByLabel('Brand and model').fill('Homemade 12');
+	await sheet.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 30)));
+	await sheet.getByLabel('Ridden before').fill('300');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(page.getByText('Chain B saved')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Chain B' })).toBeVisible();
+
+	const saved = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } })
+	);
+	expect(saved).toMatchObject({ name: 'Chain B', model: 'Homemade 12', brand: null });
+	expect(Math.round(saved.usage.distance / 1000)).toBe(320);
+});
+
+test('moves a swap, but not before the old part went on', async ({ page, user }) => {
+	const { bike, chain } = await bikeWithChain(user.api);
+	const fresh = ok(
+		await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } })
+	);
+	const old = ok(
+		await user.api.PATCH('/v1/mounts/{id}', {
+			params: { path: { id: chain.mount?.id ?? '' } },
+			body: { mounted_at: hoursAgo(24 * 20).toISOString() }
+		})
+	);
+	expect(old.parent_id).toBe(bike.id);
+	ok(
+		await user.api.POST('/v1/components/{id}/replace', {
+			params: { path: { id: chain.id } },
+			body: { replacement_id: fresh.id, at: hoursAgo(1).toISOString() }
+		})
+	);
+
+	await page.goto(`/parts/${fresh.id}`);
+	await page.getByRole('link', { name: 'Edit part' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Edit Chain B' });
+	await sheet.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 40)));
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toContainText('The part it replaced was mounted after that day.');
+	await sheet.getByLabel('Mounted on').fill(dayInput(hoursAgo(24 * 10)));
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('Chain B saved')).toBeVisible();
+
+	const mounts = ok(
+		await user.api.GET('/v1/components/{id}/mounts', { params: { path: { id: chain.id } } })
+	).items;
+	const now = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: fresh.id } } }));
+	expect(mounts[0]?.unmounted_at).toBe(now.mount?.mounted_at);
+});
+
+test('sets when a part was last serviced, for its reminders', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	const rule = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, template: 'chain_wax' }
+		})
+	);
+	const status = async () =>
+		ok(await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } })).status;
+
+	// The second time corrects that service instead of adding one.
+	for (const days of [10, 20]) {
+		const day = dayInput(hoursAgo(24 * days));
+		await page.goto(`/parts/${chain.id}/edit`);
+		const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+		await sheet.getByLabel('Wax', { exact: true }).fill(day);
+		await sheet.getByRole('button', { name: 'Save' }).click();
+		await expect(page.getByText('Chain A saved')).toBeVisible();
+		expect(dayInput(new Date((await status()).counted_from))).toBe(day);
+	}
+	const services = ok(
+		await user.api.GET('/v1/components/{id}/services', { params: { path: { id: chain.id } } })
+	).items;
+	expect(services).toHaveLength(1);
+});
+
+test('moves the parts that came with a wheel along', async ({ page, user }) => {
+	const bike = ok(await user.api.POST('/v1/bikes', { body: { name: 'Grinder' } }));
+	const add = async (type: 'rear_wheel' | 'tire' | 'cassette', parent: string, days: number) =>
+		ok(
+			await user.api.POST('/v1/components', {
+				body: {
+					name: type,
+					type,
+					mount: {
+						parent_id: parent,
+						slot: type,
+						mounted_at:
+							hoursAgo(24 * days)
+								.toISOString()
+								.slice(0, 10) + 'T00:00:00Z'
+					}
+				}
+			})
+		);
+	const wheel = await add('rear_wheel', bike.id, 10);
+	const tire = await add('tire', wheel.id, 10);
+	const cassette = await add('cassette', wheel.id, 5);
+
+	await page.goto(`/parts/${tire.id}/edit`);
+	await expect(page.getByLabel('Mounted on')).toBeVisible();
+	await expect(page.getByText('Parts that came with it')).toHaveCount(0);
+
+	await page.goto(`/parts/${wheel.id}/edit`);
+	const sheet = page.getByRole('dialog', { name: /^Edit/ });
+	await expect(sheet).toContainText('Parts that came with it get the same day.');
+	const day = dayInput(hoursAgo(24 * 40));
+	await sheet.getByLabel('Mounted on').fill(day);
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('rear_wheel saved')).toBeVisible();
+
+	const moved = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(dayInput(new Date(moved.mount?.mounted_at ?? ''))).toBe(day);
+
+	// The tyre stays on when the wheel is newer: its rides before that count.
+	const older = dayInput(hoursAgo(24 * 60));
+	await page.goto(`/parts/${tire.id}/edit`);
+	const before = page.getByLabel(/^On Grinder before the/);
+	await expect(before).toHaveCount(0);
+	await page.getByLabel('Mounted on').fill(older);
+	await expect(before).toBeChecked();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('tire saved')).toBeVisible();
+	const changed = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(dayInput(new Date(changed.mount?.on_bike_since ?? ''))).toBe(older);
+	expect(changed.mount?.mounted_at).toBe(moved.mount?.mounted_at);
+
+	// Its history shows the one day, and so does the form.
+	await page.goto(`/parts/${tire.id}`);
+	await expect(page.getByText('Mounted on Grinder')).toHaveCount(1);
+	await expect(page.getByText('Mounted on rear_wheel')).toHaveCount(0);
+	await expect(page.getByText(/^Unmounted/)).toHaveCount(0);
+	await page.goto(`/parts/${tire.id}/edit`);
+	await expect(page.getByLabel('Mounted on')).toHaveValue(older);
+	await expect(before).toBeChecked();
+
+	// Not on the bike then, but on the wheel: one mount again.
+	await before.uncheck();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('tire saved')).toBeVisible();
+	const onWheel = ok(
+		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
+	);
+	expect(onWheel.mount?.on_bike_since).toBeNull();
+	expect(dayInput(new Date(onWheel.mount?.mounted_at ?? ''))).toBe(older);
+
+	const mounted = async (id: string) =>
+		ok(await user.api.GET('/v1/components/{id}', { params: { path: { id } } })).mount?.mounted_at;
+	expect(await mounted(cassette.id)).toBe(cassette.mount?.mounted_at);
+});

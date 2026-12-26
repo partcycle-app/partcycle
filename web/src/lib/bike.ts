@@ -46,12 +46,19 @@ export const groupLabels: Record<GroupKey, string> = {
 	frame: 'Frame'
 };
 
-/** Which group a part mounted directly on the bike belongs to, by its slot. */
+/**
+ * Slots that decide the group of the part in them, wherever they are: the
+ * cassette sits on the rear wheel. Parts in other slots go with the part they
+ * are mounted on.
+ */
 export const groupBySlot: Record<string, GroupKey> = {
 	chain: 'drivetrain',
+	cassette: 'drivetrain',
 	bottom_bracket: 'drivetrain',
 	rear_wheel: 'rear_wheel',
 	front_wheel: 'front_wheel',
+	brake_front: 'brakes',
+	brake_rear: 'brakes',
 	pads_front: 'brakes',
 	pads_rear: 'brakes',
 	headset: 'cockpit',
@@ -65,6 +72,7 @@ const typeLabels: Record<ComponentType, string> = {
 	tire: 'Tire',
 	rotor: 'Rotor',
 	pads: 'Brake pads',
+	brake: 'Brake',
 	front_wheel: 'Front wheel',
 	rear_wheel: 'Rear wheel',
 	freehub: 'Freehub',
@@ -84,6 +92,8 @@ export function typeLabel(type: ComponentType): string {
 const slotSuffixes: Record<string, string> = {
 	bearing_left: 'left',
 	bearing_right: 'right',
+	brake_front: 'front',
+	brake_rear: 'rear',
 	pads_front: 'front',
 	pads_rear: 'rear'
 };
@@ -136,7 +146,7 @@ export interface PartRow {
 
 /** A spot on the bike where a part is missing. */
 export interface FreeSlot {
-	/** The bike, or the wheel or fork the slot belongs to. */
+	/** The bike, or the wheel the slot belongs to. */
 	parent: string;
 	slot: string;
 	type: ComponentType;
@@ -181,7 +191,7 @@ export function byUrgency(a: WithStatus, b: WithStatus): number {
 }
 
 /** Parts with rules, what comes up first on top. */
-function byLeft<Row extends PartRow>(rows: Row[]): Row[] {
+export function byLeft<Row extends PartRow>(rows: Row[]): Row[] {
 	return rows
 		.filter((r) => r.left !== null)
 		.toSorted((a, b) => rank[b.status] - rank[a.status] || (a.left ?? 0) - (b.left ?? 0));
@@ -353,11 +363,7 @@ export function buildOverview(
 			}
 			const rigid = bike.bike_type !== 'hardtail' && bike.bike_type !== 'full_suspension';
 			const own =
-				slot.key === 'front_wheel' || slot.key === 'rear_wheel'
-					? slot.key
-					: slot.key === 'fork' && rigid
-						? 'frame'
-						: (key ?? groupBySlot[slot.key] ?? 'frame');
+				slot.key === 'fork' && rigid ? 'frame' : (groupBySlot[slot.key] ?? key ?? 'frame');
 			const list = freeByGroup.get(own) ?? [];
 			list.push({
 				parent,
@@ -370,8 +376,8 @@ export function buildOverview(
 	}
 
 	/**
-	 * Adds a part and everything on it to group `key`. A wheel starts its
-	 * own group wherever it hangs (the front wheel sits in the fork).
+	 * Adds a part to group `key`, and what is on it to the same group unless
+	 * its slot has a group of its own.
 	 */
 	function add(node: ComponentNode, key: GroupKey): PartRow {
 		const slot = node.mount?.slot ?? null;
@@ -387,12 +393,7 @@ export function buildOverview(
 		}
 		addFree(node.id, node.type, node.components, key);
 		for (const child of node.components) {
-			const childSlot = child.mount?.slot ?? '';
-			if (childSlot === 'front_wheel' || childSlot === 'rear_wheel') {
-				add(child, childSlot);
-			} else {
-				add(child, key);
-			}
+			add(child, groupBySlot[child.mount?.slot ?? ''] ?? key);
 		}
 		return own;
 	}
@@ -405,7 +406,7 @@ export function buildOverview(
 		add(node, key);
 	}
 
-	// Rules on the bike itself (e.g. bleeding brakes) sit in the frame group.
+	// Rules on the bike itself (e.g. cleaning it) sit in the frame group.
 	if (hasRules(bike.id)) {
 		const rows = rowsByGroup.get('frame') ?? [];
 		rows.unshift(row(bike.id, 'Frame', 'bike', null, bike.usage.distance));

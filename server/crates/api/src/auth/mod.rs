@@ -23,6 +23,7 @@ mod store;
 mod user;
 
 pub use allowed::AllowedEmails;
+pub(crate) use client::ClientAddr;
 pub use hash::token_hash;
 pub use http::router;
 pub use session::{CurrentUser, cookie_name};

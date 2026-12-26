@@ -33,16 +33,18 @@ struct CreateMount {
     component_id: Uuid,
     parent_id: Uuid,
     /// A slot of the parent's type that takes this component's type
-    /// (see `/v1/component-types`).
+    /// (see `/v1/component-types`). Omit if the place is not known, which is
+    /// allowed for an ended mount directly on a bike.
+    #[serde(default)]
     #[schema(example = "chain")]
-    slot: String,
+    slot: Option<String>,
     mounted_at: Timestamp,
     /// Omit for a mount that is still in place.
     #[serde(default)]
     unmounted_at: Option<Timestamp>,
 }
 
-const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)";
+const MOUNT_ERRORS: &str = "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)";
 
 /// Record a mount.
 ///
@@ -115,6 +117,24 @@ struct UpdateMount {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Timestamp>)]
     unmounted_at: Option<Option<Timestamp>>,
+    /// Since when the part was on the bike before `mounted_at` already, e.g. a
+    /// cassette that is older than its wheel; `null` if it was not. Recorded
+    /// as a mount of its own, directly on the bike and without a slot, which
+    /// ends where this one begins. Absent: that time ends at a corrected
+    /// `mounted_at`, and is gone if it began later.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<Timestamp>)]
+    on_bike_since: Option<Option<Timestamp>>,
+    /// For a corrected `mounted_at`: the part this one replaced (same place,
+    /// off at the moment this one went on) also comes off at the new time.
+    #[serde(default)]
+    move_replaced: bool,
+    /// For a corrected `mounted_at`: the parts on this one that went on at the
+    /// same moment (they came with it, e.g. the tyre with the wheel) move to
+    /// the new time too. Those that were elsewhere then stay as they are, and
+    /// those with an `on_bike_since` keep it.
+    #[serde(default)]
+    move_parts: bool,
 }
 
 /// Correct a mount (JSON merge patch).
@@ -128,7 +148,7 @@ struct UpdateMount {
         (status = 200, description = "Updated", body = Mount),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
         (status = 409, description = "`mount_overlap`, `slot_occupied` or `component_retired`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`invalid_slot`, `slot_type_mismatch` or `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`invalid_slot`, `slot_type_mismatch`, `invalid_interval` or `not_on_bike` (`on_bike_since` on a parent in stock)", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn update_mount(
@@ -142,11 +162,36 @@ async fn update_mount(
     let plan = Planned {
         child: stored.component_id,
         parent: stored.parent_id,
-        slot: req.slot.unwrap_or(stored.slot),
+        slot: req.slot.or(stored.slot),
         from: req.mounted_at.unwrap_or(stored.mounted_at).0,
         until: req.unmounted_at.unwrap_or(stored.unmounted_at).map(|t| t.0),
     };
-    let mount = store::update(&mut tx, auth.user_id, id, &plan).await?;
+    let mut earlier = store::take_earlier(&mut tx, &[id]).await?.pop();
+    if req.move_replaced {
+        store::update_with_replaced(&mut tx, auth.user_id, id, &plan, stored.mounted_at.0).await?;
+    } else {
+        store::update(&mut tx, auth.user_id, id, &plan).await?;
+    }
+    let since = match req.on_bike_since {
+        Some(Some(since)) if since.0 >= plan.from => {
+            return Err(ApiError::invalid("invalid_interval"));
+        }
+        Some(since) => since.map(|t| t.0),
+        None => earlier.as_ref().map(|e| e.since),
+    };
+    if let Some(since) = since.filter(|since| *since < plan.from) {
+        if let Some(earlier) = &mut earlier {
+            earlier.since = since;
+            store::put_earlier(&mut tx, auth.user_id, earlier, plan.from).await?;
+        } else {
+            store::insert_earlier(&mut tx, auth.user_id, &plan, since).await?;
+        }
+    }
+    if req.move_parts {
+        let was = stored.mounted_at.0;
+        store::move_parts(&mut tx, auth.user_id, plan.child, was, plan.from).await?;
+    }
+    let mount = store::load(&mut tx, auth.user_id, id, false).await?;
     tx.commit().await?;
     Ok(Json(mount))
 }

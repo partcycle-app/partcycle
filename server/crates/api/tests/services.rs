@@ -342,3 +342,47 @@ async fn implausible_years_are_refused(db: PgPool) {
         assert_eq!(reply.code(), "invalid_body", "{at}");
     }
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn a_corrected_service_takes_its_measurements_along(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "Chain A"}),
+        )
+        .await;
+    let service = client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(&chain), "kind": "wax",
+                   "performed_at": "2027-03-10T10:00:00Z",
+                   "measurements": [{"kind": "chain_elongation", "value": 0.25}]}),
+        )
+        .await;
+    let path = format!("/v1/services/{}", id(&service));
+    let measured = format!("/v1/measurements/{}", id(&service["measurements"][0]));
+
+    let moved = client
+        .patch(&path, json!({"performed_at": "2027-03-01T10:00:00Z"}))
+        .await;
+    assert_eq!(moved.status, StatusCode::OK);
+    assert_eq!(moved.body["performed_at"], "2027-03-01T10:00:00Z");
+    assert_eq!(
+        moved.body["measurements"][0]["measured_at"],
+        "2027-03-01T10:00:00Z"
+    );
+    assert_eq!(client.get(&path).await.body, moved.body);
+
+    // One with a time of its own keeps it.
+    client
+        .patch(&measured, json!({"measured_at": "2027-03-02T10:00:00Z"}))
+        .await;
+    let moved = client
+        .patch(&path, json!({"performed_at": "2027-03-05T10:00:00Z"}))
+        .await;
+    assert_eq!(
+        moved.body["measurements"][0]["measured_at"],
+        "2027-03-02T10:00:00Z"
+    );
+}

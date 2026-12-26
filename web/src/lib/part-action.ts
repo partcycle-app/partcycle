@@ -12,7 +12,7 @@ import { stockFor } from './service.js';
 type ComponentType = components['schemas']['ComponentType'];
 
 /** What can be done to a part, in a sheet or in the pane of the wide bike page. */
-export type PartAction = 'service' | 'swap' | 'unmount' | 'mount';
+export type PartAction = 'service' | 'swap' | 'unmount' | 'mount' | 'retire' | 'delete' | 'edit';
 
 /** A form that is open in the pane. */
 export interface PaneForm {
@@ -20,6 +20,10 @@ export interface PaneForm {
 	action: PartAction;
 	/** The service to preselect. */
 	kind: string | null;
+	/** Opens the service form on its "Push back" tab. */
+	pushBack?: boolean;
+	/** The bike itself, for its own rules. */
+	isBike?: boolean;
 }
 
 /** The form for a new part, open in the pane. */
@@ -32,6 +36,48 @@ export interface AddForm {
 	fresh?: boolean;
 }
 
+type CatalogItem = components['schemas']['CatalogItem'];
+
+/** The waxes to choose from, and the one the chain was waxed with last. */
+export interface Waxes {
+	catalog: CatalogItem[];
+	last: string | null;
+}
+
+async function loadWaxes(fetch: typeof globalThis.fetch, id: string): Promise<Waxes> {
+	const [catalog, services] = await Promise.all([
+		allPages((cursor) =>
+			api.GET('/v1/catalog/items', {
+				fetch,
+				params: { query: { type: 'lubricant', limit: 200, cursor } }
+			})
+		),
+		allPages((cursor) =>
+			api.GET('/v1/components/{id}/services', {
+				fetch,
+				params: { path: { id }, query: { kind: 'wax', limit: 200, cursor } }
+			})
+		)
+	]);
+	// Newest first; a waxing without a product says nothing about the wax.
+	const last = services.find((s) => typeof s.product_id === 'string');
+	return { catalog, last: last?.product_id ?? null };
+}
+
+/** What the form for editing a part starts from. */
+export interface PartEdit {
+	brand: string | null;
+	model: string | null;
+	/** Metres and seconds ridden before the first ride here. */
+	initial: { distance: number; movingTime: number };
+	/** Models to suggest. */
+	catalog: CatalogItem[];
+	/** Of the parts it hangs on, the one mounted last: an older part was on the bike before it. */
+	parent: { name: string; at: string } | null;
+	/** Parts on it went on together with it: a new day counts for them too. */
+	carries: boolean;
+}
+
 /** What a form for `action` needs to know. Throws `PartLoadError`. */
 export async function loadPartAction(
 	fetch: typeof globalThis.fetch,
@@ -39,11 +85,15 @@ export async function loadPartAction(
 	action: PartAction,
 	/** The service to preselect. */
 	kind: string | null,
-	units: UnitSystem
+	units: UnitSystem,
+	/** Opens the service form on its "Push back" tab. */
+	pushBack = false,
+	/** `id` is a bike, which the API does not serve as a component. */
+	isBike = false
 ) {
 	const path = { id };
 	const [component, rules, bikes, parts, types] = await Promise.all([
-		api.GET('/v1/components/{id}', { fetch, params: { path } }),
+		isBike ? null : api.GET('/v1/components/{id}', { fetch, params: { path } }),
 		allPages(() => api.GET('/v1/service-rules', { fetch })),
 		allPages((cursor) =>
 			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
@@ -67,8 +117,9 @@ export async function loadPartAction(
 
 	const own = rules.filter((r) => r.component_id === id);
 
-	if (component.data === undefined) {
-		// Rules on the bike itself (brake bleed) log their service here too.
+	if (component?.data === undefined) {
+		// Rules on the bike itself (cleaning it) log their service here too,
+		// also from a link that does not say that it is a bike.
 		const bike = bikes.find((b) => b.id === id);
 		if (bike !== undefined && action === 'service') {
 			return {
@@ -88,9 +139,17 @@ export async function loadPartAction(
 				rules: own,
 				stock: [],
 				children: [],
+				used: true,
+				retired: false,
+				edit: null,
 				places: [],
-				kind
+				waxes: null,
+				kind,
+				pushBack
 			};
+		}
+		if (component === null) {
+			throw new PartLoadError(404, 'Bike not found');
 		}
 		const problem = problemOf(component);
 		throw new PartLoadError(problem.status, problem.detail ?? problem.title);
@@ -108,17 +167,41 @@ export async function loadPartAction(
 	let bike = null;
 	let side: WheelSide | null = null;
 	let current = part.mount?.parent_id;
+	let latest: PartEdit['parent'] = null;
 	for (let depth = 0; depth < 16 && current !== undefined; depth += 1) {
 		bike = bikeById.get(current) ?? null;
 		if (bike !== null) {
 			break;
 		}
-		const mount = partById.get(current)?.mount;
+		const parent = partById.get(current);
+		const mount = parent?.mount;
+		if (
+			parent !== undefined &&
+			mount !== null &&
+			mount !== undefined &&
+			(latest === null || Date.parse(mount.mounted_at) > Date.parse(latest.at))
+		) {
+			latest = { name: typeLabel(parent.type).toLowerCase(), at: mount.mounted_at };
+		}
 		if (mount?.slot === 'front_wheel' || mount?.slot === 'rear_wheel') {
 			side = mount.slot === 'front_wheel' ? 'front' : 'rear';
 		}
 		current = mount?.parent_id;
 	}
+	const componentType = typeOf(part.type, part.subtype ?? null);
+	const waxes =
+		action === 'service' && componentType.service_kinds.includes('wax')
+			? await loadWaxes(fetch, part.id)
+			: null;
+	const catalog =
+		action === 'edit'
+			? await allPages((cursor) =>
+					api.GET('/v1/catalog/items', {
+						fetch,
+						params: { query: { type: part.type, limit: 200, cursor } }
+					})
+				)
+			: [];
 	const place = drawnAs(part.type, part.mount?.slot ?? null, side);
 
 	return {
@@ -138,12 +221,37 @@ export async function loadPartAction(
 			place !== null && own.some((r) => r.status.due)
 				? [{ id: part.id, drawn: place, status: 'due' as const }]
 				: [],
-		componentType: typeOf(part.type, part.subtype ?? null),
+		componentType,
+		waxes,
 		rules: own,
 		stock: stockFor(part, parts),
 		children: buildSubtree(part.id, parts, rules, units, new Date()),
+		// Something would be lost with it.
+		used:
+			part.usage.distance > 0 ||
+			// Listed for its limit alone, too: only a measurement counts.
+			part.wear.some((wear) => (wear.latest ?? null) !== null) ||
+			own.some((r) => (r.status.last_service_id ?? null) !== null),
+		retired: (part.retired_at ?? null) !== null,
+		edit:
+			action === 'edit'
+				? {
+						brand: part.brand ?? null,
+						model: part.model ?? null,
+						initial: { distance: part.initial_distance, movingTime: part.initial_moving_time },
+						catalog,
+						parent: latest,
+						carries: parts.some(
+							({ mount }) =>
+								mount?.parent_id === part.id &&
+								mount.mounted_at === part.mount?.mounted_at &&
+								(mount.on_bike_since ?? null) === null
+						)
+					}
+				: null,
 		places: action === 'mount' ? mountPlaces(part.type, bikes, parts, types) : [],
-		kind
+		kind,
+		pushBack
 	};
 }
 
@@ -153,7 +261,10 @@ const labels: Record<PartAction, string> = {
 	service: 'Log service for',
 	swap: 'Swap',
 	unmount: 'Unmount',
-	mount: 'Mount'
+	mount: 'Mount',
+	retire: 'Retire',
+	delete: 'Delete',
+	edit: 'Edit'
 };
 
 /** What a form is about on two lines: the most urgent rule, else the distance. */
@@ -180,6 +291,12 @@ export function actionHeading(
 			return { label, title: `Swap ${place}`, subtitle: `${subject.name}, ${left ?? ridden}` };
 		case 'mount':
 			return { label, title: label, subtitle: [typeLabel(subject.type), ridden].join(', ') };
+		case 'retire':
+			return { label, title: `Retire ${place}`, subtitle: `${subject.name}, ${ridden}` };
+		case 'delete':
+			return { label, title: `Delete ${place}`, subtitle: `${subject.name}, ${ridden}` };
+		case 'edit':
+			return { label, title: `Edit ${place}`, subtitle: `${subject.name}, ${ridden}` };
 		case 'unmount':
 			return { label, title: `Unmount ${place}`, subtitle: `${subject.name}, ${ridden}` };
 	}

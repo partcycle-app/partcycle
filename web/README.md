@@ -42,8 +42,8 @@ date: run `pnpm api:types` after the server's OpenAPI spec changed and
 
 ## End-to-end tests
 
-`e2e/` drives the built app in Chromium (phone and desktop size) against the
-real API: sign-in with an emailed code, adding bikes and parts, file and Strava
+`e2e/` drives the built app in Chromium (phone and desktop size) and WebKit (the
+iPhone's engine) against the real API: sign-in with an emailed code, adding bikes and parts, file and Strava
 import, Intervals.icu, rides and their conflicts, logging a service, swap,
 unmount, push back, settings, and the reminder email with its snooze page.
 Postgres and [Mailpit](https://mailpit.axllent.org) (catches the API's email)
@@ -51,8 +51,8 @@ must run:
 
 ```sh
 docker compose --profile e2e up -d db mailpit   # in the repository root
-pnpm exec playwright install chromium           # once
-pnpm test:e2e
+pnpm exec playwright install chromium webkit    # once
+pnpm test:e2e                                   # one: --project=iphone
 ```
 
 Playwright starts a stand-in for Intervals.icu
@@ -67,6 +67,18 @@ and never need a reset. Tests that are not about adding bikes or importing
 rides set those up through the API in `e2e/support/seed.ts`. A test fails on
 any script error, 404 or server error, even if the screen looked right.
 `CHROMIUM_PATH` points to an installed Chromium instead of Playwright's.
+
+### Lighthouse
+
+`pnpm test:e2e --project=lighthouse` measures the sign-in page, the garage and a
+bike page with [Lighthouse](https://github.com/GoogleChrome/lighthouse), with the
+data of `make demo`. It fails when a page has an accessibility problem or loads
+more than the limits in `e2e/lighthouse.spec.ts`. If a change is worth the size,
+raise the limit in the same pull request.
+
+Load times and scores vary from run to run and never fail. In CI, they are in the
+summary of the run, and the full reports in the artifact
+`playwright-report-lighthouse`.
 
 ## Conventions
 

@@ -78,6 +78,7 @@ mod tests {
             ],
             footer: Some(Footer {
                 reason: "Because.".into(),
+                unsubscribe: None,
                 settings: None,
             }),
         }

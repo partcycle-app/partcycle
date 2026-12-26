@@ -265,7 +265,7 @@ class Garage {
 		const purchased = this.morning(260);
 		for (const [key, wheel, place] of [
 			['fast/rear', rear, 'gravel/rear_wheel'],
-			['fast/front', front, 'gravel/fork/front_wheel']
+			['fast/front', front, 'gravel/front_wheel']
 		] as const) {
 			const id = await this.addPart(key, 'gravel', wheel, { purchased });
 			for (const part of wheel.parts ?? []) {
@@ -435,10 +435,12 @@ class Garage {
 			wear: padWear(1.6, 0.9)
 		});
 		await this.service('gravel/rear_wheel/tire', work('sealant_refresh', days(35), days(95)));
-		await this.service('gravel/fork/front_wheel/tire', work('sealant_refresh', days(35), days(95)));
+		await this.service('gravel/front_wheel/tire', work('sealant_refresh', days(35), days(95)));
 		await this.service('gravel/rear_wheel', work('truing', km(900), km(3000)));
-		await this.service('gravel/fork/front_wheel', work('truing', km(900), km(3000)));
-		await this.service('gravel', work('brake_bleed', days(200), days(365)));
+		await this.service('gravel/front_wheel', work('truing', km(900), km(3000)));
+		for (const brake of ['gravel/brake_front', 'gravel/brake_rear']) {
+			await this.service(brake, work('brake_bleed', days(200), days(365)));
+		}
 
 		await this.service('road/old-chain', {
 			...work('wax', km(120), km(380)),
@@ -457,12 +459,14 @@ class Garage {
 				wear: padWear(1.6, 1.2)
 			});
 		}
-		for (const tire of ['road/rear_wheel/tire', 'road/fork/front_wheel/tire']) {
+		for (const tire of ['road/rear_wheel/tire', 'road/front_wheel/tire']) {
 			await this.service(tire, work('sealant_refresh', days(78), days(90)));
 		}
 		await this.service('road/rear_wheel', work('truing', km(700), km(3100)));
-		await this.service('road/fork/front_wheel', work('truing', km(700), km(3100)));
-		await this.service('road', work('brake_bleed', days(330), days(365)));
+		await this.service('road/front_wheel', work('truing', km(700), km(3100)));
+		for (const brake of ['road/brake_front', 'road/brake_rear']) {
+			await this.service(brake, work('brake_bleed', days(330), days(365)));
+		}
 
 		await this.service('hardtail/chain', {
 			...work('wax', km(90), km(210)),
@@ -476,11 +480,13 @@ class Garage {
 				wear: padWear(1.4, 1.1)
 			});
 		}
-		for (const tire of ['hardtail/rear_wheel/tire', 'hardtail/fork/front_wheel/tire']) {
+		for (const tire of ['hardtail/rear_wheel/tire', 'hardtail/front_wheel/tire']) {
 			await this.service(tire, work('sealant_refresh', days(98), days(100)));
 		}
 		await this.service('hardtail/fork', work('lower_leg_service', hours(18), hours(50)));
-		await this.service('hardtail', work('brake_bleed', days(120), days(365)));
+		for (const brake of ['hardtail/brake_front', 'hardtail/brake_rear']) {
+			await this.service(brake, work('brake_bleed', days(120), days(365)));
+		}
 
 		await this.service('fully/chain', {
 			...work('wax', km(210), km(300)),
@@ -493,12 +499,14 @@ class Garage {
 		] as const) {
 			await this.service(pads, { ...work('pad_check', km(150), km(400)), wear });
 		}
-		for (const tire of ['fully/rear_wheel/tire', 'fully/fork/front_wheel/tire']) {
+		for (const tire of ['fully/rear_wheel/tire', 'fully/front_wheel/tire']) {
 			await this.service(tire, work('sealant_refresh', days(40), days(85)));
 		}
 		await this.service('fully/fork', work('lower_leg_service', hours(43), hours(50)));
 		await this.service('fully/rear_shock', work('air_can_service', hours(20), hours(50)));
-		await this.service('fully', work('brake_bleed', days(90), days(365)));
+		for (const brake of ['fully/brake_front', 'fully/brake_rear']) {
+			await this.service(brake, work('brake_bleed', days(90), days(365)));
+		}
 	}
 
 	/** The suggested rules for every part in use, counting from the first day. */

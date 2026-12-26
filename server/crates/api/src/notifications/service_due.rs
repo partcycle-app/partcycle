@@ -24,11 +24,15 @@ pub struct DueItem {
     /// The name of the bike the component hangs on, if any.
     pub bike: Option<String>,
     pub kind: ServiceKind,
-    /// Since when the rule counts (its latest service, else `starts_at`).
+    /// Since when the rule counts, like the rule's `status.counted_from`.
     pub counted_from: Timestamp,
-    /// Metres ridden since `counted_from`.
+    /// No service of the kind yet: `distance` and `moving_time` are all the
+    /// component has ridden, also before `counted_from`.
+    #[serde(default)]
+    pub never_serviced: bool,
+    /// Metres ridden since then.
     pub distance: i64,
-    /// Seconds ridden since `counted_from`.
+    /// Seconds ridden since then.
     pub moving_time: i64,
     /// Whole days since `counted_from`.
     pub days: i64,

@@ -16,7 +16,7 @@ use crate::AppState;
 /// that of a proxy when `CLIENT_IP_HEADER` is not set: a limit on it would
 /// hit all users together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct ClientAddr(pub(super) Option<IpAddr>);
+pub(crate) struct ClientAddr(pub(crate) Option<IpAddr>);
 
 impl ClientAddr {
     fn new(ip: Option<IpAddr>) -> Self {

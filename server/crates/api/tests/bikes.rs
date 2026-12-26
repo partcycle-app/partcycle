@@ -67,22 +67,26 @@ async fn lists_component_types(db: PgPool) {
         bike_slots,
         [
             "rear_wheel",
+            "front_wheel",
             "chain",
             "bottom_bracket",
             "headset",
+            "brake_front",
+            "brake_rear",
             "pads_front",
             "pads_rear",
             "fork",
             "rear_shock"
         ]
     );
-    assert!(bike["slots"][6].get("bike_types").is_none());
-    assert_eq!(bike["slots"][7]["bike_types"], json!(["full_suspension"]));
+    assert!(bike["slots"][9].get("bike_types").is_none());
+    assert_eq!(bike["slots"][10]["bike_types"], json!(["full_suspension"]));
     assert_eq!(
-        fork["slots"],
-        json!([{"key": "front_wheel", "component_type": "front_wheel",
-                "interface_kinds": ["axle", "wheel_size"]}])
+        bike["slots"][1],
+        json!({"key": "front_wheel", "component_type": "front_wheel",
+               "interface_kinds": ["axle", "wheel_size"]})
     );
+    assert_eq!(fork["slots"], json!([]));
     assert_eq!(tire["slots"], json!([]));
 
     let rear = reply.body["items"]
@@ -456,6 +460,143 @@ async fn retiring_a_bike_unmounts_its_components(db: PgPool) {
     assert_eq!(client.get("/v1/bikes").await.body["items"], json!([]));
     let retired_list = client.get("/v1/bikes?status=retired").await.body;
     assert_eq!(retired_list["items"][0]["name"], "Old");
+}
+
+/// A bike with a wheel, a tyre on it and a chain, all mounted on March 1.
+async fn built_bike(client: &Client) -> (String, [String; 3]) {
+    let text = |v: &Value| v["id"].as_str().unwrap().to_owned();
+    let bike = text(
+        &client
+            .create("/v1/bikes", json!({ "name": "Old", "is_default": true }))
+            .await,
+    );
+    let mut parts = Vec::new();
+    for (kind, name) in [
+        ("rear_wheel", "Wheel"),
+        ("tire", "Tyre"),
+        ("chain", "Chain"),
+    ] {
+        let parent = if kind == "tire" { &parts[0] } else { &bike };
+        let part = client
+            .create(
+                "/v1/components",
+                json!({ "type": kind, "name": name,
+                        "mount": { "parent_id": parent, "slot": kind,
+                                   "mounted_at": "2027-03-01T00:00:00Z" } }),
+            )
+            .await;
+        parts.push(text(&part));
+    }
+    (bike, parts.try_into().unwrap())
+}
+
+/// The names of the parts on a bike, depth first.
+fn names(components: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    for part in components.as_array().unwrap() {
+        found.push(part["name"].as_str().unwrap().to_owned());
+        found.extend(names(&part["components"]));
+    }
+    found.sort();
+    found
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn retires_a_bike_with_its_parts_and_brings_it_back(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let (bike, [_, tyre, chain]) = built_bike(&client).await;
+    let retire = format!("/v1/bikes/{bike}/retire");
+    let restore = format!("/v1/bikes/{bike}/restore");
+    let at = "2027-06-01T00:00:00Z";
+
+    let early = client
+        .post(
+            &retire,
+            json!({ "at": "2027-02-01T00:00:00Z", "parts": "retired" }),
+        )
+        .await;
+    assert_eq!(early.code(), "invalid_interval");
+    assert_eq!(client.post(&restore, json!({})).await.code(), "not_retired");
+
+    let retired = client
+        .post(&retire, json!({ "at": at, "parts": "retired" }))
+        .await;
+    assert_eq!(retired.status, StatusCode::OK, "{:?}", retired.body);
+    assert_eq!(retired.body["retired_at"], at);
+    assert_eq!(retired.body["is_default"], false);
+    assert_eq!(retired.body["components"], json!([]));
+    let gone = client.get("/v1/components?status=retired").await.body;
+    assert_eq!(gone["items"].as_array().unwrap().len(), 3);
+    let again = client
+        .post(&retire, json!({ "at": at, "parts": "stock" }))
+        .await;
+    assert_eq!(again.code(), "already_retired");
+
+    let back = client.post(&restore, json!({})).await;
+    assert_eq!(back.status, StatusCode::OK, "{:?}", back.body);
+    assert_eq!(back.body["retired_at"], Value::Null);
+    assert_eq!(back.body["is_default"], true);
+    assert_eq!(names(&back.body["components"]), ["Chain", "Tyre", "Wheel"]);
+    // As if they had never been off.
+    for part in [&tyre, &chain] {
+        let mounts = client
+            .get(&format!("/v1/components/{part}/mounts"))
+            .await
+            .body;
+        assert_eq!(mounts["items"].as_array().unwrap().len(), 1);
+        assert_eq!(mounts["items"][0]["mounted_at"], "2027-03-01T00:00:00Z");
+    }
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn restoring_leaves_parts_alone_that_moved_on(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let (bike, [wheel, tyre, chain]) = built_bike(&client).await;
+    let retired = client
+        .post(
+            &format!("/v1/bikes/{bike}/retire"),
+            json!({ "at": "2027-06-01T00:00:00Z", "parts": "stock" }),
+        )
+        .await;
+    assert_eq!(retired.status, StatusCode::OK, "{:?}", retired.body);
+    // In stock, the tyre still on the wheel.
+    let stocked = client.get(&format!("/v1/components/{tyre}")).await.body;
+    assert_eq!(stocked["mount"]["parent_id"], wheel.as_str());
+    assert_eq!(stocked["retired_at"], Value::Null);
+
+    // The chain was on another bike since, even though it is off again.
+    let other = client.create("/v1/bikes", json!({ "name": "New" })).await;
+    for (action, body) in [
+        (
+            "mount",
+            json!({ "parent_id": other["id"], "slot": "chain", "at": "2027-06-02T00:00:00Z" }),
+        ),
+        ("unmount", json!({ "at": "2027-06-03T00:00:00Z" })),
+    ] {
+        let reply = client
+            .post(&format!("/v1/components/{chain}/{action}"), body)
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    }
+
+    let back = client
+        .post(&format!("/v1/bikes/{bike}/restore"), json!({}))
+        .await;
+    assert_eq!(names(&back.body["components"]), ["Tyre", "Wheel"]);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn only_the_owner_retires_and_restores_a_bike(db: PgPool) {
+    let owner = Client::logged_in(db.clone(), "rider@example.com").await;
+    let (bike, _) = built_bike(&owner).await;
+    let other = Client::logged_in(db, "other@example.com").await;
+    let body = json!({ "at": "2027-06-01T00:00:00Z", "parts": "stock" });
+    for action in ["retire", "restore"] {
+        let reply = other
+            .post(&format!("/v1/bikes/{bike}/{action}"), body.clone())
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

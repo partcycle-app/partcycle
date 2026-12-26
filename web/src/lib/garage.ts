@@ -28,7 +28,7 @@ export interface TaskAction {
 
 export interface Task {
 	ruleId: string;
-	/** The part, or the bike itself for rules like bleeding the brakes. */
+	/** The part, or the bike itself for its own rules. */
 	id: string;
 	isBike: boolean;
 	type: ComponentType;
@@ -76,7 +76,7 @@ const titles: Record<ServiceKind, string> = {
 	lube: 'Lube {part}',
 	clean: 'Clean {part}',
 	sealant_refresh: 'Top up sealant in {part}',
-	brake_bleed: 'Bleed brakes',
+	brake_bleed: 'Bleed {part}',
 	pad_check: 'Pad check {part}',
 	check: 'Check {part}',
 	replace: 'Replace {part}',
@@ -110,7 +110,7 @@ export function worst(a: Status, b: Status): Status {
 	return rank[a] >= rank[b] ? a : b;
 }
 
-/** What a rule asks for, short: "Wax", "Top up sealant", "Bleed brakes". */
+/** What a rule asks for, short: "Wax", "Top up sealant", "Bleed". */
 export function ruleAction(kind: ServiceKind): string {
 	return taskTitle(kind, null);
 }
@@ -237,6 +237,10 @@ export function buildGarage(
 	);
 	const tracked = new Set<string>();
 	for (const rule of rules) {
+		// Rules of retired parts and bikes stay, in case they come back.
+		if (!partById.has(rule.component_id) && !bikeById.has(rule.component_id)) {
+			continue;
+		}
 		const status = statusOf(rule);
 		const { bike, side } = placeOf(rule.component_id);
 		if (bike !== null) {

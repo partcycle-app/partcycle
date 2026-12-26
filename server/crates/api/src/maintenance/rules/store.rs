@@ -1,9 +1,10 @@
 //! Loading and changing service rules in the database.
 
 use domain::{
+    error::Violation,
     measurement::MeasurementKind,
     part::{ComponentType, PartKind},
-    rule::{Cycle, DeferralPolicy, Deferred, Interval, Intervals, RuleStatus},
+    rule::{Cycle, DeferralPolicy, Deferred, Interval, IntervalSource, Intervals, RuleStatus},
     service::ServiceKind,
     timestamp::Timestamp,
 };
@@ -13,7 +14,10 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::templates;
+use super::{
+    options::{self, IntervalOption, Offered},
+    templates,
+};
 use crate::{components::store::part_kind, error::ApiError};
 
 /// A recurring maintenance task with its current state.
@@ -24,16 +28,25 @@ pub struct ServiceRule {
     pub component_id: Uuid,
     /// The service kind that resets it.
     pub kind: ServiceKind,
+    /// Where the active intervals below come from.
+    pub interval_source: IntervalSource,
     /// Metres.
     #[schema(example = 500_000)]
     pub interval_distance: Option<i64>,
     /// Seconds.
     pub interval_moving_time: Option<i32>,
     pub interval_days: Option<i32>,
+    /// The intervals the rule can use: the manufacturer's, PartCycle's and
+    /// the user's own, where there are any. Those of the first two are as of
+    /// now. The rule keeps the values it was given: where they differ from
+    /// its source's option, there is newer guidance to offer.
+    pub options: Vec<IntervalOption>,
     /// Send a reminder when it is due.
     pub notify: bool,
-    /// Counting starts here until the first service of this kind.
-    pub starts_at: Timestamp,
+    /// Counting starts here until the first service of this kind. `null`:
+    /// everything the part has been through counts, with what it had ridden
+    /// before.
+    pub starts_at: Option<Timestamp>,
     pub created_at: Timestamp,
     /// Whether the user may push the due point back after checking the part
     /// (`POST /v1/service-rules/{id}/deferrals`).
@@ -59,13 +72,22 @@ pub(crate) struct RuleRow {
     pub component_id: Uuid,
     pub component_type: ComponentType,
     pub kind: ServiceKind,
+    pub interval_source: IntervalSource,
     pub interval_distance: Option<i64>,
     pub interval_moving_time: Option<i32>,
     pub interval_days: Option<i32>,
+    pub own_interval_distance: Option<i64>,
+    pub own_interval_moving_time: Option<i32>,
+    pub own_interval_days: Option<i32>,
     pub notify: bool,
-    pub starts_at: OffsetDateTime,
+    /// The user was reminded in this cycle.
+    pub reminded: bool,
+    pub starts_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     pub counted_from: OffsetDateTime,
+    /// Never serviced and without a start: `distance` and `moving_time` are
+    /// all the part has ridden.
+    pub whole_life: bool,
     pub last_service_id: Option<Uuid>,
     pub distance: i64,
     pub moving_time: i64,
@@ -107,18 +129,40 @@ impl RuleRow {
         DeferralPolicy::of(self.component_type, self.kind)
     }
 
-    pub fn into_rule(self, now: OffsetDateTime) -> ServiceRule {
+    /// The user's own intervals, active or kept to switch back to.
+    fn own_intervals(&self) -> Intervals {
+        match self.interval_source {
+            IntervalSource::Own => self.intervals(),
+            IntervalSource::Manufacturer | IntervalSource::Partcycle => Intervals {
+                distance: self.own_interval_distance,
+                moving_time: self.own_interval_moving_time,
+                days: self.own_interval_days,
+            },
+        }
+    }
+
+    /// The rule at `now`, with its options taken from `offered`.
+    pub fn into_rule(self, now: OffsetDateTime, offered: &mut Offered) -> ServiceRule {
         let status = self.status(now);
+        let mut options = offered
+            .remove(&(self.component_id, self.kind))
+            .unwrap_or_default();
+        let own = self.own_intervals();
+        if !own.is_empty() {
+            options.push(IntervalOption::own(own));
+        }
         let (deferral, measured_by) = self.policy();
         ServiceRule {
             id: self.id,
             component_id: self.component_id,
             kind: self.kind,
+            interval_source: self.interval_source,
             interval_distance: self.interval_distance,
             interval_moving_time: self.interval_moving_time,
             interval_days: self.interval_days,
+            options,
             notify: self.notify,
-            starts_at: self.starts_at.into(),
+            starts_at: self.starts_at.map(Into::into),
             created_at: self.created_at.into(),
             deferral,
             measured_by,
@@ -133,19 +177,43 @@ impl RuleRow {
     }
 }
 
+/// Since when a rule `r` on component `c` counts, given its latest service `ls`:
+/// `cycle (counted_from, whole_life)`. With `whole_life` the part's initial
+/// values count too, and `counted_from` is its first mount. A bike hangs on
+/// nothing: it starts with its first ride or part.
+pub(super) const CYCLE_SQL: &str = r"
+    CROSS JOIN LATERAL (
+        SELECT ls.id IS NULL AND r.from_start AS whole_life,
+               CASE
+                   WHEN ls.id IS NOT NULL THEN ls.performed_at
+                   WHEN NOT r.from_start THEN r.starts_at
+                   WHEN c.type = 'bike' THEN LEAST(
+                       c.created_at,
+                       (SELECT min(m.mounted_at) FROM mount m WHERE m.parent_id = c.id),
+                       (SELECT min(a.started_at) FROM activity a WHERE a.bike_id = c.id))
+                   ELSE COALESCE(
+                       (SELECT min(m.mounted_at) FROM mount m WHERE m.child_id = c.id),
+                       c.created_at)
+               END AS counted_from
+    ) cycle
+";
+
 /// Rules with their usage and deferrals since `counted_from`, in one query.
-/// The path walk is the one of [`crate::components::usage`], starting at
-/// `counted_from` instead of the beginning of time. Usage is summed up once
-/// for all rules, not per rule: that would read the whole `path` for each.
-/// `{filter}` is a condition on `r` (service_rule), `c` (its component) and
-/// `ls` (its latest service).
+/// Usage is that of [`crate::components::usage`], from `counted_from` on. It is
+/// summed up once for all rules, not per rule: that would ask for every
+/// part's bikes for each.
+/// `{cycle}` is [`CYCLE_SQL`]; `{filter}` is a condition on `r` (service_rule)
+/// and `c` (its component).
 const RULES_SQL: &str = r"
-WITH RECURSIVE base AS (
-    SELECT r.id, c.user_id, r.component_id, r.kind, r.interval_distance,
-           r.interval_moving_time, r.interval_days, r.notify, r.starts_at,
-           r.created_at,
+WITH base AS (
+    SELECT r.id, c.user_id, r.component_id, r.kind, r.interval_source,
+           r.interval_distance, r.interval_moving_time, r.interval_days,
+           r.own_interval_distance, r.own_interval_moving_time, r.own_interval_days,
+           r.notify, CASE WHEN NOT r.from_start THEN r.starts_at END AS starts_at,
+           r.created_at, c.initial_distance, c.initial_moving_time,
            c.type AS component_type,
-           COALESCE(ls.performed_at, r.starts_at) AS counted_from,
+           cycle.counted_from, cycle.whole_life,
+           r.reminded_from IS NOT DISTINCT FROM cycle.counted_from AS reminded,
            ls.id AS last_service_id,
            df.deferred_count, df.deferred_distance, df.deferred_moving_time, df.deferred_days
     FROM service_rule r
@@ -156,6 +224,7 @@ WITH RECURSIVE base AS (
         ORDER BY e.performed_at DESC, e.id DESC
         LIMIT 1
     ) ls ON true
+    {cycle}
     CROSS JOIN LATERAL (
         SELECT count(*)                                     AS deferred_count,
                COALESCE(SUM(d.extend_distance), 0)::bigint    AS deferred_distance,
@@ -163,39 +232,35 @@ WITH RECURSIVE base AS (
                COALESCE(SUM(d.extend_days), 0)::bigint        AS deferred_days
         FROM service_rule_deferral d
         WHERE d.component_id = r.component_id AND d.kind = r.kind
-          AND d.inspected_at >= COALESCE(ls.performed_at, r.starts_at)
+          AND d.inspected_at >= cycle.counted_from
     ) df
     WHERE {filter}
-),
-path (rule_id, ancestor_id, valid) AS (
-    SELECT b.id, b.component_id, tstzrange(b.counted_from, NULL) FROM base b
-  UNION ALL
-    SELECT p.rule_id, m.parent_id, p.valid * tstzrange(m.mounted_at, m.unmounted_at)
-    FROM path p
-    JOIN mount m ON m.child_id = p.ancestor_id
-    WHERE p.valid && tstzrange(m.mounted_at, m.unmounted_at)
-) CYCLE ancestor_id SET is_cycle USING visited
-SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_distance,
-       b.interval_moving_time, b.interval_days, b.notify, b.starts_at,
-       b.created_at, b.counted_from, b.last_service_id,
-       COALESCE(u.distance, 0)::bigint AS distance,
-       COALESCE(u.moving_time, 0)::bigint AS moving_time,
+)
+SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_source,
+       b.interval_distance, b.interval_moving_time, b.interval_days,
+       b.own_interval_distance, b.own_interval_moving_time, b.own_interval_days,
+       b.notify, b.reminded, b.starts_at,
+       b.created_at, b.counted_from, b.whole_life, b.last_service_id,
+       CASE WHEN b.whole_life THEN b.initial_distance ELSE 0 END
+           + COALESCE(u.distance, 0)::bigint AS distance,
+       CASE WHEN b.whole_life THEN b.initial_moving_time ELSE 0 END
+           + COALESCE(u.moving_time, 0)::bigint AS moving_time,
        b.deferred_count, b.deferred_distance, b.deferred_moving_time, b.deferred_days
 FROM base b
 LEFT JOIN (
-    SELECT p.rule_id, SUM(a.distance) AS distance, SUM(a.moving_time) AS moving_time
-    FROM path p
-    JOIN base r ON r.id = p.rule_id
+    SELECT r.id, SUM(a.distance) AS distance, SUM(a.moving_time) AS moving_time
+    FROM base r
+    JOIN part_on_bike(ARRAY(SELECT component_id FROM base)) p ON p.component_id = r.component_id
     JOIN component_type t ON t.key = r.component_type
     JOIN activity a
-      ON a.bike_id = p.ancestor_id
-     -- `p.valid @> a.started_at`, written so that it can use the index.
-     AND a.started_at >= COALESCE(lower(p.valid), '-infinity')
-     AND a.started_at < COALESCE(upper(p.valid), 'infinity')
+      ON a.bike_id = p.bike_id
+     -- Both skip the bounds that are NULL.
+     AND a.started_at >= GREATEST(lower(p.during), '-infinity',
+                                  CASE WHEN NOT r.whole_life THEN r.counted_from END)
+     AND a.started_at < COALESCE(upper(p.during), 'infinity')
      AND a.type = ANY (t.counted_activity_types)
-    WHERE NOT p.is_cycle
-    GROUP BY p.rule_id
-) u ON u.rule_id = b.id
+    GROUP BY r.id
+) u ON u.id = b.id
 ORDER BY b.id
 ";
 
@@ -207,9 +272,8 @@ pub(crate) enum Filter<'a> {
     Rule { user_id: Uuid, id: Uuid },
     /// Rules that send reminders, on components in use, of one user.
     UserReminders(Uuid),
-    /// The same for several users, without those already reminded in their
-    /// current cycle.
-    NewReminders(&'a [Uuid]),
+    /// The same for several users.
+    Reminders(&'a [Uuid]),
 }
 
 pub(crate) async fn load(db: &mut PgConnection, filter: Filter<'_>) -> sqlx::Result<Vec<RuleRow>> {
@@ -217,17 +281,16 @@ pub(crate) async fn load(db: &mut PgConnection, filter: Filter<'_>) -> sqlx::Res
         Filter::User(_) => "c.user_id = $1",
         Filter::Rule { .. } => "c.user_id = $1 AND r.id = $2",
         Filter::UserReminders(_) => "c.user_id = $1 AND r.notify AND c.retired_at IS NULL",
-        Filter::NewReminders(_) => {
-            "c.user_id = ANY ($1) AND r.notify AND c.retired_at IS NULL
-             AND r.reminded_from IS DISTINCT FROM COALESCE(ls.performed_at, r.starts_at)"
-        }
+        Filter::Reminders(_) => "c.user_id = ANY ($1) AND r.notify AND c.retired_at IS NULL",
     };
-    let sql = RULES_SQL.replace("{filter}", condition);
+    let sql = RULES_SQL
+        .replace("{cycle}", CYCLE_SQL)
+        .replace("{filter}", condition);
     let query = sqlx::query_as(AssertSqlSafe(sql));
     let query = match filter {
         Filter::User(user_id) | Filter::UserReminders(user_id) => query.bind(user_id),
         Filter::Rule { user_id, id } => query.bind(user_id).bind(id),
-        Filter::NewReminders(user_ids) => query.bind(user_ids),
+        Filter::Reminders(user_ids) => query.bind(user_ids),
     };
     query.fetch_all(db).await
 }
@@ -260,11 +323,12 @@ pub(crate) async fn load_one(
     user_id: Uuid,
     id: Uuid,
 ) -> Result<ServiceRule, ApiError> {
-    load(db, Filter::Rule { user_id, id })
+    let row = load(&mut *db, Filter::Rule { user_id, id })
         .await?
         .pop()
-        .map(|row| row.into_rule(OffsetDateTime::now_utc()))
-        .ok_or_else(ApiError::not_found)
+        .ok_or_else(ApiError::not_found)?;
+    let mut offered = options::offered(db, &[row.component_id]).await?;
+    Ok(row.into_rule(OffsetDateTime::now_utc(), &mut offered))
 }
 
 /// Maps violations of the rule constraints to client errors.
@@ -286,8 +350,10 @@ pub struct NewRule {
     pub template: Option<String>,
     pub kind: Option<ServiceKind>,
     pub intervals: Intervals,
+    /// Takes the intervals this source offers.
+    pub interval_source: Option<IntervalSource>,
     pub notify: bool,
-    /// `None`: now.
+    /// `None`: everything the part has been through counts.
     pub starts_at: Option<OffsetDateTime>,
 }
 
@@ -297,28 +363,39 @@ pub async fn create(db: &mut PgConnection, user_id: Uuid, new: &NewRule) -> Resu
     if !part.serviceable() {
         return Err(ApiError::invalid("not_serviceable"));
     }
-    let (mut kind, mut intervals) = (new.kind, new.intervals);
-    if let Some(template) = &new.template {
-        let t = templates::find(&mut *db, new.component_id, template).await?;
-        kind.get_or_insert(t.kind);
-        if intervals.distance.is_none()
-            && intervals.moving_time.is_none()
-            && intervals.days.is_none()
-        {
-            intervals = Intervals {
+    let template = match &new.template {
+        Some(key) => Some(templates::find(&mut *db, new.component_id, key).await?),
+        None => None,
+    };
+    let kind = new
+        .kind
+        .or(template.as_ref().map(|t| t.kind))
+        .ok_or(ApiError::invalid("no_kind"))?;
+    kind.check_allowed(&part).map_err(ApiError::violation)?;
+    let (source, intervals) = match (new.interval_source, template) {
+        (Some(source), _) if source != IntervalSource::Own => {
+            if !new.intervals.is_empty() {
+                return Err(ApiError::violation(Violation::IntervalsNotOwn));
+            }
+            let offered = offered_for(&mut *db, new.component_id, kind, source).await?;
+            (source, offered)
+        }
+        (None, Some(t)) if new.intervals.is_empty() => {
+            let intervals = Intervals {
                 distance: t.interval_distance,
                 moving_time: t.interval_moving_time,
                 days: t.interval_days,
             };
+            (t.interval_source, intervals)
         }
-    }
-    let kind = kind.ok_or(ApiError::invalid("no_kind"))?;
-    kind.check_allowed(&part).map_err(ApiError::violation)?;
+        _ => (IntervalSource::Own, new.intervals),
+    };
     let intervals = intervals.validate_for(kind).map_err(ApiError::violation)?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO service_rule (component_id, kind, interval_distance, interval_moving_time,
-                                   interval_days, notify, starts_at)
-         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()))
+                                   interval_days, notify, starts_at, from_start,
+                                   interval_source)
+         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), $7 IS NULL, $8)
          RETURNING id",
     )
     .bind(new.component_id)
@@ -328,6 +405,7 @@ pub async fn create(db: &mut PgConnection, user_id: Uuid, new: &NewRule) -> Resu
     .bind(intervals.days)
     .bind(new.notify)
     .bind(new.starts_at)
+    .bind(source)
     .fetch_one(&mut *db)
     .await
     .map_err(rule_error)?;
@@ -347,15 +425,38 @@ pub(crate) async fn create_from_template(
         component_id,
         template: Some(template),
         kind: None,
-        intervals: Intervals {
-            distance: None,
-            moving_time: None,
-            days: None,
-        },
+        intervals: Intervals::NONE,
+        interval_source: None,
         notify: true,
         starts_at,
     };
     create(db, user_id, &new).await
+}
+
+/// The interval that `source` offers for `kind` on a component; `422
+/// source_without_interval` if it has none.
+async fn offered_for(
+    db: &mut PgConnection,
+    component_id: Uuid,
+    kind: ServiceKind,
+    source: IntervalSource,
+) -> Result<Intervals, ApiError> {
+    options::offered(db, &[component_id])
+        .await?
+        .get(&(component_id, kind))
+        .and_then(|found| options::of_source(found, source))
+        .map(IntervalOption::intervals)
+        .ok_or(ApiError::violation(Violation::SourceWithoutInterval))
+}
+
+/// A rule's active intervals, where they come from, and the user's own ones
+/// to switch back to.
+#[derive(Debug, Clone, Copy)]
+pub struct Choice {
+    pub source: IntervalSource,
+    pub active: Intervals,
+    /// [`Intervals::NONE`] without any, or if they are active.
+    pub own: Intervals,
 }
 
 /// What a user can change about a rule, with its part.
@@ -363,12 +464,99 @@ pub(crate) async fn create_from_template(
 pub struct StoredRule {
     #[sqlx(flatten)]
     pub part: PartKind,
+    pub component_id: Uuid,
     pub kind: ServiceKind,
+    interval_source: IntervalSource,
     pub interval_distance: Option<i64>,
     pub interval_moving_time: Option<i32>,
     pub interval_days: Option<i32>,
+    own_interval_distance: Option<i64>,
+    own_interval_moving_time: Option<i32>,
+    own_interval_days: Option<i32>,
     pub notify: bool,
-    pub starts_at: OffsetDateTime,
+    pub starts_at: Option<OffsetDateTime>,
+}
+
+impl StoredRule {
+    fn choice(&self) -> Choice {
+        Choice {
+            source: self.interval_source,
+            active: Intervals {
+                distance: self.interval_distance,
+                moving_time: self.interval_moving_time,
+                days: self.interval_days,
+            },
+            own: Intervals {
+                distance: self.own_interval_distance,
+                moving_time: self.own_interval_moving_time,
+                days: self.own_interval_days,
+            },
+        }
+    }
+}
+
+/// The intervals of `rule` after a change to `kind`: `edited` ones are the
+/// user's own; `source` alone switches to what it offers now.
+pub async fn choose(
+    db: &mut PgConnection,
+    rule: &StoredRule,
+    kind: ServiceKind,
+    source: Option<IntervalSource>,
+    edited: Option<Intervals>,
+) -> Result<Choice, ApiError> {
+    let stored = rule.choice();
+    let same_kind = kind == rule.kind;
+    let own = |active| Choice {
+        source: IntervalSource::Own,
+        active,
+        own: Intervals::NONE,
+    };
+    let choice = match (source, edited) {
+        (None | Some(IntervalSource::Own), Some(edited)) => own(edited),
+        (Some(_), Some(_)) => return Err(ApiError::violation(Violation::IntervalsNotOwn)),
+        (None, None) if same_kind => stored,
+        // Guidance is for one kind of service; kept for another, it is the
+        // user's choice.
+        (None, None) => own(stored.active),
+        (Some(IntervalSource::Own), None) if stored.source == IntervalSource::Own => stored,
+        (Some(IntervalSource::Own), None) if stored.own.is_empty() => {
+            return Err(ApiError::violation(Violation::SourceWithoutInterval));
+        }
+        (Some(IntervalSource::Own), None) => own(stored.own),
+        (Some(source), None) => Choice {
+            source,
+            active: offered_for(db, rule.component_id, kind, source).await?,
+            own: match stored.source {
+                _ if !same_kind => Intervals::NONE,
+                IntervalSource::Own => stored.active,
+                IntervalSource::Manufacturer | IntervalSource::Partcycle => stored.own,
+            },
+        },
+    };
+    choice
+        .active
+        .validate_for(kind)
+        .map_err(ApiError::violation)?;
+    Ok(choice)
+}
+
+/// Forgets the reminders of `rules` (id and start of the cycle), so that they
+/// are reminded when they are due again.
+pub(crate) async fn forget_reminders(
+    db: impl PgExecutor<'_>,
+    rules: &[(Uuid, OffsetDateTime)],
+) -> sqlx::Result<()> {
+    let (ids, cycles): (Vec<Uuid>, Vec<OffsetDateTime>) = rules.iter().copied().unzip();
+    sqlx::query(
+        "UPDATE service_rule r SET reminded_from = NULL
+         FROM unnest($1::uuid[], $2::timestamptz[]) AS c (id, counted_from)
+         WHERE r.id = c.id AND r.reminded_from = c.counted_from",
+    )
+    .bind(ids)
+    .bind(cycles)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// Loads a rule of the user to change it, and locks it.
@@ -378,9 +566,10 @@ pub async fn load_for_update(
     id: Uuid,
 ) -> Result<StoredRule, ApiError> {
     sqlx::query_as(
-        "SELECT c.type, c.subtype, r.kind, r.interval_distance, r.interval_moving_time,
-                r.interval_days,
-                r.notify, r.starts_at
+        "SELECT c.type, c.subtype, r.component_id, r.kind, r.interval_source,
+                r.interval_distance, r.interval_moving_time, r.interval_days,
+                r.own_interval_distance, r.own_interval_moving_time, r.own_interval_days,
+                r.notify, CASE WHEN NOT r.from_start THEN r.starts_at END AS starts_at
          FROM service_rule r JOIN component c ON c.id = r.component_id
          WHERE r.id = $1 AND c.user_id = $2
          FOR UPDATE OF r",
@@ -397,17 +586,24 @@ pub async fn update(
     db: &mut PgConnection,
     id: Uuid,
     kind: ServiceKind,
-    intervals: Intervals,
+    Choice {
+        source,
+        active,
+        own,
+    }: Choice,
     notify: bool,
-    starts_at: OffsetDateTime,
+    starts_at: Option<OffsetDateTime>,
 ) -> Result<(), ApiError> {
     sqlx::query(
         "UPDATE service_rule
          SET kind = $2, interval_distance = $3, interval_moving_time = $4, interval_days = $5,
-             notify = $6, starts_at = $7,
+             notify = $6, starts_at = COALESCE($7, starts_at), from_start = $7 IS NULL,
+             interval_source = $8, own_interval_distance = $9,
+             own_interval_moving_time = $10, own_interval_days = $11,
              -- New intervals start a new reminder cycle.
              reminded_from = CASE
-                 WHEN (interval_distance, interval_moving_time, interval_days, starts_at)
+                 WHEN (interval_distance, interval_moving_time, interval_days,
+                       CASE WHEN NOT from_start THEN starts_at END)
                       IS DISTINCT FROM ($3, $4, $5, $7) THEN NULL
                  ELSE reminded_from
              END
@@ -415,11 +611,15 @@ pub async fn update(
     )
     .bind(id)
     .bind(kind)
-    .bind(intervals.distance)
-    .bind(intervals.moving_time)
-    .bind(intervals.days)
+    .bind(active.distance)
+    .bind(active.moving_time)
+    .bind(active.days)
     .bind(notify)
     .bind(starts_at)
+    .bind(source)
+    .bind(own.distance)
+    .bind(own.moving_time)
+    .bind(own.days)
     .execute(db)
     .await
     .map_err(rule_error)?;

@@ -107,13 +107,21 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - run: cargo test --locked
 
+  # Only checks that the image builds. Not for a deployment: deploy.yml builds the
+  # image that goes online itself.
   server-docker:
     needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true') }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.server == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - run: docker build -t partcycle-api server
+      # Without the slow link-time optimization of the release profile, which runs
+      # on a single core and takes longer than all the rest.
+      - run: >-
+          docker build
+          --build-arg CARGO_PROFILE_RELEASE_LTO=off
+          --build-arg CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          -t partcycle-api server
 
   web:
     needs: changes
@@ -173,6 +181,21 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: mobile
+            browser: chromium
+          - project: desktop
+            browser: chromium
+          # The engine of every browser on the iPhone.
+          - project: iphone
+            browser: webkit
+          # Sizes, accessibility and load times; the summary of the run has them.
+          - project: lighthouse
+            browser: chromium
+    name: e2e (${{ matrix.project }})
     defaults:
       run:
         working-directory: web
@@ -213,12 +236,13 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm test:e2e --project=${{ matrix.project }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: failure()
+        # Lighthouse's reports are of interest without a failure, too.
+        if: ${{ failure() || (success() && matrix.project == 'lighthouse') }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: web/playwright-report
           retention-days: 7
 

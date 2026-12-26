@@ -7,10 +7,14 @@ import {
 	deferralBudget,
 	deferralPresets,
 	nextDue,
+	momentProblem,
 	parseMeasurement,
 	sheetKinds,
 	stepValue,
-	stockFor
+	stockFor,
+	findProducts,
+	waxesOf,
+	waxFormOf
 } from './service';
 
 type Component = components['schemas']['Component'];
@@ -24,6 +28,8 @@ function rule(patch: Partial<ServiceRule>, status: Partial<RuleStatus> = {}): Se
 		id: 'r',
 		component_id: 'c',
 		kind: 'wax',
+		interval_source: 'own',
+		options: [],
 		notify: true,
 		deferral: 'allowed',
 		push_back_unit: 'distance',
@@ -119,7 +125,13 @@ describe('stockFor', () => {
 			part('used', { usage: { distance: 800_000, moving_time: 0 } }),
 			part('new'),
 			part('mounted', {
-				mount: { id: 'm', parent_id: 'b', slot: 'chain', mounted_at: '2026-01-01T00:00:00Z' }
+				mount: {
+					id: 'm',
+					parent_id: 'b',
+					slot: 'chain',
+					mounted_at: '2026-01-01T00:00:00Z',
+					on_bike_since: null
+				}
 			}),
 			part('retired', { retired_at: '2026-06-01T00:00:00Z' }),
 			part('tire', { type: 'tire' })
@@ -184,5 +196,59 @@ describe('push back', () => {
 		expect(customAmount('distance', 120, 'metric')).toBe(120_000);
 		expect(customAmount('moving_time', 2.5, 'metric')).toBe(9000);
 		expect(customAmount('days', 10, 'imperial')).toBe(10);
+	});
+});
+
+describe('waxesOf', () => {
+	const item = (id: string, subtype: string, brand: string, model: string, generic = false) => ({
+		id,
+		type: 'lubricant',
+		subtype,
+		brand,
+		model,
+		generic,
+		verified: true,
+		specs: {},
+		interfaces: [],
+		service_intervals: []
+	});
+	const catalog = [
+		item('silca', 'hot_wax', 'Silca', 'Secret Chain Blend'),
+		item('ufo', 'drip_wax', 'CeramicSpeed', 'UFO Drip All Conditions'),
+		item('any', 'hot_wax', 'Generic', 'Hot wax', true),
+		item('msw', 'hot_wax', 'Molten Speed Wax', 'Molten Speed Wax'),
+		item('wet', 'wet', 'Finish Line', 'Wet')
+	];
+
+	it('lists one form, any other wax first', () => {
+		expect(waxesOf(catalog, 'hot_wax')).toEqual([
+			{ id: 'any', label: 'Other hot wax', other: true },
+			{ id: 'msw', label: 'Molten Speed Wax', other: false },
+			{ id: 'silca', label: 'Silca Secret Chain Blend', other: false }
+		]);
+		expect(waxFormOf(catalog[1])).toBe('drip_wax');
+		expect(waxFormOf(catalog[4])).toBeNull();
+	});
+
+	it('finds products by any of their words and always offers the other one', () => {
+		const ids = (query: string) =>
+			findProducts(waxesOf(catalog, 'hot_wax'), query).map((p) => p.id);
+		expect(ids(' ')).toEqual(['any', 'msw', 'silca']);
+		expect(ids('chain sil')).toEqual(['silca', 'any']);
+		expect(ids('hot wax')).toEqual(['any']);
+	});
+});
+
+describe('momentProblem', () => {
+	const noon = new Date(2026, 11, 25, 12);
+
+	it('takes any time up to now', () => {
+		expect(momentProblem('2026-12-25T11:59', noon)).toBeNull();
+		expect(momentProblem('2026-12-25T12:01', noon)).toContain('still to come');
+	});
+
+	it('refuses a date that is not whole', () => {
+		expect(momentProblem('', noon)).toContain('full year');
+		expect(momentProblem('0025-12-01T10:00', noon)).toContain('full year');
 	});
 });

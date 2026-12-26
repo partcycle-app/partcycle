@@ -102,6 +102,8 @@ impl ApiError {
             | Violation::NoInterval
             | Violation::InvalidInterval
             | Violation::UnitIntervalMissing
+            | Violation::SourceWithoutInterval
+            | Violation::IntervalsNotOwn
             | Violation::NoExtension
             | Violation::WrongUnit
             | Violation::InvalidExtension
@@ -135,7 +137,9 @@ impl IntoResponse for ApiError {
             Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "unauthenticated"),
             Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::Internal(err) => {
-                tracing::error!(error = ?err, "request failed");
+                // Not `?err`: the details of a database error hold the values
+                // of the row, e.g. an email address.
+                tracing::error!(error = format!("{err:#}"), "request failed");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal")
             }
         };
@@ -185,6 +189,9 @@ where
                 let code = match &rejection {
                     JsonRejection::JsonDataError(_) => "invalid_body",
                     JsonRejection::MissingJsonContentType(_) => "unsupported_media_type",
+                    _ if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+                        return Err(ApiError::payload_too_large());
+                    }
                     _ => "malformed_body",
                 };
                 Err(ApiError::new(rejection.status(), code))

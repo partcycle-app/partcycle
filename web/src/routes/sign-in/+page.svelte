@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { EnvelopeSimpleIcon } from 'phosphor-svelte';
 	import { api, offline, problemOf } from '#lib/api/client.js';
+	import type { Problem } from '#lib/api/problem.js';
 	import { readPendingLogin, savePendingLogin } from '#lib/auth/pending.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -30,7 +31,7 @@
 				await goto(resolve('/sign-in/code'));
 				return;
 			}
-			error = messageFor(result.response.status, problemOf(result).title);
+			error = messageFor(problemOf(result));
 		} catch {
 			error = offline.detail ?? offline.title;
 		} finally {
@@ -38,8 +39,8 @@
 		}
 	}
 
-	function messageFor(status: number, title: string): string {
-		switch (status) {
+	function messageFor(problem: Problem): string {
+		switch (problem.status) {
 			case 403:
 				return 'PartCycle is in a closed test. This address is not on the list yet.';
 			case 422:
@@ -47,7 +48,7 @@
 			case 429:
 				return 'Too many codes requested. Try again in an hour.';
 			default:
-				return title;
+				return problem.detail ?? problem.title;
 		}
 	}
 </script>

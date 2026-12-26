@@ -5,6 +5,8 @@
 
 pub mod fit;
 pub mod intervals;
+#[cfg(unix)]
+pub mod process;
 pub mod s3;
 
 use std::sync::{Arc, Mutex};
@@ -46,6 +48,7 @@ struct Jobs {
 pub struct Reply {
     pub status: StatusCode,
     pub content_type: Option<String>,
+    pub location: Option<String>,
     pub body: Value,
 }
 
@@ -58,6 +61,9 @@ impl Reply {
 
 /// Where links in emails point in tests.
 pub const WEB_URL: &str = "https://app.example";
+
+/// Where the API runs, as far as the app knows.
+pub const API_URL: &str = "https://api.example";
 
 impl Client {
     pub fn new(db: PgPool) -> Self {
@@ -92,6 +98,7 @@ impl Client {
             imports,
             integrations,
             web_url: Some(WEB_URL.parse().unwrap()),
+            api_url: Some(API_URL.parse().unwrap()),
             reminder_check_every: api::maintenance::reminders::DEFAULT_CHECK_EVERY,
         })
         .unwrap();
@@ -215,6 +222,10 @@ impl Client {
             .headers()
             .get(header::CONTENT_TYPE)
             .map(|v| v.to_str().unwrap().to_owned());
+        let location = res
+            .headers()
+            .get(header::LOCATION)
+            .map(|v| v.to_str().unwrap().to_owned());
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
         let body = if bytes.is_empty() {
             Value::Null
@@ -224,6 +235,7 @@ impl Client {
         Reply {
             status,
             content_type,
+            location,
             body,
         }
     }

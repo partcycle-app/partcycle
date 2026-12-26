@@ -1,7 +1,7 @@
 import { defineParams } from '@sveltejs/kit/params';
 
-/** Part actions that get their own screen (service sheet, swap, unmount, mount). */
-const actions = ['service', 'swap', 'unmount', 'mount'] as const;
+/** Part actions that get their own screen (service sheet, swap, unmount, mount, retire, delete, edit). */
+const actions = ['service', 'swap', 'unmount', 'mount', 'retire', 'delete', 'edit'] as const;
 export type PartAction = (typeof actions)[number];
 
 export const params = defineParams({

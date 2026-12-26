@@ -18,4 +18,5 @@ https://app.example/notifications/00000000-0000-0000-0000-000000000000/snooze?to
 Log the service in PartCycle to reset the reminder. If you checked the part and it is still fine, push it back there instead.
 
 You get this email because reminders for due services are on.
+Unsubscribe: https://app.example/notifications/00000000-0000-0000-0000-000000000000/unsubscribe?token=token
 Notification settings: https://app.example/more

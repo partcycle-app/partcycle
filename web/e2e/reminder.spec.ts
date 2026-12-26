@@ -86,3 +86,26 @@ test('signed in, the email link lands on the garage', async ({ page, user }) => 
 	const snoozed = ok(await user.api.GET('/v1/notifications/{id}', { params: { path: { id } } }));
 	expect(snoozed.snoozed_items).toBeNull();
 });
+
+test('the email link unsubscribes without signing in', async ({ browser, user }) => {
+	const { link } = await dueReminder(user);
+	const emailsOn = async () =>
+		ok(await user.api.GET('/v1/users/me/notification-settings')).kinds.service_due.email;
+
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	await page.goto(link.replace('/snooze?', '/unsubscribe?'));
+	await expect(
+		page.getByRole('heading', { name: 'Stop emails about due services?' })
+	).toBeVisible();
+	// Opening the link alone changes nothing.
+	expect(await emailsOn()).toBe(true);
+	await page.getByRole('button', { name: 'Unsubscribe' }).click();
+	await expect(page.getByRole('heading', { name: 'You’re unsubscribed' })).toBeVisible();
+	expect(await emailsOn()).toBe(false);
+
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
+	expect(await emailsOn()).toBe(true);
+	await context.close();
+});

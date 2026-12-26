@@ -14,7 +14,7 @@
 //! unmapped gear → no bike until the user maps it. A ride the user moved to
 //! another bike by hand keeps it.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, slice, sync::Arc};
 
 use domain::activity::Provider;
 use riverqueue::{
@@ -357,7 +357,9 @@ async fn take_in(
         }
         Clash::None => {
             ride.insert(db, user_id).await.map_err(api)?;
-            conflicts::forget(db, user_id, &ride).await.map_err(api)?;
+            conflicts::forget(db, user_id, slice::from_ref(&ride))
+                .await
+                .map_err(api)?;
             report.created += 1;
         }
     }

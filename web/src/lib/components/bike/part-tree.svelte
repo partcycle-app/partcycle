@@ -28,7 +28,7 @@
 		drivetrain: 'cassette',
 		rear_wheel: 'rear_wheel',
 		front_wheel: 'front_wheel',
-		brakes: 'pads',
+		brakes: 'brake',
 		suspension: 'fork',
 		cockpit: 'cockpit',
 		frame: 'bike'

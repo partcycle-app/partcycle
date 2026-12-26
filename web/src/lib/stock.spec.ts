@@ -29,7 +29,8 @@ function part(
 						id: `m-${id}`,
 						parent_id: parent.id,
 						slot: parent.slot,
-						mounted_at: '2026-01-01T00:00:00Z'
+						mounted_at: '2026-01-01T00:00:00Z',
+						on_bike_since: null
 					},
 		...more
 	};
@@ -49,6 +50,8 @@ const waxDue: Schemas['ServiceRule'] = {
 	id: 'r1',
 	component_id: 'Old chain',
 	kind: 'wax',
+	interval_source: 'own',
+	options: [],
 	interval_distance: 500_000,
 	notify: true,
 	deferral: 'allowed',

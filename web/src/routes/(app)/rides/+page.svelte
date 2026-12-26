@@ -10,12 +10,12 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import RideList from '#lib/components/ride/ride-list.svelte';
-	import SameRide from '#lib/components/ride/same-ride.svelte';
+	import SameRides from '#lib/components/ride/same-rides.svelte';
 	import WideRides from '#lib/components/ride/wide-rides.svelte';
 	import Segmented from '#lib/components/sheet/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { hiddenConflicts, hiddenRides } from '#lib/hidden.svelte.js';
-	import { byPeriod } from '#lib/rides.js';
+	import { byPeriod, withOlder } from '#lib/rides.js';
 	import type { PageProps } from './$types';
 
 	type Activity = components['schemas']['Activity'];
@@ -35,14 +35,18 @@
 	// own first page; without one the page's data is used.
 	let filter = $state('all');
 	let filtered = $state<{ rides: Activity[]; next: string | null } | null>(null);
-	let more = $state<Activity[]>([]);
+	/** After "Load more": every ride loaded until then, the first page too. */
+	let loaded = $state<Activity[]>([]);
 	let nextCursor = $state<string | null | undefined>(undefined);
 	let loading = $state(false);
 	let failure = $state<string | null>(null);
+	/** Counts what was asked for; only the answer to the last one counts. */
+	let asked = 0;
 
 	const base = $derived(filtered ?? { rides: data.rides, next: data.next });
 	const next = $derived(nextCursor === undefined ? base.next : nextCursor);
-	const rides = $derived([...base.rides, ...more].filter((r) => !hiddenRides.ids.includes(r.id)));
+	const known = $derived(base.next === null ? base.rides : withOlder(base.rides, loaded));
+	const rides = $derived(known.filter((r) => !hiddenRides.ids.includes(r.id)));
 	const periods = $derived(byPeriod(rides));
 	const bikeOptions = $derived([
 		{ value: 'all', label: 'All bikes' },
@@ -60,13 +64,19 @@
 		};
 	}
 
+	/** `null` if it failed, or if something else was asked for meanwhile. */
 	async function fetchPage(
 		cursor?: string
 	): Promise<{ items: Activity[]; next: string | null } | null> {
+		asked += 1;
+		const mine = asked;
 		loading = true;
 		failure = null;
 		try {
 			const result = await api.GET('/v1/activities', { params: { query: query(cursor) } });
+			if (mine !== asked) {
+				return null;
+			}
 			if (result.data === undefined) {
 				const problem = problemOf(result);
 				failure = problem.detail ?? problem.title;
@@ -74,24 +84,31 @@
 			}
 			return { items: result.data.items, next: result.data.next_cursor ?? null };
 		} catch {
-			failure = offline.detail ?? offline.title;
+			if (mine === asked) {
+				failure = offline.detail ?? offline.title;
+			}
 			return null;
 		} finally {
-			loading = false;
+			if (mine === asked) {
+				loading = false;
+			}
 		}
 	}
 
 	async function changeFilter(value: string): Promise<void> {
 		filter = value;
-		more = [];
+		loaded = [];
 		nextCursor = undefined;
 		if (value === 'all') {
 			filtered = null;
+			// No answer is awaited any more.
+			asked += 1;
+			loading = false;
+			failure = null;
 			return;
 		}
 		const page = await fetchPage();
-		// Another bike may have been chosen meanwhile.
-		if (page !== null && filter === value) {
+		if (page !== null) {
 			filtered = { rides: page.items, next: page.next };
 		}
 	}
@@ -100,16 +117,18 @@
 		if (next === null) {
 			return;
 		}
+		// The first page may change while this one is on its way.
+		const before = known;
 		const page = await fetchPage(next);
 		if (page !== null) {
-			more = [...more, ...page.items];
+			loaded = [...before, ...page.items];
 			nextCursor = page.next;
 		}
 	}
 
 	/** A ride moved to another bike: brings what is loaded up to date. */
 	async function changed(ride: Activity): Promise<void> {
-		more = more.map((r) => (r.id === ride.id ? ride : r));
+		loaded = loaded.map((r) => (r.id === ride.id ? ride : r));
 		await Promise.all([refreshAll(), filter === 'all' ? null : changeFilter(filter)]);
 	}
 
@@ -156,9 +175,7 @@
 			{/snippet}
 		</PageHeader>
 
-		{#each conflicts as conflict (conflict.id)}
-			<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id)} {units} />
-		{/each}
+		<SameRides {conflicts} {bikeName} {units} />
 
 		{#if data.rides.length > 0 && activeBikes.length > 0}
 			<div class="-mx-4 [scrollbar-width:none] overflow-x-auto px-4">

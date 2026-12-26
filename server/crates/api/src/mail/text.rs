@@ -27,11 +27,20 @@ pub(super) fn render(message: &Message) -> String {
             }
         }
     }
-    if let Some(Footer { reason, settings }) = &message.footer {
-        parts.push(match settings {
-            Some(url) => format!("{reason}\nNotification settings: {url}"),
-            None => reason.clone(),
-        });
+    if let Some(Footer {
+        reason,
+        unsubscribe,
+        settings,
+    }) = &message.footer
+    {
+        let mut lines = vec![reason.clone()];
+        lines.extend(unsubscribe.iter().map(|url| format!("Unsubscribe: {url}")));
+        lines.extend(
+            settings
+                .iter()
+                .map(|url| format!("Notification settings: {url}")),
+        );
+        parts.push(lines.join("\n"));
     }
     let mut text = parts.join("\n\n");
     text.push('\n');

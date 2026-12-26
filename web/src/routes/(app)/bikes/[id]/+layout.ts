@@ -15,9 +15,18 @@ export const load: LayoutLoad = async ({ fetch, params, parent }) => {
 		allPages(() => api.GET('/v1/component-types', { fetch }))
 	]);
 	if (result.data !== undefined) {
+		const bike = result.data;
+		// Nothing comes up on a retired bike, and nothing can be mounted on it.
+		const retired = (bike.retired_at ?? null) !== null;
 		return {
-			bike: result.data,
-			overview: buildOverview(result.data, rules, user.unit_system, new Date(), types)
+			bike,
+			overview: buildOverview(
+				bike,
+				retired ? [] : rules,
+				user.unit_system,
+				new Date(),
+				retired ? [] : types
+			)
 		};
 	}
 	const problem = problemOf(result);

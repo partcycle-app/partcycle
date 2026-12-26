@@ -75,7 +75,8 @@
 		'flex size-touch items-center justify-center rounded-md hover:bg-background/50 data-[state=open]:bg-background/50 desktop:size-8';
 
 	function sheet(row: PartRow, name: PartAction): string {
-		return resolve('/(app)/parts/[id]/[action=action]', { id: row.id, action: name });
+		const path = resolve('/(app)/parts/[id]/[action=action]', { id: row.id, action: name });
+		return row.isBike ? `${path}?bike` : path;
 	}
 </script>
 

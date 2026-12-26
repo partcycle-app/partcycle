@@ -11,6 +11,7 @@ pub mod auth;
 pub mod bikes;
 pub mod catalog;
 pub mod cleanup;
+pub mod client_errors;
 pub mod components;
 pub mod config;
 pub mod crypto;
@@ -28,6 +29,8 @@ pub mod pagination;
 pub mod resurface;
 pub mod routes;
 pub mod strava_imports;
+pub mod telemetry;
+pub mod tls;
 
 /// Product name shown to users.
 pub const PRODUCT_NAME: &str = "PartCycle";
@@ -79,6 +82,8 @@ pub struct AppState {
     pub upload_memory: activities::upload::UploadMemory,
     /// One upload per user, too, for Strava exports.
     pub exports: activities::upload::UploadSlots,
+    /// How many errors the web app has reported lately.
+    pub client_errors: client_errors::ReportLimits,
     /// Linking accounts at providers (Intervals.icu) and reading rides from there.
     pub integrations: std::sync::Arc<integrations::Integrations>,
 }
@@ -98,6 +103,9 @@ pub struct AppParts {
     /// Where the web app runs, for links in emails and for its requests to
     /// the API if that has another address.
     pub web_url: Option<config::WebUrl>,
+    /// The API's own address, for links mail apps call. `None`: the same
+    /// as `web_url`.
+    pub api_url: Option<config::WebUrl>,
     /// How often service rules are checked for reminders.
     pub reminder_check_every: std::time::Duration,
 }
@@ -115,6 +123,7 @@ impl AppState {
             imports,
             integrations,
             web_url,
+            api_url,
             reminder_check_every,
         } = parts;
         let upload_memory = activities::upload::UploadMemory::new(imports.max_upload_memory_bytes);
@@ -127,6 +136,7 @@ impl AppState {
                 integrations: integrations.clone(),
                 mailer: mailer.clone(),
                 web_url: web_url.as_ref().map(|url| url.url.clone()),
+                api_url: api_url.or(web_url.clone()).map(|url| url.url),
                 reminder_check_every,
             })?,
             db,
@@ -142,6 +152,7 @@ impl AppState {
             uploads: activities::upload::UploadSlots::default(),
             upload_memory,
             exports: activities::upload::UploadSlots::default(),
+            client_errors: client_errors::ReportLimits::default(),
             integrations,
         })
     }

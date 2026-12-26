@@ -44,6 +44,6 @@ test('shows the old setting again when saving fails', async ({ page, user }) => 
 				})
 	);
 	await page.getByRole('switch', { name: 'Service due' }).click();
-	await expect(page.getByRole('alert')).toContainText('Too Many Requests');
+	await expect(page.getByRole('alert')).toContainText('Too many tries');
 	await expect(page.getByRole('switch', { name: 'Service due' })).toBeChecked();
 });

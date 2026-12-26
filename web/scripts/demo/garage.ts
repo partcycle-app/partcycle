@@ -60,6 +60,16 @@ const tire = (name: string, brand: string, model: string): Part => ({
 	catalog: 'Generic 700C tubeless tire'
 });
 
+/** Fitted with the bike and never swapped, unlike the pads in them. */
+const brakes = (brand: string, model: string): Part[] =>
+	(['front', 'rear'] as const).map((end) => ({
+		slot: `brake_${end}`,
+		type: 'brake',
+		name: end === 'front' ? 'Front brake' : 'Rear brake',
+		brand,
+		model
+	}));
+
 const pads = (brand: string, model: string): Part[] =>
 	(['front', 'rear'] as const).map((end) => ({
 		slot: `pads_${end}`,
@@ -134,19 +144,17 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Fork',
 				brand: 'Canyon',
 				model: 'Carbon, rigid',
-				subtype: 'rigid',
+				subtype: 'rigid'
+			},
+			{
+				slot: 'front_wheel',
+				type: 'front_wheel',
+				name: 'Front wheel',
+				brand: 'DT Swiss',
+				model: 'GR 1600 SPLINE 25',
 				parts: [
-					{
-						slot: 'front_wheel',
-						type: 'front_wheel',
-						name: 'Front wheel',
-						brand: 'DT Swiss',
-						model: 'GR 1600 SPLINE 25',
-						parts: [
-							tire('Front tire', 'Schwalbe', 'G-One R 45-622'),
-							rotor(160, 'Center Lock', 'RT-MT800')
-						]
-					}
+					tire('Front tire', 'Schwalbe', 'G-One R 45-622'),
+					rotor(160, 'Center Lock', 'RT-MT800')
 				]
 			},
 			{
@@ -157,6 +165,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				model: 'SM-BB72-41B',
 				catalog: 'Generic BB86 bottom bracket'
 			},
+			...brakes('Shimano', 'GRX BR-RX820'),
 			...pads('Shimano', 'L05A-RF'),
 			headset
 		]
@@ -196,22 +205,21 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Fork',
 				brand: 'Specialized',
 				model: 'FACT carbon, rigid',
-				subtype: 'rigid',
+				subtype: 'rigid'
+			},
+			{
+				slot: 'front_wheel',
+				type: 'front_wheel',
+				name: 'Front wheel',
+				brand: 'DT Swiss',
+				model: 'E 1800 SPLINE 30',
 				parts: [
-					{
-						slot: 'front_wheel',
-						type: 'front_wheel',
-						name: 'Front wheel',
-						brand: 'DT Swiss',
-						model: 'E 1800 SPLINE 30',
-						parts: [
-							tire('Front tire', 'Continental', 'Grand Prix 5000 S TR 28-622'),
-							rotor(160, 'Center Lock', 'RT-CL800')
-						]
-					}
+					tire('Front tire', 'Continental', 'Grand Prix 5000 S TR 28-622'),
+					rotor(160, 'Center Lock', 'RT-CL800')
 				]
 			},
 			threadedBottomBracket('Shimano', 'SM-BBR60'),
+			...brakes('Shimano', 'Ultegra BR-R8170'),
 			...pads('Shimano', 'L05A-RF'),
 			headset
 		]
@@ -244,22 +252,21 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Fork',
 				brand: 'RockShox',
 				model: 'Recon Gold RL 130 mm',
-				subtype: 'air',
+				subtype: 'air'
+			},
+			{
+				slot: 'front_wheel',
+				type: 'front_wheel',
+				name: 'Front wheel',
+				brand: 'DT Swiss',
+				model: 'M 1900 SPLINE 30',
 				parts: [
-					{
-						slot: 'front_wheel',
-						type: 'front_wheel',
-						name: 'Front wheel',
-						brand: 'DT Swiss',
-						model: 'M 1900 SPLINE 30',
-						parts: [
-							tire('Front tire', 'Schwalbe', 'Nobby Nic 29×2.40'),
-							rotor(180, 'Center Lock', 'SM-RT64')
-						]
-					}
+					tire('Front tire', 'Schwalbe', 'Nobby Nic 29×2.40'),
+					rotor(180, 'Center Lock', 'SM-RT64')
 				]
 			},
 			threadedBottomBracket('Shimano', 'BB-MT501'),
+			...brakes('Shimano', 'Deore BR-M6100'),
 			...pads('Shimano', 'G03S'),
 			headset
 		]
@@ -299,19 +306,17 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Fork',
 				brand: 'RockShox',
 				model: 'Lyrik Ultimate 150 mm',
-				subtype: 'air',
+				subtype: 'air'
+			},
+			{
+				slot: 'front_wheel',
+				type: 'front_wheel',
+				name: 'Front wheel',
+				brand: 'DT Swiss',
+				model: 'EX 1700 SPLINE 30',
 				parts: [
-					{
-						slot: 'front_wheel',
-						type: 'front_wheel',
-						name: 'Front wheel',
-						brand: 'DT Swiss',
-						model: 'EX 1700 SPLINE 30',
-						parts: [
-							tire('Front tire', 'Maxxis', 'Minion DHF 29×2.50 WT'),
-							rotor(180, '6-bolt', 'CenterLine')
-						]
-					}
+					tire('Front tire', 'Maxxis', 'Minion DHF 29×2.50 WT'),
+					rotor(180, '6-bolt', 'CenterLine')
 				]
 			},
 			{
@@ -323,6 +328,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				subtype: 'air'
 			},
 			threadedBottomBracket('SRAM', 'DUB BSA 73 mm'),
+			...brakes('SRAM', 'Code R'),
 			...pads('SRAM', 'Code, organic'),
 			headset
 		]

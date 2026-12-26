@@ -27,6 +27,9 @@ pub struct Config {
     /// the API. Unset: emails carry no links, and the web app must share the
     /// API's address.
     pub web_url: Option<WebUrl>,
+    /// The API's own address as others reach it (`API_URL`), for the
+    /// unsubscribe link mail apps call. Unset: the same as `web_url`.
+    pub api_url: Option<WebUrl>,
     /// Who can log in (`ALLOWED_EMAILS`, separated by commas). Unset:
     /// everybody.
     pub allowed_emails: Option<AllowedEmails>,
@@ -37,8 +40,8 @@ pub struct Config {
     /// Header in which the proxy in front passes the client's IP address
     /// (`CLIENT_IP_HEADER`), for rate limits. Unset: no proxy.
     pub client_ip_header: Option<axum::http::HeaderName>,
-    /// How long running jobs get to finish when the app stops, before they
-    /// are cancelled and handed out again. Keep it below the platform's
+    /// How long running jobs and requests get to finish when the app stops,
+    /// before they are cancelled. Jobs are handed out again. Keep it below the platform's
     /// kill timeout.
     pub job_stop_timeout: std::time::Duration,
     /// How often service rules are checked for reminders
@@ -48,7 +51,7 @@ pub struct Config {
     pub integrations: Integrations,
 }
 
-/// The web app's address.
+/// The address of the web app or the API.
 #[derive(Debug, Clone)]
 pub struct WebUrl {
     /// Without a slash at the end.
@@ -168,12 +171,16 @@ impl Config {
         }
         let mail_from = std::env::var("MAIL_FROM")
             .unwrap_or_else(|_| "PartCycle <noreply@localhost>".to_owned());
-        let web_url = env("WEB_URL")
-            .map(|url| {
-                url.parse()
-                    .with_context(|| format!("WEB_URL must be an http(s) URL, got {url:?}"))
-            })
-            .transpose()?;
+        let address = |name: &str| {
+            env(name)
+                .map(|url| {
+                    url.parse()
+                        .with_context(|| format!("{name} must be an http(s) URL, got {url:?}"))
+                })
+                .transpose()
+        };
+        let web_url = address("WEB_URL")?;
+        let api_url = address("API_URL")?;
         let allowed_emails = env("ALLOWED_EMAILS")
             .map(|list| list.parse())
             .transpose()
@@ -225,6 +232,7 @@ impl Config {
             smtp_url,
             mail_from,
             web_url,
+            api_url,
             allowed_emails,
             idle_exit,
             cookie_secure,

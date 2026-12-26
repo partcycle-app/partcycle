@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import { byPeriod, formatElevation, rideFigures, rideWhen, sourceLabel, timeRange } from './rides';
+import {
+	byPeriod,
+	formatElevation,
+	rideFigures,
+	rideWhen,
+	sourceLabel,
+	timeRange,
+	withOlder
+} from './rides';
 
 type Activity = components['schemas']['Activity'];
 
@@ -20,6 +28,37 @@ function ride(id: string, startedAt: string): Activity {
 		created_at: startedAt
 	};
 }
+
+describe('withOlder', () => {
+	// "e" is the newest; pages of two rides.
+	const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map((id, i) => ride(id, at(2026, 12, i + 1)));
+	const ids = (first: (Activity | undefined)[], loaded: (Activity | undefined)[]): string =>
+		withOlder(first as Activity[], loaded as Activity[])
+			.map((r) => r.id)
+			.join('');
+
+	it('adds the older rides that were loaded before', () => {
+		expect(ids([e, d], [])).toBe('ed');
+		expect(ids([e, d], [e, d, c, b])).toBe('edcb');
+	});
+
+	it('lists a ride once after a newer one was deleted', () => {
+		expect(ids([e, c], [e, d, c, b])).toBe('ecb');
+	});
+
+	it('leaves no gap after a new ride came in', () => {
+		expect(ids([e, d], [d, c, b, a])).toBe('edcba');
+	});
+
+	it('orders rides with the same start by id', () => {
+		const twin = ride('c2', c?.started_at ?? '');
+		expect(ids([e, twin], [e, twin, c, b])).toBe('ec2cb');
+	});
+
+	it('is empty when nothing is left', () => {
+		expect(ids([], [e, d])).toBe('');
+	});
+});
 
 describe('byPeriod', () => {
 	const labels = (rides: Activity[], now: Date): [string, string[]][] =>

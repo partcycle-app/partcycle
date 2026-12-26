@@ -961,7 +961,7 @@
           "bikes"
         ],
         "summary": "Delete a bike.",
-        "description": "Components mounted on it are unmounted and lose the mount history on this\nbike; its activities become unassigned. To keep the history, retire the\nbike instead (`PATCH` with `retired_at`).",
+        "description": "Components mounted on it are unmounted and lose the mount history on this\nbike; its activities become unassigned. To keep the history, retire the\nbike instead (`POST /bikes/{id}/retire`).",
         "operationId": "delete_bike",
         "parameters": [
           {
@@ -1082,6 +1082,268 @@
           },
           "422": {
             "description": "Validation failed; `invalid_interval` if `retired_at` is before an open mount began",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bikes/{id}/retire": {
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Retire a bike.",
+        "description": "It keeps its rides, distance and history, but is left out of lists,\nreminders and new rides: it stops being the default bike. Its parts go\nto stock or are retired with it.",
+        "operationId": "retire_bike",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireBike"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_interval`: `at` is not after a part was mounted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bikes/{id}/restore": {
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Bring a retired bike back.",
+        "description": "The parts that came off when it was retired go back on as if they had\nnever been off. Parts that were used elsewhere, retired on their own or\nreplaced since stay as they are. The bike becomes the default bike if\nthere is none.",
+        "operationId": "restore_bike",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Back in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bikes/{id}/build": {
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Add the usual parts to a bike without any.",
+        "description": "For bikes that came with an import. The bike gets the build's parts in\ntheir slots, the service rules from the templates that fit them and that\nit doesn't have yet (or those listed in `rules`), and the build's\n`bike_type`. The rules count from now on, whatever `since` says.\nEverything is added or nothing.",
+        "operationId": "add_build",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Bike id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddBuild"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`has_parts`: a part is mounted on the bike; `component_retired`; `rule_exists` (a listed rule that the bike has already)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1580,7 +1842,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1788,7 +2050,7 @@
             }
           },
           "422": {
-            "description": "`invalid_slot`, `slot_type_mismatch` or `invalid_interval`",
+            "description": "`invalid_slot`, `slot_type_mismatch`, `invalid_interval` or `not_on_bike` (`on_bike_since` on a parent in stock)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1977,7 +2239,7 @@
             }
           },
           "422": {
-            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
+            "description": "Mount rejected: `unknown_parent`, `invalid_slot` (no such slot on the parent, or not on this bike type, or none given), `slot_type_mismatch`, `invalid_interval` or `bike_not_mountable` (422)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2817,6 +3079,47 @@
           },
           "422": {
             "description": "`invalid_query` or `invalid_cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/activity-conflicts/count": {
+      "get": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Count the conflicts to resolve.",
+        "operationId": "count_conflicts",
+        "responses": {
+          "200": {
+            "description": "How many there are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityConflictCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3895,7 +4198,7 @@
           "service-rules"
         ],
         "summary": "Create a service rule.",
-        "description": "At least one interval is needed; the rule is due at whichever is reached\nfirst. One rule per component and kind. With `template`, intervals sent\nin the request replace all of the template's.",
+        "description": "At least one interval is needed; the rule is due at whichever is reached\nfirst. One rule per component and kind. With `template`, intervals sent\nin the request replace all of the template's and are the user's own\n(`interval_source` `own`).",
         "operationId": "create_rule",
         "requestBody": {
           "content": {
@@ -3939,7 +4242,7 @@
             }
           },
           "422": {
-            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)",
+            "description": "Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `source_without_interval` (the source has none for this kind and part), `intervals_not_own` (intervals sent with another source than `own`), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4147,7 +4450,7 @@
             }
           },
           "422": {
-            "description": "`kind_not_allowed`, `no_interval`, `invalid_interval` or `unit_interval_missing`",
+            "description": "`kind_not_allowed`, `no_interval`, `invalid_interval`, `unit_interval_missing`, `source_without_interval` or `intervals_not_own`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5793,6 +6096,246 @@
           }
         ]
       }
+    },
+    "/v1/notifications/{id}/unsubscribe": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Open the unsubscribe page.",
+        "description": "For mail apps that open the unsubscribe address in a browser instead of\ncalling it. Changes nothing, as scanners follow links in emails: the web\napp's page asks first.",
+        "operationId": "open_unsubscribe_page",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Notification id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from a link in the delivered message.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the page in the web app"
+          },
+          "404": {
+            "description": "`not_found`: the server knows no web app (`WEB_URL`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      },
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Unsubscribe from a kind of notification.",
+        "description": "Turns off the notification's kind (e.g. `service_due`) on the channel\nit came on, like the switch in the notification settings. Needs no\nsession, only the `token` from the delivered message, and works again\nand again. Mail apps call it for their own unsubscribe button (RFC 8058);\nwhat they send in the body does not matter.",
+        "operationId": "unsubscribe",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Notification id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from a link in the delivered message.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Turned off"
+          },
+          "401": {
+            "description": "No valid `token`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      },
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Undo unsubscribing: turns the kind on again.",
+        "operationId": "undo_unsubscribe",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Notification id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from a link in the delivered message.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Turned on"
+          },
+          "401": {
+            "description": "No valid `token`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/v1/client-errors": {
+      "post": {
+        "tags": [
+          "client-errors"
+        ],
+        "summary": "Report an error that happened in the web app.",
+        "description": "It is written to the server's log and not stored.",
+        "operationId": "report_client_error",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientError"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Noted"
+          },
+          "413": {
+            "description": "`payload_too_large`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many reports from this client or altogether; see `Retry-After`",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds until the next report is taken"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
     }
   },
   "components": {
@@ -5938,6 +6481,19 @@
           }
         }
       },
+      "ActivityConflictCount": {
+        "type": "object",
+        "description": "The number of conflicts to resolve.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ActivityConflicts": {
         "type": "object",
         "description": "New entries in the user's `/v1/activity-conflicts`, all from one import.",
@@ -5985,6 +6541,25 @@
           "e_mtb_ride",
           "virtual_ride"
         ]
+      },
+      "AddBuild": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Selection"
+          },
+          {
+            "type": "object",
+            "required": [
+              "since"
+            ],
+            "properties": {
+              "since": {
+                "$ref": "#/components/schemas/PartsSince"
+              }
+            }
+          }
+        ],
+        "description": "Add the parts of a build to a bike without any\n(`POST /v1/bikes/{id}/build`)."
       },
       "ApplyStravaImport": {
         "type": "object",
@@ -6216,7 +6791,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Slot keys from the bike down to this part, e.g.\n`fork/front_wheel/tire`. The last key is its slot, the rest the path\nof the part it is mounted on.",
+            "description": "Slot keys from the bike down to this part, e.g.\n`front_wheel/tire`. The last key is its slot, the rest the path\nof the part it is mounted on.",
             "example": "rear_wheel/tire"
           },
           "type": {
@@ -6266,6 +6841,17 @@
             "type": "string",
             "description": "A template from `/v1/service-rule-templates` that fits the part.",
             "example": "chain_wax"
+          },
+          "last_service_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When this was last done. Recorded as a service, so the rule counts\nfrom then. Absent: it counts everything the part has been through."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -6379,7 +6965,7 @@
             "items": {
               "$ref": "#/components/schemas/ServiceInterval"
             },
-            "description": "Default service intervals from the maker. They replace the template's\nwhen a rule is created from it for a component of this model, or for\none last serviced with this product."
+            "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
           }
         }
       },
@@ -6436,6 +7022,46 @@
         "properties": {
           "email": {
             "$ref": "#/components/schemas/ChannelSetting"
+          }
+        }
+      },
+      "ClientError": {
+        "type": "object",
+        "description": "An error in a client. Must not hold personal data: no texts from the\nscreen, and addresses without their query.",
+        "required": [
+          "name",
+          "message",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Class of the error.",
+            "example": "TypeError"
+          },
+          "message": {
+            "type": "string",
+            "example": "Cannot read properties of undefined (reading 'id')"
+          },
+          "stack": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it happened in the code, one call per line."
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page as a route, without ids.",
+            "example": "/(app)/bikes/[id]"
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the client.",
+            "example": "v0.2.0 (abc1234)"
           }
         }
       },
@@ -6617,6 +7243,7 @@
           "tire",
           "rotor",
           "pads",
+          "brake",
           "front_wheel",
           "rear_wheel",
           "freehub",
@@ -7087,7 +7714,6 @@
         "required": [
           "component_id",
           "parent_id",
-          "slot",
           "mounted_at"
         ],
         "properties": {
@@ -7100,8 +7726,11 @@
             "format": "uuid"
           },
           "slot": {
-            "type": "string",
-            "description": "A slot of the parent's type that takes this component's type\n(see `/v1/component-types`).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A slot of the parent's type that takes this component's type\n(see `/v1/component-types`). Omit if the place is not known, which is\nallowed for an ended mount directly on a bike.",
             "example": "chain"
           },
           "mounted_at": {
@@ -7177,6 +7806,17 @@
             "format": "int32",
             "minimum": 1
           },
+          "interval_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IntervalSource",
+                "description": "Take the intervals of `manufacturer` or `partcycle` instead of\nsending any. Default with a template: the one it suggests."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "notify": {
             "type": [
               "boolean",
@@ -7188,7 +7828,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Timestamp",
-                "description": "Count from here until the first service of this kind. Default: now."
+                "description": "Count from here until the first service of this kind. Default:\neverything the part has been through, with what it had ridden before."
               },
               {
                 "type": "null"
@@ -7313,6 +7953,17 @@
           },
           "mounted_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "on_bike_since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Since when the part was on the same bike before `mounted_at` already,\ne.g. a cassette that is older than its wheel. What it hung on then is\nunknown: that time is a mount of its own, directly on the bike and\nwithout a slot. `null` if there is none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -7511,17 +8162,21 @@
           },
           "counted_from": {
             "$ref": "#/components/schemas/Timestamp",
-            "description": "Since when the rule counts (its latest service, else `starts_at`)."
+            "description": "Since when the rule counts, like the rule's `status.counted_from`."
+          },
+          "never_serviced": {
+            "type": "boolean",
+            "description": "No service of the kind yet: `distance` and `moving_time` are all the\ncomponent has ridden, also before `counted_from`."
           },
           "distance": {
             "type": "integer",
             "format": "int64",
-            "description": "Metres ridden since `counted_from`."
+            "description": "Metres ridden since then."
           },
           "moving_time": {
             "type": "integer",
             "format": "int64",
-            "description": "Seconds ridden since `counted_from`."
+            "description": "Seconds ridden since then."
           },
           "days": {
             "type": "integer",
@@ -7685,53 +8340,28 @@
         }
       },
       "FromBuild": {
-        "type": "object",
-        "description": "Create the bike from a build (`POST /v1/bikes`).",
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "A build from `/v1/catalog/builds`."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Selection"
           },
-          "omit": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Paths of parts to leave out; parts mounted on them go too."
-          },
-          "include": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Paths of optional parts to add (they are left out otherwise)."
-          },
-          "rules": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/BuildRule"
-            },
-            "description": "Service rules to start, from templates. Absent: every template that\nfits an added part or the bike."
-          },
-          "mounted_at": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp",
-                "description": "When the parts were mounted. Default: now."
-              },
-              {
-                "type": "null"
+          {
+            "type": "object",
+            "properties": {
+              "mounted_at": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Timestamp",
+                    "description": "When the parts were mounted. Default: now."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
-            ]
+            }
           }
-        }
+        ],
+        "description": "Create the bike from a build (`POST /v1/bikes`)."
       },
       "ImportFiles": {
         "type": "object",
@@ -8134,6 +8764,89 @@
           "days"
         ]
       },
+      "IntervalOption": {
+        "type": "object",
+        "description": "An interval a rule can use.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/IntervalSource"
+          },
+          "maker": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose guidance it is, only with source `manufacturer`.",
+            "example": "Silca"
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres."
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds."
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The maker's guidance, or what our recommendation is based on; `null`\nfor the user's own."
+          },
+          "credit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose tests or advice our recommendation is based on, only with source\n`partcycle`. Clients name it next to the interval (\"Based on ZFC\").",
+            "example": "ZFC"
+          },
+          "product_subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The form of the product the interval is for, a subtype of the catalog:\na drip wax lasts far shorter than a hot wax. `null` if it does not\ndepend on it, or no product was named at the latest service.",
+            "example": "drip_wax"
+          },
+          "based_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The catalog entry the interval belongs to: the product of the\ncomponent's latest service of this kind (e.g. the drip wax used) or\nelse its own model. `null` for general guidance."
+          }
+        }
+      },
+      "IntervalSource": {
+        "type": "string",
+        "description": "Where a rule's interval comes from.",
+        "enum": [
+          "manufacturer",
+          "partcycle",
+          "own"
+        ]
+      },
       "KindChannels": {
         "type": "object",
         "description": "Whether a kind goes out on each channel.",
@@ -8312,7 +9025,6 @@
             "required": [
               "component",
               "parent",
-              "slot",
               "kind"
             ],
             "properties": {
@@ -8324,7 +9036,11 @@
                 "description": "The bike or part it was mounted on."
               },
               "slot": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`null` if its place on the bike is unknown.",
                 "example": "chain"
               },
               "kind": {
@@ -8341,7 +9057,6 @@
             "required": [
               "component",
               "parent",
-              "slot",
               "kind"
             ],
             "properties": {
@@ -8353,7 +9068,11 @@
                 "description": "The bike or part it came off."
               },
               "slot": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`null` if its place on the bike is unknown.",
                 "example": "chain"
               },
               "kind": {
@@ -8576,7 +9295,6 @@
           "id",
           "component_id",
           "parent_id",
-          "slot",
           "mounted_at"
         ],
         "properties": {
@@ -8595,7 +9313,11 @@
             "description": "The bike or component it hangs on."
           },
           "slot": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` for an ended mount directly on a bike whose place is unknown.",
             "example": "bearing_left"
           },
           "mounted_at": {
@@ -8606,6 +9328,17 @@
               {
                 "$ref": "#/components/schemas/Timestamp",
                 "description": "`null` while the component is still mounted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_bike_since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Since when the part was on the same bike before `mounted_at` already,\ne.g. a cassette that is older than its wheel. What it hung on then is\nunknown: that time is a mount of its own, directly on the bike and\nwithout a slot. `null` if there is none."
               },
               {
                 "type": "null"
@@ -9332,7 +10065,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ServiceInterval"
                   },
-                  "description": "Default service intervals from the maker. They replace the template's\nwhen a rule is created from it for a component of this model, or for\none last serviced with this product."
+                  "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
                 }
               }
             }
@@ -9923,7 +10656,6 @@
                 "id",
                 "component_id",
                 "parent_id",
-                "slot",
                 "mounted_at"
               ],
               "properties": {
@@ -9942,7 +10674,11 @@
                   "description": "The bike or component it hangs on."
                 },
                 "slot": {
-                  "type": "string",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`null` for an ended mount directly on a bike whose place is unknown.",
                   "example": "bearing_left"
                 },
                 "mounted_at": {
@@ -9953,6 +10689,17 @@
                     {
                       "$ref": "#/components/schemas/Timestamp",
                       "description": "`null` while the component is still mounted."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "on_bike_since": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Timestamp",
+                      "description": "Since when the part was on the same bike before `mounted_at` already,\ne.g. a cassette that is older than its wheel. What it hung on then is\nunknown: that time is a mount of its own, directly on the bike and\nwithout a slot. `null` if there is none."
                     },
                     {
                       "type": "null"
@@ -9981,12 +10728,13 @@
             "type": "array",
             "items": {
               "type": "object",
-              "description": "A suggested rule for a component type, from maker guidance.",
+              "description": "A suggested rule for a component type. Its intervals are those a new rule\nstarts with, one of `options`.",
               "required": [
                 "key",
                 "component_type",
                 "kind",
-                "source_url"
+                "interval_source",
+                "options"
               ],
               "properties": {
                 "key": {
@@ -9999,6 +10747,10 @@
                 },
                 "kind": {
                   "$ref": "#/components/schemas/ServiceKind"
+                },
+                "interval_source": {
+                  "$ref": "#/components/schemas/IntervalSource",
+                  "description": "Where the intervals below come from."
                 },
                 "interval_distance": {
                   "type": [
@@ -10024,8 +10776,11 @@
                   "format": "int32"
                 },
                 "source_url": {
-                  "type": "string",
-                  "description": "Where the interval comes from, e.g. the maker's service guide."
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The maker's guidance, or what our recommendation is based on."
                 },
                 "based_on": {
                   "type": [
@@ -10033,7 +10788,14 @@
                     "null"
                   ],
                   "format": "uuid",
-                  "description": "The catalog entry whose maker intervals replace the template's for\nthis component: the product of its latest service of this kind\n(e.g. the drip wax used) or else the component's own model. Only\nwith `component_id`."
+                  "description": "The catalog entry the intervals belong to, only with `component_id`\n(see `based_on` of the options)."
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IntervalOption"
+                  },
+                  "description": "All intervals on offer, manufacturer first."
                 }
               }
             }
@@ -10133,8 +10895,9 @@
                 "id",
                 "component_id",
                 "kind",
+                "interval_source",
+                "options",
                 "notify",
-                "starts_at",
                 "created_at",
                 "deferral",
                 "push_back_unit",
@@ -10153,6 +10916,10 @@
                 "kind": {
                   "$ref": "#/components/schemas/ServiceKind",
                   "description": "The service kind that resets it."
+                },
+                "interval_source": {
+                  "$ref": "#/components/schemas/IntervalSource",
+                  "description": "Where the active intervals below come from."
                 },
                 "interval_distance": {
                   "type": [
@@ -10178,13 +10945,27 @@
                   ],
                   "format": "int32"
                 },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IntervalOption"
+                  },
+                  "description": "The intervals the rule can use: the manufacturer's, PartCycle's and\nthe user's own, where there are any. Those of the first two are as of\nnow. The rule keeps the values it was given: where they differ from\nits source's option, there is newer guidance to offer."
+                },
                 "notify": {
                   "type": "boolean",
                   "description": "Send a reminder when it is due."
                 },
                 "starts_at": {
-                  "$ref": "#/components/schemas/Timestamp",
-                  "description": "Counting starts here until the first service of this kind."
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Timestamp",
+                      "description": "Counting starts here until the first service of this kind. `null`:\neverything the part has been through counts, with what it had ridden\nbefore."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "created_at": {
                   "$ref": "#/components/schemas/Timestamp"
@@ -10294,14 +11075,14 @@
               "null"
             ],
             "format": "uuid",
-            "description": "What it was mounted on; `null` for the bike."
+            "description": "What it was mounted on, `null` for the bike."
           },
           "slot": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The slot it was in; `null` for the bike."
+            "description": "The slot it was in; `null` for the bike, and for a part directly on it\nwhose place then is unknown."
           },
           "counted": {
             "oneOf": [
@@ -10327,6 +11108,49 @@
           }
         }
       },
+      "PartStart": {
+        "type": "object",
+        "description": "Since when one part of the build is on the bike. Parts mounted on it\nstart with it unless they have a start of their own.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the part.",
+            "example": "rear_wheel/cassette"
+          },
+          "mounted_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it was mounted. Absent: like the part it hangs on, else like\nthe other parts. Rides before that don't count for it, nor what the\nbike had ridden before its first ride here. Those after it do, also\nwhere the part it hangs on is newer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "initial_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres it had ridden before, on top of the rides that count. Absent:\nnone with `mounted_at`, else like the other parts.",
+            "minimum": 0
+          },
+          "initial_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds, the same way; none with only `initial_distance`.",
+            "minimum": 0
+          }
+        }
+      },
       "PartWorn": {
         "type": "object",
         "description": "One or more parts of a user that reached their wear limit.",
@@ -10341,6 +11165,22 @@
             }
           }
         }
+      },
+      "PartsGoTo": {
+        "type": "string",
+        "description": "What happens to the parts of a bike that is retired.",
+        "enum": [
+          "stock",
+          "retired"
+        ]
+      },
+      "PartsSince": {
+        "type": "string",
+        "description": "What the added parts have been through.",
+        "enum": [
+          "first_ride",
+          "now"
+        ]
       },
       "Point": {
         "type": "object",
@@ -10527,6 +11367,22 @@
           }
         }
       },
+      "RetireBike": {
+        "type": "object",
+        "required": [
+          "at",
+          "parts"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was sold, broken or given away."
+          },
+          "parts": {
+            "$ref": "#/components/schemas/PartsGoTo"
+          }
+        }
+      },
       "RuleEffect": {
         "type": "object",
         "description": "A service rule before and after an activity.",
@@ -10605,7 +11461,7 @@
         "properties": {
           "counted_from": {
             "$ref": "#/components/schemas/Timestamp",
-            "description": "The latest service of the rule's kind, or `starts_at` without one."
+            "description": "The latest service of the rule's kind. Without one `starts_at`, or if\nthat is `null` the first mount (of a bike: its first ride or part)."
           },
           "last_service_id": {
             "type": [
@@ -10613,17 +11469,17 @@
               "null"
             ],
             "format": "uuid",
-            "description": "That service, `null` if counting from `starts_at`."
+            "description": "That service, `null` before the first one."
           },
           "distance": {
             "type": "integer",
             "format": "int64",
-            "description": "Metres ridden since `counted_from`."
+            "description": "Metres ridden since `counted_from`. Without a service and `starts_at`\nalso what the component had ridden before."
           },
           "moving_time": {
             "type": "integer",
             "format": "int64",
-            "description": "Seconds ridden since `counted_from`."
+            "description": "Seconds ridden, the same way."
           },
           "deferred": {
             "$ref": "#/components/schemas/Deferred",
@@ -10673,12 +11529,13 @@
       },
       "RuleTemplate": {
         "type": "object",
-        "description": "A suggested rule for a component type, from maker guidance.",
+        "description": "A suggested rule for a component type. Its intervals are those a new rule\nstarts with, one of `options`.",
         "required": [
           "key",
           "component_type",
           "kind",
-          "source_url"
+          "interval_source",
+          "options"
         ],
         "properties": {
           "key": {
@@ -10691,6 +11548,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/ServiceKind"
+          },
+          "interval_source": {
+            "$ref": "#/components/schemas/IntervalSource",
+            "description": "Where the intervals below come from."
           },
           "interval_distance": {
             "type": [
@@ -10716,8 +11577,11 @@
             "format": "int32"
           },
           "source_url": {
-            "type": "string",
-            "description": "Where the interval comes from, e.g. the maker's service guide."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The maker's guidance, or what our recommendation is based on."
           },
           "based_on": {
             "type": [
@@ -10725,7 +11589,59 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The catalog entry whose maker intervals replace the template's for\nthis component: the product of its latest service of this kind\n(e.g. the drip wax used) or else the component's own model. Only\nwith `component_id`."
+            "description": "The catalog entry the intervals belong to, only with `component_id`\n(see `based_on` of the options)."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntervalOption"
+            },
+            "description": "All intervals on offer, manufacturer first."
+          }
+        }
+      },
+      "Selection": {
+        "type": "object",
+        "description": "What to take from a build.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A build from `/v1/catalog/builds`."
+          },
+          "omit": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of parts to leave out; parts mounted on them go too."
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths of optional parts to add (they are left out otherwise)."
+          },
+          "rules": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BuildRule"
+            },
+            "description": "Service rules to start, from templates. Absent: every template that\nfits an added part or the bike."
+          },
+          "starts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartStart"
+            },
+            "description": "Parts that are older or newer than the others."
           }
         }
       },
@@ -10896,8 +11812,9 @@
           "id",
           "component_id",
           "kind",
+          "interval_source",
+          "options",
           "notify",
-          "starts_at",
           "created_at",
           "deferral",
           "push_back_unit",
@@ -10916,6 +11833,10 @@
           "kind": {
             "$ref": "#/components/schemas/ServiceKind",
             "description": "The service kind that resets it."
+          },
+          "interval_source": {
+            "$ref": "#/components/schemas/IntervalSource",
+            "description": "Where the active intervals below come from."
           },
           "interval_distance": {
             "type": [
@@ -10941,13 +11862,27 @@
             ],
             "format": "int32"
           },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntervalOption"
+            },
+            "description": "The intervals the rule can use: the manufacturer's, PartCycle's and\nthe user's own, where there are any. Those of the first two are as of\nnow. The rule keeps the values it was given: where they differ from\nits source's option, there is newer guidance to offer."
+          },
           "notify": {
             "type": "boolean",
             "description": "Send a reminder when it is due."
           },
           "starts_at": {
-            "$ref": "#/components/schemas/Timestamp",
-            "description": "Counting starts here until the first service of this kind."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Counting starts here until the first service of this kind. `null`:\neverything the part has been through counts, with what it had ridden\nbefore."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "$ref": "#/components/schemas/Timestamp"
@@ -11764,6 +12699,25 @@
                 "type": "null"
               }
             ]
+          },
+          "on_bike_since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Since when the part was on the bike before `mounted_at` already, e.g. a\ncassette that is older than its wheel; `null` if it was not. Recorded\nas a mount of its own, directly on the bike and without a slot, which\nends where this one begins. Absent: that time ends at a corrected\n`mounted_at`, and is gone if it began later."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "move_replaced": {
+            "type": "boolean",
+            "description": "For a corrected `mounted_at`: the part this one replaced (same place,\noff at the moment this one went on) also comes off at the new time."
+          },
+          "move_parts": {
+            "type": "boolean",
+            "description": "For a corrected `mounted_at`: the parts on this one that went on at the\nsame moment (they came with it, e.g. the tyre with the wheel) move to\nthe new time too. Those that were elsewhere then stay as they are, and\nthose with an `on_bike_since` keep it."
           }
         }
       },
@@ -11807,13 +12761,24 @@
               }
             ]
           },
+          "interval_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IntervalSource",
+                "description": "Switch to the intervals this source offers now (see `options`). The\nuser's own are kept to switch back to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "interval_distance": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "`null` removes the interval; at least one must remain."
+            "description": "Changing an interval makes the rule's intervals the user's own.\n`null` removes the interval; at least one must remain."
           },
           "interval_moving_time": {
             "type": [
@@ -11838,7 +12803,8 @@
           "starts_at": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Timestamp"
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "`null`: count everything the part has been through."
               },
               {
                 "type": "null"
@@ -11864,7 +12830,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Timestamp",
-                "description": "Measurements taken at the service keep their own time."
+                "description": "Measurements taken at the service move along, unless they have been\ngiven a time of their own."
               },
               {
                 "type": "null"
@@ -12167,6 +13133,10 @@
     {
       "name": "integrations",
       "description": "Linking accounts at other services (Intervals.icu) that rides come from automatically"
+    },
+    {
+      "name": "client-errors",
+      "description": "Errors that happened in the web app, for the server's log"
     }
   ]
 }
