@@ -11,6 +11,7 @@
 		status,
 		value,
 		left = null,
+		bar = true,
 		class: className
 	}: {
 		status: Status;
@@ -18,6 +19,8 @@
 		value: string;
 		/** Share left, 0 to 1; `null` for no bar. */
 		left?: number | null;
+		/** Off where the row has a bar of its own. */
+		bar?: boolean;
 		class?: string;
 	} = $props();
 </script>
@@ -31,7 +34,7 @@
 	{:else}
 		<StatusChip {status} label={value} class="text-body desktop:text-small" />
 	{/if}
-	{#if left !== null}
+	{#if bar && left !== null}
 		<svg aria-hidden="true" width="84" height="6">
 			<rect width="84" height="6" rx="3" class="fill-track" />
 			<!-- Never empty: a dot stays when nothing is left. -->

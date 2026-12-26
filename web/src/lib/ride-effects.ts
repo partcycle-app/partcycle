@@ -9,6 +9,16 @@ type ComponentType = components['schemas']['ComponentType'];
 type PartEffect = components['schemas']['PartEffect'];
 type RuleEffect = components['schemas']['RuleEffect'];
 
+/** How much of a rule's interval was used up after a ride; 1 is the limit, more is over it. */
+export interface RideShare {
+	/** Everything up to and including the ride. */
+	used: number;
+	/** What the ride added to it. */
+	ride: number;
+	/** "8%", "<1%"; `null` if the ride added nothing, as where days run out first. */
+	label: string | null;
+}
+
 /** One part of the bike right after a ride. */
 export interface EffectRow {
 	id: string;
@@ -23,6 +33,8 @@ export interface EffectRow {
 	value: string;
 	/** Share left of the interval, `null` for parts without rules. */
 	left: number | null;
+	/** What the ride took of the interval, `null` for parts without rules. */
+	share: RideShare | null;
 }
 
 export interface RideEffects {
@@ -48,12 +60,31 @@ function was(before: string, after: string): string {
 		: `was ${before.replace(/ left$/, '').replace(' ', '\u00a0')}`;
 }
 
+/** Counted in the unit that comes due first after the ride, push-backs included. */
+function rideShare({ before, after }: RuleEffect): RideShare {
+	const [ridden, earlier, remaining] =
+		after.limiting === 'distance'
+			? [after.distance, before.distance, after.remaining_distance]
+			: [after.moving_time, before.moving_time, after.remaining_moving_time];
+	if (after.limiting === 'days' || remaining === null || remaining === undefined) {
+		return { used: after.progress, ride: 0, label: null };
+	}
+	const interval = ridden + remaining;
+	const ride = (ridden - earlier) / interval;
+	const percent = Math.round(ride * 100);
+	return {
+		used: ridden / interval,
+		ride,
+		label: ride <= 0 ? null : percent < 1 ? '<1%' : `${String(percent)}%`
+	};
+}
+
 function ruleRow(
 	rule: RuleEffect,
 	units: UnitSystem,
 	at: Date,
 	now: Date
-): Pick<EffectRow, 'note' | 'status' | 'value' | 'left'> {
+): Pick<EffectRow, 'note' | 'status' | 'value' | 'left' | 'share'> {
 	const after = { status: rule.after };
 	const status = statusOf(after);
 	const value = ruleDetail(after, units, at);
@@ -65,7 +96,7 @@ function ruleRow(
 		status === 'ok' || rule.reset_by === null || rule.reset_by === undefined
 			? ''
 			: `. ${pastTense[rule.kind]} ${formatShortDate(new Date(rule.reset_by.performed_at), now)}`;
-	return { note: note + done, status, value, left: shareLeft(after) };
+	return { note: note + done, status, value, left: shareLeft(after), share: rideShare(rule) };
 }
 
 function effectRow(part: PartEffect, units: UnitSystem, at: Date, now: Date): EffectRow {
@@ -85,7 +116,8 @@ function effectRow(part: PartEffect, units: UnitSystem, at: Date, now: Date): Ef
 		note: partLabel(part.type, part.slot ?? null),
 		status: 'ok',
 		value: `${formatDistance(part.usage_after.distance, units)} ridden`,
-		left: null
+		left: null,
+		share: null
 	};
 }
 
