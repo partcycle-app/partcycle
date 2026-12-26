@@ -171,6 +171,10 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   the right of it. Closed, also under the mouse, there is only the button.
 - **Main column**: a sortable table with a heading per group. It answers "what is
   next" without a click.
+- **Setting up a bike** is one page on wide screens (from 1280 px), three steps on a phone:
+  kind of bike, then a line per part with the day it was mounted and its reminders. The
+  pane has the bike with the part under the pointer lit, name, distance, what is added
+  and the button (`Ctrl ↵`). A reminder is there only as long as its part is ticked.
 - **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
   and unmount happen in the pane, so the table stays visible; no dialogs.
 - **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps

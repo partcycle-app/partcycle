@@ -1,19 +1,18 @@
 <!-- The suggested reminders to tick, each with the day of the last service. -->
 <script lang="ts">
 	import { CaretDownIcon } from 'phosphor-svelte';
-	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { startOfDay, toDayInput } from '#lib/day.js';
+	import { startOfDay } from '#lib/day.js';
 	import { formatShortDate } from '#lib/format.js';
 	import { lastServiceProblem, type SetupRule } from '#lib/setup.js';
 	import { cn } from '#lib/utils.js';
+	import LastService from './last-service.svelte';
 
 	/** `rules` is the page's own state: ticking changes it. */
 	let { rules = $bindable(), bike }: { rules: SetupRule[]; bike: string } = $props();
 
 	const uid = $props.id();
 	const now = new Date();
-	const today = toDayInput(now);
 
 	/** Key of the rule whose last service is open. */
 	let open = $state<string | null>(null);
@@ -69,27 +68,7 @@
 				</div>
 				{#if expanded}
 					<div id={`${id}-last`} class="flex flex-col gap-2 px-4 pt-1 pb-4">
-						<label
-							class="flex min-h-touch items-center gap-4 rounded-md bg-raised px-4 -outline-offset-2 outline-ring focus-within:outline-2"
-						>
-							<span class="font-medium">Last service</span>
-							<input
-								type="date"
-								max={today}
-								bind:value={rule.lastService}
-								aria-invalid={wrong === null ? undefined : true}
-								aria-describedby={`${id}-hint`}
-								class="ml-auto self-stretch bg-transparent font-semibold outline-none"
-							/>
-						</label>
-						{#if wrong !== null}
-							<FormError id={`${id}-hint`} message={wrong} />
-						{:else}
-							<p id={`${id}-hint`} class="text-small text-muted-foreground">
-								The reminder counts from that day. Leave it empty if you don’t know: then all the
-								part has ridden counts.
-							</p>
-						{/if}
+						<LastService bind:rule={() => rule, () => undefined} hintId={`${id}-hint`} />
 					</div>
 				{/if}
 			</li>

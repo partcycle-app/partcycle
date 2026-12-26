@@ -1,13 +1,13 @@
 <!-- The parts of a build to tick, by group, each with the day it was mounted. -->
 <script lang="ts">
 	import { CaretDownIcon } from 'phosphor-svelte';
-	import FormError from '#lib/components/app/form-error.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { startOfDay, toDayInput } from '#lib/day.js';
+	import { startOfDay } from '#lib/day.js';
 	import { formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { groupParts, isAdded, mountedDay, startProblem, type SetupPart } from '#lib/setup.js';
 	import { cn } from '#lib/utils.js';
+	import PartStart from './part-start.svelte';
 
 	/** `parts` is the page's own state: ticking changes it. */
 	let {
@@ -23,8 +23,6 @@
 
 	const uid = $props.id();
 	const now = new Date();
-	const today = toDayInput(now);
-	const unit = $derived(units === 'imperial' ? 'mi' : 'km');
 
 	/** Path of the part whose start is open. */
 	let open = $state<string | null>(null);
@@ -37,10 +35,6 @@
 	const groups = $derived(groupParts(parts));
 	const heading = 'px-4 pb-2 text-small font-medium text-muted-foreground';
 	const line = 'flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 self-stretch py-2.5 pl-4';
-	const field =
-		'flex min-h-touch items-center gap-4 rounded-md bg-raised px-4 -outline-offset-2 outline-ring focus-within:outline-2';
-	const input =
-		'min-w-0 flex-1 self-stretch bg-transparent text-right font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground';
 </script>
 
 {#each groups as group (group.key)}
@@ -98,49 +92,7 @@
 					</div>
 					{#if expanded}
 						<div id={`${id}-start`} class="flex flex-col gap-2 px-4 pt-1 pb-4">
-							<label class={field}>
-								<span class="font-medium">Mounted on</span>
-								<input
-									type="date"
-									max={today}
-									bind:value={part.mountedOn}
-									aria-invalid={wrong?.field === 'day' ? true : undefined}
-									aria-describedby={`${id}-hint`}
-									class="ml-auto self-stretch bg-transparent font-semibold outline-none"
-								/>
-							</label>
-							<label class={field}>
-								<span class="font-medium">Ridden before</span>
-								<input
-									inputmode="numeric"
-									autocomplete="off"
-									placeholder="Optional"
-									bind:value={part.riddenBefore}
-									aria-invalid={wrong?.field === 'ridden' ? true : undefined}
-									aria-describedby={`${id}-hint`}
-									class={input}
-								/>
-								<span class="-ml-2 text-muted-foreground">{unit}</span>
-							</label>
-							{#if wrong !== null}
-								<FormError id={`${id}-hint`} message={wrong.message} />
-							{:else}
-								<p id={`${id}-hint`} class="text-small text-muted-foreground">
-									Rides from that day on count. Add what it had ridden before, e.g. on another bike.
-								</p>
-							{/if}
-							{#if part.mountedOn !== '' || part.riddenBefore !== ''}
-								<Button
-									variant="ghost"
-									class="-ml-3 self-start px-3"
-									onclick={() => {
-										part.mountedOn = '';
-										part.riddenBefore = '';
-									}}
-								>
-									Reset
-								</Button>
-							{/if}
+							<PartStart bind:part={() => part, () => undefined} hintId={`${id}-hint`} {units} />
 						</div>
 					{/if}
 				</li>
