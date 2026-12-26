@@ -1551,6 +1551,11 @@ export interface components {
 			 *     model, or for one last serviced with this product.
 			 */
 			service_intervals: components['schemas']['ServiceInterval'][];
+			/**
+			 * @description The maker's own wear limits. They take the place of the general limit
+			 *     for a component of this model; empty where the maker gives none.
+			 */
+			wear_limits: components['schemas']['WearLimit'][];
 		};
 		/** @description A kind of catalog entry with its subtypes. */
 		CatalogType: {
@@ -2837,6 +2842,11 @@ export interface components {
 				 *     model, or for one last serviced with this product.
 				 */
 				service_intervals: components['schemas']['ServiceInterval'][];
+				/**
+				 * @description The maker's own wear limits. They take the place of the general limit
+				 *     for a component of this model; empty where the maker gives none.
+				 */
+				wear_limits: components['schemas']['WearLimit'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor?: string | null;
@@ -4004,8 +4014,8 @@ export interface components {
 			new_value?: number | null;
 			/**
 			 * Format: double
-			 * @description The part's own limit, else the maker default; `null` if there is
-			 *     none (tyres without an own limit).
+			 * @description The part's own limit, else the maker's for its catalog model, else the
+			 *     general default; `null` if there is none (tyres without an own limit).
 			 */
 			limit?: number | null;
 			first?: components['schemas']['WearValue'] | null;
@@ -4018,6 +4028,17 @@ export interface components {
 		 * @enum {string}
 		 */
 		WearDirection: 'grows' | 'shrinks';
+		/** @description When the maker says a model is worn out. */
+		WearLimit: {
+			kind: components['schemas']['MeasurementKind'];
+			/**
+			 * Format: double
+			 * @description In the kind's unit: percent for chain elongation, else millimetres.
+			 * @example 0.8
+			 */
+			threshold: number;
+			source_url: string;
+		};
 		/** @description One measured value with its time. */
 		WearValue: {
 			/**

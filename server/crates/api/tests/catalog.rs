@@ -9,7 +9,10 @@ mod common;
 
 use axum::http::StatusCode;
 use common::Client;
-use domain::part::InterfaceKind;
+use domain::{
+    measurement::MeasurementKind,
+    part::{ComponentType, InterfaceKind},
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -75,16 +78,79 @@ async fn finds_generic_bearing_by_size(db: PgPool) {
 async fn search_is_literal_and_case_insensitive(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let page = client.get("/v1/catalog/items?q=kmc%20x1").await;
-    assert_eq!(models(&page.body), ["KMC X10", "KMC X11", "KMC X12"]);
+    assert_eq!(
+        models(&page.body),
+        ["KMC X10", "KMC X11", "KMC X11EL", "KMC X11SL", "KMC X12"]
+    );
     // A wildcard is just a character.
     let none = client.get("/v1/catalog/items?q=%25").await;
     assert_eq!(models(&none.body), Vec::<String>::new());
-    let chain = &page.body["items"][2];
+    let chain = &page.body["items"][4];
     assert_eq!(
         chain["interfaces"],
         json!([{"slot": null, "kind": "chain_speed", "standard": "12"}])
     );
     assert_eq!(chain["specs"], json!({}));
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn chains_carry_speeds_and_the_makers_wear_limit(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let page = client
+        .get("/v1/catalog/items?type=chain&interface=chain_speed:13")
+        .await;
+    assert_eq!(
+        models(&page.body),
+        [
+            "Campagnolo Ekar C13",
+            "Campagnolo Record 13",
+            "Generic 13-speed chain",
+            "KMC XFLAT",
+            "SRAM Force E1 Flattop",
+            "SRAM Red E1 Flattop",
+            "SRAM Rival E1 Flattop",
+        ]
+    );
+    let items = page.body["items"].as_array().unwrap();
+    assert_eq!(items[0]["wear_limits"], json!([]));
+    assert_eq!(items[5]["wear_limits"][0]["kind"], "chain_elongation");
+    assert_eq!(items[5]["wear_limits"][0]["threshold"], 0.8);
+
+    // SRAM gives its value for Eagle and Flattop, not for 11-speed.
+    let without: Vec<String> = sqlx::query_scalar(
+        "SELECT ci.model FROM catalog_item ci
+         WHERE ci.type = 'chain' AND ci.brand = 'SRAM' AND NOT EXISTS (
+            SELECT 1 FROM catalog_item_wear_limit l WHERE l.catalog_item_id = ci.id)
+         ORDER BY ci.model",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(without, ["PC-1110", "PC-1130", "PC-1170", "PC-X1"]);
+
+    // Every chain names its speed, every limit fits its entry's type.
+    let without_speed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM catalog_item ci
+         WHERE ci.type = 'chain' AND NOT EXISTS (
+            SELECT 1 FROM catalog_item_interface i
+            WHERE i.catalog_item_id = ci.id AND i.slot IS NULL AND i.kind = 'chain_speed')",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(without_speed, 0);
+    let limits: Vec<(MeasurementKind, ComponentType)> = sqlx::query_as(
+        "SELECT DISTINCT l.kind, t.component_type
+         FROM catalog_item_wear_limit l
+         JOIN catalog_item ci ON ci.id = l.catalog_item_id
+         JOIN catalog_type t ON t.key = ci.type",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    for (kind, component_type) in limits {
+        assert_eq!(kind.component_type(), component_type);
+    }
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

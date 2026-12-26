@@ -406,7 +406,8 @@ services point to (`catalog_item_id`, `product_id`).
   verified entries and their own suggestions. `GET /v1/catalog/items/{id}`.
 - Each entry has `subtype` (e.g. `cartridge` vs `cup_and_cone` bearing,
   `drip_wax` lubricant), `mpn` (manufacturer part number), `specs` (other
-  data such as bearing dimensions), `interfaces` and `service_intervals`.
+  data such as bearing dimensions), `interfaces`, `service_intervals` and
+  `wear_limits`.
 - **Generic entries** (`generic: true`, brand `Generic`) stand for any part
   of a kind, e.g. "6902 cartridge bearing" or "12-speed XD cassette", for
   users who don't know the exact model.
@@ -421,6 +422,9 @@ services point to (`catalog_item_id`, `product_id`).
   `GET /v1/catalog/types` the catalog types and their subtypes.
 - **Service intervals** are the maker's guidance for an entry, each refining
   a service rule template (see [Templates](#service-rules)).
+- **Wear limits** (`kind`, `threshold`, `source_url`) are the maker's own,
+  where they differ from the general ones, e.g. 0.8 % for SRAM Eagle and
+  Flattop chains (see [Measurements](#measurements)).
 - **Builds** (`GET /v1/catalog/builds`, filter `bike_type`) are bikes as
   they come: a `bike_type` and its `parts`, each with a `path` of slot keys
   from the bike (`front_wheel/tire`), `type`, `subtype`, an optional
@@ -689,8 +693,9 @@ pads: measured with a caliper as pad with plate minus plate alone, which
 clients can ask for as two values and subtract.
 
 **Worn out.** Each kind has a wear limit: the component's own (table
-`component_wear_limit`, one per component and kind, no API yet) or the
-maker default: `chain_elongation` 0.5 % for 11-speed and more, 0.75 % up
+`component_wear_limit`, one per component and kind, no API yet), else the
+maker's for its catalog entry (`wear_limits`, SRAM Eagle and Flattop chains
+0.8 %), else the general one: `chain_elongation` 0.5 % for 11-speed and more, 0.75 % up
 to 10 speeds (Park Tool; the speeds come from the chain's catalog entry,
 0.5 % without one), `pad_thickness` 0.5 mm (Shimano),
 `rotor_thickness` 1.5 mm (Shimano); `tread_depth` has none. When a new
