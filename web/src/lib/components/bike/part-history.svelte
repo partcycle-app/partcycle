@@ -72,10 +72,16 @@
 					{#each shown as row (row.id)}
 						{const service = $derived(row.service)}
 						{const kind = $derived(row.kind)}
+						{const product = $derived(row.service?.product ?? null)}
 						<tr class="group h-touch hover:bg-card desktop:h-table-row">
 							<td class={cn(cell, 'rounded-l-md text-muted-foreground')}>{row.date}</td>
-							<td class={cn(cell, 'w-1/2 max-w-0 min-w-40')}>
+							<td class={cn(cell, 'w-1/2 max-w-0 min-w-40', product !== null && 'py-1.5')}>
 								<span class="block truncate font-medium" title={row.text}>{row.text}</span>
+								{#if product !== null}
+									<span class="block truncate text-caption text-muted-foreground" title={product}>
+										{product}
+									</span>
+								{/if}
 							</td>
 							<td class={cn(cell, 'truncate', noted ? 'max-w-40' : 'w-1/4 max-w-0 min-w-40')}>
 								{row.where}

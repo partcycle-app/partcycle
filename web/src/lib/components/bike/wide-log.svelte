@@ -21,6 +21,7 @@
 	import type { AddForm, PaneForm, PartAction } from '#lib/part-action.js';
 	import { sharedPartLists } from '#lib/part-page.js';
 	import { getPartSearch } from '#lib/part-search.js';
+	import type { ProductNames } from '#lib/products.js';
 	import { removeEntry } from '#lib/remove-entry.js';
 	import type { Done } from '#lib/service.js';
 	import { withTransition } from '#lib/transition.js';
@@ -35,6 +36,7 @@
 		overview,
 		units,
 		entries,
+		products,
 		more,
 		loading,
 		failure,
@@ -45,6 +47,7 @@
 		units: UnitSystem;
 		/** Loaded so far, newest first. */
 		entries: Schemas['LogEntry'][];
+		products: ProductNames;
 		/** Loads the next page; `null` after the last one. */
 		more: (() => void) | null;
 		loading: boolean;
@@ -60,9 +63,9 @@
 
 	let filter = $state<LogFilter>('all');
 	const kept = $derived(entries.filter((entry) => !hiddenEntries.ids.includes(entry.id)));
-	const lines = $derived(kept.map((entry) => logLine(entry, bike.id, now)));
+	const lines = $derived(kept.map((entry) => logLine(entry, bike.id, products, now)));
 	const shown = $derived(searchLog(lines, filter, search.query));
-	const figures = $derived(logFigures(kept, more === null, bike.id, now));
+	const figures = $derived(logFigures(lines, more === null, now));
 
 	// A search is for the whole log, not for the pages that happen to be here.
 	const searching = $derived(filter !== 'all' || search.query.trim() !== '');

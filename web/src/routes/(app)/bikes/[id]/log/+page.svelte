@@ -26,7 +26,7 @@
 		byMonth(
 			entries
 				.filter((e) => !hiddenEntries.ids.includes(e.id))
-				.map((e) => logEntry(e, data.bike.id, now))
+				.map((e) => logEntry(e, data.bike.id, data.products, now))
 		)
 	);
 
@@ -67,6 +67,7 @@
 			overview={data.overview}
 			units={data.user.unit_system}
 			{entries}
+			products={data.products}
 			more={next === null ? null : () => void loadMore()}
 			{loading}
 			{failure}

@@ -52,6 +52,7 @@
 				</tr>
 				{#each month.entries as line (line.id)}
 					{const current = $derived(line.id === selected)}
+					{const product = $derived(line.service?.product ?? null)}
 					<tr
 						data-row={line.id}
 						class={cn(
@@ -67,7 +68,7 @@
 						}}
 					>
 						<td class={cn(cell, 'rounded-l-md text-muted-foreground')}>{line.date}</td>
-						<td class={cn(cell, 'w-1/2 max-w-0 min-w-40')}>
+						<td class={cn(cell, 'w-1/2 max-w-0 min-w-40', product !== null && 'py-1.5')}>
 							<!-- The link covers the row, so all of it can be clicked. -->
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- the page resolve()s it -->
 							<a
@@ -81,6 +82,11 @@
 							>
 								{line.text}
 							</a>
+							{#if product !== null}
+								<span class="block truncate text-caption text-muted-foreground" title={product}>
+									{product}
+								</span>
+							{/if}
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						</td>
 						<td class={cn(cell, 'w-1/2 max-w-0 min-w-32 rounded-r-md @4xl:rounded-none')}>

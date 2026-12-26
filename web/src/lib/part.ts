@@ -9,6 +9,7 @@ import {
 	type UnitSystem
 } from './format';
 import { ruleAction, type Status } from './garage';
+import type { ProductNames } from './products.js';
 
 type Component = components['schemas']['Component'];
 type ComponentType = components['schemas']['ComponentType'];
@@ -155,18 +156,23 @@ export function serviceText(
 /** A service as its form edits it. */
 export interface LoggedService {
 	id: string;
+	kind: ServiceKind;
 	at: Date;
 	/** "Waxed, measured 0.25 %" */
 	text: string;
+	/** What it was done with, "Silca Secret Chain Blend"; `null` if not known. */
+	product: string | null;
 	/** Empty without one. */
 	note: string;
 }
 
-function loggedService(service: Service): LoggedService {
+function loggedService(service: Service, products: ProductNames): LoggedService {
 	return {
 		id: service.id,
+		kind: service.kind,
 		at: new Date(service.performed_at),
 		text: serviceText(service.kind, service.measurements),
+		product: products.get(service.product_id ?? '') ?? null,
 		note: service.notes ?? ''
 	};
 }
@@ -197,11 +203,12 @@ export function buildHistory(
 	measurements: Measurement[],
 	mounts: Mount[],
 	nameOf: (id: string) => string,
+	products: ProductNames,
 	now: Date
 ): HistoryEntry[] {
 	const entries: Omit<HistoryEntry, 'date'>[] = [];
 	for (const entry of services) {
-		const service = loggedService(entry);
+		const service = loggedService(entry, products);
 		entries.push({
 			id: `service-${service.id}`,
 			at: service.at,
@@ -285,7 +292,12 @@ export interface BikeLogEntry {
  * One line of the log of bike `bikeId`. A part's history moves with it, so
  * entries from its time on other bikes or in stock say where it was.
  */
-export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEntry {
+export function logEntry(
+	entry: LogEntry,
+	bikeId: string,
+	products: ProductNames,
+	now: Date
+): BikeLogEntry {
 	const at = new Date(entry.at);
 	const where = entry.bike ?? null;
 	const base = {
@@ -303,7 +315,7 @@ export function logEntry(entry: LogEntry, bikeId: string, now: Date): BikeLogEnt
 	};
 	switch (entry.kind) {
 		case 'service': {
-			const service = loggedService(entry.service);
+			const service = loggedService(entry.service, products);
 			return { ...base, part, text: service.text, service };
 		}
 		case 'measurement': {

@@ -22,7 +22,7 @@
 	import { showDone } from '#lib/components/sheet/done.js';
 	import { StatusChip } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import type { UnitSystem } from '#lib/format.js';
+	import { formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { ruleAction, ruleDetail, statusOf, taskTitle, type TaskAction } from '#lib/garage.js';
 	import { ruleInterval } from '#lib/part.js';
 	import {
@@ -38,6 +38,7 @@
 		type Choice,
 		type IntervalSource
 	} from '#lib/rule-card.js';
+	import type { WaxOnChain } from '#lib/products.js';
 	import { canPushBack } from '#lib/service.js';
 	import { cn } from '#lib/utils.js';
 	import RuleScale from './rule-scale.svelte';
@@ -46,6 +47,7 @@
 		rule,
 		partName,
 		action,
+		wax = null,
 		units,
 		now,
 		filled = false,
@@ -59,6 +61,8 @@
 		partName: string;
 		/** What settles the rule. */
 		action: TaskAction;
+		/** What a chain runs on now. */
+		wax?: WaxOnChain | null;
 		units: UnitSystem;
 		now: Date;
 		filled?: boolean;
@@ -179,7 +183,9 @@
 				<Icon size={20} aria-hidden="true" class="flex-none" />
 				<span class="min-w-0 flex-1">
 					<span class="block font-medium">{label}</span>
-					<span class={cn('block text-small', muted)}>{note}</span>
+					{#if note !== ''}
+						<span class={cn('block text-small', muted)}>{note}</span>
+					{/if}
 				</span>
 				<span class="font-semibold">{value}</span>
 			</label>
@@ -262,6 +268,15 @@
 		<div class={open ? 'mt-3' : 'mt-1.5'}>
 			<RuleScale {scale} {status} {filled} icons={open} />
 		</div>
+	{/if}
+
+	{#if wax !== null}
+		<p class={cn('mt-2.5 text-small wrap-anywhere', muted)}>
+			On the chain:
+			<span class={cn('font-semibold', filled ? 'text-status-due' : 'text-foreground')}>
+				{wax.name}
+			</span>, since {formatShortDate(wax.since, now)}
+		</p>
 	{/if}
 
 	<div id={`${id}-more`} hidden={!open} class="-mx-2 mt-3.5">

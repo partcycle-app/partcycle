@@ -8,7 +8,14 @@ const now = new Date('2026-12-24T12:00:00');
 const bike = { id: 'bike', type: 'bike' as const, name: 'Gravel' };
 const chain = { id: 'c', type: 'chain' as const, name: 'Chain A' };
 
-function waxed(id: string, at: string, notes: string | null = null): LogEntry {
+const products = new Map([['silca', 'Silca Secret Chain Blend']]);
+
+function waxed(
+	id: string,
+	at: string,
+	notes: string | null = null,
+	product_id: string | null = null
+): LogEntry {
 	return {
 		kind: 'service',
 		id,
@@ -22,6 +29,7 @@ function waxed(id: string, at: string, notes: string | null = null): LogEntry {
 			performed_at: at,
 			created_at: at,
 			notes,
+			product_id,
 			measurements: []
 		}
 	};
@@ -33,10 +41,10 @@ function mounted(id: string, at: string): LogEntry {
 
 const entries = [
 	waxed('s2', '2026-12-01T09:00:00Z', 'Hot wax'),
-	waxed('s1', '2026-06-01T09:00:00Z'),
+	waxed('s1', '2026-06-01T09:00:00Z', null, 'silca'),
 	mounted('m1', '2026-05-01T09:00:00Z')
 ];
-const lines = entries.map((entry) => logLine(entry, bike.id, now));
+const lines = entries.map((entry) => logLine(entry, bike.id, products, now));
 
 describe('logLine', () => {
 	it('carries the note and points into the history of the part', () => {
@@ -56,6 +64,10 @@ describe('searchLog', () => {
 		expect(searchLog(lines, 'measurement', '')).toEqual([]);
 	});
 
+	it('finds the wax that was used', () => {
+		expect(searchLog(lines, 'all', 'silca').map((l) => l.recordId)).toEqual(['s1']);
+	});
+
 	it('finds every word, also in the note', () => {
 		expect(searchLog(lines, 'all', 'chain HOT').map((l) => l.recordId)).toEqual(['s2']);
 		expect(searchLog(lines, 'all', 'chain tire')).toEqual([]);
@@ -64,7 +76,7 @@ describe('searchLog', () => {
 
 describe('logFigures', () => {
 	it('names the latest of each kind', () => {
-		expect(logFigures(entries, true, bike.id, now).map((f) => f.value)).toEqual([
+		expect(logFigures(lines, true, now).map((f) => f.value)).toEqual([
 			'Dec 1, Chain A',
 			'None yet',
 			'May 1, Chain A',
@@ -73,7 +85,7 @@ describe('logFigures', () => {
 	});
 
 	it('does not claim more than it has loaded', () => {
-		expect(logFigures(entries, false, bike.id, now).map((f) => f.value)).toEqual([
+		expect(logFigures(lines, false, now).map((f) => f.value)).toEqual([
 			'Dec 1, Chain A',
 			'Before May 1',
 			'May 1, Chain A',

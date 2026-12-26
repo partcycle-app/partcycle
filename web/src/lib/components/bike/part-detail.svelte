@@ -184,7 +184,14 @@
 	>
 		{entry.date}
 	</time>
-	<span class="flex-1">{entry.text}</span>
+	<span class="min-w-0 flex-1">
+		{entry.text}
+		{#if entry.service !== null && entry.service.product !== null}
+			<span class="block text-small font-normal text-muted-foreground">
+				{entry.service.product}
+			</span>
+		{/if}
+	</span>
 {/snippet}
 
 {#snippet ownForm()}
@@ -259,6 +266,7 @@
 					{units}
 					{now}
 					partName={part.name}
+					wax={rule.kind === 'wax' ? view.wax : null}
 					filled={index === 0 && due !== undefined}
 					logHref={sheet(action.sheet, action.kind)}
 					pushBackHref={`${sheet('service', rule.kind)}&push`}

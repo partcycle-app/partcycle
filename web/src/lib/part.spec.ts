@@ -59,6 +59,8 @@ describe('formatDays', () => {
 	});
 });
 
+const products = new Map([['silca', 'Silca Secret Chain Blend']]);
+
 describe('buildHistory', () => {
 	it('merges services, lone measurements and mounts, newest first', () => {
 		const history = buildHistory(
@@ -69,6 +71,7 @@ describe('buildHistory', () => {
 					kind: 'wax',
 					performed_at: '2026-12-10T10:00:00Z',
 					created_at: '2026-12-10T10:00:00Z',
+					product_id: 'silca',
 					measurements: [
 						{
 							id: 'm1',
@@ -116,6 +119,7 @@ describe('buildHistory', () => {
 				}
 			],
 			(id) => (id === 'bike' ? 'Gravel' : '?'),
+			products,
 			now
 		);
 		expect(history.map((e) => [e.date, e.text])).toEqual([
@@ -126,6 +130,7 @@ describe('buildHistory', () => {
 		]);
 		// Only a service can be corrected from here.
 		expect(history.map((e) => e.service?.id)).toEqual([undefined, 's1', undefined, undefined]);
+		expect(history[1]?.service?.product).toBe('Silca Secret Chain Blend');
 	});
 
 	it('shows one day for a part older than its wheel', () => {
@@ -153,6 +158,7 @@ describe('buildHistory', () => {
 				}
 			],
 			(id) => (id === 'bike' ? 'Gravel' : 'DT 1800'),
+			products,
 			now
 		);
 		expect(history.map((e) => [e.date, e.text])).toEqual([
@@ -181,6 +187,7 @@ describe('logEntry', () => {
 				bike: { id: 'bike', type: 'bike', name: 'Gravel' }
 			},
 			'bike',
+			products,
 			now
 		);
 		expect(entry).toMatchObject({
@@ -201,10 +208,14 @@ describe('logEntry', () => {
 			slot: 'chain'
 		};
 		expect(
-			logEntry({ ...base, bike: { id: 'other', type: 'bike', name: 'Commuter' } }, 'bike', now)
-				.elsewhere
+			logEntry(
+				{ ...base, bike: { id: 'other', type: 'bike', name: 'Commuter' } },
+				'bike',
+				products,
+				now
+			).elsewhere
 		).toBe('on Commuter');
-		expect(logEntry({ ...base, bike: null }, 'bike', now).elsewhere).toBe('in stock');
+		expect(logEntry({ ...base, bike: null }, 'bike', products, now).elsewhere).toBe('in stock');
 	});
 });
 
