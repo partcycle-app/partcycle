@@ -27,6 +27,12 @@ also use contributions under other terms, for example in paid features that fund
 the project, and promises that your contribution stays available as open source.
 You keep your copyright.
 
+The repository is public. The name and email address in your commits are visible
+to everyone and stay in the version history permanently, so choose them
+accordingly. GitHub offers a
+[noreply address](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address)
+for commits.
+
 ## Development setup
 
 The [README](README.md#development) explains how to run the app locally,

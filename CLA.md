@@ -7,9 +7,9 @@ Thank you for contributing to PartCycle. This Contributor License Agreement (the
 your copyright, and you stay free to use your own contributions for any other
 purpose.
 
-In short, and without replacing the terms below: PartCycle may use your
-contribution under any license, including in paid, closed-source products. In
-return, your contribution also stays available under an open-source license.
+The purpose of this Agreement is that the Maintainer can develop PartCycle as
+open-source software and can also use contributions in products under other
+terms, including **paid, closed-source products**, without paying you for it.
 
 You accept this Agreement electronically, by signing in with your GitHub
 account and agreeing to it in the CLA tool linked from your pull request.
@@ -34,34 +34,48 @@ You clearly mark as "Not a Contribution" is excluded.
 ## 2. Copyright license
 
 You grant the Maintainer a non-exclusive, worldwide, perpetual, irrevocable,
-royalty-free, transferable and sublicensable license to use Your Contributions
-in every way, alone or as part of other works. This includes the right to
-reproduce, modify, distribute, publicly perform and display them, make them
-available to the public, and run them as a service. It covers copyright, related
-rights and database rights.
+royalty-free, transferable and sublicensable license to use Your Contributions,
+in original or modified form, alone or as part of other works. It covers
+copyright, related rights and database rights, and includes the right to:
 
-The Maintainer may license Your Contributions to others, in original or modified
-form, under any terms. This includes the GNU Affero General Public License,
-other open-source licenses, and proprietary or commercial licenses. The
-Maintainer may also transfer this license and allow others to do the same,
-without asking You again.
+- reproduce, store and run them, in source and in compiled form;
+- modify and translate them, and combine them with other works;
+- distribute them, on data carriers and by download, for example through app
+  stores and package registries;
+- make them available to the public, and offer them to others as a hosted
+  service, through a website, an app or an API;
+- publicly display and perform them, for example in documentation,
+  presentations and advertising for the Project.
 
-The license covers all types of use known when You submit the Contribution and,
-as far as the law allows, types of use that become known later.
+The Maintainer may do this free of charge or for payment, and may license Your
+Contributions to others under any terms. This includes the GNU Affero General
+Public License (AGPL), other open-source licenses, and proprietary or commercial
+licenses. The Maintainer may also transfer this license and allow others to do
+the same, without asking You again.
 
-You receive no payment for this license. You agree that Your authorship is
-sufficiently credited in the Project's version history. Moral rights that cannot
-be waived under applicable law remain unaffected.
+In addition, You license Your Contributions to everyone, free of charge, under
+the AGPL version 3 (AGPL-3.0-only).
+
+Mandatory statutory rights to revoke or terminate a license remain unaffected.
+
+### Credit
+
+The Project's version history names You as the author, under the name You use in
+Your commits. This can be a pseudonym. You agree that this is sufficient credit,
+also where Your Contributions are used outside the Project. If You ask for it,
+the Maintainer also lists You by the name of Your choice in a public list of
+contributors in the Project. Moral rights that cannot be waived remain
+unaffected.
 
 ## 3. Patent license
 
 You grant the Maintainer, and everyone who receives Your Contributions directly
 or indirectly from the Maintainer, a non-exclusive, worldwide, perpetual,
 irrevocable, royalty-free patent license to make, have made, use, offer to sell,
-sell, import and otherwise transfer Your Contributions and the Project. It covers
-only patent claims that You can license and that are necessarily infringed by
-Your Contribution alone, or by combining Your Contribution with the Project as it
-was when You submitted it.
+sell, import and otherwise transfer Your Contributions, alone or as part of the
+Project. It covers only patent claims that You can license and that are
+necessarily infringed by Your Contribution alone, or by combining Your
+Contribution with the Project as it was when You submitted it.
 
 If someone starts patent litigation claiming that Your Contribution, or the
 Project You contributed to, infringes a patent, the patent licenses You granted
@@ -71,11 +85,15 @@ to them under this Agreement end on the date the litigation is filed.
 
 If the Maintainer distributes Your Contribution or offers it to others as part of
 a service, the Maintainer will also make that Contribution, in the form in which
-it was included in the Project, available to the public under the GNU Affero
-General Public License version 3 or another license approved by the Open Source
-Initiative. This commitment also binds anyone to whom the Maintainer transfers
-the rights in the Project. It does not cover other parts of the Maintainer's
-products.
+it was included in the Project, available to the public under the AGPL version 3
+or another license approved by the Open Source Initiative. That can also be a
+permissive license. You can demand that the Maintainer keeps this commitment. It
+does not cover other parts of the Maintainer's products.
+
+If the Maintainer transfers the rights in the Project, the Maintainer must
+require the new holder to take on this commitment towards You and to pass it on
+in the same way. The Maintainer will announce such a transfer in the Project's
+repository.
 
 ## 5. Your confirmations
 
@@ -84,7 +102,8 @@ For each Contribution, You confirm that:
 1. You created it Yourself, or You have the right to submit it under this
    Agreement. You name any third-party material in it, and that material's
    license, when You submit it.
-2. You are legally able to grant the rights in this Agreement.
+2. You are legally able to grant the rights in this Agreement. If You are under
+   18, or not of age where You live, Your parents or legal guardians agree to it.
 3. If Your employer or someone else has rights in it, for example because You
    created it as part of Your job, they have allowed You to submit it under this
    Agreement.
@@ -98,16 +117,18 @@ longer correct.
 The Maintainer does not have to use or keep any Contribution. You do not have to
 provide support.
 
-Apart from Your confirmations in section 5, You provide Your Contributions as
-they are, without any warranty. You are liable only for intent and gross
-negligence. This does not limit liability that cannot be limited by law.
+You provide Your Contributions as they are, without any warranty. Your
+confirmations in section 5 are not a guarantee. If one of them is wrong, or You
+breach this Agreement in another way, You are liable only for intent and gross
+negligence. This limit protects only You. It does not limit the Maintainer's
+liability towards You.
 
 ## 7. Scope and duration
 
 This Agreement applies to every Contribution You submit after accepting it, and
-to those You submitted before. The rights are granted separately for each
-Contribution when You submit it, and for earlier Contributions when You accept
-this Agreement.
+to those You submitted before. It does not oblige You to submit anything. You
+grant the rights anew for each Contribution by submitting it, and for earlier
+Contributions by accepting this Agreement.
 
 You can end this Agreement for future Contributions at any time by telling the
 Maintainer in text form, for example by email. The rights already granted for
