@@ -1,9 +1,10 @@
-import { api, problemOf } from './api/client.js';
+import { api, offline, problemOf } from './api/client.js';
+import type { Problem } from './api/problem.js';
 import type { components } from './api/schema';
 import type { UnitSystem } from './format.js';
 import { ruleAction } from './garage.js';
 import { ruleInterval } from './part.js';
-import type { Done } from './service.js';
+import type { Done, Undo } from './service.js';
 import { fits, templateInterval } from './setup.js';
 
 type ComponentDetail = components['schemas']['ComponentDetail'];
@@ -58,25 +59,30 @@ export function ownKinds(
 
 /**
  * Sets up rules, all or none: what was saved, with the way back, or the reason
- * when the server refuses.
+ * why not. Throws without a connection, as long as nothing was saved.
  */
 export async function setUpRules(wanted: CreateRule[], units: UnitSystem): Promise<Done | string> {
 	const made: ServiceRule[] = [];
-	const undo = async (): Promise<void> => {
-		await Promise.all(
-			made.map((rule) =>
-				api.DELETE('/v1/service-rules/{id}', { params: { path: { id: rule.id } } })
-			)
-		);
-	};
 	for (const body of wanted) {
-		const result = await api.POST('/v1/service-rules', { body });
-		if (result.data === undefined) {
-			await undo();
-			const problem = problemOf(result);
-			return problem.detail ?? problem.title;
+		let problem: Problem;
+		try {
+			const result = await api.POST('/v1/service-rules', { body });
+			if (result.data !== undefined) {
+				made.push(result.data);
+				continue;
+			}
+			problem = problemOf(result);
+		} catch (error) {
+			if (made.length === 0) {
+				throw error;
+			}
+			problem = offline;
 		}
-		made.push(result.data);
+		const left = await removeRules(made);
+		const reason = problem.detail ?? problem.title;
+		return left === 0
+			? reason
+			: `Only ${String(left)} of ${String(wanted.length)} reminders set up. ${reason}`;
 	}
 	const [first] = made;
 	return {
@@ -84,6 +90,28 @@ export async function setUpRules(wanted: CreateRule[], units: UnitSystem): Promi
 			made.length === 1 && first !== undefined
 				? `Reminder set up: ${ruleAction(first.kind).toLowerCase()} every ${ruleInterval(first, units)}`
 				: `${String(made.length)} reminders set up`,
-		undo
+		undo: () => undoRules(made)
 	};
+}
+
+const removeRule = (rule: ServiceRule) =>
+	api.DELETE('/v1/service-rules/{id}', { params: { path: { id: rule.id } } });
+
+const isGone = ({ response }: { response: Response }): boolean =>
+	response.ok || response.status === 404;
+
+/** Removes rules; says how many are still there. */
+async function removeRules(rules: ServiceRule[]): Promise<number> {
+	const results = await Promise.allSettled(rules.map(removeRule));
+	return results.filter((r) => r.status === 'rejected' || !isGone(r.value)).length;
+}
+
+/** The answer that counts: the first that failed, else any. */
+async function undoRules(rules: ServiceRule[]): ReturnType<Undo> {
+	const results = await Promise.all(rules.map(removeRule));
+	const answer = results.find((result) => !isGone(result)) ?? results[0];
+	if (answer === undefined) {
+		throw new Error('No rules to remove');
+	}
+	return answer;
 }
