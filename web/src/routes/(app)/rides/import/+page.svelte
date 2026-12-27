@@ -5,28 +5,27 @@
   dropped anywhere on the page.
 -->
 <script lang="ts">
-	import { ClockCounterClockwiseIcon } from 'phosphor-svelte';
 	import { onMount, untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import AddRidesList from '#lib/components/imports/add-rides-list.svelte';
-	import AddRidesPane from '#lib/components/imports/add-rides-pane.svelte';
+	import { wideImport } from '#lib/components/imports/lazy.js';
 	import LastImport from '#lib/components/imports/last-import.svelte';
 	import StravaFailed from '#lib/components/imports/strava-failed.svelte';
 	import StravaMatch from '#lib/components/imports/strava-match.svelte';
 	import StravaProgress from '#lib/components/imports/strava-progress.svelte';
-	import StravaSteps from '#lib/components/imports/strava-steps.svelte';
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import { FileUpload } from '#lib/imports/file-upload.svelte.js';
 	import { reportRows } from '#lib/imports/import.js';
 	import { StravaExport } from '#lib/imports/strava-export.svelte.js';
 	import { active } from '#lib/shared/data.js';
-	import { wide } from '#lib/shared/wide.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	wideImport.follow();
+	const WideImport = $derived(wideImport.current);
 
 	const units = $derived(data.user.unit_system);
 	const bikes = $derived(active(data.bikes));
@@ -138,19 +137,12 @@
 	id="ride-files"
 	type="file"
 	multiple
-	accept={wide.current ? '.fit,.gpx,.tcx,.gz,.zip' : '.fit,.gpx,.tcx,.gz'}
+	accept={WideImport !== null ? '.fit,.gpx,.tcx,.gz,.zip' : '.fit,.gpx,.tcx,.gz'}
 	class="hidden"
 	onchange={chosen}
 />
 
-<main
-	class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 xl:mx-0 xl:max-w-none xl:px-7 xl:pt-5 xl:pr-93 2xl:pr-105"
->
-	<PageHeader
-		title="Import"
-		back={{ href: resolve('/(app)/rides'), label: 'Rides', phone: true }}
-	/>
-
+{#snippet status()}
 	{#if strava.busy}
 		<StravaProgress {strava} />
 	{:else if strava.current?.status === 'failed'}
@@ -172,18 +164,36 @@
 	{#if strava.error !== null}
 		<FormError message={strava.error} />
 	{/if}
+{/snippet}
 
-	{#if wide.current}
-		<AddRidesPane
-			{bikes}
-			{files}
-			{strava}
-			bind:target
-			{dragging}
-			choose={() => fileInput?.click()}
-			intervals={data.intervals}
+{#snippet result()}
+	<LastImport
+		{rows}
+		newBikes={applied?.bikes.filter((b) => b.created).length ?? 0}
+		conflicts={applied?.conflicts ?? last?.report.conflicts ?? 0}
+	/>
+{/snippet}
+
+{#if WideImport !== null}
+	<WideImport
+		{bikes}
+		{files}
+		{strava}
+		bind:target
+		{dragging}
+		choose={() => fileInput?.click()}
+		intervals={data.intervals}
+		{status}
+		result={rows.length > 0 ? result : null}
+	/>
+{:else}
+	<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6">
+		<PageHeader
+			title="Import"
+			back={{ href: resolve('/(app)/rides'), label: 'Rides', phone: true }}
 		/>
-	{:else}
+
+		{@render status()}
 		<AddRidesList
 			{bikes}
 			{files}
@@ -193,30 +203,6 @@
 			chooseExport={() => stravaInput?.click()}
 			intervals={data.intervals}
 		/>
-	{/if}
-
-	{#if wide.current && rows.length === 0 && strava.free}
-		<StravaSteps maxSize={strava.maxSize} />
-	{/if}
-
-	{#if rows.length > 0}
-		<LastImport
-			{rows}
-			newBikes={applied?.bikes.filter((b) => b.created).length ?? 0}
-			conflicts={applied?.conflicts ?? last?.report.conflicts ?? 0}
-		/>
-	{/if}
-
-	{#if wide.current}
-		<section aria-labelledby="earlier-imports">
-			<h2 id="earlier-imports" class="px-4 pt-1.5 pb-2 text-lead font-semibold">Earlier imports</h2>
-			<div class="segments text-small">
-				<ComingSoonRow
-					icon={ClockCounterClockwiseIcon}
-					title="What each import brought"
-					note="Files, added and skipped rides"
-				/>
-			</div>
-		</section>
-	{/if}
-</main>
+		{#if rows.length > 0}{@render result()}{/if}
+	</main>
+{/if}
