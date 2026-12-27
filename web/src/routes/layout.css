@@ -261,6 +261,16 @@
 	animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/*
+ * Gone, unless its animation shows it. Browsers add up the light of both
+ * pictures, and Chrome sometimes drops the animation a few frames before the
+ * pictures: the old one came back at full strength and the screen lit up.
+ */
+::view-transition-old(*) {
+	opacity: 0;
+	animation-name: fade-out;
+}
+
 ::view-transition-old(still) {
 	display: none;
 }
@@ -287,6 +297,15 @@
 	}
 }
 
+@keyframes fade-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
 @keyframes from-right {
 	from {
 		transform: translateX(100%);
@@ -294,7 +313,11 @@
 }
 
 @keyframes to-right {
+	from {
+		opacity: 1;
+	}
 	to {
+		opacity: 1;
 		transform: translateX(100%);
 	}
 }
@@ -306,7 +329,11 @@
 }
 
 @keyframes to-bottom {
+	from {
+		opacity: 1;
+	}
 	to {
+		opacity: 1;
 		transform: translateY(100%);
 	}
 }
@@ -321,6 +348,9 @@
 	}
 
 	@keyframes to-bottom {
+		from {
+			opacity: 1;
+		}
 		to {
 			opacity: 0;
 			transform: translateY(2rem);
