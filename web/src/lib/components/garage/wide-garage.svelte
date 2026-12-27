@@ -67,8 +67,8 @@
 	const lastRides = $derived(rides.filter((ride) => !hiddenRides.ids.includes(ride.id)));
 	const needed = $derived(nextUp.filter((row) => row.spares !== null).slice(0, 4));
 
-	function bikeName(id: string | null | undefined): string | null {
-		return id === null || id === undefined
+	function bikeName(id: string | null): string | null {
+		return id === null
 			? null
 			: (names.get(id) ?? retired.find((bike) => bike.id === id)?.name ?? null);
 	}
@@ -170,7 +170,7 @@
 		{#if toResolve[0] !== undefined}
 			{const conflict = $derived(toResolve[0])}
 			<div class="flex flex-col gap-1">
-				<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id)} {units} />
+				<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id ?? null)} {units} />
 				{#if toResolveCount > 1}
 					<a
 						href={resolve('/(app)/rides')}

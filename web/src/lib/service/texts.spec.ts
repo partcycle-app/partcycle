@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { ruleTitle } from './texts.js';
 
@@ -6,6 +7,7 @@ type ServiceRule = components['schemas']['ServiceRule'];
 
 function rule(patch: Partial<ServiceRule>): ServiceRule {
 	return {
+		...empty.rule,
 		id: 'r',
 		component_id: 'c',
 		kind: 'wax',
@@ -17,6 +19,7 @@ function rule(patch: Partial<ServiceRule>): ServiceRule {
 		starts_at: '2026-01-01T00:00:00Z',
 		created_at: '2026-01-01T00:00:00Z',
 		status: {
+			...empty.status,
 			counted_from: '2026-01-01T00:00:00Z',
 			distance: 0,
 			moving_time: 0,

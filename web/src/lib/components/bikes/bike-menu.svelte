@@ -20,7 +20,7 @@
 	>
 		<PencilSimpleIcon aria-hidden="true" />Edit bike
 	</DropdownMenu.Item>
-	{#if (bike.retired_at ?? null) === null}
+	{#if bike.retired_at === null}
 		<DropdownMenu.Item
 			onSelect={() => {
 				onopen('retire');

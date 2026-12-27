@@ -11,17 +11,21 @@ type ServiceRule = components['schemas']['ServiceRule'];
 
 /** "500 km", "400 km or 3 months"; empty for a rule without intervals. */
 export function ruleInterval(
-	rule: Pick<ServiceRule, 'interval_distance' | 'interval_moving_time' | 'interval_days'>,
+	rule:
+		Pick<ServiceRule, 'interval_distance' | 'interval_moving_time' | 'interval_days'> | undefined,
 	units: UnitSystem
 ): string {
+	if (rule === undefined) {
+		return '';
+	}
 	const every: string[] = [];
-	if (rule.interval_distance !== null && rule.interval_distance !== undefined) {
+	if (rule.interval_distance !== null) {
 		every.push(formatDistance(rule.interval_distance, units));
 	}
-	if (rule.interval_moving_time !== null && rule.interval_moving_time !== undefined) {
+	if (rule.interval_moving_time !== null) {
 		every.push(formatHours(rule.interval_moving_time));
 	}
-	if (rule.interval_days !== null && rule.interval_days !== undefined) {
+	if (rule.interval_days !== null) {
 		every.push(formatDays(rule.interval_days));
 	}
 	return every.join(' or ');
@@ -101,7 +105,7 @@ export function loggedService(service: Service, products: ProductNames): LoggedS
 		at: new Date(service.performed_at),
 		text: pastTense[service.kind],
 		product: products.get(service.product_id ?? '') ?? null,
-		productId: service.product_id ?? null,
+		productId: service.product_id,
 		note: service.notes ?? ''
 	};
 }
@@ -109,13 +113,13 @@ export function loggedService(service: Service, products: ProductNames): LoggedS
 /** "every 400 km", "every 50 h", "every 1 year" */
 export function templateInterval(template: RuleTemplate, units: UnitSystem): string {
 	const every: string[] = [];
-	if (template.interval_distance !== null && template.interval_distance !== undefined) {
+	if (template.interval_distance !== null) {
 		every.push(formatDistance(template.interval_distance, units));
 	}
-	if (template.interval_moving_time !== null && template.interval_moving_time !== undefined) {
+	if (template.interval_moving_time !== null) {
 		every.push(formatHours(template.interval_moving_time));
 	}
-	if (template.interval_days !== null && template.interval_days !== undefined) {
+	if (template.interval_days !== null) {
 		every.push(formatDays(template.interval_days));
 	}
 	return every.length === 0 ? '' : `every ${every.join(' or ')}`;

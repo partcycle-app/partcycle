@@ -25,5 +25,5 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		wideBikeRides.ready()
 	]);
 	const first = dataOrError(result);
-	return { rides: first.items, next: first.next_cursor ?? null, recent, bikes };
+	return { rides: first.items, next: first.next_cursor, recent, bikes };
 };

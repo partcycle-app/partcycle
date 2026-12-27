@@ -23,7 +23,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	const first = dataOrError(rides);
 	return {
 		rides: first.items,
-		next: first.next_cursor ?? null,
+		next: first.next_cursor,
 		conflicts: dataOrError(conflicts).items,
 		bikes
 	};

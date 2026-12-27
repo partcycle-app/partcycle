@@ -44,7 +44,7 @@
 				{/if}
 				{#each bikes as bike (bike.id)}
 					<option value={`bike:${bike.id}`}>
-						{bike.name}{(bike.retired_at ?? null) === null ? '' : ', retired'}
+						{bike.name}{bike.retired_at === null ? '' : ', retired'}
 					</option>
 				{/each}
 				<option value="unassigned">No bike</option>

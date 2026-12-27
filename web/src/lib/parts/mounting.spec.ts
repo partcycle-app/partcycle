@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { findItem, findKind, mountPlaces, searchItems, suggestItems } from './mounting.js';
 
@@ -9,6 +10,7 @@ const usage = { distance: 1_240_000, moving_time: 0 };
 
 function bike(id: string, bikeType: Schemas['BikeType']): Schemas['Bike'] {
 	return {
+		...empty.bike,
 		id,
 		name: id,
 		bike_type: bikeType,
@@ -22,6 +24,7 @@ function bike(id: string, bikeType: Schemas['BikeType']): Schemas['Bike'] {
 
 function part(id: string, type: ComponentType, on?: [string, string]): Schemas['Component'] {
 	return {
+		...empty.component,
 		id,
 		type,
 		name: id,
@@ -30,13 +33,16 @@ function part(id: string, type: ComponentType, on?: [string, string]): Schemas['
 		initial_moving_time: 0,
 		created_at: '2026-01-01T00:00:00Z',
 		usage,
-		mount: on && {
-			id: `m-${id}`,
-			parent_id: on[0],
-			slot: on[1],
-			mounted_at: '2026-01-01T00:00:00Z',
-			on_bike_since: null
-		}
+		mount:
+			on === undefined
+				? null
+				: {
+						id: `m-${id}`,
+						parent_id: on[0],
+						slot: on[1],
+						mounted_at: '2026-01-01T00:00:00Z',
+						on_bike_since: null
+					}
 	};
 }
 
@@ -46,6 +52,7 @@ function entry(
 	kinds: Schemas['ServiceKind'][] = []
 ): Schemas['ComponentTypeEntry'] {
 	return {
+		...empty.componentType,
 		key,
 		slots: slots.map(([slot, type, bikes]) => ({
 			key: slot,
@@ -131,6 +138,7 @@ describe('catalog', () => {
 		brand: string,
 		model: string
 	): Schemas['CatalogItem'] => ({
+		...empty.catalogItem,
 		id,
 		type,
 		brand,

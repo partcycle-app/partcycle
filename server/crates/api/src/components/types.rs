@@ -72,9 +72,8 @@ pub struct Slot {
     /// part has one of its own (see `/v1/catalog/items`). Not checked yet.
     pub interface_kinds: Vec<InterfaceKind>,
     /// Bike slots only: the bike types that have this slot, e.g.
-    /// `rear_shock` only on `full_suspension`. Absent = every bike type.
+    /// `rear_shock` only on `full_suspension`. `null` = every bike type.
     /// A bike without a type has none of these slots.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub bike_types: Option<Vec<BikeType>>,
 }
 

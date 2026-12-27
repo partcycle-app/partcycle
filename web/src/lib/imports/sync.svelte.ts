@@ -68,7 +68,7 @@ export async function watchSync(before: Connection['synced_at']): Promise<void> 
 				});
 				return;
 			}
-			if ((connection.synced_at ?? null) !== (before ?? null)) {
+			if (connection.synced_at !== before) {
 				// The rides came in without the app.
 				forgetLists();
 				await refreshAll();

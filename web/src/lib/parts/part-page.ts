@@ -200,10 +200,10 @@ export async function loadPartView(
 				? []
 				: [{ id, drawn: place, status: ownRules.map(statusOf).reduce<Status>(worst, 'ok') }],
 		// Nothing comes up on a retired part any more.
-		rules: (part.data.retired_at ?? null) === null ? ownRules : [],
+		rules: part.data.retired_at === null ? ownRules : [],
 		suggested: suggestedRules(part.data, own, ownRules, units),
 		reminderKinds:
-			(part.data.retired_at ?? null) === null
+			part.data.retired_at === null
 				? reminderKinds(
 						part.data,
 						types,

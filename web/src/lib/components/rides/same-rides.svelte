@@ -15,7 +15,7 @@
 		wide = false
 	}: {
 		conflicts: components['schemas']['ActivityConflict'][];
-		bikeName: (id: string | null | undefined) => string | null;
+		bikeName: (id: string | null) => string | null;
 		units: UnitSystem;
 		wide?: boolean;
 	} = $props();
@@ -27,7 +27,7 @@
 </script>
 
 {#each shown as conflict (conflict.id)}
-	<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id)} {units} {wide} />
+	<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id ?? null)} {units} {wide} />
 {/each}
 {#if rest > 0}
 	<Button variant="tonal" onclick={() => (open = true)} class="self-start">

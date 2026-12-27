@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { ruleDetail, taskAction, taskTitle } from './status.js';
 
@@ -14,6 +15,7 @@ function rule(
 	remainingKm: number | null
 ): ServiceRule {
 	return {
+		...empty.rule,
 		id,
 		component_id: componentId,
 		kind,
@@ -26,6 +28,7 @@ function rule(
 		starts_at: '2026-01-01T00:00:00Z',
 		created_at: '2026-01-01T00:00:00Z',
 		status: {
+			...empty.status,
 			counted_from: '2026-01-01T00:00:00Z',
 			distance: 0,
 			moving_time: 0,

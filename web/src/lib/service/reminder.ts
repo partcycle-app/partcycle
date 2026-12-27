@@ -69,7 +69,7 @@ export function newReminder(
 	return {
 		kind,
 		source: template?.interval_source ?? 'own',
-		texts: fieldTexts(kindUnits(kind, types), template ?? {}, units)
+		texts: fieldTexts(kindUnits(kind, types), template ?? ownIntervals({}), units)
 	};
 }
 
@@ -116,7 +116,7 @@ export function reminderInterval(
 		source === 'own'
 			? ownIntervals(readOwn(texts, units) ?? {})
 			: templateFor(kind, templates)?.options.find((option) => option.source === source);
-	return ruleInterval(intervals ?? {}, units);
+	return ruleInterval(intervals, units);
 }
 
 /** "Every 400 km"; an icon next to it says whose interval it is. */

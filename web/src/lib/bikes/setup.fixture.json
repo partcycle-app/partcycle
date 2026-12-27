@@ -724,52 +724,62 @@
 				{
 					"key": "rear_wheel",
 					"component_type": "rear_wheel",
-					"interface_kinds": ["axle", "wheel_size"]
+					"interface_kinds": ["axle", "wheel_size"],
+					"bike_types": null
 				},
 				{
 					"key": "front_wheel",
 					"component_type": "front_wheel",
-					"interface_kinds": ["axle", "wheel_size"]
+					"interface_kinds": ["axle", "wheel_size"],
+					"bike_types": null
 				},
 				{
 					"key": "chain",
 					"component_type": "chain",
-					"interface_kinds": ["chain_speed"]
+					"interface_kinds": ["chain_speed"],
+					"bike_types": null
 				},
 				{
 					"key": "bottom_bracket",
 					"component_type": "bottom_bracket",
-					"interface_kinds": ["bb_shell"]
+					"interface_kinds": ["bb_shell"],
+					"bike_types": null
 				},
 				{
 					"key": "headset",
 					"component_type": "headset",
-					"interface_kinds": ["headset_upper", "headset_lower"]
+					"interface_kinds": ["headset_upper", "headset_lower"],
+					"bike_types": null
 				},
 				{
 					"key": "brake_front",
 					"component_type": "brake",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "brake_rear",
 					"component_type": "brake",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "pads_front",
 					"component_type": "pads",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "pads_rear",
 					"component_type": "pads",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "fork",
 					"component_type": "fork",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "rear_shock",
@@ -988,22 +998,26 @@
 				{
 					"key": "tire",
 					"component_type": "tire",
-					"interface_kinds": ["wheel_size"]
+					"interface_kinds": ["wheel_size"],
+					"bike_types": null
 				},
 				{
 					"key": "rotor",
 					"component_type": "rotor",
-					"interface_kinds": ["rotor_mount"]
+					"interface_kinds": ["rotor_mount"],
+					"bike_types": null
 				},
 				{
 					"key": "bearing_left",
 					"component_type": "bearing",
-					"interface_kinds": ["bearing_size"]
+					"interface_kinds": ["bearing_size"],
+					"bike_types": null
 				},
 				{
 					"key": "bearing_right",
 					"component_type": "bearing",
-					"interface_kinds": ["bearing_size"]
+					"interface_kinds": ["bearing_size"],
+					"bike_types": null
 				}
 			],
 			"service_kinds": ["truing", "hub_service", "check", "replace"],
@@ -1109,32 +1123,38 @@
 				{
 					"key": "tire",
 					"component_type": "tire",
-					"interface_kinds": ["wheel_size"]
+					"interface_kinds": ["wheel_size"],
+					"bike_types": null
 				},
 				{
 					"key": "cassette",
 					"component_type": "cassette",
-					"interface_kinds": ["freehub_body"]
+					"interface_kinds": ["freehub_body"],
+					"bike_types": null
 				},
 				{
 					"key": "freehub",
 					"component_type": "freehub",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "rotor",
 					"component_type": "rotor",
-					"interface_kinds": ["rotor_mount"]
+					"interface_kinds": ["rotor_mount"],
+					"bike_types": null
 				},
 				{
 					"key": "bearing_left",
 					"component_type": "bearing",
-					"interface_kinds": ["bearing_size"]
+					"interface_kinds": ["bearing_size"],
+					"bike_types": null
 				},
 				{
 					"key": "bearing_right",
 					"component_type": "bearing",
-					"interface_kinds": ["bearing_size"]
+					"interface_kinds": ["bearing_size"],
+					"bike_types": null
 				}
 			],
 			"service_kinds": ["truing", "hub_service", "check", "replace"],

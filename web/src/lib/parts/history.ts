@@ -67,9 +67,7 @@ export function buildHistory(
 			service: null
 		});
 	}
-	const stayedOn = new Set(
-		mounts.filter((m) => (m.on_bike_since ?? null) !== null).map((m) => m.mounted_at)
-	);
+	const stayedOn = new Set(mounts.filter((m) => m.on_bike_since !== null).map((m) => m.mounted_at));
 	for (const mount of mounts) {
 		const parent = nameOf(mount.parent_id);
 		if (!stayedOn.has(mount.mounted_at)) {
@@ -83,11 +81,7 @@ export function buildHistory(
 				service: null
 			});
 		}
-		if (
-			mount.unmounted_at !== null &&
-			mount.unmounted_at !== undefined &&
-			!stayedOn.has(mount.unmounted_at)
-		) {
+		if (mount.unmounted_at !== null && !stayedOn.has(mount.unmounted_at)) {
 			entries.push({
 				id: `unmount-${mount.id}`,
 				at: new Date(mount.unmounted_at),
@@ -131,7 +125,7 @@ export function logEntry(
 	now: Date
 ): BikeLogEntry {
 	const at = new Date(entry.at);
-	const where = entry.bike ?? null;
+	const where = entry.bike;
 	const base = {
 		id: `${entry.kind}-${entry.id}`,
 		at,

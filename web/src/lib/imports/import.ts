@@ -82,9 +82,7 @@ const fileErrors: Record<components['schemas']['FileCode'], string> = {
 function failedFiles(report: ImportReport): string[] {
 	return report.results
 		.filter((r) => r.outcome === 'failed')
-		.map(
-			(r) => `${r.file}: ${r.code === null || r.code === undefined ? 'failed' : fileErrors[r.code]}`
-		);
+		.map((r) => `${r.file}: ${r.code === null ? 'failed' : fileErrors[r.code]}`);
 }
 
 /** What happens to the rides of one bike of another service, as the select shows it. */
@@ -106,13 +104,12 @@ export function defaultChoices(
 	const choices: Record<string, Choice> = {};
 	for (const bike of summary.bikes) {
 		const suggested = bike.suggested_bike_id;
-		if (suggested !== null && suggested !== undefined && known.has(suggested)) {
+		if (suggested !== null && known.has(suggested)) {
 			choices[bike.key] = `bike:${suggested}`;
 			continue;
 		}
 		const last = bike.last_ride_at;
-		const old =
-			last !== null && last !== undefined && now.getTime() - new Date(last).getTime() > yearMs;
+		const old = last !== null && now.getTime() - new Date(last).getTime() > yearMs;
 		choices[bike.key] = old ? 'create_retired' : 'create';
 	}
 	return choices;
