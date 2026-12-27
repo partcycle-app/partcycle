@@ -3,7 +3,7 @@
   it is reached if it goes on like this, and below on the same axis its
   services and bikes. Without a measurement an example shows under a
   half-transparent layer, with the way to get a real one on it. A pointer or
-  the arrow keys read what is drawn, see `CurveReader`.
+  the arrow keys read what is drawn, see `CurveReader`. Phones have `phone-curve.svelte`.
 -->
 <script lang="ts">
 	import { RulerIcon } from 'phosphor-svelte';
@@ -12,7 +12,18 @@
 	import { formatLimit, formatMeasurement } from '#lib/service/texts.js';
 	import type { CurvePoint } from '#lib/service/wear-limit.js';
 	import { cn, inPlace } from '#lib/utils.js';
-	import { curveRange, curveStops, ticks, type WearCurve } from '#lib/parts/wear-curve.js';
+	import {
+		curveRange,
+		curveStops,
+		curveSummary,
+		isFree,
+		labelledPoints,
+		lineAhead,
+		measuredLine,
+		ticks,
+		type Box,
+		type WearCurve
+	} from '#lib/parts/wear-curve.js';
 	import CurveReader from './curve-reader.svelte';
 
 	let {
@@ -63,24 +74,10 @@
 			.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.distance).toFixed(1)} ${y(p.value).toFixed(1)}`)
 			.join('');
 
-	const line = $derived([...(curve.start === null ? [] : [curve.start]), ...curve.measured]);
+	const line = $derived(measuredLine(curve));
 	const last = $derived(curve.measured.at(-1));
 
-	/** The dashed part: straight on to the limit, or to the edge if that is further away. */
-	const ahead = $derived.by(() => {
-		if (last === undefined || curve.forecast === null || curve.limit === null) {
-			return null;
-		}
-		const reached = curve.forecast <= range.distance;
-		const share = reached ? 1 : (range.distance - last.distance) / (curve.forecast - last.distance);
-		return {
-			reached,
-			to: {
-				distance: Math.min(curve.forecast, range.distance),
-				value: last.value + (curve.limit - last.value) * share
-			}
-		};
-	});
+	const ahead = $derived(lineAhead(curve, range.distance));
 
 	const falls = $derived(
 		curve.limit !== null && line[0] !== undefined && curve.limit < line[0].value
@@ -101,17 +98,7 @@
 		)
 	);
 
-	/** Values close together would print over each other; the latest always has its label. */
-	const labelled = $derived.by(() => {
-		const shown: CurvePoint[] = [];
-		for (const point of curve.measured.toReversed()) {
-			const next = shown.at(-1);
-			if (next === undefined || x(next.distance) - x(point.distance) >= 44) {
-				shown.push(point);
-			}
-		}
-		return shown;
-	});
+	const labelled = $derived(labelledPoints(curve.measured, x));
 
 	/** Above the point, but not on the limit line it is about to reach. */
 	function labelY(point: CurvePoint): number {
@@ -136,21 +123,20 @@
 			...(curve.limit === null ? [] : [{ value: curve.limit, label: curve.limitLabel }]),
 			...curve.otherLimits
 		].map((limit) => ({ ...limit, at: y(limit.value) }));
-		// Left, right, top and bottom of what is there already.
-		const taken = [
-			...[...curve.measured, ...(ahead?.reached === true ? [ahead.to] : [])].map((p) => [
+		const taken: Box[] = [
+			...[...curve.measured, ...(ahead?.reached === true ? [ahead.to] : [])].map((p): Box => [
 				x(p.distance) - 7,
 				x(p.distance) + 7,
 				y(p.value) - 7,
 				y(p.value) + 7
 			]),
-			...labelled.map((p) => [
+			...labelled.map((p): Box => [
 				x(p.distance) - 18,
 				x(p.distance) + 18,
 				labelY(p) - 9,
 				labelY(p) + 2
 			]),
-			...lines.map(({ at }) => [left, end, at, at])
+			...lines.map(({ at }): Box => [left, end, at, at])
 		];
 		return lines.map((limit, i) => {
 			const active = i === 0 && curve.limit !== null;
@@ -158,7 +144,7 @@
 			// Others on the side away from the name of the active one.
 			const sides = falls === active ? [16, -8] : [-8, 16];
 			const places = (['end', 'start'] as const).flatMap((anchor) =>
-				sides.map((side): Name & { box: number[] } => {
+				sides.map((side): Name & { box: Box } => {
 					const from = anchor === 'end' ? end - long : left + 8;
 					const base = limit.at + side;
 					return {
@@ -169,9 +155,7 @@
 					};
 				})
 			);
-			const free = places.find(({ box: [l = 0, r = 0, t = 0, b = 0] }) =>
-				taken.every(([l2 = 0, r2 = 0, t2 = 0, b2 = 0]) => r < l2 || r2 < l || b < t2 || b2 < t)
-			);
+			const free = places.find(({ box }) => isFree(box, taken));
 			const name = free ?? (active ? places[0] : undefined);
 			if (name !== undefined) {
 				taken.push(name.box);
@@ -194,18 +178,7 @@
 		return letters >= name.length ? name : letters < 4 ? '' : `${name.slice(0, letters - 1)}…`;
 	}
 
-	const summary = $derived(
-		[
-			`${curve.label} over the distance ridden`,
-			...curve.measured.map(
-				(p) => `${formatMeasurement(curve.kind, p.value)} at ${formatDistance(p.distance, units)}`
-			),
-			curve.limit === null ? '' : `limit ${formatLimit(curve.kind, curve.limit)}`,
-			...curve.otherLimits.map((other) => `${formatLimit(curve.kind, other.value)} ${other.label}`)
-		]
-			.filter(Boolean)
-			.join(', ')
-	);
+	const note = $derived([curve.note, curve.away].filter(Boolean).join(', '));
 </script>
 
 {#snippet measure()}
@@ -226,7 +199,7 @@
 		fill="none"
 		role={curve.example ? undefined : 'img'}
 		aria-hidden={curve.example ? 'true' : undefined}
-		aria-label={curve.example ? undefined : summary}
+		aria-label={curve.example ? undefined : curveSummary(curve, units)}
 		class="block text-caption"
 	>
 		{#each steps as value (value)}
@@ -378,7 +351,7 @@
 <section aria-labelledby="wear-curve" class="rounded-xl bg-card px-4.5 py-3">
 	<header class="flex min-h-touch items-center gap-4 desktop:min-h-dense">
 		<h2 id="wear-curve" class="text-lead font-semibold">{curve.label}</h2>
-		<p class="min-w-0 flex-1 text-muted-foreground">{curve.example ? 'Example' : curve.note}</p>
+		<p class="min-w-0 flex-1 text-muted-foreground">{curve.example ? 'Example' : note}</p>
 		{#if !curve.example}{@render measure()}{/if}
 	</header>
 	<div bind:clientWidth={width} class="relative mt-1 min-w-0 overflow-hidden">

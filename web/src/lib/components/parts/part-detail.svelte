@@ -2,23 +2,31 @@
 <script lang="ts">
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import Sheet from '#lib/components/ui/sheet.svelte';
-	import type { PartView } from '#lib/parts/part-page.js';
+	import type { PartPage } from '#lib/parts/part-page.js';
 	import { PartInterval } from '#lib/parts/part-interval.svelte.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
+	import { wearCurve } from '#lib/parts/wear-curve.js';
+	import { actionLinks } from './action-link.js';
 	import PartActions from './part-actions.svelte';
 	import PartManage from './part-manage.svelte';
 	import PartRecord from './part-record.svelte';
 	import PartIntervalForm from './part-interval-form.svelte';
 	import PartRules from './part-rules.svelte';
+	import PhoneCurve from './phone-curve.svelte';
 
-	let { view, units, now }: { view: PartView; units: UnitSystem; now: Date } = $props();
+	let { view, units, now }: { view: PartPage; units: UnitSystem; now: Date } = $props();
 
 	const interval = new PartInterval(() => view);
+	const curve = $derived(wearCurve(view, view.life, units));
+	const link = $derived(actionLinks(view.part.id, undefined));
 	const heading = $derived(interval.heading);
 </script>
 
 <PartRules {view} {interval} {units} {now} />
 <PartActions {view} />
+{#if curve !== null}
+	<PhoneCurve {curve} {units} href={link('service', 'measure').href} />
+{/if}
 <PartRecord {view} {units} {now} />
 <PartManage id={view.part.id} class="mt-2 grid-flow-col justify-start" />
 

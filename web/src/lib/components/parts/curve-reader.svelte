@@ -1,6 +1,6 @@
 <!--
   Lies over the wear curve and reads it: a line at the closest thing that is
-  drawn, and what happened there. A mouse shows it while it is over the curve,
+  drawn, and in a box what happened there, unless the page shows `active` itself. A mouse shows it while it is over the curve,
   a finger by tapping or dragging sideways, the arrow keys go from one to the
   next. To assistive technology it is a slider over these places.
 -->
@@ -18,7 +18,10 @@
 		bottom,
 		metres,
 		x,
-		y
+		y,
+		top = () => 4,
+		boxed = true,
+		active = $bindable(null)
 	}: {
 		/** By distance. */
 		stops: CurveStop[];
@@ -34,13 +37,18 @@
 		metres: number;
 		x: (metres: number) => number;
 		y: (value: number) => number;
+		/** Where the line starts. */
+		top?: (stop: CurveStop) => number;
+		boxed?: boolean;
+		/** Index of the stop being read. */
+		active?: number | null;
 	} = $props();
 
 	/** Room for the box; it is only as wide as its text. */
 	const boxWidth = 280;
 	const gap = 12;
 
-	let active = $state<number | null>(null);
+	let reader = $state<HTMLElement>();
 	const stop = $derived(active === null ? undefined : stops[active]);
 	/** Where the keys start: the latest measurement. */
 	const first = $derived(
@@ -95,7 +103,17 @@
 	}
 </script>
 
+<!-- A tap elsewhere does not take the focus away on every phone. -->
+<svelte:window
+	onpointerdown={(event: PointerEvent) => {
+		if (event.target instanceof Node && reader?.contains(event.target) !== true) {
+			active = null;
+		}
+	}}
+/>
+
 <div
+	bind:this={reader}
 	role="slider"
 	tabindex="0"
 	aria-label="Read the diagram"
@@ -129,7 +147,11 @@
 			aria-hidden="true"
 			class="block"
 		>
-			<path d={`M${String(at)} 4V${String(bottom)}`} stroke-width="1.5" class="stroke-foreground" />
+			<path
+				d={`M${String(at)} ${String(top(stop))}V${String(bottom)}`}
+				stroke-width="1.5"
+				class="stroke-foreground"
+			/>
 			{#each stop.values as value, i (i)}
 				<circle
 					cx={at}
@@ -139,36 +161,38 @@
 					class="fill-foreground stroke-card"
 				/>
 			{/each}
-			<!-- Placed with attributes: styles in the markup are not allowed. -->
-			<foreignObject
-				x={onLeft ? Math.max(at - gap - boxWidth, 0) : at + gap}
-				y="4"
-				width={boxWidth}
-				height={height - 4}
-			>
-				<div class={['flex', onLeft && 'justify-end']}>
-					<div
-						class="max-w-full rounded-lg border bg-popover px-3 py-2 text-caption text-popover-foreground"
-					>
-						<p class="flex gap-4">
-							<span class="flex-none font-semibold">{stop.title}</span>
-							{#if stop.bike !== ''}
-								<span class="ml-auto truncate text-muted-foreground">{stop.bike}</span>
-							{/if}
-						</p>
-						{#each stop.lines as line, i (i)}
-							<p class="mt-0.5 flex gap-4">
-								<span class="truncate">{line.text}</span>
-								{#if line.at !== null}
-									<span class="ml-auto flex-none text-muted-foreground">
-										{formatShortDate(line.at)}
-									</span>
+			{#if boxed}
+				<!-- Placed with attributes: styles in the markup are not allowed. -->
+				<foreignObject
+					x={onLeft ? Math.max(at - gap - boxWidth, 0) : at + gap}
+					y="4"
+					width={boxWidth}
+					height={height - 4}
+				>
+					<div class={['flex', onLeft && 'justify-end']}>
+						<div
+							class="max-w-full rounded-lg border bg-popover px-3 py-2 text-caption text-popover-foreground"
+						>
+							<p class="flex gap-4">
+								<span class="flex-none font-semibold">{stop.title}</span>
+								{#if stop.bike !== ''}
+									<span class="ml-auto truncate text-muted-foreground">{stop.bike}</span>
 								{/if}
 							</p>
-						{/each}
+							{#each stop.lines as line, i (i)}
+								<p class="mt-0.5 flex gap-4">
+									<span class="truncate">{line.text}</span>
+									{#if line.at !== null}
+										<span class="ml-auto flex-none text-muted-foreground">
+											{formatShortDate(line.at)}
+										</span>
+									{/if}
+								</p>
+							{/each}
+						</div>
 					</div>
-				</div>
-			</foreignObject>
+				</foreignObject>
+			{/if}
 		</svg>
 	{/if}
 </div>
