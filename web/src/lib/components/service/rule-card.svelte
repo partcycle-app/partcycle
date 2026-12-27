@@ -245,7 +245,9 @@
 			<!-- The value and the arrow would leave the title too little room beside it. -->
 			<span class="min-w-0 flex-1">
 				<span class="flex items-center gap-3">
-					<span class="line-clamp-2 min-w-0 flex-1 leading-tight font-semibold wrap-anywhere">
+					<span
+						class="line-clamp-2 min-w-0 flex-1 text-lead leading-tight font-semibold wrap-anywhere desktop:text-body"
+					>
 						{title}
 					</span>
 					{@render arrow()}

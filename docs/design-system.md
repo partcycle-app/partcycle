@@ -125,19 +125,20 @@ figures, so there is no separate font for them. Weights: 400 for text, 500 for
 names in rows and tonal buttons, 600 for headings, values, the main action and
 whatever is selected. Nothing heavier.
 
-| Token        | px  | Use                                                       |
-| ------------ | --- | --------------------------------------------------------- |
-| `label`      | 12  | Navigation bar, badges, key caps                          |
-| `caption`    | 13  | Table headers, counts in the side menu                    |
-| `small`      | 14  | Secondary lines, section labels; **body text on desktop** |
-| `body`       | 16  | Body text on phones, titles of cards and rows there       |
-| `lead`       | 18  | Bike names, headings in the main column on desktop        |
-| `title`      | 22  | Sheet and pane titles, values in desktop tiles            |
-| `figure`     | 24  | Key figures on a part                                     |
-| `heading`    | 28  | Page titles                                               |
+| Token     | px  | Use                                                       |
+| --------- | --- | --------------------------------------------------------- |
+| `label`   | 12  | Navigation bar, badges, key caps                          |
+| `caption` | 13  | Table headers, counts in the side menu                    |
+| `small`   | 14  | Secondary lines, section labels; **body text on desktop** |
+| `body`    | 16  | Body text on phones, titles of cards and rows there       |
+| `lead`    | 18  | Bike names, headings in the main column on desktop        |
+| `title`   | 22  | Sheet and pane titles, values in desktop tiles            |
+| `figure`  | 24  | Key figures on a part                                     |
+| `heading` | 28  | Page titles                                               |
 
 Every card and row in a list has its title in the size of the body text (16, on
-desktop 14), the due card too: amber, icon and weight 600 set it apart, not the size.
+desktop 14). Only the title of the due card is one step larger (`lead`, 18, on
+desktop `body`, 16), so it does not get lost on the amber.
 
 Sentence case everywhere, no uppercase labels.
 
