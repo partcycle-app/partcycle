@@ -18,9 +18,12 @@
 	import BuildCards from '#lib/components/setup/build-cards.svelte';
 	import PartPicker from '#lib/components/setup/part-picker.svelte';
 	import RulePicker from '#lib/components/setup/rule-picker.svelte';
+	import SetupReminder from '#lib/components/setup/setup-reminder.svelte';
 	import Steps from '#lib/components/setup/steps.svelte';
 	import WideSetup from '#lib/components/setup/wide-setup.svelte';
 	import RadioRow from '#lib/components/sheet/radio-row.svelte';
+	import type { ReminderHeader } from '#lib/reminder.js';
+	import { SetupReminding } from '#lib/setup-reminding.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance } from '#lib/format.js';
 	import { Saving } from '#lib/saving.svelte.js';
@@ -51,6 +54,7 @@
 				(data.builds.find((b) => b.bike_type === data.bike.bike_type) ?? data.builds[0])?.id
 			)
 	);
+	const reminding = new SetupReminding();
 	const wide = new MediaQuery('min-width: 80rem');
 	const ridden = $derived(bike.usage.distance);
 	let since = $state<string | null>('first_ride');
@@ -155,6 +159,7 @@
 {#if wide.current}
 	<WideSetup
 		{setup}
+		{reminding}
 		builds={data.builds}
 		title="Add the usual parts"
 		back={{ href: bikePage, label: bike.name }}
@@ -167,6 +172,20 @@
 		onsubmit={submit}
 		fields={start}
 	/>
+{:else if reminding.target !== null}
+	<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 lg:pt-5">
+		<SetupReminder
+			{setup}
+			target={reminding.target}
+			onclose={() => {
+				reminding.close();
+			}}
+		>
+			{#snippet header({ title: heading, note, back: close }: ReminderHeader)}
+				<PageHeader title={heading} {note} back={{ label: 'Reminders', onclick: close }} />
+			{/snippet}
+		</SetupReminder>
+	</main>
 {:else}
 	<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 lg:pt-5">
 		<PageHeader
@@ -206,11 +225,11 @@
 				<PartPicker bind:parts={setup.parts} {usual} {units} />
 			{:else}
 				<p class="px-4 text-muted-foreground">
-					Tick what you want to be reminded of; the rest you can set up later. Intervals count from
-					the last service. Without one, everything a part has ridden counts, so some may be due
-					right away. We email you then.
+					Tick what you want to be reminded of, or add your own with +; the rest you can set up
+					later. Intervals count from the last service. Without one, everything a part has ridden
+					counts, so some may be due right away. We email you then.
 				</p>
-				<RulePicker bind:rules={() => setup.rules, () => undefined} bike={bike.name} />
+				<RulePicker {setup} {reminding} bike={bike.name} />
 			{/if}
 			{#if saving.failure !== null}
 				<FormError message={saving.failure} />

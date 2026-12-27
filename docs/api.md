@@ -434,7 +434,9 @@ services point to (`catalog_item_id`, `product_id`).
   `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
   those parts mounted and the service rules in `rules`, a list of
   `{part, template, last_service_at}` with `part` a path or `null` for the
-  bike, all or nothing. Without `rules` there are none: the user picks them. A rule counts
+  bike, all or nothing. Each rule also takes the `interval_source`, `kind` and
+  intervals of `POST /v1/service-rules`, for another interval than the
+  template's or a service without one. Without `rules` there are none: the user picks them. A rule counts
   everything its part has ridden, or with `last_service_at` from then: that
   service is recorded, too. Leaving out a part leaves out what is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
   differs from the build's), `unknown_part`, and those of creating a rule.

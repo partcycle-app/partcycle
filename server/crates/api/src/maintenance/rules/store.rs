@@ -412,27 +412,6 @@ pub async fn create(db: &mut PgConnection, user_id: Uuid, new: &NewRule) -> Resu
     Ok(id)
 }
 
-/// Starts a rule for a bike or part from a template, with the template's
-/// intervals (refined by catalog entries, see [`templates`]).
-pub(crate) async fn create_from_template(
-    db: &mut PgConnection,
-    user_id: Uuid,
-    component_id: Uuid,
-    template: String,
-    starts_at: Option<OffsetDateTime>,
-) -> Result<Uuid, ApiError> {
-    let new = NewRule {
-        component_id,
-        template: Some(template),
-        kind: None,
-        intervals: Intervals::NONE,
-        interval_source: None,
-        notify: true,
-        starts_at,
-    };
-    create(db, user_id, &new).await
-}
-
 /// The interval that `source` offers for `kind` on a component; `422
 /// source_without_interval` if it has none.
 async fn offered_for(

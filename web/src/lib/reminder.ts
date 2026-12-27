@@ -35,7 +35,7 @@ export interface ReminderHeader {
 }
 
 /** A chain runs on wax or on lube, never on both. */
-const either: Partial<Record<ServiceKind, ServiceKind>> = { wax: 'lube', lube: 'wax' };
+export const either: Partial<Record<ServiceKind, ServiceKind>> = { wax: 'lube', lube: 'wax' };
 
 /** The services a part can get a reminder for, next to those that have one (`taken`). */
 export function reminderKinds(

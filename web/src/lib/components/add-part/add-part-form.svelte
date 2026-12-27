@@ -10,6 +10,7 @@
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import SourceMark from '#lib/components/bike/source-mark.svelte';
 	import ModelField from '#lib/components/sheet/model-field.svelte';
 	import PlaceFields from '#lib/components/sheet/place-fields.svelte';
 	import RadioRow from '#lib/components/sheet/radio-row.svelte';
@@ -32,9 +33,7 @@
 		type ReminderHeader
 	} from '#lib/reminder.js';
 	import { ruleAction } from '#lib/garage.js';
-	import { sourceLabels } from '#lib/rule-card.js';
 	import { Saving } from '#lib/saving.svelte.js';
-	import { sourceIcons } from '#lib/source-icons.js';
 	import { stockFor, type Done } from '#lib/service.js';
 	import { parseDistance } from '#lib/setup.js';
 
@@ -346,8 +345,6 @@
 			<div class="segments">
 				{#each reminders as reminder (reminder.kind)}
 					{const action = $derived(ruleAction(reminder.kind))}
-					{const SourceIcon = $derived(sourceIcons[reminder.source])}
-					{const whose = $derived(sourceLabels[reminder.source])}
 					<div class="flex items-center overflow-hidden pr-1">
 						<button
 							type="button"
@@ -356,14 +353,7 @@
 						>
 							<span class="block font-medium">{action}</span>
 							<span class="block text-small text-muted-foreground">
-								<span
-									role="img"
-									aria-label={whose}
-									title={whose}
-									class="mr-1 inline-block align-[-3px]"
-								>
-									<SourceIcon size={16} weight="bold" aria-hidden="true" />
-								</span>
+								<SourceMark source={reminder.source} />
 								{reminderText(reminder, templates, units)}
 							</span>
 						</button>

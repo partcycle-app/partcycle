@@ -31,7 +31,6 @@
 		ruleChoices,
 		ruleEvery,
 		ruleScale,
-		sourceLabels,
 		switchedText,
 		undoChange,
 		type Choice,
@@ -42,6 +41,7 @@
 	import { sourceIcons } from '#lib/source-icons.js';
 	import { cn } from '#lib/utils.js';
 	import RuleScale from './rule-scale.svelte';
+	import SourceMark from './source-mark.svelte';
 
 	let {
 		rule,
@@ -89,7 +89,6 @@
 	const choices = $derived(ruleChoices(rule, units));
 	const newer = $derived(newerGuidance(rule));
 	const credit = $derived(creditOf(rule));
-	const SourceIcon = $derived(sourceIcons[rule.interval_source]);
 
 	async function save(source: IntervalSource, body: Body): Promise<void> {
 		if (chosen !== null) {
@@ -136,11 +135,8 @@
 {/snippet}
 
 {#snippet every()}
-	{const source = $derived(sourceLabels[rule.interval_source])}
 	<span class={cn('text-small', muted)}>
-		<span role="img" aria-label={source} title={source} class="mr-1 inline-block align-[-3px]">
-			<SourceIcon size={16} weight="bold" aria-hidden="true" />
-		</span>
+		<SourceMark source={rule.interval_source} />
 		{ruleEvery(rule, units)}
 		{#if rule.notify}
 			<BellIcon

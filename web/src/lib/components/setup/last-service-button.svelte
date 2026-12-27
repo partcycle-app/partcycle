@@ -4,16 +4,19 @@
 	import Calendar from '#lib/components/ui/calendar.svelte';
 	import { startOfDay, toDayInput } from '#lib/day.js';
 	import { formatShortDate } from '#lib/format.js';
-	import { lastServiceProblem, type SetupRule } from '#lib/setup.js';
+	import { lastServiceProblem, type SetupRule } from '#lib/setup-rules.js';
 	import DayButton from './day-button.svelte';
 
 	/** `rule` is the page's own state: picking a day changes it. */
 	let {
 		rule = $bindable(),
+		title,
 		subject,
 		class: className
 	}: {
 		rule: SetupRule;
+		/** "Wax every 400 km" */
+		title: string;
 		/** The part or bike it is for. */
 		subject: string;
 		class?: string;
@@ -30,9 +33,9 @@
 	{text}
 	set={rule.lastService !== ''}
 	wrong={wrong !== null}
-	label={`${rule.title}, ${subject}, last service: ${text}. Change`}
+	label={`${title}, ${subject}, last service: ${text}. Change`}
 	title="Last service"
-	subtitle={`${rule.title}, ${subject}`}
+	subtitle={`${title}, ${subject}`}
 	class={className}
 	onreset={() => {
 		rule.lastService = '';

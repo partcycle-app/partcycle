@@ -2,13 +2,11 @@ import type { components } from './api/schema';
 import { dayProblem, startOfDay } from './day';
 import { groupBySlot, groupLabels, groupOrder, type GroupKey } from './bike';
 import { formatDistance, formatHours, formatShortDate, type UnitSystem } from './format';
-import { taskTitle } from './garage';
 import { formatDays } from './part';
 
 type CatalogBuild = components['schemas']['CatalogBuild'];
 type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
-type CreateBike = components['schemas']['CreateBike'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
 
 /** One part of the build in the setup guide, ticked or not. */
@@ -141,36 +139,6 @@ export function groupParts(parts: SetupPart[]): PartGroupPlan[] {
 		.filter((group) => group.parts.length > 0);
 }
 
-/** One suggested service rule: a template for an added part or the bike. */
-export interface SetupRule {
-	/** `<part path or "bike">:<template key>` */
-	key: string;
-	/** Path of the part, `null` for the bike itself. */
-	part: string | null;
-	template: string;
-	/** "Wax every 400 km" */
-	title: string;
-	/** The part's name, `null` for the bike itself. */
-	subject: string | null;
-	selected: boolean;
-	/** The day it was last done, from a date input; empty: never, all the part has ridden counts. */
-	lastService: string;
-}
-
-/** Fresh suggestions with what the rider changed on the ones before. */
-export function keepRules(fresh: SetupRule[], before: SetupRule[]): SetupRule[] {
-	const known = new Map(before.map((rule) => [rule.key, rule]));
-	return fresh.map((rule) => {
-		const { selected, lastService } = known.get(rule.key) ?? rule;
-		return { ...rule, selected, lastService };
-	});
-}
-
-/** Why the day of the last service cannot be right, `null` if it can. */
-export function lastServiceProblem(rule: SetupRule, now: Date): string | null {
-	return rule.selected && rule.lastService !== '' ? dayProblem(rule.lastService, now) : null;
-}
-
 /** Whether a part of this type and subtype takes this kind of service. */
 export function fits(
 	entry: ComponentTypeEntry | undefined,
@@ -200,81 +168,6 @@ export function templateInterval(template: RuleTemplate, units: UnitSystem): str
 		every.push(formatDays(template.interval_days));
 	}
 	return every.length === 0 ? '' : `every ${every.join(' or ')}`;
-}
-
-/**
- * The templates that fit the added parts and the bike itself, none ticked: the
- * rider picks what to be reminded of.
- */
-export function setupRules(
-	parts: SetupPart[],
-	templates: RuleTemplate[],
-	types: ComponentTypeEntry[],
-	units: UnitSystem
-): SetupRule[] {
-	const byKey = new Map(types.map((entry) => [entry.key, entry]));
-	const targets = [
-		{ part: null, type: 'bike' as ComponentType, subtype: null, name: null },
-		...parts
-			.filter((part) => isAdded(part, parts))
-			.map((part) => ({
-				part: part.path,
-				type: part.type,
-				subtype: part.subtype,
-				name: part.name
-			}))
-	];
-	const rules: SetupRule[] = [];
-	for (const target of targets) {
-		for (const template of templates) {
-			if (
-				template.component_type !== target.type ||
-				!fits(byKey.get(target.type), target.subtype, template.kind)
-			) {
-				continue;
-			}
-			const action = taskTitle(template.kind, null);
-			const interval = templateInterval(template, units);
-			rules.push({
-				key: `${target.part ?? 'bike'}:${template.key}`,
-				part: target.part,
-				template: template.key,
-				title: interval === '' ? action : `${action} ${interval}`,
-				subject: target.name,
-				selected: false,
-				lastService: ''
-			});
-		}
-	}
-	return rules;
-}
-
-/** The `build` of `POST /v1/bikes` for what is ticked. */
-export function buildRequest(
-	buildId: string,
-	parts: SetupPart[],
-	rules: SetupRule[],
-	units: UnitSystem
-): NonNullable<CreateBike['build']> {
-	return {
-		id: buildId,
-		omit: parts.filter((p) => !p.optional && !p.selected).map((p) => p.path),
-		include: parts.filter((p) => p.optional && p.selected).map((p) => p.path),
-		rules: rules
-			.filter((rule) => rule.selected)
-			.map((rule) => ({
-				part: rule.part,
-				template: rule.template,
-				last_service_at: rule.lastService === '' ? null : startOfDay(rule.lastService).toISOString()
-			})),
-		starts: parts
-			.filter((p) => isAdded(p, parts) && (p.mountedOn !== '' || p.riddenBefore.trim() !== ''))
-			.map((p) => ({
-				path: p.path,
-				mounted_at: p.mountedOn === '' ? null : startOfDay(p.mountedOn).toISOString(),
-				initial_distance: p.riddenBefore.trim() === '' ? null : parseDistance(p.riddenBefore, units)
-			}))
-	};
 }
 
 /** Metres from what the rider typed in their unit, see `parseNumber`. */

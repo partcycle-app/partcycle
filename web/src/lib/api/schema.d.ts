@@ -1519,10 +1519,26 @@ export interface components {
 			 */
 			part?: string | null;
 			/**
-			 * @description A template from `/v1/service-rule-templates` that fits the part.
+			 * @description A template from `/v1/service-rule-templates` that fits the part: it
+			 *     supplies `kind` and the intervals where they are left out.
 			 * @example chain_wax
 			 */
-			template: string;
+			template?: string | null;
+			kind?: components['schemas']['ServiceKind'] | null;
+			/**
+			 * Format: int64
+			 * @description Metres.
+			 * @example 500000
+			 */
+			interval_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds.
+			 */
+			interval_moving_time?: number | null;
+			/** Format: int32 */
+			interval_days?: number | null;
+			interval_source?: components['schemas']['IntervalSource'] | null;
 			last_service_at?: components['schemas']['Timestamp'] | null;
 		};
 		/** @description A bike as it comes: its type and parts. */
@@ -3533,7 +3549,7 @@ export interface components {
 			omit?: string[];
 			/** @description Paths of optional parts to add (they are left out otherwise). */
 			include?: string[];
-			/** @description Service rules to start, from templates. Absent: none. */
+			/** @description Service rules to start. Absent: none. */
 			rules?: components['schemas']['BuildRule'][];
 			/** @description Parts that are older or newer than the others. */
 			starts?: components['schemas']['PartStart'][];
@@ -4927,7 +4943,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), `template_mismatch` */
+			/** @description Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), or what `POST /v1/service-rules` answers for a rule, e.g. `template_mismatch` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -5300,7 +5316,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch` */
+			/** @description `unknown_build`, `unknown_part` (a path that is not in the build or not added), or what `POST /v1/service-rules` answers for a rule, e.g. `template_mismatch` */
 			422: {
 				headers: {
 					[name: string]: unknown;

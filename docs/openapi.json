@@ -1019,7 +1019,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), `template_mismatch`",
+            "description": "Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), or what `POST /v1/service-rules` answers for a rule, e.g. `template_mismatch`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1490,7 +1490,7 @@
             }
           },
           "422": {
-            "description": "`unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch`",
+            "description": "`unknown_build`, `unknown_part` (a path that is not in the build or not added), or what `POST /v1/service-rules` answers for a rule, e.g. `template_mismatch`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6972,9 +6972,6 @@
       "BuildRule": {
         "type": "object",
         "description": "A rule to start on a part of the build, or on the bike.",
-        "required": [
-          "template"
-        ],
         "properties": {
           "part": {
             "type": [
@@ -6985,9 +6982,61 @@
             "example": "chain"
           },
           "template": {
-            "type": "string",
-            "description": "A template from `/v1/service-rule-templates` that fits the part.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A template from `/v1/service-rule-templates` that fits the part: it\nsupplies `kind` and the intervals where they are left out.",
             "example": "chain_wax"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServiceKind",
+                "description": "The service kind that resets the rule. Required without a template\n(`422 no_kind`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres.",
+            "example": 500000,
+            "minimum": 1
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds.",
+            "minimum": 1
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 1
+          },
+          "interval_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IntervalSource",
+                "description": "Take the intervals of `manufacturer` or `partcycle` instead of\nsending any. Default with a template: the one it suggests."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_service_at": {
             "oneOf": [
@@ -11794,7 +11843,7 @@
             "items": {
               "$ref": "#/components/schemas/BuildRule"
             },
-            "description": "Service rules to start, from templates. Absent: none."
+            "description": "Service rules to start. Absent: none."
           },
           "starts": {
             "type": "array",
