@@ -1,10 +1,15 @@
-import { error } from '@sveltejs/kit';
-import { api } from '#lib/api/client.js';
-import { allPages } from '#lib/api/pages.js';
-import { loadRideView, RideLoadError } from '#lib/ride-page.js';
+import { error, redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
+import { loadBikes } from '#lib/shared/data.js';
+import { loadRideView, RideLoadError } from '#lib/rides/ride-page.js';
+import { wide } from '#lib/shared/wide.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
+	if (wide.current) {
+		// Beside the table of all rides, as if it was picked there.
+		redirect(307, `${resolve('/(app)/rides')}?ride=${encodeURIComponent(params.id)}`);
+	}
 	const [view, bikes] = await Promise.all([
 		loadRideView(fetch, params.id).catch((failure: unknown) => {
 			if (failure instanceof RideLoadError) {
@@ -12,9 +17,7 @@ export const load: PageLoad = async ({ fetch, params }) => {
 			}
 			throw failure;
 		}),
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
-		)
+		loadBikes(fetch)
 	]);
 	return { ...view, bikes };
 };

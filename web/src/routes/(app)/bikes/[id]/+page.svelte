@@ -1,25 +1,44 @@
 <script lang="ts">
-	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
+	import { besideMenu } from '#lib/shared/wide.js';
+	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
-	import DueCard from '#lib/components/bike/due-card.svelte';
-	import LogList from '#lib/components/bike/log-list.svelte';
-	import NoParts from '#lib/components/bike/no-parts.svelte';
-	import PartTree from '#lib/components/bike/part-tree.svelte';
-	import WideParts from '#lib/components/bike/wide-parts.svelte';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
+	import DueCard from '#lib/components/bikes/due-card.svelte';
+	import LogList from '#lib/components/bikes/log-list.svelte';
+	import NoParts from '#lib/components/bikes/no-parts.svelte';
+	import PartTree from '#lib/components/bikes/part-tree.svelte';
+	import { wideParts } from '#lib/components/bikes/lazy.js';
+	import type { GroupKey } from '#lib/parts/labels.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
+	wideParts.follow();
+	const WideParts = $derived(wideParts.current);
+
 	const overview = $derived(data.overview);
 
-	// Groups with a due or soon part start open; the user's toggles win after that.
-	const open = $derived(new SvelteSet(overview.groups.filter((g) => g.open).map((g) => g.key)));
+	const bikeId = $derived(data.bike.id);
+	// Groups with a due or soon part start open; the user's toggles win after
+	// that, also when a change on the page loads the bike again.
+	const start = $derived({
+		bikeId,
+		open: untrack(() => new SvelteSet(overview.groups.filter((g) => g.open).map((g) => g.key)))
+	});
+	const open = $derived(start.open);
 
-	// With the side menu there is room for the drawing next to the parts.
-	const menu = new MediaQuery('min-width: 64rem');
-	// Wide screens: a table of all parts and a pane with the selected one.
-	const wide = new MediaQuery('min-width: 80rem');
+	// Back from a part or its form, the same groups are open.
+	snapshot<GroupKey[]>({
+		capture: () => [...open],
+		restore: (keys) => {
+			open.clear();
+			for (const key of keys) {
+				open.add(key);
+			}
+		}
+	});
 </script>
 
 <svelte:head>
@@ -38,7 +57,7 @@
 	{/if}
 {/snippet}
 
-{#if wide.current}
+{#if WideParts !== null}
 	<!-- Another bike starts over: its own sorting, selection and form. -->
 	{#key data.bike.id}
 		<WideParts
@@ -51,7 +70,7 @@
 	{/key}
 {:else}
 	<div class="lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
-		{#if menu.current}
+		{#if besideMenu.current}
 			<div class="flex flex-col gap-6 lg:sticky lg:top-6">
 				<BikeDrawing drawing={data.bike.bike_type ?? 'gravel'} parts={overview.drawn} />
 

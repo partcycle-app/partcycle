@@ -64,6 +64,28 @@ test('services and swaps in the pane, with keys only', async ({ page, user }) =>
 	await expect(pane.getByRole('heading', { name: 'Chain B' })).toBeVisible();
 });
 
+test('a double click opens the page of a part', async ({ page, user }) => {
+	const { bike, chain } = await bikeWithChain(user.api);
+	await page.goto(`/bikes/${bike.id}`);
+	const pane = page.getByRole('complementary');
+	const row = page.getByRole('table').getByRole('link', { name: 'Chain A' });
+	await expect(pane.getByRole('heading', { name: 'Chain A' })).toBeVisible();
+
+	await row.dblclick();
+	await expect(page).toHaveURL(new RegExp(`/parts/${chain.id}$`));
+	await expect(page.getByRole('heading', { level: 1, name: 'Chain A' })).toBeVisible();
+
+	// Back at the table, also while the first click still opens the pane.
+	await page.goBack();
+	await expect(page).toHaveURL(new RegExp(`/bikes/${bike.id}`));
+	await expect(pane.getByRole('heading', { name: 'Chain A' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(pane).toHaveCount(0);
+	await row.dblclick();
+	await expect(page).toHaveURL(new RegExp(`/parts/${chain.id}$`));
+	await expect(page.getByRole('heading', { level: 1, name: 'Chain A' })).toBeVisible();
+});
+
 test('sorts and searches the parts', async ({ page, user }) => {
 	const { bike, builtAt } = await bikeWithChain(user.api);
 	ok(
@@ -97,4 +119,17 @@ test('sorts and searches the parts', async ({ page, user }) => {
 	await expect(page.getByText('No part matches “headx”.')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(names).toHaveCount(2);
+});
+
+test('changes to the table when the window becomes wide', async ({ page, user }) => {
+	const { bike } = await bikeWithChain(user.api);
+	await page.setViewportSize({ width: 800, height: 900 });
+	await page.goto(`/bikes/${bike.id}`);
+	await expect(page.getByRole('button', { name: /Drivetrain/ })).toBeVisible();
+	await expect(page.getByRole('table')).toHaveCount(0);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(page.getByRole('row', { name: /Chain A/ })).toBeVisible();
+	await page.setViewportSize({ width: 800, height: 900 });
+	await expect(page.getByRole('table')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /Drivetrain/ })).toBeVisible();
 });

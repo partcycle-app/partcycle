@@ -47,7 +47,7 @@
         ],
         "hex": "#DFE6EB"
       },
-      "$description": "Tonal buttons, unselected segments of a button group, menus"
+      "$description": "Tonal buttons, the track of a choice row, menus"
     },
     "selected": {
       "$value": {

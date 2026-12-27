@@ -19,6 +19,7 @@
 pub mod activity;
 pub mod deferral;
 pub mod error;
+pub mod guidance;
 pub mod measurement;
 pub mod part;
 pub mod ride;

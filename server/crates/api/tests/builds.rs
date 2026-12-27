@@ -148,7 +148,7 @@ async fn rules_of(client: &Client) -> Vec<(String, String)> {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
-async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
+async fn creates_a_bike_with_parts_but_no_rules(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let gravel = build(&client, "gravel").await;
     let bike = client
@@ -196,24 +196,8 @@ async fn creates_a_bike_with_parts_and_rules(db: PgPool) {
     assert_eq!(parts["front_wheel/tire"]["name"], "Front tire");
     assert_eq!(parts["fork"]["serviceable"], false);
 
-    // Every template that fits: none for the rigid fork.
-    let id = |path: &str| parts[path]["id"].as_str().unwrap().to_owned();
-    let mut expected = vec![
-        (id("brake_front"), "brake_bleed".to_owned()),
-        (id("brake_rear"), "brake_bleed".to_owned()),
-        (id("chain"), "wax".to_owned()),
-        (id("rear_wheel/tire"), "sealant_refresh".to_owned()),
-        (id("front_wheel/tire"), "sealant_refresh".to_owned()),
-        (id("pads_front"), "pad_check".to_owned()),
-        (id("pads_rear"), "pad_check".to_owned()),
-        (id("rear_wheel"), "truing".to_owned()),
-        (id("rear_wheel"), "hub_service".to_owned()),
-        (id("front_wheel"), "truing".to_owned()),
-        (id("front_wheel"), "hub_service".to_owned()),
-        (id("rear_wheel/freehub"), "freehub_service".to_owned()),
-    ];
-    expected.sort();
-    assert_eq!(rules_of(&client).await, expected);
+    // The rider picks them; none are set up unasked.
+    assert_eq!(rules_of(&client).await.len(), 0);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -258,6 +242,48 @@ async fn leaves_out_and_adds_parts_and_picks_rules(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rules_take_the_interval_that_was_picked(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    client
+        .create(
+            "/v1/bikes",
+            json!({ "name": "Grinder", "build": { "id": gravel["id"], "rules": [
+                { "part": "rear_wheel", "template": "rear_wheel_hub_service" },
+                { "part": "front_wheel", "template": "front_wheel_true",
+                  "interval_source": "partcycle" },
+                { "part": "chain", "kind": "wax", "interval_distance": 350_000,
+                  "last_service_at": "2026-06-01T00:00:00Z" },
+                // Nothing is suggested for it, the rider can still ask for it.
+                { "part": "bottom_bracket", "kind": "replace", "interval_distance": 10_000_000 },
+            ] } }),
+        )
+        .await;
+    let rules = client.get("/v1/service-rules").await.body;
+    let mut picked: Vec<_> = items(&rules)
+        .iter()
+        .map(|r| {
+            (
+                r["kind"].as_str().unwrap(),
+                r["interval_source"].as_str().unwrap(),
+                r["interval_distance"].as_i64(),
+                r["interval_days"].as_i64(),
+            )
+        })
+        .collect();
+    picked.sort_unstable();
+    assert_eq!(
+        picked,
+        [
+            ("hub_service", "partcycle", Some(10_000_000), None),
+            ("replace", "own", Some(10_000_000), None),
+            ("truing", "partcycle", Some(3_200_000), None),
+            ("wax", "own", Some(350_000), None),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
 async fn refuses_bad_builds_and_leaves_nothing_behind(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let road = build(&client, "road").await;
@@ -295,6 +321,18 @@ async fn refuses_bad_builds_and_leaves_nothing_behind(db: PgPool) {
                     "rules": [{ "part": "chain", "template": "tire_sealant" }] }),
             None,
             "template_mismatch",
+        ),
+        (
+            json!({ "id": road["id"], "rules": [{ "part": "chain", "interval_days": 30 }] }),
+            None,
+            "no_kind",
+        ),
+        (
+            json!({ "id": road["id"],
+                    "rules": [{ "part": "bottom_bracket", "kind": "replace",
+                                "interval_source": "manufacturer" }] }),
+            None,
+            "source_without_interval",
         ),
     ];
     for (build, bike_type, code) in cases {
@@ -341,7 +379,10 @@ async fn adds_the_usual_parts_to_an_imported_bike(db: PgPool) {
         .await;
 
     let path = format!("/v1/bikes/{id}/build");
-    let body = json!({ "id": gravel["id"], "omit": ["headset"], "since": "first_ride" });
+    let body = json!({ "id": gravel["id"], "omit": ["headset"], "since": "first_ride", "rules": [
+        { "part": "chain", "template": "chain_wax" },
+        { "part": "pads_front", "template": "pads_check" },
+    ] });
     let reply = client.post(&path, body.clone()).await;
     assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
     assert_eq!(reply.body["bike_type"], "gravel");
@@ -354,7 +395,7 @@ async fn adds_the_usual_parts_to_an_imported_bike(db: PgPool) {
 
     // Never serviced: the rides so far count for the rules, too.
     let rules = client.get("/v1/service-rules").await.body;
-    assert_eq!(items(&rules).len(), 13);
+    assert_eq!(items(&rules).len(), 3);
     for rule in items(&rules) {
         assert_eq!(rule["status"]["distance"], 60_000, "{rule}");
     }
@@ -457,7 +498,12 @@ async fn parts_can_be_older_or_newer_than_the_others(db: PgPool) {
     let june = "2026-06-01T00:00:00Z";
     let with = |starts: Value| {
         json!({ "id": gravel["id"], "since": "first_ride", "starts": starts,
-                "include": ["rear_wheel/bearing_left"] })
+                "include": ["rear_wheel/bearing_left"], "rules": [
+                    { "part": "chain", "template": "chain_wax" },
+                    { "part": "pads_front", "template": "pads_check" },
+                    { "part": "rear_wheel", "template": "rear_wheel_true" },
+                    { "part": "rear_wheel/tire", "template": "tire_sealant" },
+                ] })
     };
 
     for (starts, code) in [
@@ -515,12 +561,10 @@ async fn parts_can_be_older_or_newer_than_the_others(db: PgPool) {
         .map(|part| (part["id"].as_str().unwrap(), part))
         .collect();
     let rules = client.get("/v1/service-rules").await.body;
+    assert_eq!(items(&rules).len(), 4);
     for rule in items(&rules) {
         assert_eq!(rule["starts_at"], Value::Null);
-        let Some(part) = of.get(rule["component_id"].as_str().unwrap()) else {
-            assert_eq!(rule["component_id"], id.as_str());
-            continue;
-        };
+        let part = of[rule["component_id"].as_str().unwrap()];
         assert_eq!(rule["status"]["distance"], part["usage"]["distance"]);
         assert_eq!(rule["status"]["counted_from"], part["mount"]["mounted_at"]);
     }
@@ -627,6 +671,9 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
             json!({ "id": gravel["id"], "since": "first_ride", "starts": [
                 { "path": "front_wheel", "mounted_at": "2026-06-01T00:00:00Z" },
                 { "path": "front_wheel/tire", "mounted_at": "2025-01-01T00:00:00Z" },
+            ], "rules": [
+                { "part": "front_wheel", "template": "front_wheel_true" },
+                { "part": "front_wheel/tire", "template": "tire_sealant" },
             ] }),
         )
         .await;
@@ -644,10 +691,10 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
         .map(|part| (part["id"].as_str().unwrap(), part))
         .collect();
     let rules = client.get("/v1/service-rules").await.body;
+    assert_eq!(items(&rules).len(), 2);
     for rule in items(&rules) {
-        if let Some(part) = of.get(rule["component_id"].as_str().unwrap()) {
-            assert_eq!(rule["status"]["distance"], part["usage"]["distance"]);
-        }
+        let part = of[rule["component_id"].as_str().unwrap()];
+        assert_eq!(rule["status"]["distance"], part["usage"]["distance"]);
     }
 
     // The first ride names the tyre, not the wheel and its rotor.

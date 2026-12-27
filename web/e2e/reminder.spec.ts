@@ -1,6 +1,7 @@
 import { type Api, expect, ok, test } from './support/fixtures.ts';
 import { waitForEmail } from './support/mailpit.ts';
-import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
+import { setMoment } from './support/pick-day.ts';
+import { bikeWithChain, dayInput, hoursAgo, importRides } from './support/seed.ts';
 import { webUrl } from './support/env.ts';
 
 test('a rule that became due sends one reminder email', async ({ user }) => {
@@ -52,6 +53,11 @@ test('the email link snoozes some parts without signing in', async ({ browser, u
 		sheet.getByRole('checkbox', { name: new RegExp(`${chain.name}, wax`) })
 	).toBeChecked();
 	await sheet.getByRole('checkbox', { name: new RegExp(`${chain.name}, clean`) }).uncheck();
+	// A time of its own can be up to 30 days away, later than the presets.
+	await sheet.getByRole('radio', { name: 'Pick a time' }).click();
+	const own = dayInput(hoursAgo(-24 * 12));
+	await setMoment(page, sheet.getByRole('button', { name: /^Remind me at:/ }), `${own}T17:30`);
+	await expect(sheet).toContainText('17:30, the parts stay due');
 	await sheet.getByRole('radio', { name: 'In 3 days' }).click();
 	await expect(sheet).toContainText('08:00, the parts stay due');
 	await sheet.getByRole('button', { name: 'Remind me' }).click();
@@ -67,7 +73,7 @@ test('the email link snoozes some parts without signing in', async ({ browser, u
 	await expect
 		.poll(async () => {
 			const view = ok(await user.api.GET('/v1/notifications/{id}', { params: { path: { id } } }));
-			return view.snoozed_until ?? null;
+			return view.snoozed_until;
 		})
 		.toBeNull();
 	await context.close();

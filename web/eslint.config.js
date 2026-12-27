@@ -8,6 +8,69 @@ import ts from 'typescript-eslint';
 
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
+/**
+ * The areas in src/lib and src/lib/components, from the bottom up. An area
+ * may import from itself and those before it, so there are no circles between
+ * them. `shared` stands for everything that belongs to no area.
+ */
+const areas = [
+	['shared', 'api', 'auth', 'ui', 'loading', 'day', 'coming-soon', 'part-icon'],
+	['service', 'status'],
+	['parts'],
+	['bikes'],
+	['imports'],
+	['rides'],
+	['garage'],
+	['account'],
+	['settings'],
+	['app']
+];
+
+/**
+ * Keeps the files from importing what matches; relative paths would get around it.
+ *
+ * @param {string[]} files
+ * @param {string} regex
+ * @param {string} message
+ * @returns {import('eslint').Linter.Config}
+ */
+const noImports = (files, regex, message) => ({
+	files,
+	rules: {
+		'no-restricted-imports': [
+			'error',
+			{
+				patterns: [
+					{ regex, message },
+					{ regex: '^\\.\\./', message: 'Write #lib/... for another folder.' }
+				]
+			}
+		]
+	}
+});
+
+const areaRules = areas.flatMap((folders, i) => {
+	const above = areas.slice(i + 1).flat();
+	const message = 'Areas may only import from those before them, see Structure in README.md.';
+	return [
+		noImports(
+			folders.map((folder) => `src/lib/${folder}/**`),
+			`^#lib/(${['components', ...above].join('|')})/`,
+			message
+		),
+		// The top one, `app`, may import from all.
+		...(above.length === 0
+			? []
+			: [
+					noImports(
+						folders.map((folder) => `src/lib/components/${folder}/**`),
+						`^#lib/(components/)?(${above.join('|')})/`,
+						message
+					)
+				])
+	];
+});
+
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
 	// Generated from docs/openapi.json by `pnpm api:types`.
@@ -87,6 +150,7 @@ export default defineConfig(
 			'svelte/prefer-const': 'error'
 		}
 	},
+	...areaRules,
 	{
 		// Button and MenuItem render a link from `href`; callers build it with resolve().
 		files: [

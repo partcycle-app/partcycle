@@ -6,6 +6,7 @@
     )
 )]
 
+pub mod account;
 pub mod activities;
 pub mod auth;
 pub mod bikes;
@@ -37,6 +38,28 @@ pub const PRODUCT_NAME: &str = "PartCycle";
 
 /// Oldest PostgreSQL major version we support (`server_version_num` / 10000).
 pub const MIN_POSTGRES_MAJOR: i32 = 19;
+
+/// How often [`connect`] tries before it gives up.
+const CONNECT_ATTEMPTS: u32 = 3;
+
+/// Opens the pool, and tries again if the database does not answer within the
+/// pool's acquire timeout: a suspended database sometimes takes longer than
+/// usual to wake up. Other errors, like a wrong password, fail at once.
+pub async fn connect(
+    options: sqlx::postgres::PgPoolOptions,
+    url: &str,
+) -> Result<sqlx::PgPool, sqlx::Error> {
+    let mut attempt = 1;
+    loop {
+        match options.clone().connect(url).await {
+            Err(sqlx::Error::PoolTimedOut) if attempt < CONNECT_ATTEMPTS => {
+                tracing::warn!(attempt, "the database does not answer yet, trying again");
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
+}
 
 /// Fails if the database is older than [`MIN_POSTGRES_MAJOR`].
 pub async fn check_postgres_version<'e>(db: impl sqlx::PgExecutor<'e>) -> anyhow::Result<()> {
@@ -155,5 +178,43 @@ impl AppState {
             client_errors: client_errors::ReportLimits::default(),
             integrations,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn tries_again_if_the_database_does_not_answer() {
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a free port");
+        let url = format!(
+            "postgres://user@{}/db?sslmode=disable",
+            server.local_addr().expect("an address")
+        );
+        // Accepts every connection and never says a word.
+        let silent = tokio::spawn(async move {
+            let mut open = Vec::new();
+            while let Ok((stream, _)) = server.accept().await {
+                open.push(stream);
+                if open.len() == 3 {
+                    break;
+                }
+            }
+            open
+        });
+
+        let options =
+            sqlx::postgres::PgPoolOptions::new().acquire_timeout(Duration::from_millis(200));
+        let result = super::connect(options, &url).await;
+
+        assert!(matches!(result, Err(sqlx::Error::PoolTimedOut)));
+        let open = tokio::time::timeout(Duration::from_secs(1), silent)
+            .await
+            .expect("three attempts")
+            .expect("the server runs");
+        assert_eq!(open.len(), 3);
     }
 }

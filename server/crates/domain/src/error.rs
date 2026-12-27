@@ -9,6 +9,8 @@ pub enum Violation {
     KindNotAllowed,
     /// The measured value is not plausible for its kind.
     InvalidValue,
+    /// The wear limit is not plausible for its kind.
+    InvalidLimit,
     /// A rule without any interval.
     NoInterval,
     /// An interval is not positive or too long.
@@ -37,6 +39,7 @@ impl Violation {
         match self {
             Self::KindNotAllowed => "kind_not_allowed",
             Self::InvalidValue => "invalid_value",
+            Self::InvalidLimit => "invalid_limit",
             Self::NoInterval => "no_interval",
             Self::InvalidInterval => "invalid_interval",
             Self::UnitIntervalMissing => "unit_interval_missing",

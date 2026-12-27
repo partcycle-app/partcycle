@@ -8,21 +8,21 @@
 	import { page } from '$app/state';
 	import { CaretRightIcon, PlusIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
-	import type { NextRow } from '#lib/bike.js';
-	import SidePane from '#lib/components/app/side-pane.svelte';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
-	import PartSearch from '#lib/components/bike/part-search.svelte';
-	import PartsWithPane from '#lib/components/bike/parts-with-pane.svelte';
+	import type { NextRow } from '#lib/bikes/bike.js';
+	import SidePane from '#lib/components/ui/side-pane.svelte';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
+	import PartSearch from '#lib/components/parts/part-search.svelte';
+	import PartsWithPane from '#lib/components/parts/parts-with-pane.svelte';
 	import RetiredBikes from './retired-bikes.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
-	import RideList from '#lib/components/ride/ride-list.svelte';
-	import SameRide from '#lib/components/ride/same-ride.svelte';
-	import Segmented from '#lib/components/sheet/segmented.svelte';
+	import RideList from '#lib/components/rides/ride-list.svelte';
+	import SameRide from '#lib/components/rides/same-ride.svelte';
+	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { StatusChip } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatDistance, type UnitSystem } from '#lib/format.js';
-	import type { Garage } from '#lib/garage.js';
-	import { hiddenConflicts, hiddenRides } from '#lib/hidden.svelte.js';
+	import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
+	import type { Garage } from '#lib/bikes/garage.js';
+	import { hiddenConflicts, hiddenRides } from '#lib/shared/hidden.svelte.js';
 
 	type Schemas = components['schemas'];
 
@@ -67,13 +67,13 @@
 	const lastRides = $derived(rides.filter((ride) => !hiddenRides.ids.includes(ride.id)));
 	const needed = $derived(nextUp.filter((row) => row.spares !== null).slice(0, 4));
 
-	function bikeName(id: string | null | undefined): string | null {
-		return id === null || id === undefined
+	function bikeName(id: string | null): string | null {
+		return id === null
 			? null
 			: (names.get(id) ?? retired.find((bike) => bike.id === id)?.name ?? null);
 	}
 
-	const label = 'px-4 pb-2 font-medium text-muted-foreground';
+	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
 	const line = 'flex min-h-row-dense items-center gap-3.5 px-4 py-2';
 </script>
 
@@ -170,7 +170,7 @@
 		{#if toResolve[0] !== undefined}
 			{const conflict = $derived(toResolve[0])}
 			<div class="flex flex-col gap-1">
-				<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id)} {units} />
+				<SameRide {conflict} bikeName={bikeName(conflict.existing[0]?.bike_id ?? null)} {units} />
 				{#if toResolveCount > 1}
 					<a
 						href={resolve('/(app)/rides')}

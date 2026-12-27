@@ -19,7 +19,7 @@ pub fn cookie_name(secure: bool) -> &'static str {
     }
 }
 
-/// The `Set-Cookie` value for a session; `max_age` 0 clears it.
+/// The `Set-Cookie` value for a session.
 pub(super) fn session_cookie(token: &str, max_age: i32, secure: bool) -> HeaderValue {
     let name = cookie_name(secure);
     let secure = if secure { "; Secure" } else { "" };
@@ -27,6 +27,11 @@ pub(super) fn session_cookie(token: &str, max_age: i32, secure: bool) -> HeaderV
         "{name}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
     ))
     .expect("cookie is valid ASCII")
+}
+
+/// The `Set-Cookie` value that ends a session in the browser.
+pub(crate) fn cleared_cookie(secure: bool) -> HeaderValue {
+    session_cookie("", 0, secure)
 }
 
 /// The logged-in user. Use as a handler argument to require a session.

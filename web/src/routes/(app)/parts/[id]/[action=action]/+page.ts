@@ -1,20 +1,22 @@
 import { error } from '@sveltejs/kit';
-import { loadPartAction } from '#lib/part-action.js';
-import { PartLoadError } from '#lib/part-page.js';
+import { loadPartForm } from '#lib/parts/part-forms.js';
+import { PartLoadError } from '#lib/parts/part-page.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent, url }) => {
-	const { user } = await parent();
 	try {
-		return await loadPartAction(
+		const form = await loadPartForm(
 			fetch,
-			params.id,
-			params.action,
-			url.searchParams.get('kind'),
-			user.unit_system,
-			url.searchParams.has('push'),
-			url.searchParams.has('bike')
+			{
+				id: params.id,
+				action: params.action,
+				kind: url.searchParams.get('kind'),
+				pushBack: url.searchParams.has('push'),
+				isBike: url.searchParams.has('bike')
+			},
+			() => parent().then(({ user }) => user.unit_system)
 		);
+		return { form };
 	} catch (e) {
 		if (e instanceof PartLoadError) {
 			error(e.status === 404 ? 404 : 500, e.message);

@@ -160,36 +160,64 @@ pub(super) async fn unlink(
     provider: Provider,
     user_id: Uuid,
 ) -> Result<(), ApiError> {
-    let linked = match &state.integrations.cipher {
-        Some(cipher) => {
-            let mut db = state.db.acquire().await?;
-            store::credentials(&mut db, cipher, provider, user_id)
-                .await
-                .unwrap_or_else(|err| {
-                    tracing::warn!(provider = provider.as_str(), error = %err, "cannot open credentials");
-                    None
-                })
-        }
-        None => None,
-    };
+    let token = access_token(state, provider, user_id).await?;
     if !store::delete(&state.db, provider, user_id).await? {
         return Err(ApiError::not_found());
     }
-    // Revoke our app's access too, so the provider stops listing it for the
-    // user. Best effort: unlinking here must work even if the provider is down.
-    if let Some(Linked {
-        credentials: Credentials::Token(token),
-        ..
-    }) = linked
-    {
-        let revoked = match provider {
-            Provider::Intervals => state.integrations.intervals.revoke(&token).await,
-        };
-        if let Err(err) = revoked {
-            tracing::warn!(provider = provider.as_str(), error = %err, "revoking access failed");
-        }
+    if let Some(token) = token {
+        revoke(state, provider, &token).await;
     }
     Ok(())
+}
+
+/// The access we got to the user's accounts through OAuth, to give it back
+/// with [`revoke`] once the links are gone.
+pub(crate) async fn access_tokens(
+    state: &AppState,
+    user_id: Uuid,
+) -> Result<Vec<(Provider, String)>, ApiError> {
+    let mut tokens = Vec::new();
+    for provider in Provider::ALL {
+        if let Some(token) = access_token(state, provider, user_id).await? {
+            tokens.push((provider, token));
+        }
+    }
+    Ok(tokens)
+}
+
+async fn access_token(
+    state: &AppState,
+    provider: Provider,
+    user_id: Uuid,
+) -> Result<Option<String>, ApiError> {
+    let Some(cipher) = &state.integrations.cipher else {
+        return Ok(None);
+    };
+    let mut db = state.db.acquire().await?;
+    let linked = store::credentials(&mut db, cipher, provider, user_id)
+        .await
+        .unwrap_or_else(|err| {
+            tracing::warn!(provider = provider.as_str(), error = %err, "cannot open credentials");
+            None
+        });
+    Ok(match linked {
+        Some(Linked {
+            credentials: Credentials::Token(token),
+            ..
+        }) => Some(token),
+        _ => None,
+    })
+}
+
+/// Gives back our app's access, so the provider stops listing it for the
+/// user. Best effort: unlinking here must work even if the provider is down.
+pub(crate) async fn revoke(state: &AppState, provider: Provider, token: &str) {
+    let revoked = match provider {
+        Provider::Intervals => state.integrations.intervals.revoke(token).await,
+    };
+    if let Err(err) = revoked {
+        tracing::warn!(provider = provider.as_str(), error = %err, "revoking access failed");
+    }
 }
 
 /// Maps a failed call to a provider while linking to a problem response.

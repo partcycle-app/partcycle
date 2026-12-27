@@ -1,0 +1,245 @@
+<!--
+	A service rule of a part. Opened, it lists the intervals it can use, the
+	manufacturer's, ours and the user's own, and switches between them.
+	`filled`: the most urgent job, in amber.
+-->
+<script lang="ts">
+	import { refreshAll } from '$app/navigation';
+	import { BellIcon, TrashIcon } from 'phosphor-svelte';
+	import { untrack } from 'svelte';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
+	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/ui/form-error.svelte';
+	import { showDone } from './done.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { formatShortDate, type UnitSystem } from '#lib/shared/format.js';
+	import {
+		ruleAction,
+		ruleDetail,
+		statusOf,
+		taskTitle,
+		type TaskAction
+	} from '#lib/service/status.js';
+	import { ruleInterval } from '#lib/service/texts.js';
+	import {
+		creditOf,
+		guidanceText,
+		keepActive,
+		newerGuidance,
+		ruleChoices,
+		ruleEvery,
+		ruleScale,
+		switchedText,
+		undoChange,
+		type IntervalSource
+	} from '#lib/service/rule-card.js';
+	import type { WaxOnChain } from '#lib/service/products.js';
+	import { removeRule } from '#lib/service/remove-rule.js';
+	import { canPushBack } from '#lib/service/service.js';
+	import { cn, type InPlace } from '#lib/utils.js';
+	import CardHead from './card-head.svelte';
+	import RuleScale from './rule-scale.svelte';
+	import SourceChoices from './source-choices.svelte';
+	import SourceLink from './source-link.svelte';
+	import SourceMark from './source-mark.svelte';
+
+	let {
+		rule,
+		partName,
+		action,
+		wax = null,
+		units,
+		now,
+		filled = false,
+		log,
+		pushBack,
+		onown
+	}: {
+		rule: components['schemas']['ServiceRule'];
+		partName: string;
+		/** What settles the rule. */
+		action: TaskAction;
+		/** What a chain runs on now. */
+		wax?: WaxOnChain | null;
+		units: UnitSystem;
+		now: Date;
+		filled?: boolean;
+		/** Links to the forms, which may open in place. */
+		log: { href: string } & InPlace;
+		pushBack: { href: string } & InPlace;
+		/** Sets or changes the user's own interval. */
+		onown: () => void;
+	} = $props();
+
+	type Body = components['schemas']['UpdateRule'];
+
+	const id = $props.id();
+	let open = $state(false);
+	/** Chosen, but not saved yet. */
+	let chosen = $state<IntervalSource | null>(null);
+	let failure = $state<string | null>(null);
+
+	const status = $derived(statusOf(rule));
+	const title = $derived(filled ? taskTitle(rule.kind, partName) : ruleAction(rule.kind));
+	const scale = $derived(ruleScale(rule, now));
+	const choices = $derived(ruleChoices(rule, units));
+	const newer = $derived(newerGuidance(rule));
+	const credit = $derived(creditOf(rule));
+
+	async function save(source: IntervalSource, body: Body): Promise<void> {
+		if (chosen !== null) {
+			return;
+		}
+		const before = untrack(() => rule);
+		const path = { id: before.id };
+		chosen = source;
+		failure = null;
+		const answer = await ask(api.PATCH('/v1/service-rules/{id}', { params: { path }, body }));
+		if (answer.ok) {
+			const undo = undoChange(before);
+			showDone({
+				message: switchedText(answer.data, units),
+				undo:
+					undo === null
+						? undefined
+						: () => api.PATCH('/v1/service-rules/{id}', { params: { path }, body: undo })
+			});
+			await refreshAll();
+		} else {
+			failure = answer.message;
+		}
+		chosen = null;
+	}
+
+	const use = (source: IntervalSource): Promise<void> => save(source, { interval_source: source });
+
+	const muted = $derived(filled ? 'text-status-due-muted' : 'text-muted-foreground');
+	const strip = $derived(filled ? 'bg-status-due/12' : 'bg-raised');
+</script>
+
+{#snippet every()}
+	<span class={cn('text-small', muted)}>
+		<SourceMark source={rule.interval_source} />
+		{ruleEvery(rule, units)}
+		{#if rule.notify}
+			<BellIcon
+				size={14}
+				weight="bold"
+				role="img"
+				aria-label="Email reminder on"
+				class="ml-0.5 inline align-[-2px]"
+			/>
+		{/if}
+	</span>
+{/snippet}
+
+<div
+	class={cn('flex flex-col px-4 pt-2 pb-3.5', filled && 'bg-status-due-bg! pt-3 text-status-due')}
+>
+	<CardHead
+		{title}
+		{status}
+		value={ruleDetail(rule, units, now)}
+		{filled}
+		controls={`${id}-more`}
+		bind:open
+	>
+		{@render every()}
+	</CardHead>
+
+	{#if scale !== null}
+		<div class={open ? 'mt-3' : 'mt-1.5'}>
+			<RuleScale {scale} {status} {filled} icons={open} />
+		</div>
+	{/if}
+
+	{#if wax !== null}
+		<p class={cn('mt-2.5 text-small wrap-anywhere', muted)}>
+			On the chain:
+			<span class={cn('font-semibold', filled ? 'text-status-due' : 'text-foreground')}>
+				{wax.name}
+			</span>, since {formatShortDate(wax.since, now)}
+		</p>
+	{/if}
+
+	<div id={`${id}-more`} hidden={!open} class="-mx-2 mt-3.5">
+		<SourceChoices
+			{choices}
+			active={chosen ?? rule.interval_source}
+			label={`Interval for ${title}`}
+			change="Change your own interval"
+			{filled}
+			onuse={(source: IntervalSource) => void use(source)}
+			{onown}
+		/>
+		{#if credit !== null}
+			<SourceLink url={credit.url} {filled} />
+		{/if}
+	</div>
+
+	{#if newer !== null}
+		<div class={cn('mt-3.5 flex flex-col gap-2.5 rounded-lg p-3', strip)}>
+			<p class="text-small">{guidanceText(newer, units)}</p>
+			<div class="flex flex-wrap gap-2">
+				<Button
+					variant={filled ? 'due' : 'tonal'}
+					class={cn('flex-1', !filled && 'bg-card')}
+					disabled={chosen !== null}
+					onclick={() => void use(newer.source)}
+				>
+					Use {ruleInterval(newer, units)}
+				</Button>
+				<Button
+					variant="ghost"
+					class={cn('flex-1', filled && 'text-status-due hover:bg-status-due/12')}
+					disabled={chosen !== null}
+					onclick={() => void save('own', keepActive(rule))}
+				>
+					Keep {ruleInterval(rule, units)}
+				</Button>
+			</div>
+		</div>
+	{/if}
+	{#if failure !== null}
+		<div class="mt-3"><FormError message={failure} /></div>
+	{/if}
+
+	{#if open || filled}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved by the caller -->
+		<div class="mt-3.5 flex gap-2">
+			<Button
+				{...log}
+				variant={filled ? 'due' : 'tonal'}
+				class="flex-1"
+				aria-label={`${action.label}: ${taskTitle(rule.kind, partName)}`}
+			>
+				{action.label}
+			</Button>
+			{#if canPushBack(rule)}
+				<Button
+					{...pushBack}
+					variant="tonal"
+					class={cn(filled && 'bg-status-due/12 text-status-due hover:bg-status-due/20')}
+				>
+					Push back
+				</Button>
+			{/if}
+		</div>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/if}
+	{#if open}
+		<Button
+			variant="ghost"
+			class={cn(
+				'mt-1 w-full',
+				filled ? 'text-status-due hover:bg-status-due/12' : 'text-muted-foreground'
+			)}
+			aria-label={`Remove reminder: ${taskTitle(rule.kind, partName)}`}
+			disabled={chosen !== null}
+			onclick={() => void removeRule(rule)}
+		>
+			<TrashIcon aria-hidden="true" />Remove reminder
+		</Button>
+	{/if}
+</div>

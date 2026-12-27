@@ -1,4 +1,4 @@
-import type { components } from '../../api/schema';
+import type { components } from '#lib/api/schema.js';
 
 type ComponentType = components['schemas']['ComponentType'];
 

@@ -28,4 +28,5 @@ mod store;
 pub mod sync;
 
 pub use http::router;
+pub(crate) use link::{access_tokens, revoke};
 pub use registry::Integrations;

@@ -1,7 +1,7 @@
 use anyhow::Context;
 use api::{
-    AppParts, AppState, MIGRATOR, check_postgres_version, config::Config, idle, jobs, mail::Mailer,
-    routes, telemetry,
+    AppParts, AppState, MIGRATOR, check_postgres_version, config::Config, connect, idle, jobs,
+    mail::Mailer, routes, telemetry,
 };
 use axum::middleware::from_fn_with_state;
 use riverqueue::RunHandle;
@@ -25,10 +25,12 @@ fn main() -> anyhow::Result<()> {
 async fn run() -> anyhow::Result<()> {
     let config = Config::from_env()?;
 
-    let db = PgPoolOptions::new()
+    // Three attempts of 5 s stay within the grace period of the health check
+    // in fly.toml.
+    let pool = PgPoolOptions::new()
         .max_connections(10)
-        .acquire_timeout(Duration::from_secs(5))
-        .connect(&config.database_url)
+        .acquire_timeout(Duration::from_secs(5));
+    let db = connect(pool, &config.database_url)
         .await
         .context("failed to connect to database")?;
 

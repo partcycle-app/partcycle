@@ -3,9 +3,9 @@
 	import type { Component, ComponentProps } from 'svelte';
 	import { Tooltip } from 'bits-ui';
 	import { ClockIcon, WarningIcon, type HouseIcon } from 'phosphor-svelte';
-	import type { BikeSummary } from '#lib/garage.js';
+	import type { BikeSummary } from '#lib/bikes/garage.js';
 	import { StatusChip } from '#lib/components/status/index.js';
-	import { initials } from '#lib/menu.js';
+	import { initials } from '#lib/bikes/menu.js';
 	import { cn } from '#lib/utils.js';
 
 	let {

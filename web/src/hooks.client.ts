@@ -4,9 +4,12 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { api } from '#lib/api/client.js';
-import { reportError } from '#lib/client-errors.js';
+import { forgetOnWrite } from '#lib/shared/data.js';
+import { reportError } from '#lib/shared/client-errors.js';
 
 export function init(): void {
+	forgetOnWrite();
+
 	// A session that ends while the app is open: whichever request notices it
 	// first leads to the sign-in. When the app opens, the (app) layout does
 	// that; screens outside of (app) work without a session.

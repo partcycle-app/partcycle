@@ -1,0 +1,59 @@
+<!--
+	The fields for an interval of the user's own, with round values to pick
+	from. A kind that counts in two units has a field for each.
+-->
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import type { components } from '#lib/api/schema.js';
+	import NumberField from '#lib/components/ui/number-field.svelte';
+	import type { UnitSystem } from '#lib/shared/format.js';
+	import { amountText, shortcuts, unitsIn, type OwnTexts } from '#lib/service/rule-card.js';
+	import { customUnit } from '#lib/service/service.js';
+	import Chips from '#lib/components/ui/chips.svelte';
+
+	type Interval = components['schemas']['Interval'];
+
+	let {
+		kind,
+		units,
+		texts = $bindable()
+	}: {
+		/** Fixed: another kind needs new fields (`{#key}`). */
+		kind: components['schemas']['ServiceKind'];
+		units: UnitSystem;
+		/** One field per entry; read them with `readOwn`. */
+		texts: OwnTexts;
+	} = $props();
+
+	const id = $props.id();
+	const fields = untrack(() =>
+		unitsIn(texts).map((unit) => ({ unit, options: shortcuts(texts[unit] ?? '', unit, kind) }))
+	);
+	const names: Record<Interval, string> = {
+		distance: 'Distance',
+		moving_time: 'Ride time',
+		days: 'Time'
+	};
+</script>
+
+{#each fields as { unit, options } (unit)}
+	<div class="flex flex-col gap-2">
+		<label for={`${id}-${unit}`} class="px-4 text-small font-medium text-muted-foreground">
+			{names[unit]}<span class="sr-only">, in {customUnit(unit, units)}</span>
+		</label>
+		<NumberField
+			id={`${id}-${unit}`}
+			bind:value={texts[unit]}
+			unit={customUnit(unit, units)}
+			placeholder={fields.length > 1 ? 'None' : '0'}
+		/>
+		<Chips
+			label={`${names[unit]}, shortcuts`}
+			options={options.map((text) => ({
+				value: text,
+				label: unit === 'days' ? amountText(Number(text), unit, units) : text
+			}))}
+			bind:value={() => texts[unit] ?? '', (text) => (texts[unit] = text)}
+		/>
+	</div>
+{/each}

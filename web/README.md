@@ -86,6 +86,29 @@ Load times and scores vary from run to run and never fail. In CI, they are in th
 summary of the run, and the full reports in the artifact
 `playwright-report-lighthouse`.
 
+## Structure
+
+`src/lib` holds the logic, `src/lib/components` what shows it, both in the same
+areas. An area may import from itself and those above it in the list, and logic
+never imports a component. ESLint checks both (`areas` in `eslint.config.js`).
+
+| Area      | What is in it                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------ |
+| `shared`  | Formats, days, lists from the API, toasts, undo. In components: `ui`, `day`, `loading`, `coming-soon`, `part-icon` |
+| `service` | Services, reminders, their status and texts, push back, products (also `components/status`)                        |
+| `parts`   | Names and places of parts, rows, history, wear, what can be done to a part, the drawing                            |
+| `bikes`   | Bike page, setup guide, summary for the garage and the menu                                                        |
+| `imports` | Import of files and of the Strava export, Intervals.icu                                                            |
+| `rides`   | Ride lists, the same ride twice, what a ride did to the parts                                                      |
+
+Only components: `garage`, `account`, `settings` and `app` (menu, logo, toasts)
+come after these, in this order. Import from the same folder with `./`, from any
+other with `#lib/`.
+
+Views that only wide screens show are loaded when needed, so that phones do not
+download them: each area lists its own in `lazy.ts` (`LazyView`). The `load` of
+the page waits for `ready()`, the page calls `follow()` and shows `current`.
+
 ## Conventions
 
 - TypeScript in every `<script>`, runes mode everywhere.

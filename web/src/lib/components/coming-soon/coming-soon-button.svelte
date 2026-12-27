@@ -6,7 +6,7 @@
 	import type { Component, ComponentProps } from 'svelte';
 	import type { PathIcon } from 'phosphor-svelte';
 	import { Button, type ButtonSize, type ButtonVariant } from '#lib/components/ui/button/index.js';
-	import { showToast } from '#lib/toast.svelte.js';
+	import { showToast } from '#lib/shared/toast.svelte.js';
 	import { cn } from '#lib/utils.js';
 
 	let {

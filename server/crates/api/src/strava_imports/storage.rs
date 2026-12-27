@@ -102,7 +102,7 @@ pub(super) async fn fetch(config: &ImportConfig, id: Uuid) -> anyhow::Result<Opt
 
 /// Deletes the export of import `id`; it may be gone already. If that fails,
 /// [`clean`] deletes it later.
-pub(super) async fn remove(config: &ImportConfig, id: Uuid) {
+pub(crate) async fn remove(config: &ImportConfig, id: Uuid) {
     match &config.bucket {
         Some(bucket) => bucket.remove(id).await,
         None => spool::remove_spooled(&spool::spool_path(&config.spool_dir, id)),

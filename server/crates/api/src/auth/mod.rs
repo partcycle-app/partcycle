@@ -26,8 +26,9 @@ pub use allowed::AllowedEmails;
 pub(crate) use client::ClientAddr;
 pub use hash::token_hash;
 pub use http::router;
+pub(crate) use session::cleared_cookie;
 pub use session::{CurrentUser, cookie_name};
-pub(crate) use store::{delete_expired_sessions, delete_old_codes};
+pub(crate) use store::{delete_expired_sessions, delete_old_codes, delete_user};
 pub use user::{UnitSystem, User};
 
 /// How long a login code is valid.

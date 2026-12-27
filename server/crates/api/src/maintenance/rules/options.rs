@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use domain::{
+    guidance::GuidanceScope,
     rule::{IntervalSource, Intervals},
     service::ServiceKind,
 };
@@ -28,7 +29,8 @@ pub struct IntervalOption {
     /// for the user's own.
     pub source_url: Option<String>,
     /// Whose tests or advice our recommendation is based on, only with source
-    /// `partcycle`. Clients name it next to the interval ("Based on ZFC").
+    /// `partcycle`. Clients name it ("Based on ZFC") once the rule uses the
+    /// interval, not while it is only on offer.
     #[schema(example = "ZFC")]
     pub credit: Option<String>,
     /// The form of the product the interval is for, a subtype of the catalog:
@@ -38,8 +40,12 @@ pub struct IntervalOption {
     pub product_subtype: Option<String>,
     /// The catalog entry the interval belongs to: the product of the
     /// component's latest service of this kind (e.g. the drip wax used) or
-    /// else its own model. `null` for general guidance.
+    /// else its own model. `null` for guidance on a whole brand or on all
+    /// parts.
     pub based_on: Option<Uuid>,
+    /// What the interval holds for, `null` for the user's own. Clients say so
+    /// at our recommendation: a general one is only a rough guide.
+    pub scope: Option<GuidanceScope>,
 }
 
 impl IntervalOption {
@@ -54,6 +60,7 @@ impl IntervalOption {
             credit: None,
             product_subtype: None,
             based_on: None,
+            scope: None,
         }
     }
 
@@ -97,39 +104,29 @@ struct OfferedRow {
 }
 
 /// What the manufacturer and PartCycle offer for `component_ids`,
-/// manufacturer first. The maker's interval comes from the catalog where it
-/// has one: the product of the latest service of the kind wins over the
-/// component's own model, which wins over the template. The same goes for our
-/// recommendation. The template's may depend on the form of that product.
+/// manufacturer first. For each of the two the most specific wins: the
+/// catalog entry of the product of the latest service of the kind, that of
+/// the component's own model, the brand, and for ours the general one. A
+/// maker's interval is only offered for its own brand (`maker_of` of the
+/// template: that of the part, or of the product used on it). A brand's and
+/// the general one may depend on the form of that product.
 pub(crate) async fn offered(
     db: &mut PgConnection,
     component_ids: &[Uuid],
 ) -> sqlx::Result<Offered> {
-    query(db, component_ids, false).await
-}
-
-/// Like [`offered`], but with another maker's interval for the same form of
-/// product where the maker of the product used last gives none: something
-/// for a new rule to start with.
-pub(crate) async fn offered_by_any_maker(
-    db: &mut PgConnection,
-    component_id: Uuid,
-) -> sqlx::Result<Offered> {
-    query(db, &[component_id], true).await
-}
-
-async fn query(
-    db: &mut PgConnection,
-    component_ids: &[Uuid],
-    any_maker: bool,
-) -> sqlx::Result<Offered> {
     let rows: Vec<OfferedRow> = sqlx::query_as(
-        "WITH fitting AS (
+        "WITH brands AS (
+             SELECT c.id AS component_id, component_brand(c.catalog_item_id, c.brand, c.model) AS brand
+             FROM component c WHERE c.id = ANY ($1)
+         ),
+         fitting AS (
              SELECT c.id AS component_id, c.catalog_item_id, t.key, t.kind,
                     latest.product_id, latest.subtype AS product_subtype,
-                    latest.brand AS product_brand
+                    CASE t.maker_of WHEN 'product' THEN latest.brand
+                         ELSE part.brand END AS brand
              FROM component c
              JOIN service_rule_template t ON t.component_type = c.type
+             JOIN brands part ON part.component_id = c.id
              LEFT JOIN LATERAL (
                  SELECT e.product_id, p.subtype,
                         CASE WHEN NOT p.generic THEN p.brand END AS brand
@@ -170,22 +167,21 @@ async fn query(
              JOIN service_rule_template_interval i
                ON i.template = f.key
               AND (i.product_subtype IS NULL OR i.product_subtype = f.product_subtype)
-             -- One maker's interval for its hot wax says nothing about another's.
-             WHERE $2 OR i.source <> 'manufacturer'
-                OR f.product_brand IS NULL OR f.product_brand = i.maker
-                OR NOT EXISTS (SELECT 1 FROM service_rule_template_interval s
-                               WHERE s.template = f.key AND s.source = 'manufacturer'
-                                 AND s.product_subtype = f.product_subtype)
-             ORDER BY f.component_id, f.key, i.source, i.product_subtype NULLS LAST
+             WHERE i.maker IS NULL OR i.maker = f.brand
+             ORDER BY f.component_id, f.key, i.source,
+                      i.maker NULLS LAST, i.product_subtype NULLS LAST
          )
          SELECT r.component_id, r.kind, r.source, r.maker,
                 r.interval_distance, r.interval_moving_time, r.interval_days,
-                r.source_url, r.credit, r.product_subtype, r.catalog_item_id AS based_on
+                r.source_url, r.credit, r.product_subtype, r.catalog_item_id AS based_on,
+                'model' AS scope
          FROM refined r
          UNION ALL
-         SELECT g.component_id, g.kind, g.source, g.maker, g.interval_distance,
+         SELECT g.component_id, g.kind, g.source,
+                CASE WHEN g.source = 'manufacturer' THEN g.maker END, g.interval_distance,
                 g.interval_moving_time, g.interval_days, g.source_url, g.credit,
-                g.product_subtype, NULL
+                g.product_subtype, NULL,
+                CASE WHEN g.maker IS NULL THEN 'general' ELSE 'brand' END
          FROM general g
          WHERE NOT EXISTS (SELECT 1 FROM refined r
                            WHERE r.component_id = g.component_id AND r.key = g.key
@@ -193,7 +189,6 @@ async fn query(
          ORDER BY component_id, kind, source",
     )
     .bind(component_ids)
-    .bind(any_maker)
     .fetch_all(db)
     .await?;
     let mut offered = Offered::new();

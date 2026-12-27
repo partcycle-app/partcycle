@@ -1,27 +1,32 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { besideMenu } from '#lib/shared/wide.js';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { isActive, navItems } from '#lib/components/app/nav.js';
-	import Sidebar from '#lib/components/app/sidebar.svelte';
+	import { sidebar } from '#lib/components/app/lazy.js';
 	import Toaster from '#lib/components/app/toaster.svelte';
-	import { loadToResolve } from '#lib/menu.js';
+	import { countConflicts } from '#lib/shared/data.js';
+	import { followNavigation } from '#lib/shared/way-back.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	const wide = new MediaQuery('min-width: 64rem');
+	afterNavigate(followNavigation);
+
+	sidebar.follow();
+	const Sidebar = $derived(sidebar.current);
 
 	// Rides that need a decision, on the tab bar. Like the side menu it loads on
 	// its own, and again with every change of page data.
 	let toResolve = $state(0);
 	$effect(() => {
-		if (wide.current || !('user' in page.data)) {
+		if (besideMenu.current || !('user' in page.data)) {
 			return;
 		}
 		let current = true;
-		loadToResolve().then(
+		countConflicts(fetch).then(
 			(count) => {
 				if (current) {
 					toResolve = count;
@@ -39,7 +44,7 @@
 
 <div class="min-h-dvh lg:flex">
 	<!-- Wide screens: the menu on the left, open or closed. -->
-	{#if wide.current}
+	{#if Sidebar !== null}
 		<Sidebar />
 	{/if}
 

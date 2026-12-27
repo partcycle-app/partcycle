@@ -4,10 +4,12 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Saving } from '#lib/shared/saving.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -20,25 +22,20 @@
 	};
 
 	let unsubscribed = $state(false);
-	let busy = $state(false);
-	let problem = $state<string | null>(null);
+	const saving = new Saving();
 
 	/** Turns the emails off, or on again. */
 	async function change(off: boolean): Promise<void> {
-		if (busy) {
-			return;
-		}
-		busy = true;
-		problem = null;
-		const link = { params: { path: { id: data.id }, query: { token: data.token } } };
-		const path = '/v1/notifications/{id}/unsubscribe';
-		const result = await (off ? api.POST(path, link) : api.DELETE(path, link)).catch(() => null);
-		busy = false;
-		if (result?.response.ok === true) {
+		await saving.run(async () => {
+			const link = { params: { path: { id: data.id }, query: { token: data.token } } };
+			const path = '/v1/notifications/{id}/unsubscribe';
+			const answer = await ask(off ? api.POST(path, link) : api.DELETE(path, link));
+			if (!answer.ok) {
+				return answer.message;
+			}
 			unsubscribed = off;
-		} else {
-			problem = result === null ? offline.title : (problemOf(result).detail ?? 'Could not save.');
-		}
+			return null;
+		});
 	}
 </script>
 
@@ -66,15 +63,21 @@
 				All other emails stay as they are.
 			{/if}
 		</p>
-		{#if problem !== null}
-			<FormError message={problem} />
+		{#if saving.failure !== null}
+			<FormError message={saving.failure} />
 		{/if}
 		{#if unsubscribed}
-			<Button variant="tonal" size="lg" class="mt-2" loading={busy} onclick={() => change(false)}>
+			<Button
+				variant="tonal"
+				size="lg"
+				class="mt-2"
+				loading={saving.busy}
+				onclick={() => change(false)}
+			>
 				Undo
 			</Button>
 		{:else}
-			<Button size="lg" class="mt-2" loading={busy} onclick={() => change(true)}>
+			<Button size="lg" class="mt-2" loading={saving.busy} onclick={() => change(true)}>
 				Unsubscribe
 			</Button>
 		{/if}

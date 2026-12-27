@@ -1,23 +1,23 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { CaretRightIcon, PathIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
-	import WideGarage from '#lib/components/garage/wide-garage.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import { wideGarage } from '#lib/components/garage/lazy.js';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import RetiredBikes from '#lib/components/garage/retired-bikes.svelte';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
-	import DueCard from '#lib/components/bike/due-card.svelte';
-	import { IntervalsRow, SyncButton } from '#lib/components/intervals/index.js';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
+	import DueCard from '#lib/components/bikes/due-card.svelte';
+	import { IntervalsRow, SyncButton } from '#lib/components/imports/index.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { attention } from '#lib/menu.js';
+	import { attention } from '#lib/bikes/menu.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// Wide screens: the bikes side by side, all parts in one table, a pane.
-	const wide = new MediaQuery('min-width: 80rem');
+	wideGarage.follow();
+	const WideGarage = $derived(wideGarage.current);
+
 	const bikes = $derived(data.garage.bikes);
 	const conflicts = $derived(data.conflicts);
 	// Only one job stands out; without anything due they are all plain rows.
@@ -29,7 +29,7 @@
 	<title>Garage</title>
 </svelte:head>
 
-{#if wide.current && bikes.length > 0}
+{#if WideGarage !== null && bikes.length > 0}
 	<WideGarage {...data} units={data.user.unit_system} />
 {:else}
 	<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6">

@@ -106,7 +106,7 @@ struct CreateBike {
     request_body = CreateBike,
     responses(
         (status = 201, description = "Created", body = BikeDetail),
-        (status = 422, description = "Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), `template_mismatch`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `invalid_name` or `invalid_price`; with `build`: `unknown_build`, `build_mismatch` (`bike_type` differs from the build's), `unknown_part` (a path that is not in the build or not added), or what `POST /v1/service-rules` answers for a rule, e.g. `template_mismatch`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_bike(
@@ -221,7 +221,7 @@ async fn update_bike(
         (status = 200, description = "Added", body = BikeDetail),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
         (status = 409, description = "`has_parts`: a part is mounted on the bike; `component_retired`; `rule_exists` (a listed rule that the bike has already)", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "`unknown_build`, `unknown_part` (a path that is not in the build or not added) or `template_mismatch`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`unknown_build`, `unknown_part` (a path that is not in the build or not added), or what `POST /v1/service-rules` answers for a rule, e.g. `template_mismatch`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn add_build(

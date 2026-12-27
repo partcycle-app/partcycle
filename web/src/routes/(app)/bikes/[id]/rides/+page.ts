@@ -1,7 +1,9 @@
-import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
-import { startOfLastMonth } from '#lib/rides.js';
+import { loadBikes } from '#lib/shared/data.js';
+import { startOfLastMonth } from '#lib/rides/rides.js';
+import { wideBikeRides } from '#lib/components/rides/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
@@ -18,12 +20,10 @@ export const load: PageLoad = async ({ fetch, params }) => {
 				params: { query: { bike_id: params.id, from, limit: 200, cursor } }
 			})
 		),
-		// A ride can go to another bike.
-		allPages((cursor) => api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } }))
+		// A ride can go to another bike; this one may be retired.
+		loadBikes(fetch),
+		wideBikeRides.ready()
 	]);
-	if (result.data === undefined) {
-		const problem = problemOf(result);
-		error(500, problem.detail ?? problem.title);
-	}
-	return { rides: result.data.items, next: result.data.next_cursor ?? null, recent, bikes };
+	const first = dataOrError(result);
+	return { rides: first.items, next: first.next_cursor, recent, bikes };
 };

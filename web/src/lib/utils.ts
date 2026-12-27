@@ -6,17 +6,7 @@ import { extendTailwindMerge } from 'tailwind-merge';
 const twMerge = extendTailwindMerge({
 	extend: {
 		theme: {
-			text: [
-				'label',
-				'caption',
-				'small',
-				'body',
-				'lead',
-				'card-title',
-				'title',
-				'figure',
-				'heading'
-			]
+			text: ['label', 'caption', 'small', 'body', 'lead', 'title', 'figure', 'heading']
 		}
 	}
 });
@@ -26,16 +16,29 @@ export function cn(...inputs: ClassValue[]): string {
 	return twMerge(clsx(inputs));
 }
 
+/** What makes a link do something in place, see `inPlace`. */
+export interface InPlace {
+	onclick?: (event: MouseEvent) => void;
+	'data-sveltekit-preload-data'?: false;
+}
+
 /**
- * A click handler for links that do something in place. Ctrl, Cmd, Shift and
- * middle clicks still open the link in a new tab.
+ * Attributes for a link that does something in place; without `run` it stays a
+ * plain link. Ctrl, Cmd, Shift and middle clicks still open it in a new tab.
+ * Its page is not loaded ahead, as a click never goes there.
  */
-export function onPlainClick(run: () => void): (event: MouseEvent) => void {
-	return (event) => {
-		if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
-			event.preventDefault();
-			run();
-		}
+export function inPlace(run: (() => void) | undefined): InPlace {
+	if (run === undefined) {
+		return {};
+	}
+	return {
+		onclick: (event) => {
+			if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
+				event.preventDefault();
+				run();
+			}
+		},
+		'data-sveltekit-preload-data': false
 	};
 }
 

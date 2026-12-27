@@ -1,15 +1,18 @@
-import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
+import { loadProductNames } from '#lib/service/products.js';
+import { wideLog } from '#lib/components/bikes/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
-	const result = await api.GET('/v1/bikes/{id}/log', {
-		fetch,
-		params: { path: { id: params.id }, query: { limit: 50 } }
-	});
-	if (result.data === undefined) {
-		const problem = problemOf(result);
-		error(500, problem.detail ?? problem.title);
-	}
-	return { entries: result.data.items, next: result.data.next_cursor ?? null };
+	const [result, products] = await Promise.all([
+		api.GET('/v1/bikes/{id}/log', {
+			fetch,
+			params: { path: { id: params.id }, query: { limit: 50 } }
+		}),
+		loadProductNames(fetch),
+		wideLog.ready()
+	]);
+	const first = dataOrError(result);
+	return { entries: first.items, next: first.next_cursor, products };
 };

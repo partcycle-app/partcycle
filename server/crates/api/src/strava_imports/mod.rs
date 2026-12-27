@@ -23,5 +23,5 @@ mod store;
 pub use bucket::Bucket;
 pub use http::router;
 pub use read::{ReadExport, ReadExportWorker};
-pub(crate) use storage::clean;
-pub(crate) use store::delete_expired;
+pub(crate) use storage::{clean, remove as remove_export};
+pub(crate) use store::{delete_expired, unread};

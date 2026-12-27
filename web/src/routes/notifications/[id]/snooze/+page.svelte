@@ -8,15 +8,17 @@
 	import { BellZIcon, PencilSimpleIcon } from 'phosphor-svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
+	import MomentField from '#lib/components/day/moment-field.svelte';
 	import Toaster from '#lib/components/app/toaster.svelte';
-	import Chips from '#lib/components/sheet/chips.svelte';
-	import Sheet from '#lib/components/sheet/sheet.svelte';
+	import Chips from '#lib/components/ui/chips.svelte';
+	import Sheet from '#lib/components/ui/sheet.svelte';
 	import { StatusIcon } from '#lib/components/status/index.js';
-	import FormError from '#lib/components/app/form-error.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import FormError from '#lib/components/ui/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { toLocalInput } from '#lib/service.js';
+	import { Saving } from '#lib/shared/saving.svelte.js';
+	import { toLocalInput } from '#lib/shared/day.js';
 	import {
 		chosenItems,
 		formatWhen,
@@ -27,8 +29,9 @@
 		snoozePresets,
 		staysNote,
 		validUntil
-	} from '#lib/snooze.js';
-	import { showToast } from '#lib/toast.svelte.js';
+	} from '#lib/service/snooze.js';
+	import { showToast } from '#lib/shared/toast.svelte.js';
+	import { undoAction } from '#lib/shared/undo.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -49,7 +52,7 @@
 		if (!notification.snoozable) {
 			return 'This message can’t be put off.';
 		}
-		if (notification.resurfaced_at !== null && notification.resurfaced_at !== undefined) {
+		if (notification.resurfaced_at !== null) {
 			return 'This reminder came back already. The garage shows what is still due.';
 		}
 		return null;
@@ -77,8 +80,9 @@
 	);
 	const untilValid = $derived(!Number.isNaN(until.getTime()) && validUntil(until, now));
 
-	let busy = $state(false);
-	let problem = $state<string | null>(null);
+	const outOfReach = 'Pick a time between 15 minutes and 30 days from now.';
+
+	const saving = new Saving();
 	/** Snoozed without a session: when the email comes again. */
 	let snoozedFor = $state<string | null>(null);
 
@@ -86,45 +90,43 @@
 		await goto(resolve('/(app)'), { replace: true });
 	}
 
-	async function undo(): Promise<void> {
+	async function undo() {
 		const result = await api.DELETE('/v1/notifications/{id}/snooze', {
 			params: { path: { id: data.id }, query: { token: data.token } }
 		});
 		if (result.response.ok) {
 			snoozedFor = null;
-		} else {
-			showToast(problemOf(result).detail ?? 'Could not undo.');
 		}
+		return result;
 	}
 
 	async function remind(): Promise<void> {
-		if (busy || !untilValid || selected.length === 0) {
+		if (!untilValid || selected.length === 0) {
 			return;
 		}
-		busy = true;
-		problem = null;
-		const result = await api
-			.POST('/v1/notifications/{id}/snooze', {
-				params: { path: { id: data.id } },
-				body: {
-					until: until.toISOString(),
-					items: chosenItems(items, selected),
-					token: data.token
-				}
-			})
-			.catch(() => null);
-		busy = false;
-		if (result?.data === undefined) {
-			problem = result === null ? offline.title : (problemOf(result).detail ?? 'Could not save.');
-			return;
-		}
-		const when = formatWhen(until, new Date());
-		showToast(`Reminding you ${when}`, { label: 'Undo', run: undo });
-		if (data.user === null) {
-			snoozedFor = when;
-			return;
-		}
-		await close();
+		await saving.run(async () => {
+			const answer = await ask(
+				api.POST('/v1/notifications/{id}/snooze', {
+					params: { path: { id: data.id } },
+					body: {
+						until: until.toISOString(),
+						items: chosenItems(items, selected),
+						token: data.token
+					}
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
+			}
+			const when = formatWhen(until, new Date());
+			showToast(`Reminding you ${when}`, undoAction(undo));
+			if (data.user === null) {
+				snoozedFor = when;
+			} else {
+				await close();
+			}
+			return null;
+		});
 	}
 </script>
 
@@ -204,14 +206,17 @@
 					]}
 				/>
 				{#if preset === 'custom'}
-					<label for="until" class="sr-only">Remind me at</label>
-					<Input
-						id="until"
-						type="datetime-local"
-						min={toLocalInput(new Date(now.getTime() + minAhead))}
-						max={toLocalInput(new Date(now.getTime() + maxAhead))}
-						bind:value={custom}
-					/>
+					<div class="segments">
+						<MomentField
+							label="Remind me at"
+							about="Up to 30 days from now"
+							start={custom}
+							min={toLocalInput(new Date(now.getTime() + minAhead))}
+							max={toLocalInput(new Date(now.getTime() + maxAhead))}
+							problem={untilValid ? null : outOfReach}
+							bind:value={() => custom, (value: string | null) => (custom = value ?? custom)}
+						/>
+					</div>
 				{/if}
 			</div>
 
@@ -221,23 +226,23 @@
 						notification.content
 					)}
 				{:else}
-					Pick a time between 15 minutes and 30 days from now.
+					{outOfReach}
 				{/if}
 			</p>
-			{#if notification.snoozed_until !== null && notification.snoozed_until !== undefined}
+			{#if notification.snoozed_until !== null}
 				<p class="-mt-2 text-small text-muted-foreground">
 					Already set for {formatWhen(new Date(notification.snoozed_until), now)}. Pick again to
 					change it.
 				</p>
 			{/if}
 
-			{#if problem !== null}
-				<FormError message={problem} />
+			{#if saving.failure !== null}
+				<FormError message={saving.failure} />
 			{/if}
 
 			<Button
 				size="lg"
-				loading={busy}
+				loading={saving.busy}
 				disabled={!untilValid || selected.length === 0}
 				onclick={remind}
 			>
