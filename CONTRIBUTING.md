@@ -22,6 +22,10 @@ posts a link; sign in there with your GitHub account and agree to the text. The
 bot is [cla-assistant.io](https://cla-assistant.io), a service hosted by SAP,
 which stores your GitHub account and when you signed which version.
 
+The check `license/cla` must be green before a merge. It looks at the authors of
+the commits, so use an email address that belongs to your GitHub account, and be
+the author yourself when a tool such as an AI assistant helped you.
+
 Why a CLA: PartCycle is licensed under the AGPL. The CLA lets the maintainer
 also use contributions under other terms, for example in paid features that fund
 the project, and promises that your contribution stays available as open source.
