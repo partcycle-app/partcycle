@@ -98,10 +98,12 @@
 		}}
 	>
 		<td class={cn(cell, 'w-full max-w-0 min-w-40 rounded-l-md')}>
-			<!-- The link covers the row, so all of it can be clicked. -->
+			<!-- The link covers the row, so all of it can be clicked. A click opens the pane, so
+			     the page behind the link is not loaded ahead. -->
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- both paths are resolve()d -->
 			<a
 				href={row.isBike ? sheet(row, 'service') : resolve('/(app)/parts/[id]', { id: row.id })}
+				data-sveltekit-preload-data="off"
 				aria-current={current ? 'true' : undefined}
 				title={row.name}
 				onclick={onPlainClick(() => {
