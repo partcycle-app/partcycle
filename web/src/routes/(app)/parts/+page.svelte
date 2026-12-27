@@ -9,7 +9,7 @@
 	import { MagnifyingGlassIcon, PlusIcon } from 'phosphor-svelte';
 	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import PartSearch from '#lib/components/parts/part-search.svelte';
-	import SetUpButton from '#lib/components/service/set-up-button.svelte';
+	import SetUpLink from '#lib/components/parts/set-up-link.svelte';
 	import { partsWithPane } from '#lib/components/parts/lazy.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import Segmented from '#lib/components/ui/segmented.svelte';
@@ -182,14 +182,14 @@
 										{row.name}
 									</span>
 									<span class="block text-small text-muted-foreground">{row.about}</span>
-									{#if row.suggested.length > 0}
+									{#if row.suggested}
 										<span class="block text-small text-muted-foreground">
 											{row.distance === 0 ? 'New' : formatDistance(row.distance, units)}, no
 											reminder
 										</span>
 									{/if}
 								</span>
-								{#if row.suggested.length > 0}
+								{#if row.suggested}
 									<!-- The button beside the link takes this place. -->
 								{:else if row.status === 'ok'}
 									<span class="flex-none text-right">
@@ -204,12 +204,10 @@
 									<RemainingValue status={row.status} value={row.value} left={row.left} />
 								{/if}
 							</a>
-							{#if row.suggested.length > 0}
-								<SetUpButton
+							{#if row.suggested}
+								<SetUpLink
 									id={row.id}
-									templates={row.suggested}
-									label={`Set up reminders for ${row.name}`}
-									{units}
+									label={`Set up reminder for ${row.name}`}
 									class="mr-1 flex-none self-center"
 								/>
 							{/if}

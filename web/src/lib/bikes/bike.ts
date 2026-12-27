@@ -149,7 +149,7 @@ export function buildOverview(
 			.filter(Boolean)
 			.join(', ');
 		const first = byLeft(rows)[0];
-		const without = rows.filter((r) => r.suggested.length > 0).length;
+		const without = rows.filter((r) => r.suggested).length;
 		const group: PartGroup = {
 			key,
 			label: groupLabels[key],

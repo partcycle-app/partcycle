@@ -10,18 +10,15 @@
 	import type { GroupKey } from '#lib/parts/labels.js';
 	import { PartIcon, type IconFor } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
-	import type { UnitSystem } from '#lib/shared/format.js';
 	import PartRow from '#lib/components/parts/part-row.svelte';
 	import type { SvelteSet } from 'svelte/reactivity';
 
 	let {
 		groups,
-		units,
 		first,
 		open
 	}: {
 		groups: PartGroup[];
-		units: UnitSystem;
 		/** The first segment, e.g. the due card. */
 		first?: Snippet;
 		/** Keys of the groups that are open. */
@@ -93,7 +90,7 @@
 				class="grid grid-cols-[minmax(0,1fr)] gap-segment overflow-hidden bg-transparent!"
 			>
 				{#each group.rows as row (row.id)}
-					<PartRow {row} {units} />
+					<PartRow {row} />
 				{/each}
 				{#each group.free as free (`${free.parent}:${free.slot}`)}
 					<li class="flex min-h-row-dense items-center rounded-xs bg-panel">

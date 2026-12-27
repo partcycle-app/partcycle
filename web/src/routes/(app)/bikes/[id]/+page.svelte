@@ -2,6 +2,7 @@
 	import { besideMenu } from '#lib/shared/wide.js';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
 	import DueCard from '#lib/components/bikes/due-card.svelte';
@@ -9,6 +10,7 @@
 	import NoParts from '#lib/components/bikes/no-parts.svelte';
 	import PartTree from '#lib/components/bikes/part-tree.svelte';
 	import { wideParts } from '#lib/components/bikes/lazy.js';
+	import type { GroupKey } from '#lib/parts/labels.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -26,6 +28,17 @@
 		open: untrack(() => new SvelteSet(overview.groups.filter((g) => g.open).map((g) => g.key)))
 	});
 	const open = $derived(start.open);
+
+	// Back from a part or its form, the same groups are open.
+	snapshot<GroupKey[]>({
+		capture: () => [...open],
+		restore: (keys) => {
+			open.clear();
+			for (const key of keys) {
+				open.add(key);
+			}
+		}
+	});
 </script>
 
 <svelte:head>
@@ -83,7 +96,7 @@
 				<NoParts bike={data.bike} />
 			{/if}
 			{#if overview.groups.length > 0}
-				<PartTree groups={overview.groups} units={data.user.unit_system} {first} {open} />
+				<PartTree groups={overview.groups} {first} {open} />
 			{/if}
 		</section>
 	</div>

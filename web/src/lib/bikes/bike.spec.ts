@@ -165,9 +165,9 @@ describe('buildOverview', () => {
 				template('legs', 'fork', 'lower_leg_service')
 			]
 		);
-		const rows = groups.flatMap((g) => g.rows).filter((r) => r.suggested.length > 0);
+		const rows = groups.flatMap((g) => g.rows).filter((r) => r.suggested);
 		expect(rows).toMatchObject([
-			{ id: 'bb', suggested: ['check'], note: 'Bottom bracket, no reminder' }
+			{ id: 'bb', suggested: true, note: 'Bottom bracket, no reminder' }
 		]);
 		expect(groups[0]?.summary).toBe('Chain B, 3 parts, 1 without a reminder');
 	});

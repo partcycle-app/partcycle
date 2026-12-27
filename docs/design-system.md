@@ -194,6 +194,9 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   services of the part to tick: "Usual" first, then "More". A ticked one has the day of the last
   service and a pencil that leads to its interval in the same window; one without an interval asks
   for it first. `Esc` leads back one step. Phones have a list and a page for the interval.
+- **"Set up"** at a part without a reminder never creates one right away: it opens the form with
+  the service and whose interval counts (`parts/remind-sheet.svelte`), in the pane on wide
+  screens and as a sheet on phones, like the other actions on a part.
 - **Picking a day** uses our own calendar (`ui/calendar.svelte`), not the browser's. It
   opens in a small window (320 px) right at the day, so the list stays put, and in a sheet
   on phones. A tap on the month leads to the months of a year. Days to come cannot be

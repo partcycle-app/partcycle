@@ -63,8 +63,6 @@ export interface PartView {
 	reminderKinds: ServiceKind[];
 	/** Every component type, for the units of its service kinds. */
 	types: ComponentTypeEntry[];
-	/** Suggested intervals for this very part. */
-	templates: RuleTemplate[];
 	history: HistoryEntry[];
 	/** The wax a chain runs on, if known. */
 	wax: WaxOnChain | null;
@@ -116,6 +114,28 @@ export class PartLoadError extends Error {
 	}
 }
 
+/** The suggested rules for this very part, e.g. with its maker's intervals. */
+export function loadOwnTemplates(fetch: Fetch, id: string): Promise<RuleTemplate[]> {
+	return allPages(() =>
+		api.GET('/v1/service-rule-templates', { fetch, params: { query: { component_id: id } } })
+	);
+}
+
+/** The services that a part can still get a reminder for: none once it is retired. */
+export function openKinds(
+	part: ComponentDetail,
+	types: ComponentTypeEntry[],
+	rules: ServiceRule[]
+): ServiceKind[] {
+	return part.retired_at === null
+		? reminderKinds(
+				part,
+				types,
+				rules.map((rule) => rule.kind)
+			)
+		: [];
+}
+
 /**
  * Loads part `id` with its history. `lists` may be shared between several
  * calls (the bike page loads them once for every part the user selects).
@@ -157,10 +177,7 @@ export async function loadPartView(
 				params: { path, query: { limit: 200, cursor } }
 			})
 		),
-		// With the intervals for this very part, e.g. its maker's.
-		allPages(() =>
-			api.GET('/v1/service-rule-templates', { fetch, params: { query: { component_id: id } } })
-		),
+		loadOwnTemplates(fetch, id),
 		lists,
 		unitSystem
 	]);
@@ -191,6 +208,7 @@ export async function loadPartView(
 	}
 	const place = drawnAs(part.data.type, part.data.mount?.slot ?? null, side);
 	const ownRules = rules.filter((rule) => rule.component_id === id);
+	const kinds = openKinds(part.data, types, ownRules);
 	return {
 		part: part.data,
 		children: buildSubtree(part.data.id, parts, rules, units, now, templates),
@@ -201,17 +219,9 @@ export async function loadPartView(
 				: [{ id, drawn: place, status: ownRules.map(statusOf).reduce<Status>(worst, 'ok') }],
 		// Nothing comes up on a retired part any more.
 		rules: part.data.retired_at === null ? ownRules : [],
-		suggested: suggestedRules(part.data, own, ownRules, units),
-		reminderKinds:
-			part.data.retired_at === null
-				? reminderKinds(
-						part.data,
-						types,
-						ownRules.map((rule) => rule.kind)
-					)
-				: [],
+		suggested: suggestedRules(own, kinds, units),
+		reminderKinds: kinds,
 		types,
-		templates: own,
 		services,
 		measurements,
 		history: buildHistory(services, measurements, mounts, nameOf, products, now),

@@ -21,7 +21,8 @@
 		now,
 		dense = false,
 		marked = null,
-		onselect
+		onselect,
+		onremind
 	}: {
 		view: PartView;
 		units: UnitSystem;
@@ -32,6 +33,8 @@
 		marked?: string | null;
 		/** Clicking a mounted part selects it instead of opening its page. */
 		onselect?: (id: string) => void;
+		/** Opens the form for a reminder of a mounted part in place. */
+		onremind?: (id: string) => void;
 	} = $props();
 
 	const idPrefix = $props.id();
@@ -91,7 +94,7 @@
 		</svelte:element>
 		<ul class="segments">
 			{#each view.children as child (child.id)}
-				<PartRow icon row={child} {units} depth={child.depth} {onselect} />
+				<PartRow icon row={child} depth={child.depth} {onselect} {onremind} />
 			{/each}
 		</ul>
 	</section>

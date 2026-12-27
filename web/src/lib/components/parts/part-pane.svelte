@@ -308,6 +308,9 @@
 					marked={line?.historyId ?? null}
 					editable={!entryActions}
 					{onselect}
+					onremind={(id: string) => {
+						onaction({ id, action: 'remind', kind: null });
+					}}
 					onaction={openForm}
 				/>
 			{/if}
