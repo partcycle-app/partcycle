@@ -1,11 +1,12 @@
 import type { components } from '#lib/api/schema.js';
-import type { Status } from '#lib/service/status.js';
+import { statusOf, taskAction, type Status, type TaskAction } from '#lib/service/status.js';
 import { formatMeasurement, measurementLabels } from '#lib/service/texts.js';
 import { formatMonthYear, formatShortDate } from '#lib/shared/format.js';
 import { partLabel } from './labels.js';
 
 type Component = components['schemas']['Component'];
 type Mount = components['schemas']['Mount'];
+type ServiceRule = components['schemas']['ServiceRule'];
 type Wear = components['schemas']['Wear'];
 
 /** The day a part went on its bike, also if what it hangs on came later. */
@@ -87,4 +88,23 @@ export function wearRow(wear: Wear, now: Date): WearRow | null {
 					? 'soon'
 					: 'ok'
 	};
+}
+
+export interface RuleTask {
+	rule: ServiceRule;
+	status: Status;
+	/** What settles the rule. */
+	action: TaskAction;
+}
+
+const urgency = { due: 0, soon: 1, ok: 2 } as const;
+
+/** The rules of a part with what settles them, the most urgent first. */
+export function ruleTasks(rules: ServiceRule[]): RuleTask[] {
+	return rules
+		.map((rule) => ({ rule, status: statusOf(rule), action: taskAction(rule) }))
+		.sort(
+			(a, b) =>
+				urgency[a.status] - urgency[b.status] || b.rule.status.progress - a.rule.status.progress
+		);
 }
