@@ -124,7 +124,9 @@
 </script>
 
 {#snippet left()}
-	<span class="flex-none font-semibold whitespace-nowrap">{ruleDetail(rule, units, now)}</span>
+	<span class="flex-none text-small font-semibold whitespace-nowrap">
+		{ruleDetail(rule, units, now)}
+	</span>
 {/snippet}
 
 {#snippet arrow()}
@@ -246,7 +248,7 @@
 			<span class="min-w-0 flex-1">
 				<span class="flex items-center gap-3">
 					<span
-						class="line-clamp-2 min-w-0 flex-1 text-card-title leading-tight font-semibold wrap-anywhere desktop:text-lead"
+						class="line-clamp-2 min-w-0 flex-1 text-lead leading-tight font-semibold wrap-anywhere desktop:text-body"
 					>
 						{title}
 					</span>
@@ -265,11 +267,7 @@
 			{#if status === 'ok'}
 				{@render left()}
 			{:else}
-				<StatusChip
-					{status}
-					label={ruleDetail(rule, units, now)}
-					class="flex-none text-body desktop:text-small"
-				/>
+				<StatusChip {status} label={ruleDetail(rule, units, now)} />
 			{/if}
 			{@render arrow()}
 		{/if}

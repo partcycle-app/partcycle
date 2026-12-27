@@ -63,13 +63,6 @@
         },
         "$description": "Bike names, headings inside a pane"
       },
-      "card-title": {
-        "$value": {
-          "value": 20,
-          "unit": "px"
-        },
-        "$description": "Title of the due card"
-      },
       "title": {
         "$value": {
           "value": 22,

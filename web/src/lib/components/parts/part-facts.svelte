@@ -5,8 +5,10 @@
 	let { facts }: { facts: Fact[] } = $props();
 </script>
 
-<section aria-labelledby="part-facts" class="flex flex-col gap-2 pt-1.5">
-	<h3 id="part-facts" class="font-semibold">About this part</h3>
+<section aria-labelledby="part-facts" class="pt-1.5">
+	<h3 id="part-facts" class="px-4 pb-2 text-small font-medium text-muted-foreground">
+		About this part
+	</h3>
 	<dl class="segments desktop:text-small">
 		{#each facts as fact (fact.label)}
 			<div

@@ -6,17 +6,7 @@ import { extendTailwindMerge } from 'tailwind-merge';
 const twMerge = extendTailwindMerge({
 	extend: {
 		theme: {
-			text: [
-				'label',
-				'caption',
-				'small',
-				'body',
-				'lead',
-				'card-title',
-				'title',
-				'figure',
-				'heading'
-			]
+			text: ['label', 'caption', 'small', 'body', 'lead', 'title', 'figure', 'heading']
 		}
 	}
 });

@@ -28,11 +28,11 @@
 <span class={cn('flex flex-none flex-col items-end gap-1.5', className)}>
 	{#if status === 'ok'}
 		<!-- What a part without rules has ridden is only information. -->
-		<span class={cn('whitespace-nowrap', left === null ? 'text-small' : 'font-semibold')}>
+		<span class={cn('text-small whitespace-nowrap', left !== null && 'font-semibold')}>
 			{value}
 		</span>
 	{:else}
-		<StatusChip {status} label={value} class="text-body desktop:text-small" />
+		<StatusChip {status} label={value} />
 	{/if}
 	{#if bar && left !== null}
 		<svg aria-hidden="true" width="84" height="6">

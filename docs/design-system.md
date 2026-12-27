@@ -70,6 +70,8 @@ Status is never told by colour alone. It always has its own shape and its own wo
 | Soon   | amber text, bold clock icon, no fill            | "60 km left"    |
 | Fine   | plain text                                      | "1,170 km left" |
 
+The words are `small` (14) on phones too, one step below the title of their row.
+
 - **Bars show what is left**, never what is used up. A bar is amber when the part
   is soon or due, otherwise `gauge`. It is decoration (`aria-hidden`); the value
   next to it says the same. The exceptions are the rule card and the parts of a
@@ -125,17 +127,20 @@ figures, so there is no separate font for them. Weights: 400 for text, 500 for
 names in rows and tonal buttons, 600 for headings, values, the main action and
 whatever is selected. Nothing heavier.
 
-| Token        | px  | Use                                                       |
-| ------------ | --- | --------------------------------------------------------- |
-| `label`      | 12  | Navigation bar, badges, key caps                          |
-| `caption`    | 13  | Table headers, counts in the side menu                    |
-| `small`      | 14  | Secondary lines, section labels; **body text on desktop** |
-| `body`       | 16  | Body text on phones                                       |
-| `lead`       | 18  | Bike names, headings inside a pane                        |
-| `card-title` | 20  | Title of the due card                                     |
-| `title`      | 22  | Sheet and pane titles, values in desktop tiles            |
-| `figure`     | 24  | Key figures on a part                                     |
-| `heading`    | 28  | Page titles                                               |
+| Token     | px  | Use                                                       |
+| --------- | --- | --------------------------------------------------------- |
+| `label`   | 12  | Navigation bar, badges, key caps                          |
+| `caption` | 13  | Table headers, counts in the side menu                    |
+| `small`   | 14  | Secondary lines, status, labels; **body text on desktop** |
+| `body`    | 16  | Body text on phones, titles of cards and rows there       |
+| `lead`    | 18  | Bike names, headings in the main column on desktop        |
+| `title`   | 22  | Sheet and pane titles, values in desktop tiles            |
+| `figure`  | 24  | Key figures on a part                                     |
+| `heading` | 28  | Page titles                                               |
+
+Every card and row in a list has its title in the size of the body text (16, on
+desktop 14). Only the title of the due card is one step larger (`lead`, 18, on
+desktop `body`, 16), so it does not get lost on the amber.
 
 Sentence case everywhere, no uppercase labels.
 
@@ -198,8 +203,9 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   sheet around it), `day/day-field.svelte` (a row of a form with name and day) and
   `day/moment-field.svelte` (the same with a time below the month). A new form with a day
   uses one of the last two, never the browser's date field.
-- **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
-  and unmount happen in the pane, so the table stays visible; no dialogs.
+- **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it, a double
+  click on a part opens its page. Log service, swap and unmount happen in the pane, so
+  the table stays visible; no dialogs.
 - **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps
   its address. Its row is marked `selected`; `Esc` and the close button lead back.
 - **Address of one thing** (`/rides/…`, `/parts/new`): wide screens open it in the pane beside
@@ -271,7 +277,7 @@ Its variables are filled from the tokens in `web/src/routes/layout.css`:
 
 `desktop:` applies from 1024 px with a mouse, for the dense sizes; `segments` makes
 the children of an element a segmented list. Tailwind has a class for each token of ours: `bg-panel`, `bg-raised`,
-`text-status-soon`, `rounded-xl`, `min-h-row`, `gap-segment`, `text-card-title`.
+`text-status-soon`, `rounded-xl`, `min-h-row`, `gap-segment`, `text-lead`.
 
 ## Icons
 
