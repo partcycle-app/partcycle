@@ -1,28 +1,26 @@
 <!-- What comes up on a part: its rules, what is measured, and reminders it could have. -->
 <script lang="ts">
-	import { PlusIcon } from 'phosphor-svelte';
 	import RuleCard from '#lib/components/service/rule-card.svelte';
-	import SetUpButton from '#lib/components/service/set-up-button.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PartView } from '#lib/parts/part-page.js';
-	import type { PartReminding } from '#lib/parts/part-reminding.svelte.js';
+	import type { PartInterval } from '#lib/parts/part-interval.svelte.js';
 	import { ruleTasks, wearRow } from '#lib/parts/part.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import { cn } from '#lib/utils.js';
 	import { actionLinks, type OnAction } from './action-link.js';
+	import SetUpLink from './set-up-link.svelte';
 
 	let {
 		view,
-		reminding,
+		interval,
 		units,
 		now,
 		dense = false,
 		onaction
 	}: {
 		view: PartView;
-		/** Opens the forms for intervals and reminders. */
-		reminding: PartReminding;
+		/** Opens the form for an interval of the user's own. */
+		interval: PartInterval;
 		units: UnitSystem;
 		now: Date;
 		/** In a pane. */
@@ -39,6 +37,18 @@
 			return row === null ? [] : [{ ...row, kind: entry.kind }];
 		})
 	);
+
+	/** Of what is not offered right above, the first. */
+	const other = $derived(
+		view.reminderKinds.find((kind) => !view.suggested.some((s) => s.kind === kind)) ?? null
+	);
+
+	/** Opens the form for a reminder in place, where there is a pane for it. */
+	const opens = (kind: string | null) =>
+		onaction &&
+		(() => {
+			onaction('remind', kind);
+		});
 
 	const row = $derived(
 		cn('flex items-center gap-3.5 px-4 py-2.5 hover:bg-raised', dense && 'desktop:min-h-row-dense')
@@ -61,7 +71,7 @@
 				{log}
 				{pushBack}
 				onown={() => {
-					reminding.setInterval(rule.id);
+					interval.open(rule.id);
 				}}
 			/>
 		{/each}
@@ -74,17 +84,17 @@
 				<RemainingValue status={entry.status} value={entry.value} left={entry.left} />
 			</a>
 		{/each}
-		{#each view.suggested as { template, action, note } (template)}
+		{#each view.suggested as { kind, action, note } (kind)}
 			<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
 				<span class="min-w-0 flex-1">
 					<span class="block font-medium">{action}</span>
 					<span class="block text-small text-muted-foreground">{note}</span>
 				</span>
-				<SetUpButton
+				<SetUpLink
 					id={part.id}
-					templates={[template]}
+					{kind}
 					label={`Set up reminder: ${action}, ${part.name}`}
-					{units}
+					onopen={opens(kind)}
 					class="flex-none"
 				/>
 			</div>
@@ -99,16 +109,14 @@
 						Pick the service and interval
 					</span>
 				</span>
-				<Button
-					variant="ghost"
-					aria-label={`Add reminder, ${part.name}`}
+				<SetUpLink
+					id={part.id}
+					kind={other}
+					text="Add"
+					label={`Add reminder, ${part.name}`}
+					onopen={opens(other)}
 					class="flex-none"
-					onclick={() => {
-						reminding.add();
-					}}
-				>
-					<PlusIcon weight="bold" aria-hidden="true" />Add
-				</Button>
+				/>
 			</div>
 		{/if}
 	</div>

@@ -7,14 +7,13 @@ import { ruleAction } from './status.js';
 import { ruleInterval, templateInterval } from './texts.js';
 import { type Done, removeAll } from '#lib/shared/undo.js';
 
-type ComponentDetail = components['schemas']['ComponentDetail'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
 type CreateRule = components['schemas']['CreateRule'];
-type ServiceRule = components['schemas']['ServiceRule'];
+type ServiceKind = components['schemas']['ServiceKind'];
 
 /** A reminder that a part could have, but has not. */
 export interface SuggestedRule {
-	template: string;
+	kind: ServiceKind;
 	/** "Wax" */
 	action: string;
 	/** "Suggested every 400 km" */
@@ -23,18 +22,15 @@ export interface SuggestedRule {
 
 /** What the templates for this very part offer that it has no rule for. */
 export function suggestedRules(
-	part: Pick<ComponentDetail, 'retired_at'>,
 	templates: RuleTemplate[],
-	rules: ServiceRule[],
+	/** The services it can still get a reminder for. */
+	kinds: ServiceKind[],
 	units: UnitSystem
 ): SuggestedRule[] {
-	if (part.retired_at !== null) {
-		return [];
-	}
 	return templates
-		.filter((template) => !rules.some((rule) => rule.kind === template.kind))
+		.filter((template) => kinds.includes(template.kind))
 		.map((template) => ({
-			template: template.key,
+			kind: template.kind,
 			action: ruleAction(template.kind),
 			note: `Suggested ${templateInterval(template, units)}`
 		}));

@@ -4,7 +4,8 @@ import { findKind, placeKey } from './mounting.js';
 type ComponentType = components['schemas']['ComponentType'];
 
 /** What can be done to a part, in a sheet or in the pane of the wide bike page. */
-export type PartAction = 'service' | 'swap' | 'unmount' | 'mount' | 'retire' | 'delete' | 'edit';
+export type PartAction =
+	'service' | 'swap' | 'unmount' | 'mount' | 'retire' | 'delete' | 'edit' | 'remind';
 
 /** A form that is open in the pane. */
 export interface PaneForm {

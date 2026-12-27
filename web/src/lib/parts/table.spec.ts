@@ -19,7 +19,7 @@ function row(name: string, values: Partial<PartRow> = {}): PartRow {
 		task: null,
 		isBike: false,
 		serviceable: true,
-		suggested: [],
+		suggested: false,
 		...values
 	};
 }

@@ -17,7 +17,7 @@ import { drawnAs, type PartOnBike } from './drawn.js';
 import { partLabel, typeLabel } from './labels.js';
 import { mountPlaces } from './mounting.js';
 import type { PaneForm, PartAction } from './part-action.js';
-import { PartLoadError } from './part-page.js';
+import { loadOwnTemplates, openKinds, PartLoadError } from './part-page.js';
 import { buildSubtree, type SubtreeRow } from './rows.js';
 import { stockFor } from './stock.js';
 
@@ -270,6 +270,20 @@ async function loadDeleteForm(fetch: Fetch, id: string, units: Units) {
 	};
 }
 
+/** Sets up a reminder: the services that have none yet, and the intervals for them. */
+async function loadRemindForm(fetch: Fetch, id: string) {
+	const [{ base, part }, types, templates] = await Promise.all([
+		loadPart(fetch, id),
+		loadComponentTypes(fetch),
+		loadOwnTemplates(fetch, id)
+	]);
+	const kinds = openKinds(part, types, base.rules);
+	if (kinds.length === 0) {
+		throw new PartLoadError(404, 'There is nothing more to remind you of on this part');
+	}
+	return { ...base, kinds, templates, types };
+}
+
 async function loadEditForm(fetch: Fetch, id: string): Promise<FormBase & { edit: PartEdit }> {
 	const [{ base, part, holders, parts }, catalog] = await Promise.all([
 		loadPart(fetch, id),
@@ -344,6 +358,8 @@ export async function loadPartForm(
 			return { action, ...(await loadDeleteForm(fetch, id, units)) };
 		case 'edit':
 			return { action, ...(await loadEditForm(fetch, id)) };
+		case 'remind':
+			return { action, kind, ...(await loadRemindForm(fetch, id)) };
 	}
 }
 
@@ -356,7 +372,8 @@ const labels: Record<PartAction, string> = {
 	mount: 'Mount',
 	retire: 'Retire',
 	delete: 'Delete',
-	edit: 'Edit'
+	edit: 'Edit',
+	remind: 'Set up reminder for'
 };
 
 /** What a form is about on two lines: the most urgent rule, else the distance. */
@@ -389,6 +406,8 @@ export function actionHeading(
 			return { label, title: `Delete ${place}`, subtitle: `${subject.name}, ${ridden}` };
 		case 'edit':
 			return { label, title: `Edit ${place}`, subtitle: `${subject.name}, ${ridden}` };
+		case 'remind':
+			return { label, title: 'Set up reminder', subtitle: subject.name };
 		case 'unmount':
 			return { label, title: `Unmount ${place}`, subtitle: `${subject.name}, ${ridden}` };
 	}

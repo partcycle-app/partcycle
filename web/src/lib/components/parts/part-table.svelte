@@ -25,7 +25,7 @@
 	import type { PartAction } from '#lib/parts/part-action.js';
 	import { nextSort, type Sort, type SortKey } from '#lib/parts/table.js';
 	import { cn, inPlace } from '#lib/utils.js';
-	import SetUpButton from '#lib/components/service/set-up-button.svelte';
+	import SetUpLink from './set-up-link.svelte';
 
 	let {
 		groups,
@@ -161,13 +161,14 @@
 							left={row.left}
 							class="flex-row-reverse items-center justify-end gap-3 *:font-medium"
 						/>
-					{:else if row.suggested.length > 0}
+					{:else if row.suggested}
 						<!-- Above the link that covers the row. -->
-						<SetUpButton
+						<SetUpLink
 							id={row.id}
-							templates={row.suggested}
-							label={`Set up reminders for ${row.name}`}
-							{units}
+							label={`Set up reminder for ${row.name}`}
+							onopen={() => {
+								onaction(row.id, 'remind');
+							}}
 							class="relative z-1 -ml-2.5 px-2.5 desktop:h-8 desktop:min-h-0"
 						/>
 					{/if}
@@ -176,7 +177,7 @@
 				{:else if key === 'type'}
 					{row.label}
 				{:else if key === 'next'}
-					{#if row.suggested.length > 0}
+					{#if row.suggested}
 						<span class="text-muted-foreground">No reminder</span>
 					{:else}
 						{row.next}

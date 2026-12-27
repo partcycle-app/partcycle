@@ -21,8 +21,8 @@ test('lists the parts by where they are and finds one', async ({ page, user, isM
 
 	await page.goto('/parts');
 	const main = page.getByRole('main');
-	await expect(main.getByRole('link', { name: /Spare chain/ })).toBeVisible();
-	await expect(main.getByRole('link', { name: /Resin pads/ })).toBeVisible();
+	await expect(main.getByRole('link', { name: /^Spare chain/ })).toBeVisible();
+	await expect(main.getByRole('link', { name: /^Resin pads/ })).toBeVisible();
 	await expect(main.getByRole('link', { name: new RegExp(chain.name) })).toHaveCount(0);
 
 	if (isMobile) {
@@ -30,7 +30,7 @@ test('lists the parts by where they are and finds one', async ({ page, user, isM
 	}
 	await page.getByRole('textbox', { name: 'Search parts' }).fill('pads');
 	await expect(main.getByRole('link', { name: /Spare chain/ })).toHaveCount(0);
-	await expect(main.getByRole('link', { name: /Resin pads/ })).toBeVisible();
+	await expect(main.getByRole('link', { name: /^Resin pads/ })).toBeVisible();
 	await page.getByRole('textbox', { name: 'Search parts' }).fill('');
 
 	await page.getByRole('radio', { name: 'Retired' }).click();
@@ -45,5 +45,5 @@ test('lists the parts by where they are and finds one', async ({ page, user, isM
 		await expect(page.getByRole('radio', { name: 'Retired' })).toBeChecked();
 	}
 	await page.getByRole('radio', { name: 'Mounted' }).click();
-	await expect(main.getByRole('link', { name: new RegExp(chain.name) })).toBeVisible();
+	await expect(main.getByRole('link', { name: new RegExp(`^${chain.name}`) })).toBeVisible();
 });
