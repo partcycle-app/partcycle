@@ -29,7 +29,18 @@ function setup(
 			type: 'chain',
 			serviceable: true,
 			usage: { distance: ridden * 1000, moving_time: 0 },
-			wear: [{ kind, direction: 'grows', new_value: 0, limit: 0.5, worn: false, ...wear }],
+			wear: [
+				{
+					kind,
+					direction: 'grows',
+					new_value: 0,
+					limit: 0.5,
+					limit_source: 'partcycle',
+					limits: [{ ...empty.limit, source: 'partcycle', threshold: 0.5 }],
+					worn: false,
+					...wear
+				}
+			],
 			...part
 		},
 		rules: [],
@@ -84,6 +95,29 @@ describe('wearCurve', () => {
 			'metric'
 		);
 		expect(two?.forecast).toBeCloseTo(2_500_000);
+	});
+
+	it('names each limit and says where the others are reached', () => {
+		const limits = [
+			{ ...empty.limit, source: 'manufacturer' as const, threshold: 0.8 },
+			{ ...empty.limit, source: 'partcycle' as const, threshold: 0.5 },
+			{ ...empty.limit, source: 'own' as const, threshold: 0.65 }
+		];
+		const wear = { limit: 0.8, limit_source: 'manufacturer' as const, limits };
+		const measured: [number, number][] = [
+			[1800, 0.35],
+			[2600, 0.52]
+		];
+		const curve = wearCurve(...setup(measured, { wear, ridden: 2700 }), 'metric');
+		expect(curve?.limitLabel).toBe('Limit, manufacturer');
+		expect(curve?.otherLimits).toEqual([
+			{ value: 0.5, label: 'Our recommendation, reached at about 2,500 km' },
+			{ value: 0.65, label: 'Your own, reached at about 3,300 km' }
+		]);
+		// No second line on the active one.
+		const same = limits.map((limit) => ({ ...limit, threshold: 0.8 }));
+		const one = wearCurve(...setup(measured, { wear: { ...wear, limits: same } }), 'metric');
+		expect(one?.otherLimits).toEqual([]);
 	});
 
 	it('forecasts nothing for a value that does not change, a worn or a retired part', () => {

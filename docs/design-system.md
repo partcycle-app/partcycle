@@ -95,6 +95,13 @@ The words are `small` (14) on phones too, one step below the title of their row.
   beside the interval, so the title has the whole width. Waxing also says what the chain runs on, right below the
   bar: "On the chain: Silca Secret Chain Blend, since Nov 20". The name wraps, it is not
   cut off. The line is gone if the wax is not known or the chain was lubed since.
+- **Wear card**: what is measured on a part (elongation, thickness, tread depth), built
+  like the rule card. The bar fills with the wear since the part was new, or since the
+  first measurement where new parts differ. The limits to choose from say when they are
+  reached if it goes on like this ("in 1,300 km") or that they are "reached". What a
+  source does not give is said, not hidden ("No limit given"). Once the active limit is
+  reached, the card is the due card ("Replace Chain B") and moves to the top, before
+  any service, also when that comes from switching.
 - **Product of a service**: its name is a second, muted line below what was done
   ("Waxed"), in a part's history and in the log.
 - **Parts of a ride**: the bar runs along the row and fills with what was _ridden_ up
@@ -383,7 +390,8 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   there is no drawing and the figures are one row.
 - **Wear curve**: measured values over the distance ridden, never over time. A solid
   line up to the last value, dashed straight on to the limit, and "about" in the words,
-  because it is a guess. On the same axis below: services as dots (what is due in
+  because it is a guess. The active limit is a strong line ("Limit, manufacturer"), the
+  others are thin ones that say where they are reached. On the same axis below: services as dots (what is due in
   amber) and a bar per time on a bike. Until something is measured, an example is
   drawn in its place under a half-transparent layer, labelled "Example". "Measure to
   show the diagram" and the button stand right on the layer, without a box of their own.

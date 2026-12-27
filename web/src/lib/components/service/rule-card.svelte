@@ -5,20 +5,13 @@
 -->
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import {
-		ArrowSquareOutIcon,
-		BellIcon,
-		CaretDownIcon,
-		PencilSimpleIcon,
-		WarningIcon
-	} from 'phosphor-svelte';
+	import { BellIcon } from 'phosphor-svelte';
 	import { untrack } from 'svelte';
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import { showDone } from './done.js';
-	import { StatusChip } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatShortDate, type UnitSystem } from '#lib/shared/format.js';
 	import {
@@ -39,14 +32,15 @@
 		ruleScale,
 		switchedText,
 		undoChange,
-		type Choice,
 		type IntervalSource
 	} from '#lib/service/rule-card.js';
 	import type { WaxOnChain } from '#lib/service/products.js';
 	import { canPushBack } from '#lib/service/service.js';
-	import { sourceIcons } from '#lib/service/source-icons.js';
 	import { cn, type InPlace } from '#lib/utils.js';
+	import CardHead from './card-head.svelte';
 	import RuleScale from './rule-scale.svelte';
+	import SourceChoices from './source-choices.svelte';
+	import SourceLink from './source-link.svelte';
 	import SourceMark from './source-mark.svelte';
 
 	let {
@@ -123,21 +117,6 @@
 	const strip = $derived(filled ? 'bg-status-due/12' : 'bg-raised');
 </script>
 
-{#snippet left()}
-	<span class="flex-none text-small font-semibold whitespace-nowrap">
-		{ruleDetail(rule, units, now)}
-	</span>
-{/snippet}
-
-{#snippet arrow()}
-	<CaretDownIcon
-		size={18}
-		weight="bold"
-		aria-hidden="true"
-		class={cn('flex-none transition-transform motion-reduce:transition-none', open && 'rotate-180')}
-	/>
-{/snippet}
-
 {#snippet every()}
 	<span class={cn('text-small', muted)}>
 		<SourceMark source={rule.interval_source} />
@@ -154,124 +133,19 @@
 	</span>
 {/snippet}
 
-{#snippet choice({ source, label, note, value }: Choice)}
-	{const Icon = $derived(sourceIcons[source])}
-	{const active = $derived(source === (chosen ?? rule.interval_source))}
-	{#if value === null && source !== 'own'}
-		<p class={cn('flex min-h-touch items-center gap-3 px-3 py-2', muted)}>
-			<span class="w-5.5 flex-none"></span>
-			<Icon size={20} aria-hidden="true" class="flex-none" />
-			<span class="min-w-0 flex-1">
-				<span class="block font-medium">{label}</span>
-				<span class="block text-small">{note}</span>
-			</span>
-		</p>
-	{:else if value === null}
-		<button
-			type="button"
-			onclick={onown}
-			class={cn(
-				'flex min-h-touch w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
-				filled ? 'hover:bg-status-due/8' : 'hover:bg-raised/60'
-			)}
-		>
-			<span class="w-5.5 flex-none"></span>
-			<Icon size={20} aria-hidden="true" class="flex-none" />
-			<span class="min-w-0 flex-1">
-				<span class="block font-medium">{label}</span>
-				<span class={cn('block text-small', muted)}>{note}</span>
-			</span>
-			<span class="font-semibold">Set</span>
-		</button>
-	{:else}
-		<div class={cn('flex items-center rounded-lg', active && strip)}>
-			<label
-				class={cn(
-					'flex min-h-touch min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 -outline-offset-2 has-focus-visible:outline-2',
-					filled ? 'outline-status-due' : 'outline-ring',
-					!active && (filled ? 'hover:bg-status-due/8' : 'hover:bg-raised/60')
-				)}
-			>
-				<input
-					type="radio"
-					name={`${id}-source`}
-					value={source}
-					checked={active}
-					onchange={() => void use(source)}
-					class={cn(
-						'size-5.5 flex-none appearance-none rounded-full border-2 outline-none checked:border-6',
-						filled ? 'border-status-due' : 'border-muted-foreground checked:border-foreground'
-					)}
-				/>
-				<Icon size={20} aria-hidden="true" class="flex-none" />
-				<span class="min-w-0 flex-1">
-					<span class="block font-medium">{label}</span>
-					{#if note !== ''}
-						<span class={cn('block text-small', muted)}>{note}</span>
-					{/if}
-				</span>
-				<span class="font-semibold">{value}</span>
-			</label>
-			{#if source === 'own'}
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label="Change your own interval"
-					onclick={onown}
-					class={cn('flex-none', filled && 'text-status-due hover:bg-status-due/12')}
-				>
-					<PencilSimpleIcon class="size-5" aria-hidden="true" />
-				</Button>
-			{/if}
-		</div>
-	{/if}
-{/snippet}
-
 <div
 	class={cn('flex flex-col px-4 pt-2 pb-3.5', filled && 'bg-status-due-bg! pt-3 text-status-due')}
 >
-	<button
-		type="button"
-		aria-expanded={open}
-		aria-controls={`${id}-more`}
-		onclick={() => (open = !open)}
-		class={cn(
-			'flex min-h-touch w-full items-center gap-3 rounded-sm text-left',
-			filled && 'outline-status-due desktop:gap-2'
-		)}
+	<CardHead
+		{title}
+		{status}
+		value={ruleDetail(rule, units, now)}
+		{filled}
+		controls={`${id}-more`}
+		bind:open
 	>
-		{#if filled}
-			<WarningIcon size={24} weight="bold" role="img" aria-label="Due" class="flex-none" />
-		{/if}
-		{#if filled}
-			<!-- The value and the arrow would leave the title too little room beside it. -->
-			<span class="min-w-0 flex-1">
-				<span class="flex items-center gap-3">
-					<span
-						class="line-clamp-2 min-w-0 flex-1 text-lead leading-tight font-semibold wrap-anywhere desktop:text-body"
-					>
-						{title}
-					</span>
-					{@render arrow()}
-				</span>
-				<span class="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-2">
-					{@render every()}
-					{@render left()}
-				</span>
-			</span>
-		{:else}
-			<span class="min-w-0 flex-1">
-				<span class="block font-medium">{title}</span>
-				{@render every()}
-			</span>
-			{#if status === 'ok'}
-				{@render left()}
-			{:else}
-				<StatusChip {status} label={ruleDetail(rule, units, now)} />
-			{/if}
-			{@render arrow()}
-		{/if}
-	</button>
+		{@render every()}
+	</CardHead>
 
 	{#if scale !== null}
 		<div class={open ? 'mt-3' : 'mt-1.5'}>
@@ -289,27 +163,17 @@
 	{/if}
 
 	<div id={`${id}-more`} hidden={!open} class="-mx-2 mt-3.5">
-		<div role="radiogroup" aria-label={`Interval for ${title}`} class="grid gap-segment">
-			{#each choices as entry (entry.source)}
-				{@render choice(entry)}
-			{/each}
-		</div>
+		<SourceChoices
+			{choices}
+			active={chosen ?? rule.interval_source}
+			label={`Interval for ${title}`}
+			change="Change your own interval"
+			{filled}
+			onuse={(source: IntervalSource) => void use(source)}
+			{onown}
+		/>
 		{#if credit !== null}
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- another site -->
-			<a
-				href={credit.url}
-				rel="external noopener noreferrer"
-				target="_blank"
-				class={cn(
-					'flex min-h-touch items-center gap-1.5 rounded-lg px-3 text-small',
-					muted,
-					filled ? 'outline-status-due hover:bg-status-due/8' : 'hover:bg-raised/60'
-				)}
-			>
-				Source: {new URL(credit.url).hostname}
-				<ArrowSquareOutIcon size={16} aria-hidden="true" class="flex-none" />
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			<SourceLink url={credit.url} {filled} />
 		{/if}
 	</div>
 

@@ -57,26 +57,43 @@ impl MeasurementKind {
         }
     }
 
-    /// The value at which the part is worn out and should be replaced, unless
-    /// the maker of its catalog model gives another one (SRAM: 0.8 %);
-    /// from general guidance; `None` where makers give none (tyres: judge by
-    /// wear indicators and cuts). `chain_speeds` is the chain's speed count
-    /// if known (from its catalog model). Users can set their own per
-    /// component.
-    pub fn default_limit(self, chain_speeds: Option<i32>) -> Option<f64> {
+    /// Our recommendation when to replace the part, for any maker's; `None`
+    /// where there is no general value (tyres: judge by wear indicators and
+    /// cuts). `chain_speeds` is the chain's speed count if known (from its
+    /// catalog model).
+    pub fn recommended_limit(self, chain_speeds: Option<i32>) -> Option<RecommendedLimit> {
+        // The one maker that gives values for both.
+        let shimano = |threshold| RecommendedLimit {
+            threshold,
+            source_url: "https://si.shimano.com/en/pdfs/um/8KZ0A/UM-8KZ0A-005-ENG.pdf",
+            speeds: None,
+        };
+        // 0.5 % for 11-speed and more, 0.75 % for 10 and fewer; the stricter
+        // value when the speeds are not known.
+        let park_tool = |threshold, speeds| RecommendedLimit {
+            threshold,
+            source_url: "https://www.parktool.com/en-int/blog/repair-help/when-to-replace-a-chain-on-a-bicycle",
+            speeds,
+        };
         match self {
-            // Park Tool: 0.5 % for 11-speed and more, 0.75 % for 10 and
-            // fewer; the stricter value when the speeds are not known.
-            Self::ChainElongation => match chain_speeds {
-                Some(speeds) if speeds <= 10 => Some(0.75),
-                _ => Some(0.5),
-            },
-            // Shimano: 0.5 mm of pad material.
-            Self::PadThickness => Some(0.5),
+            Self::ChainElongation => Some(match chain_speeds {
+                Some(..=10) => park_tool(0.75, Some(SpeedRange::UpTo10)),
+                Some(_) => park_tool(0.5, Some(SpeedRange::From11)),
+                None => park_tool(0.5, None),
+            }),
+            Self::PadThickness => Some(shimano(0.5)),
+            Self::RotorThickness => Some(shimano(1.5)),
             Self::TreadDepth => None,
-            // Shimano: replace at 1.5 mm.
-            Self::RotorThickness => Some(1.5),
         }
+    }
+
+    /// Checks a limit the user sets: a plausible value, and not the one of a
+    /// new chain.
+    pub fn check_limit(self, value: f64) -> Result<f64, Violation> {
+        self.check_value(value)
+            .ok()
+            .filter(|&v| v > 0.0)
+            .ok_or(Violation::InvalidLimit)
     }
 
     /// Whether `value` is at or past `limit`: elongation grows with wear,
@@ -138,6 +155,50 @@ impl MeasurementKind {
     }
 }
 
+/// Where a part's wear limit comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum LimitSource {
+    /// The part's maker, for this model or all its parts of the kind.
+    Manufacturer,
+    /// Our recommendation.
+    Partcycle,
+    /// Set by the user.
+    Own,
+}
+
+impl LimitSource {
+    /// The source that counts: the one the user chose while it has a limit,
+    /// else the manufacturer, else ours.
+    pub fn active(chosen: Option<Self>, has_limit: impl Fn(Self) -> bool) -> Option<Self> {
+        chosen
+            .into_iter()
+            .chain([Self::Manufacturer, Self::Partcycle])
+            .find(|&source| has_limit(source))
+    }
+}
+
+/// Our recommendation when to replace a part.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RecommendedLimit {
+    pub threshold: f64,
+    /// What it is based on.
+    pub source_url: &'static str,
+    /// The chains it is for; `None` if the speeds don't matter or are not
+    /// known.
+    pub speeds: Option<SpeedRange>,
+}
+
+/// Chains by their speeds, as far as it matters for the wear limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub enum SpeedRange {
+    #[serde(rename = "up_to_10")]
+    UpTo10,
+    #[serde(rename = "from_11")]
+    From11,
+}
+
 /// The unit of a measurement kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -185,5 +246,28 @@ mod tests {
                 serde_json::Value::from(k.as_str())
             );
         }
+    }
+
+    #[test]
+    fn limits_of_the_user() {
+        let k = MeasurementKind::ChainElongation;
+        assert_eq!(k.check_limit(0.65), Ok(0.65));
+        for value in [0.0, -0.5, 50.0, f64::NAN] {
+            assert_eq!(k.check_limit(value), Err(Violation::InvalidLimit));
+        }
+    }
+
+    #[test]
+    fn active_limit() {
+        use LimitSource::{Manufacturer, Own, Partcycle};
+        let active = |chosen, offered: &[LimitSource]| {
+            LimitSource::active(chosen, |source| offered.contains(&source))
+        };
+        assert_eq!(active(None, &[Partcycle, Manufacturer]), Some(Manufacturer));
+        assert_eq!(active(None, &[Partcycle, Own]), Some(Partcycle));
+        assert_eq!(active(Some(Own), &[Partcycle, Own]), Some(Own));
+        // Chosen, but the part is another model by now.
+        assert_eq!(active(Some(Manufacturer), &[Partcycle]), Some(Partcycle));
+        assert_eq!(active(None, &[]), None);
     }
 }

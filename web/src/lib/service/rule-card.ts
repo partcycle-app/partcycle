@@ -61,8 +61,10 @@ export interface Choice {
 	label: string;
 	/** "Silca", "Based on ZFC", "Set by you"; empty where the label says it all. */
 	note: string;
-	/** "400 km"; `null` where the source has no interval. */
+	/** "400 km"; `null` where the source has none. */
 	value: string | null;
+	/** How far away that is: "in 1,300 km", "reached". */
+	away?: string;
 }
 
 /**
@@ -193,8 +195,21 @@ export function ruleScale(rule: ServiceRule, now: Date): Scale | null {
 		const value = option.source === rule.interval_source ? null : valueOf(option, unit);
 		return value === null ? [] : [{ source: option.source, value }];
 	});
-	const end = Math.max(due, used, ...others.map((o) => o.value));
-	const marks: Mark[] = [{ source: rule.interval_source, at: due / end, active: true, icon: true }];
+	return scaleOf(used, { source: rule.interval_source, value: due }, others);
+}
+
+/** A bar from zero, with the active mark and the others in the same unit. */
+export function scaleOf(
+	used: number,
+	active: { source: IntervalSource; value: number },
+	others: { source: IntervalSource; value: number }[]
+): Scale | null {
+	const end = Math.max(active.value, used, ...others.map((o) => o.value));
+	if (end <= 0) {
+		return null;
+	}
+	const due = active.value;
+	const marks: Mark[] = [{ source: active.source, at: due / end, active: true, icon: true }];
 	for (const { source, value } of others) {
 		const at = value / end;
 		const icon = marks.every((mark) => !mark.icon || Math.abs(mark.at - at) >= iconRoom);

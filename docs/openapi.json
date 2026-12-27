@@ -891,6 +891,99 @@
         }
       }
     },
+    "/v1/components/{id}/wear-limits/{kind}": {
+      "patch": {
+        "tags": [
+          "components"
+        ],
+        "summary": "Choose when a component counts as worn (JSON merge patch).",
+        "description": "The limit of the maker, our recommendation or the user's own. Only the\nactive one makes the part worn. Switching sends no notification.",
+        "operationId": "update_wear_limit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "What is measured",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MeasurementKind"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWearLimit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The wear with the limit now active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Wear"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`measurement_kind_mismatch`, `invalid_limit`, `source_without_limit` (the source has none for this part) or `limit_not_own` (a value sent with another source than `own`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/bikes": {
       "get": {
         "tags": [
@@ -9244,6 +9337,80 @@
           }
         }
       },
+      "LimitOption": {
+        "type": "object",
+        "description": "A limit a part can use.",
+        "required": [
+          "source",
+          "maker",
+          "threshold",
+          "source_url",
+          "approved_tool",
+          "speeds",
+          "set_at"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/LimitSource"
+          },
+          "maker": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose limit it is, only with source `manufacturer`.",
+            "example": "SRAM"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double",
+            "description": "In the kind's unit: percent for chain elongation, else millimetres.",
+            "example": 0.8
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The maker's guidance, or what our recommendation is based on; `null`\nfor the user's own."
+          },
+          "approved_tool": {
+            "type": "boolean",
+            "description": "It only holds when measured with a tool the maker approves, listed at\n`source_url`."
+          },
+          "speeds": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpeedRange",
+                "description": "The chains our recommendation is for, by their speeds; `null` for\nother parts and while the speeds are not known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "set_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When the user set it, only with source `own`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LimitSource": {
+        "type": "string",
+        "description": "Where a part's wear limit comes from.",
+        "enum": [
+          "manufacturer",
+          "partcycle",
+          "own"
+        ]
+      },
       "LinkRequest": {
         "oneOf": [
           {
@@ -12676,6 +12843,14 @@
           "intervals"
         ]
       },
+      "SpeedRange": {
+        "type": "string",
+        "description": "Chains by their speeds, as far as it matters for the wear limit.",
+        "enum": [
+          "up_to_10",
+          "from_11"
+        ]
+      },
       "StravaBike": {
         "type": "object",
         "description": "A bike as it appears in the export.",
@@ -13506,6 +13681,31 @@
         },
         "additionalProperties": false
       },
+      "UpdateWearLimit": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LimitSource",
+                "description": "Switch to the limit of this source (see `limits` of the component's\n`wear`). The user's own is kept to switch back to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The user's own limit, in the kind's unit: percent for chain\nelongation, else millimetres. Setting one makes it the active one;\n`null` removes it.",
+            "example": 0.65
+          }
+        }
+      },
       "UploadExport": {
         "type": "object",
         "description": "Multipart form of an export upload.",
@@ -13609,6 +13809,8 @@
           "direction",
           "new_value",
           "limit",
+          "limit_source",
+          "limits",
           "first",
           "latest",
           "worn"
@@ -13637,7 +13839,25 @@
               "null"
             ],
             "format": "double",
-            "description": "The part's own limit, else the maker's for its catalog model, else the\ngeneral default; `null` if there is none (tyres without an own limit)."
+            "description": "The active limit; `null` if there is none (tyres without an own limit)."
+          },
+          "limit_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LimitSource",
+                "description": "Where the active limit comes from: what the user chose, else the\nmanufacturer, else our recommendation. `null` without a limit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitOption"
+            },
+            "description": "The limits to choose from, one per source at most: manufacturer, our\nrecommendation, the user's own."
           },
           "first": {
             "oneOf": [
@@ -13681,7 +13901,8 @@
         "required": [
           "kind",
           "threshold",
-          "source_url"
+          "source_url",
+          "approved_tool"
         ],
         "properties": {
           "kind": {
@@ -13695,6 +13916,10 @@
           },
           "source_url": {
             "type": "string"
+          },
+          "approved_tool": {
+            "type": "boolean",
+            "description": "It only holds when measured with a tool the maker approves, listed at\n`source_url`."
           }
         }
       },
@@ -13703,7 +13928,8 @@
         "description": "One measured value with its time.",
         "required": [
           "value",
-          "measured_at"
+          "measured_at",
+          "distance"
         ],
         "properties": {
           "value": {
@@ -13713,6 +13939,11 @@
           },
           "measured_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres the part had been ridden by then, with the initial distance."
           }
         }
       },

@@ -198,6 +198,27 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/components/{id}/wear-limits/{kind}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/**
+		 * Choose when a component counts as worn (JSON merge patch).
+		 * @description The limit of the maker, our recommendation or the user's own. Only the
+		 *     active one makes the part worn. Switching sends no notification.
+		 */
+		patch: operations['update_wear_limit'];
+		trace?: never;
+	};
 	'/v1/bikes': {
 		parameters: {
 			query?: never;
@@ -2464,6 +2485,38 @@ export interface components {
 			/** @description A long-running import, such as a Strava export, finished. Default: off. */
 			import_finished: components['schemas']['KindChannels'];
 		};
+		/** @description A limit a part can use. */
+		LimitOption: {
+			source: components['schemas']['LimitSource'];
+			/**
+			 * @description Whose limit it is, only with source `manufacturer`.
+			 * @example SRAM
+			 */
+			maker: string | null;
+			/**
+			 * Format: double
+			 * @description In the kind's unit: percent for chain elongation, else millimetres.
+			 * @example 0.8
+			 */
+			threshold: number;
+			/**
+			 * @description The maker's guidance, or what our recommendation is based on; `null`
+			 *     for the user's own.
+			 */
+			source_url: string | null;
+			/**
+			 * @description It only holds when measured with a tool the maker approves, listed at
+			 *     `source_url`.
+			 */
+			approved_tool: boolean;
+			speeds: components['schemas']['SpeedRange'] | null;
+			set_at: components['schemas']['Timestamp'] | null;
+		};
+		/**
+		 * @description Where a part's wear limit comes from.
+		 * @enum {string}
+		 */
+		LimitSource: 'manufacturer' | 'partcycle' | 'own';
 		/** @description How to link: finish OAuth, or a personal API key. */
 		LinkRequest:
 			| {
@@ -3825,6 +3878,11 @@ export interface components {
 		 * @enum {string}
 		 */
 		Source: 'manual' | 'fit' | 'gpx' | 'tcx' | 'strava' | 'intervals';
+		/**
+		 * @description Chains by their speeds, as far as it matters for the wear limit.
+		 * @enum {string}
+		 */
+		SpeedRange: 'up_to_10' | 'from_11';
 		/** @description A bike as it appears in the export. */
 		StravaBike: {
 			/**
@@ -4082,6 +4140,17 @@ export interface components {
 		UpdateUser: {
 			unit_system?: components['schemas']['UnitSystem'] | null;
 		};
+		UpdateWearLimit: {
+			source?: components['schemas']['LimitSource'] | null;
+			/**
+			 * Format: double
+			 * @description The user's own limit, in the kind's unit: percent for chain
+			 *     elongation, else millimetres. Setting one makes it the active one;
+			 *     `null` removes it.
+			 * @example 0.65
+			 */
+			threshold?: number | null;
+		};
 		/** @description Multipart form of an export upload. */
 		UploadExport: {
 			/**
@@ -4137,10 +4206,15 @@ export interface components {
 			new_value: number | null;
 			/**
 			 * Format: double
-			 * @description The part's own limit, else the maker's for its catalog model, else the
-			 *     general default; `null` if there is none (tyres without an own limit).
+			 * @description The active limit; `null` if there is none (tyres without an own limit).
 			 */
 			limit: number | null;
+			limit_source: components['schemas']['LimitSource'] | null;
+			/**
+			 * @description The limits to choose from, one per source at most: manufacturer, our
+			 *     recommendation, the user's own.
+			 */
+			limits: components['schemas']['LimitOption'][];
 			first: components['schemas']['WearValue'] | null;
 			latest: components['schemas']['WearValue'] | null;
 			/** @description Whether the latest measurement is at or past the limit. */
@@ -4161,6 +4235,11 @@ export interface components {
 			 */
 			threshold: number;
 			source_url: string;
+			/**
+			 * @description It only holds when measured with a tool the maker approves, listed at
+			 *     `source_url`.
+			 */
+			approved_tool: boolean;
 		};
 		/** @description One measured value with its time. */
 		WearValue: {
@@ -4170,6 +4249,11 @@ export interface components {
 			 */
 			value: number;
 			measured_at: components['schemas']['Timestamp'];
+			/**
+			 * Format: int64
+			 * @description Metres the part had been ridden by then, with the initial distance.
+			 */
+			distance: number;
 		};
 		/** @description One worn part. */
 		WornItem: {
@@ -4905,6 +4989,71 @@ export interface operations {
 			};
 			/** @description `not_found` */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	update_wear_limit: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Component id */
+				id: string;
+				/** @description What is measured */
+				kind: components['schemas']['MeasurementKind'];
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['UpdateWearLimit'];
+			};
+		};
+		responses: {
+			/** @description The wear with the limit now active */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Wear'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `measurement_kind_mismatch`, `invalid_limit`, `source_without_limit` (the source has none for this part) or `limit_not_own` (a value sent with another source than `own`) */
+			422: {
 				headers: {
 					[name: string]: unknown;
 				};

@@ -56,12 +56,20 @@ const twoDecimals = new Intl.NumberFormat('en-US', {
 	minimumFractionDigits: 2,
 	maximumFractionDigits: 2
 });
+const upToTwoDecimals = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const oneDecimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 
 /** "0.25 %", "1.5 mm". */
 export function formatMeasurement(kind: MeasurementKind, value: number): string {
 	const unit = measurementUnits[kind];
 	return `${unit === '%' ? twoDecimals.format(value) : oneDecimal.format(value)} ${unit}`;
+}
+
+/** "0.50 %", "1.55 mm": limits are finer than what is measured. */
+export function formatLimit(kind: MeasurementKind, limit: number): string {
+	return measurementUnits[kind] === '%'
+		? formatMeasurement(kind, limit)
+		: `${upToTwoDecimals.format(limit)} ${measurementUnits[kind]}`;
 }
 
 /** What a finished service is called: "Waxed". */

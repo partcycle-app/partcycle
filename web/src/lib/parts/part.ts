@@ -1,6 +1,12 @@
 import type { components } from '#lib/api/schema.js';
-import { statusOf, taskAction, type Status, type TaskAction } from '#lib/service/status.js';
-import { formatMeasurement, measurementLabels } from '#lib/service/texts.js';
+import {
+	soonFrom,
+	statusOf,
+	taskAction,
+	type Status,
+	type TaskAction
+} from '#lib/service/status.js';
+import { formatLimit, formatMeasurement, measurementLabels } from '#lib/service/texts.js';
 import { formatMonthYear, formatShortDate } from '#lib/shared/format.js';
 import { partLabel } from './labels.js';
 
@@ -47,46 +53,31 @@ export interface WearRow {
 	value: string;
 	/** "Limit 0.50 %, Dec 10" */
 	note: string;
-	/** Share left on the way from new (or first measured) to the limit, `null` if unknown. */
-	left: number | null;
 	status: Status;
 }
 
-/** Share of the wear range from which it shows as "Soon", like service rules. */
-const warnShare = 0.8;
-
 /**
- * One measurement kind of a part. What is left counts from a new part (or the
- * first measurement where new parts differ, e.g. pad thickness) to the limit.
- * `null` when there is nothing to show yet.
+ * One measurement kind of a part. How much is worn counts from a new part (or
+ * the first measurement where new parts differ, e.g. pad thickness) to the
+ * limit.
  */
-export function wearRow(wear: Wear, now: Date): WearRow | null {
-	const limit = wear.limit;
-	const latest = wear.latest;
-	if (limit === null && latest === null) {
-		return null;
-	}
+export function wearRow(wear: Wear, now: Date): WearRow {
+	const { limit, latest } = wear;
 	const start = wear.new_value ?? wear.first?.value ?? null;
 	const used =
 		latest === null || limit === null || start === null || limit === start
-			? null
+			? 0
 			: (latest.value - start) / (limit - start);
 	return {
 		label: measurementLabels[wear.kind],
 		value: latest === null ? 'Not measured' : formatMeasurement(wear.kind, latest.value),
 		note: [
-			limit === null ? null : `Limit ${formatMeasurement(wear.kind, limit)}`,
-			latest === null ? null : formatShortDate(new Date(latest.measured_at), now)
+			limit === null ? 'No limit' : `Limit ${formatLimit(wear.kind, limit)}`,
+			latest === null ? '' : formatShortDate(new Date(latest.measured_at), now)
 		]
-			.filter((text) => text !== null)
+			.filter(Boolean)
 			.join(', '),
-		left: used === null ? null : Math.min(Math.max(1 - used, 0), 1),
-		status:
-			wear.worn || (used !== null && used >= 1)
-				? 'due'
-				: used !== null && used >= warnShare
-					? 'soon'
-					: 'ok'
+		status: wear.worn ? 'due' : used >= soonFrom ? 'soon' : 'ok'
 	};
 }
 
