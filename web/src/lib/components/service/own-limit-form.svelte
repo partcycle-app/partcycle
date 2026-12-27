@@ -7,7 +7,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Chips from '#lib/components/ui/chips.svelte';
 	import FormError from '#lib/components/ui/form-error.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import NumberField from '#lib/components/ui/number-field.svelte';
 	import { formatLimit } from '#lib/service/texts.js';
 	import {
 		limitChoices,
@@ -83,16 +83,9 @@
 <form onsubmit={save} class="flex flex-col gap-5" novalidate>
 	<div class="flex flex-col gap-2">
 		<label for={id} class="px-4 text-small font-medium text-muted-foreground">
-			Limit, in {unit}
+			Limit<span class="sr-only">, in {unit}</span>
 		</label>
-		<Input
-			{id}
-			inputmode="decimal"
-			autocomplete="off"
-			bind:value={text}
-			placeholder="0"
-			class="text-center text-figure font-semibold"
-		/>
+		<NumberField {id} bind:value={text} {unit} />
 		<Chips
 			label="Limit, shortcuts"
 			options={limitShortcuts(wear.kind).map((value) => ({ value, label: value }))}
