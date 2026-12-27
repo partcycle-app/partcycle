@@ -10,7 +10,7 @@ describe('BikeSetup', () => {
 	it('offers reminders only for parts that are added, and remembers them', () => {
 		const setup = new BikeSetup(catalog, 'metric', id('gravel'));
 		const wheel = setup.parts.find((p) => p.path === 'rear_wheel');
-		const sealant = setup.rules.find((r) => r.key === 'rear_wheel/tire:tire_sealant');
+		const sealant = setup.rules.find((r) => r.key === 'rear_wheel/tire:sealant_refresh');
 		if (wheel === undefined || sealant === undefined) {
 			throw new Error('no wheel or sealant');
 		}
@@ -40,5 +40,64 @@ describe('BikeSetup', () => {
 		expect(setup.request().omit).toEqual([]);
 		setup.choose(id('hardtail'));
 		expect(setup.request()).toMatchObject({ omit: ['headset'], rules: [{ part: 'fork' }] });
+	});
+
+	function gravel() {
+		const setup = new BikeSetup(catalog, 'metric', id('gravel'));
+		const part = (path: string) => {
+			const found = setup.parts.find((p) => p.path === path);
+			if (found === undefined) {
+				throw new Error(`no ${path}`);
+			}
+			return found;
+		};
+		const ticked = () => setup.rules.filter((r) => r.selected).map((r) => r.key);
+		return { setup, part, ticked };
+	}
+
+	it('takes a reminder of the rider’s own, also after a look at another bike', () => {
+		const { setup, part, ticked } = gravel();
+		const own = { kind: 'replace', source: 'own', texts: { distance: '10000' } } as const;
+		setup.remind(part('bottom_bracket'), own, null);
+		expect(ticked()).toEqual(['bottom_bracket:replace']);
+		expect(setup.kindsFor(part('bottom_bracket'))).not.toContain('replace');
+		setup.choose(id('hardtail'));
+		setup.choose(id('gravel'));
+		expect(setup.request().rules).toMatchObject([
+			{ part: 'bottom_bracket', kind: 'replace', interval_distance: 10_000_000 }
+		]);
+	});
+
+	it('changes a reminder, also into another service', () => {
+		const { setup, part, ticked } = gravel();
+		const chain = part('chain');
+		const [wax] = setup.rulesOf(chain);
+		if (wax === undefined) {
+			throw new Error('no wax');
+		}
+		setup.tick(wax, true);
+		setup.remind(chain, { kind: 'wax', source: 'own', texts: { distance: '300' } }, wax);
+		expect(setup.rulesOf(chain).map((r) => setup.titleOf(r))).toEqual(['Wax every 300 km']);
+		expect(setup.kindsFor(chain)).not.toContain('lube');
+		expect(setup.kindsFor(chain, wax)).toContain('lube');
+		setup.remind(chain, { kind: 'lube', source: 'own', texts: { distance: '150' } }, wax);
+		expect(ticked()).toEqual(['chain:lube']);
+	});
+
+	it('never ticks both wax and lube', () => {
+		const { setup, part, ticked } = gravel();
+		setup.remind(part('chain'), { kind: 'lube', source: 'own', texts: { distance: '150' } }, null);
+		setup.tickAll(true);
+		expect(setup.allTicked).toBe(true);
+		expect(ticked()).toContain('chain:lube');
+		expect(ticked()).not.toContain('chain:wax');
+		const wax = setup.rules.find((r) => r.key === 'chain:wax');
+		if (wax !== undefined) {
+			setup.tick(wax, true);
+		}
+		expect(ticked()).toContain('chain:wax');
+		expect(ticked()).not.toContain('chain:lube');
+		setup.tickAll(false);
+		expect(setup.ticked).toBe(0);
 	});
 });

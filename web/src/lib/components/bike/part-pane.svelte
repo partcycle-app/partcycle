@@ -5,13 +5,8 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import {
-		ArrowSquareOutIcon,
-		CaretLeftIcon,
-		PencilSimpleIcon,
-		TrashIcon,
-		XIcon
-	} from 'phosphor-svelte';
+	import { ArrowSquareOutIcon, PencilSimpleIcon, TrashIcon, XIcon } from 'phosphor-svelte';
+	import BackHeader from '#lib/components/app/back-header.svelte';
 	import SidePane from '#lib/components/app/side-pane.svelte';
 	import AddPartForm from '#lib/components/add-part/add-part-form.svelte';
 	import PartDetail from '#lib/components/bike/part-detail.svelte';
@@ -197,17 +192,7 @@
 <svelte:window onkeydown={form === null ? undefined : submit} />
 
 {#snippet backHeader(title: string, note: string, back: () => void)}
-	<header class="flex items-center gap-1.5 pr-12">
-		<Button variant="ghost" size="icon" aria-label="Back" class="-ml-3 flex-none" onclick={back}>
-			<CaretLeftIcon class="size-5" aria-hidden="true" />
-		</Button>
-		<div class="min-w-0">
-			<h2 id="detail-title" class="text-title leading-tight font-semibold wrap-anywhere">
-				{title}
-			</h2>
-			<p class="truncate text-small text-muted-foreground">{note}</p>
-		</div>
-	</header>
+	<BackHeader id="detail-title" {title} {note} {back} class="pr-12" />
 {/snippet}
 
 <SidePane

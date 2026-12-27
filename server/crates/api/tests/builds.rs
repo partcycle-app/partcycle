@@ -242,6 +242,48 @@ async fn leaves_out_and_adds_parts_and_picks_rules(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
+async fn rules_take_the_interval_that_was_picked(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let gravel = build(&client, "gravel").await;
+    client
+        .create(
+            "/v1/bikes",
+            json!({ "name": "Grinder", "build": { "id": gravel["id"], "rules": [
+                { "part": "rear_wheel", "template": "rear_wheel_hub_service" },
+                { "part": "front_wheel", "template": "front_wheel_hub_service",
+                  "interval_source": "manufacturer" },
+                { "part": "chain", "kind": "wax", "interval_distance": 350_000,
+                  "last_service_at": "2026-06-01T00:00:00Z" },
+                // Nothing is suggested for it, the rider can still ask for it.
+                { "part": "bottom_bracket", "kind": "replace", "interval_distance": 10_000_000 },
+            ] } }),
+        )
+        .await;
+    let rules = client.get("/v1/service-rules").await.body;
+    let mut picked: Vec<_> = items(&rules)
+        .iter()
+        .map(|r| {
+            (
+                r["kind"].as_str().unwrap(),
+                r["interval_source"].as_str().unwrap(),
+                r["interval_distance"].as_i64(),
+                r["interval_days"].as_i64(),
+            )
+        })
+        .collect();
+    picked.sort_unstable();
+    assert_eq!(
+        picked,
+        [
+            ("hub_service", "manufacturer", None, Some(365)),
+            ("hub_service", "partcycle", Some(10_000_000), None),
+            ("replace", "own", Some(10_000_000), None),
+            ("wax", "own", Some(350_000), None),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
 async fn refuses_bad_builds_and_leaves_nothing_behind(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let road = build(&client, "road").await;
@@ -279,6 +321,18 @@ async fn refuses_bad_builds_and_leaves_nothing_behind(db: PgPool) {
                     "rules": [{ "part": "chain", "template": "tire_sealant" }] }),
             None,
             "template_mismatch",
+        ),
+        (
+            json!({ "id": road["id"], "rules": [{ "part": "chain", "interval_days": 30 }] }),
+            None,
+            "no_kind",
+        ),
+        (
+            json!({ "id": road["id"],
+                    "rules": [{ "part": "bottom_bracket", "kind": "replace",
+                                "interval_source": "manufacturer" }] }),
+            None,
+            "source_without_interval",
         ),
     ];
     for (build, bike_type, code) in cases {

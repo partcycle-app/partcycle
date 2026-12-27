@@ -2,26 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
 import fixture from './setup.fixture.json';
 import {
-	buildRequest,
 	groupParts,
-	isAdded,
-	keepRules,
-	lastServiceProblem,
 	mountedDay,
 	parseDistance,
 	setupParts,
-	setupRules,
 	startNote,
 	startProblem,
-	type SetupPart,
-	type SetupRule
+	type SetupPart
 } from './setup';
 
-// /v1/catalog/builds, /v1/component-types and /v1/service-rule-templates as
-// the API answered on 2026-12-21, with the brakes added since.
+// /v1/catalog/builds as the API answered on 2026-12-21, with the brakes added since.
 const builds = fixture.builds as components['schemas']['CatalogBuild'][];
-const types = fixture.types as components['schemas']['ComponentTypeEntry'][];
-const templates = fixture.templates as components['schemas']['RuleTemplate'][];
 
 function build(type: components['schemas']['BikeType']) {
 	const found = builds.find((b) => b.bike_type === type);
@@ -74,82 +65,6 @@ describe('setupParts', () => {
 	});
 });
 
-describe('setupRules', () => {
-	it('suggests what fits, nothing ticked: no rules on a rigid fork', () => {
-		const rules = setupRules(setupParts(build('gravel')), templates, types, 'metric');
-		const keys = rules.map((r) => r.key);
-		expect(keys).toContain('brake_front:brake_bleed');
-		expect(keys.some((k) => k.startsWith('bike:'))).toBe(false);
-		expect(keys).toContain('rear_wheel/tire:tire_sealant');
-		expect(keys.some((k) => k.startsWith('fork:'))).toBe(false);
-		expect(rules).toHaveLength(12);
-		expect(rules.some((r) => r.selected)).toBe(false);
-		expect(rules.find((r) => r.key === 'chain:chain_wax')).toMatchObject({
-			title: 'Wax every 400 km',
-			subject: 'Chain'
-		});
-		expect(rules.find((r) => r.key === 'brake_rear:brake_bleed')).toMatchObject({
-			title: 'Bleed every 1 year',
-			subject: 'Rear brake'
-		});
-	});
-
-	it('services an air fork by moving time', () => {
-		const rules = setupRules(setupParts(build('hardtail')), templates, types, 'metric');
-		expect(rules.find((r) => r.key === 'fork:fork_lower_leg_service')?.title).toBe(
-			'Service lower legs every 50 h'
-		);
-	});
-});
-
-describe('buildRequest', () => {
-	it('sends what changed against the build and the ticked rules', () => {
-		const parts = setupParts(build('road')).map((p) =>
-			p.path === 'rear_wheel' || p.path === 'front_wheel/bearing_left'
-				? { ...p, selected: !p.selected }
-				: p
-		);
-		expect(isAdded(find(parts, 'rear_wheel/tire'), parts)).toBe(false);
-		const rules = setupRules(parts, templates, types, 'metric').map((r) => ({
-			...r,
-			selected: r.key !== 'chain:chain_wax'
-		}));
-		const request = buildRequest('b1', parts, rules, 'metric');
-		expect(request.omit).toEqual(['rear_wheel']);
-		expect(request.include).toEqual(['front_wheel/bearing_left']);
-		expect(request.rules?.some((r) => r.template === 'chain_wax')).toBe(false);
-		expect(request.rules?.some((r) => r.part?.startsWith('rear_wheel') === true)).toBe(false);
-	});
-});
-
-describe('last services', () => {
-	const chainWax = (change: Partial<SetupRule> = {}) =>
-		setupRules(setupParts(build('gravel')), templates, types, 'metric')
-			.filter((r) => r.key === 'chain:chain_wax')
-			.map((r) => ({ ...r, selected: true, ...change }));
-
-	it('sends the day, and nothing without one', () => {
-		const last = (lastService: string) =>
-			buildRequest('b1', [], chainWax({ lastService }), 'metric').rules?.[0]?.last_service_at;
-		expect(last('')).toBeNull();
-		expect(last('2026-11-02')).toBe(new Date(2026, 10, 2).toISOString());
-	});
-
-	it('keeps what was changed when the parts change', () => {
-		const changed = chainWax({ selected: false, lastService: '2026-11-02' });
-		expect(keepRules(chainWax(), changed)).toEqual(changed);
-		expect(keepRules(chainWax(), [])).toEqual(chainWax());
-	});
-
-	it('checks the day of ticked reminders only', () => {
-		const now = new Date(2026, 11, 25);
-		const problems = (change: Partial<SetupRule>) =>
-			chainWax({ lastService: '2027-01-01', ...change }).map((r) => lastServiceProblem(r, now));
-		expect(problems({})).toEqual(['That day is still to come.']);
-		expect(problems({ selected: false })).toEqual([null]);
-	});
-});
-
 describe('when parts were mounted', () => {
 	function withStarts(starts: Record<string, Partial<SetupPart>>): SetupPart[] {
 		return setupParts(build('gravel')).map((p) => ({ ...p, ...starts[p.path] }));
@@ -164,23 +79,6 @@ describe('when parts were mounted', () => {
 		expect(mountedDay(find(parts, 'chain'), parts)).toBe('');
 		expect(mountedDay(find(parts, 'rear_wheel/tire'), parts)).toBe('2026-06-01');
 		expect(mountedDay(find(parts, 'rear_wheel/cassette'), parts)).toBe('2025-01-10');
-	});
-
-	it('sends only parts that differ and are added', () => {
-		const parts = withStarts({
-			chain: { mountedOn: '2026-06-01', riddenBefore: '1.200' },
-			pads_front: { riddenBefore: '0' },
-			pads_rear: { riddenBefore: ' ' },
-			headset: { mountedOn: '2026-06-01', selected: false }
-		});
-		expect(buildRequest('b1', parts, [], 'metric').starts).toEqual([
-			{
-				path: 'chain',
-				mounted_at: new Date(2026, 5, 1).toISOString(),
-				initial_distance: 1_200_000
-			},
-			{ path: 'pads_front', mounted_at: null, initial_distance: 0 }
-		]);
 	});
 
 	it('says what counts', () => {

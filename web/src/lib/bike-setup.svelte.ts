@@ -1,16 +1,18 @@
 import type { components } from './api/schema';
 import type { UnitSystem } from './format';
+import { reminderKinds, type Reminder } from './reminder';
+import { isAdded, setupParts, startProblem, type SetupPart } from './setup';
 import {
 	buildRequest,
-	isAdded,
+	excludes,
 	keepRules,
 	lastServiceProblem,
-	setupParts,
+	ruleTitle,
+	setupRule,
 	setupRules,
-	startProblem,
-	type SetupPart,
+	templatesOf,
 	type SetupRule
-} from './setup';
+} from './setup-rules';
 
 type Schemas = components['schemas'];
 
@@ -39,15 +41,20 @@ export class BikeSetup {
 	);
 	readonly ticked = $derived(this.rules.filter((rule) => rule.selected).length);
 
+	/** Whether no more reminders can be ticked. */
+	readonly allTicked = $derived(
+		this.rules.length > 0 && this.rules.every((rule) => rule.selected || this.#isOut(rule))
+	);
+
 	readonly #catalog: SetupCatalog;
-	readonly #units: UnitSystem;
+	readonly units: UnitSystem;
 	/** Parts of the kinds looked at before, and every reminder so far. */
 	readonly #left: Record<string, SetupPart[]> = {};
 	readonly #known: Record<string, SetupRule> = {};
 
 	constructor(catalog: SetupCatalog, units: UnitSystem, buildId: string | undefined) {
 		this.#catalog = catalog;
-		this.#units = units;
+		this.units = units;
 		if (buildId !== undefined) {
 			this.choose(buildId);
 		}
@@ -68,17 +75,81 @@ export class BikeSetup {
 		this.parts = this.#left[buildId] ?? setupParts(build);
 		const all = this.parts.map((part) => ({ ...part, selected: true }));
 		const { templates, types } = this.#catalog;
-		const fresh = setupRules(all, templates, types, this.#units);
+		const fresh = setupRules(all, templates, types, this.units);
 		// Those that this kind does not have wait for the one that does.
 		for (const rule of this.#rules) {
 			this.#known[rule.key] = rule;
 		}
-		this.#rules = keepRules(fresh, Object.values(this.#known));
+		this.#rules = keepRules(fresh, Object.values(this.#known), this.parts, types);
+	}
+
+	/** The reminders on offer for a part, `null` for the bike itself. */
+	rulesOf(part: SetupPart | null): SetupRule[] {
+		return this.rules.filter((rule) => rule.part === (part?.path ?? null));
+	}
+
+	templatesFor(part: SetupPart | null): Schemas['RuleTemplate'][] {
+		return templatesOf(part?.type ?? 'bike', this.#catalog.templates);
+	}
+
+	/** "Wax every 400 km" */
+	titleOf(rule: SetupRule): string {
+		const part = this.parts.find((p) => p.path === rule.part) ?? null;
+		return ruleTitle(rule, this.templatesFor(part), this.units);
+	}
+
+	/** The services that a part can still get a reminder for, or `changing` can become. */
+	kindsFor(part: SetupPart, changing: SetupRule | null = null): Schemas['ServiceKind'][] {
+		const taken = this.rulesOf(part).filter((rule) => rule.selected && rule !== changing);
+		return reminderKinds(
+			part,
+			this.#catalog.types,
+			taken.map((rule) => rule.reminder.kind)
+		);
+	}
+
+	/** Ticks a reminder, or not. What cannot go with it is unticked. */
+	tick(rule: SetupRule, selected: boolean): void {
+		rule.selected = selected;
+		if (selected) {
+			for (const other of this.#rules.filter((r) => excludes(rule, r))) {
+				other.selected = false;
+			}
+		}
+	}
+
+	tickAll(selected: boolean): void {
+		for (const rule of this.rules) {
+			if (!selected || !this.#isOut(rule)) {
+				this.tick(rule, selected);
+			}
+		}
+	}
+
+	/** Another reminder is ticked that this one cannot go with. */
+	#isOut(rule: SetupRule): boolean {
+		return this.rules.some((other) => other.selected && excludes(rule, other));
+	}
+
+	/** Sets up a reminder for a part, in place of `changing` if there is one. */
+	remind(part: SetupPart, reminder: Reminder, changing: SetupRule | null): void {
+		const fresh = setupRule(part, reminder);
+		if (changing !== null && changing.key !== fresh.key) {
+			changing.selected = false;
+		}
+		if (!this.#rules.some((rule) => rule.key === fresh.key)) {
+			this.#rules.push(fresh);
+		}
+		const rule = this.#rules.find(({ key }) => key === fresh.key);
+		if (rule !== undefined) {
+			rule.reminder = reminder;
+			this.tick(rule, true);
+		}
 	}
 
 	/** What keeps the parts from being added, `null` for nothing. */
 	partsProblem(now: Date): string | null {
-		return this.added.some((part) => startProblem(part, this.#units, now) !== null)
+		return this.added.some((part) => startProblem(part, this.units, now) !== null)
 			? 'Check the marked part.'
 			: null;
 	}
@@ -91,6 +162,6 @@ export class BikeSetup {
 	}
 
 	request(): ReturnType<typeof buildRequest> {
-		return buildRequest(this.buildId, this.parts, this.rules, this.#units);
+		return buildRequest(this.buildId, this.parts, this.rules, this.#catalog.templates, this.units);
 	}
 }
