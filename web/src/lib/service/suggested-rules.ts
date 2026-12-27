@@ -1,5 +1,5 @@
 import { refreshAll } from '$app/navigation';
-import { ask, askToRemove } from '#lib/api/ask.js';
+import { ask } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
 import type { components } from '#lib/api/schema.js';
 import type { UnitSystem } from '#lib/shared/format.js';
@@ -45,22 +45,15 @@ export function suggestedRules(
  * why not. The page then shows which are there now.
  */
 export async function setUpRules(wanted: CreateRule[], units: UnitSystem): Promise<Done | string> {
-	const made: ServiceRule[] = [];
-	for (const body of wanted) {
-		const answer = await ask(api.POST('/v1/service-rules', { body }));
-		if (answer.ok) {
-			made.push(answer.data);
-			continue;
-		}
-		const left = await removeRules(made);
+	const answer = await ask(api.POST('/v1/service-rules/batch', { body: { rules: wanted } }));
+	if (!answer.ok) {
 		// Without a connection there would be an error page instead.
 		if (answer.problem.status !== 0) {
 			await refreshAll();
 		}
-		return left === 0
-			? answer.message
-			: `Only ${String(left)} of ${String(wanted.length)} reminders set up. ${answer.message}`;
+		return answer.message;
 	}
+	const made = answer.data.items;
 	const [first] = made;
 	return {
 		message:
@@ -76,12 +69,6 @@ const removeRule = (rule: ServiceRule) =>
 
 const isGone = ({ response }: { response: Response }): boolean =>
 	response.ok || response.status === 404;
-
-/** Removes rules; says how many are still there. */
-async function removeRules(rules: ServiceRule[]): Promise<number> {
-	const answers = await Promise.all(rules.map((rule) => askToRemove(removeRule(rule))));
-	return answers.filter((answer) => !answer.ok).length;
-}
 
 /** The answer that counts: the first that failed, else any. */
 async function undoRules(rules: ServiceRule[]): ReturnType<Undo> {

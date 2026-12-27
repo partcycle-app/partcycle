@@ -4421,6 +4421,78 @@
         }
       }
     },
+    "/v1/service-rules/batch": {
+      "post": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Create several service rules, all or none.",
+        "description": "Each is like the body of `POST /v1/service-rules`. The first one that is\nrefused gives the error.",
+        "operationId": "create_rules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created, in the order sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ServiceRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`rule_exists`: a component already has a rule of this kind, or two of them are the same",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_rules` (none, or more than 50), or as for a single rule",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/service-rules/{id}": {
       "get": {
         "tags": [
@@ -7972,90 +8044,38 @@
         }
       },
       "CreateRule": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RuleFields"
+          },
+          {
+            "type": "object",
+            "required": [
+              "component_id"
+            ],
+            "properties": {
+              "component_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The bike or component."
+              }
+            }
+          }
+        ]
+      },
+      "CreateRules": {
         "type": "object",
         "required": [
-          "component_id"
+          "rules"
         ],
         "properties": {
-          "component_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The bike or component."
-          },
-          "template": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Start from a template (see `/v1/service-rule-templates`) of the\ncomponent's type: it supplies `kind` and the intervals where the\nrequest leaves them out.",
-            "example": "chain_wax"
-          },
-          "kind": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ServiceKind",
-                "description": "The service kind that resets the rule. Required without a template\n(`422 no_kind`)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "interval_distance": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Metres.",
-            "example": 500000,
-            "minimum": 1
-          },
-          "interval_moving_time": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Seconds.",
-            "minimum": 1
-          },
-          "interval_days": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "minimum": 1
-          },
-          "interval_source": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/IntervalSource",
-                "description": "Take the intervals of `manufacturer` or `partcycle` instead of\nsending any. Default with a template: the one it suggests."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "notify": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Send a reminder when due. Default `true`."
-          },
-          "starts_at": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp",
-                "description": "Count from here until the first service of this kind. Default:\neverything the part has been through, with what it had ridden before."
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateRule"
+            },
+            "maxItems": 50,
+            "minItems": 1
           }
         }
       },
@@ -11704,6 +11724,87 @@
               {
                 "$ref": "#/components/schemas/ResetBy",
                 "description": "The service that ended this cycle after the activity, `null` while\nit is still the current one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RuleFields": {
+        "type": "object",
+        "description": "What a new rule says, whatever component it is for.",
+        "properties": {
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Start from a template (see `/v1/service-rule-templates`) of the\ncomponent's type: it supplies `kind` and the intervals where the\nrequest leaves them out.",
+            "example": "chain_wax"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServiceKind",
+                "description": "The service kind that resets the rule. Required without a template\n(`422 no_kind`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres.",
+            "example": 500000,
+            "minimum": 1
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds.",
+            "minimum": 1
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 1
+          },
+          "interval_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IntervalSource",
+                "description": "Take the intervals of `manufacturer` or `partcycle` instead of\nsending any. Default with a template: the one it suggests."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notify": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Send a reminder when due. Default `true`."
+          },
+          "starts_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Count from here until the first service of this kind. Default:\neverything the part has been through, with what it had ridden before."
               },
               {
                 "type": "null"

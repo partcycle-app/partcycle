@@ -1177,3 +1177,48 @@ async fn migrates_bleeding_from_the_bike_to_its_brakes(db: PgPool) {
     .unwrap();
     assert_eq!(left, 0, "nothing stays on the bikes");
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn creates_several_rules_or_none(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let (bike, chain) = bike_with_chain(&client).await;
+    let stranger = client.other_user("other@example.com").await;
+    let theirs = stranger
+        .create("/v1/bikes", json!({"name": "Theirs"}))
+        .await;
+    let path = "/v1/service-rules/batch";
+    let wax = json!({"component_id": id(&chain), "template": "chain_wax"});
+    let clean = json!({"component_id": id(&bike), "kind": "clean", "interval_distance": 300_000});
+
+    for (rules, status, code) in [
+        (json!([]), 422, "invalid_rules"),
+        (json!(vec![&wax; 51]), 422, "invalid_rules"),
+        (json!([wax, wax]), 409, "rule_exists"),
+        (
+            json!([wax, {"component_id": id(&chain), "kind": "lube"}]),
+            422,
+            "no_interval",
+        ),
+        (
+            json!([wax, {"component_id": id(&theirs), "kind": "clean", "interval_distance": 1000}]),
+            422,
+            "unknown_component",
+        ),
+    ] {
+        let res = client.post(path, json!({ "rules": rules })).await;
+        assert_eq!(res.status.as_u16(), status, "{code}");
+        assert_eq!(res.code(), code);
+        let all = client.get("/v1/service-rules").await.body;
+        assert_eq!(all["items"], json!([]), "{code}: none is created");
+    }
+
+    let created = client.create(path, json!({"rules": [wax, clean]})).await;
+    let kinds: Vec<&str> = created["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["wax", "clean"], "in the order sent");
+    assert_eq!(created["items"][1]["component_id"], bike["id"]);
+}
