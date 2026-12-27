@@ -40,10 +40,7 @@
 </script>
 
 <main class="flex flex-col gap-3 px-7 pt-5 pr-93 pb-6 2xl:pr-105">
-	<PageHeader
-		title="Import"
-		back={{ href: resolve('/(app)/rides'), label: 'Rides', phone: true }}
-	/>
+	<PageHeader title="Import" back={{ href: resolve('/(app)/rides'), phone: true }} />
 
 	{@render status()}
 

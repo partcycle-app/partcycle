@@ -127,10 +127,7 @@
 
 {#if pending !== null}
 	<div class="pt-5 lg:pt-0">
-		<PageHeader
-			title="Check your email"
-			back={{ href: resolve('/sign-in'), label: 'the email address' }}
-		/>
+		<PageHeader title="Check your email" back={{ href: resolve('/sign-in') }} />
 	</div>
 	<p class="text-muted-foreground">
 		We sent a 6-digit code to <b class="font-semibold wrap-anywhere text-foreground">

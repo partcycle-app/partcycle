@@ -95,7 +95,7 @@
 	{setup}
 	builds={data.builds}
 	title="Add the usual parts"
-	back={{ href: bikePage, label: bike.name }}
+	back={{ href: bikePage }}
 	bike={bike.name}
 	note={bike.name}
 	{usual}

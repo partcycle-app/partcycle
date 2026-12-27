@@ -32,7 +32,7 @@
 	<WideIntervals bind:editing>{@render content()}</WideIntervals>
 {:else}
 	<main class="mx-auto flex max-w-3xl flex-col gap-4.5 px-4 pt-7 pb-6">
-		<PageHeader title="Intervals.icu" back={{ href: resolve('/(app)/more'), label: 'Settings' }} />
+		<PageHeader title="Intervals.icu" back={{ href: resolve('/(app)/more') }} />
 		{@render content()}
 	</main>
 {/if}

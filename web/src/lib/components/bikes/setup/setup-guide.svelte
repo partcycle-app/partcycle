@@ -45,7 +45,7 @@
 		/** Of the page on wide screens; the steps have their own. */
 		title: string;
 		/** Where the guide was opened. */
-		back: { href: string; label: string };
+		back: { href: string };
 		/** The bike's name, empty while it has none. */
 		bike: string;
 		/** Below the title of a step. */
