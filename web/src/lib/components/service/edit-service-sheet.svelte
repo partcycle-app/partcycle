@@ -19,6 +19,7 @@
 	import { showDone } from './done.js';
 	import NoteField from '#lib/components/ui/note-field.svelte';
 	import Sheet from '#lib/components/ui/sheet.svelte';
+	import { noteText } from '#lib/service/service.js';
 	import WaxField from './wax-field.svelte';
 	import WhenField from '#lib/components/day/when-field.svelte';
 
@@ -74,7 +75,7 @@
 			const answer = await ask(
 				update({
 					...(moved === null ? {} : { performed_at: new Date(moved).toISOString() }),
-					...(note === before.note ? {} : { notes: note.trim() === '' ? null : note.trim() }),
+					...(note === before.note ? {} : { notes: noteText(note) }),
 					...(wax === before.wax ? {} : { product_id: wax ?? null })
 				})
 			);

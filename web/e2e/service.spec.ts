@@ -111,9 +111,17 @@ test('keeps "Push back" on offer when another service is chosen', async ({ page,
 	const sheet = page.getByRole('dialog');
 	await expect(sheet.getByRole('radio', { name: 'Lube' })).toBeChecked();
 	await sheet.getByRole('radio', { name: 'Clean' }).click();
+	await sheet.getByLabel('Elongation').fill('0.2');
 	await sheet.getByRole('radio', { name: 'Push back' }).click();
 	// Only the lube is due, so that is what gets pushed back.
 	await expect(sheet.getByText('Push the lube back by')).toBeVisible();
+	await sheet.getByLabel('Note').fill('Still quiet');
+	// Nothing typed is lost on the way to the other tab and back.
+	await sheet.getByRole('radio', { name: 'Log service' }).click();
+	await expect(sheet.getByRole('radio', { name: 'Clean' })).toBeChecked();
+	await expect(sheet.getByLabel('Elongation')).toHaveValue('0.2');
+	await expect(sheet.getByLabel('Note')).toHaveValue('Still quiet');
+	await sheet.getByRole('radio', { name: 'Push back' }).click();
 	await sheet.getByRole('button', { name: /^Push back/ }).click();
 	await expect(page.getByText(/^Pushed back/)).toBeVisible();
 

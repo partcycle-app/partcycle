@@ -6,15 +6,16 @@
 	import ActionForm from '#lib/components/parts/action-form.svelte';
 	import { showDone } from '#lib/components/service/done.js';
 	import Sheet from '#lib/components/ui/sheet.svelte';
-	import { actionHeading } from '#lib/parts/part-action.js';
+	import { actionHeading } from '#lib/parts/part-forms.js';
 	import type { Done } from '#lib/shared/undo.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const subject = $derived(data.subject);
+	const form = $derived(data.form);
+	const { subject, bike } = $derived(form);
 	const units = $derived(data.user.unit_system);
-	const heading = $derived(actionHeading(data, units, new Date()));
+	const heading = $derived(actionHeading(form, units, new Date()));
 
 	// Came here from another screen of the app: closing goes back there, so the
 	// bike page or the garage stays where it was. Opened directly: the part.
@@ -41,9 +42,7 @@
 		if (result.gone === true) {
 			// Not back: the part's own page is gone, too.
 			await goto(
-				data.bike === null
-					? resolve('/(app)/parts')
-					: resolve('/(app)/bikes/[id]', { id: data.bike.id }),
+				bike === null ? resolve('/(app)/parts') : resolve('/(app)/bikes/[id]', { id: bike.id }),
 				{ replace: true }
 			);
 			return;
@@ -59,16 +58,16 @@
 <!-- What the sheet opens over, for orientation. -->
 <div aria-hidden="true" class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7">
 	<p class="flex min-h-16 items-center text-heading font-semibold tracking-tight">
-		{data.bike?.name ?? subject.name}
+		{bike?.name ?? subject.name}
 	</p>
-	{#if data.bike !== null}
+	{#if bike !== null}
 		<div class="mx-auto w-full max-w-67.5">
-			<BikeDrawing drawing={data.bike.type} parts={data.drawn} />
+			<BikeDrawing drawing={bike.type} parts={form.drawn} />
 		</div>
 	{/if}
 </div>
 
 <Sheet title={heading.title} subtitle={heading.subtitle} label={heading.label} onclose={close}>
 	{#snippet icon()}<PartIcon type={subject.type} class="size-7" />{/snippet}
-	<ActionForm {data} {units} ondone={(result: Done) => void done(result)} />
+	<ActionForm data={form} {units} ondone={(result: Done) => void done(result)} />
 </Sheet>

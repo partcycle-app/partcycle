@@ -1,3 +1,4 @@
+import type { Done } from '#lib/shared/undo.js';
 import type { components } from '#lib/api/schema.js';
 import {
 	distanceUnit,
@@ -351,4 +352,33 @@ export function fits(
 		return override.serviceable && override.service_kinds.includes(kind);
 	}
 	return entry.serviceable && entry.service_kinds.includes(kind);
+}
+
+/** What is filled in for a service that is not logged yet. */
+export interface ServiceDraft {
+	measured: string;
+	/** Now if `null`. */
+	when: string | null;
+	/** The catalog entry of the wax. */
+	product: string | undefined;
+	/** Swap to the spare chain with it. */
+	swap: boolean;
+}
+
+/** How far a rule is to be pushed back; the usual preset until one is picked for it. */
+export interface PushBackDraft {
+	picked: { rule: string; preset: number | 'custom' } | null;
+	custom: string;
+}
+
+/** The swap that goes with a service, once that is saved. */
+export interface SwapStep {
+	done: Done;
+	at: string;
+	spare: components['schemas']['Component'];
+}
+
+/** A note as the API takes it: `null` for an empty one. */
+export function noteText(note: string): string | null {
+	return note.trim() === '' ? null : note.trim();
 }

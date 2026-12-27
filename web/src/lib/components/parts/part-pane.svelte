@@ -17,14 +17,8 @@
 	import Kbd from '#lib/components/ui/kbd.svelte';
 	import Select from '#lib/components/ui/select.svelte';
 	import type { UnitSystem } from '#lib/shared/format.js';
-	import {
-		actionHeading,
-		loadPartAction,
-		type AddForm,
-		type PartAction,
-		type PartActionData,
-		type PaneForm
-	} from '#lib/parts/part-action.js';
+	import type { AddForm, PaneForm, PartAction } from '#lib/parts/part-action.js';
+	import { actionHeading, loadPartForm, type PartFormData } from '#lib/parts/part-forms.js';
 	import {
 		findKind,
 		kindGroups,
@@ -88,7 +82,7 @@
 
 	let other = $state.raw<PartView | null>(null);
 	const view = $derived(own ?? other);
-	let filled = $state.raw<{ form: PaneForm; data: PartActionData } | null>(null);
+	let filled = $state.raw<{ form: PaneForm; data: PartFormData } | null>(null);
 	let adding = $state.raw<{ form: AddForm; data: AddPartData } | null>(null);
 	/** Label of the kind to add, where the form does not come with one. */
 	let kindLabel = $state('Chain');
@@ -142,8 +136,8 @@
 				adding = { form: wanted, data };
 			});
 		}
-		const { id, action, kind, pushBack, isBike } = wanted;
-		return latest(loadPartAction(fetch, id, action, kind, units, pushBack, isBike), (data) => {
+		const load = loadPartForm(fetch, wanted, () => units);
+		return latest(load, (data) => {
 			filled = { form: wanted, data };
 		});
 	});

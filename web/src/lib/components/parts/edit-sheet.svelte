@@ -22,7 +22,7 @@
 	} from '#lib/shared/format.js';
 	import { ruleAction } from '#lib/service/status.js';
 	import { findItem } from '#lib/parts/mounting.js';
-	import type { PartEdit } from '#lib/parts/part-action.js';
+	import type { PartEdit } from '#lib/parts/part-forms.js';
 	import { mountedSince } from '#lib/parts/part.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
 	import type { Done } from '#lib/shared/undo.js';
