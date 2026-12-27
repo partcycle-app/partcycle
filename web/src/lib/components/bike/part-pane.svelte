@@ -40,6 +40,7 @@
 	import { loadPartView, type PartLists, type PartPage, type PartView } from '#lib/part-page.js';
 	import type { LogLine } from '#lib/log.js';
 	import { partFacts } from '#lib/part-life.js';
+	import type { ReminderHeader } from '#lib/reminder.js';
 	import type { Done } from '#lib/service.js';
 	import LogEntryDetail from './log-entry-detail.svelte';
 	import PartFacts from './part-facts.svelte';
@@ -91,6 +92,8 @@
 	let adding = $state.raw<{ form: AddForm; data: AddPartData } | null>(null);
 	/** Label of the kind to add, where the form does not come with one. */
 	let kindLabel = $state('Chain');
+	/** "Add part" shows the page for a reminder, with a title of its own. */
+	let reminding = $state(false);
 	let failed = $state(false);
 	/** Counts "Try again". */
 	let tries = $state(0);
@@ -134,6 +137,7 @@
 		// The keyboard goes on in the form, not in the row that opened it.
 		pane?.focus();
 		if (wanted.action === 'add') {
+			reminding = false;
 			return latest(loadAddPart(fetch), (data) => {
 				adding = { form: wanted, data };
 			});
@@ -192,6 +196,20 @@
 
 <svelte:window onkeydown={form === null ? undefined : submit} />
 
+{#snippet backHeader(title: string, note: string, back: () => void)}
+	<header class="flex items-center gap-1.5 pr-12">
+		<Button variant="ghost" size="icon" aria-label="Back" class="-ml-3 flex-none" onclick={back}>
+			<CaretLeftIcon class="size-5" aria-hidden="true" />
+		</Button>
+		<div class="min-w-0">
+			<h2 id="detail-title" class="text-title leading-tight font-semibold wrap-anywhere">
+				{title}
+			</h2>
+			<p class="truncate text-small text-muted-foreground">{note}</p>
+		</div>
+	</header>
+{/snippet}
+
 <SidePane
 	bind:element={pane}
 	tabindex={-1}
@@ -227,24 +245,26 @@
 			</div>
 		{:else if form !== null}
 			{#if add !== null}
-				<header class="pr-12">
-					<h2 id="detail-title" class="text-title leading-tight font-semibold">
-						{add.choose ? 'Add part' : `Add ${add.kind.label.toLowerCase()}`}
-					</h2>
-					<p class="truncate text-small text-muted-foreground">
-						{add.place?.label ?? 'Into stock or straight onto a bike'}
-					</p>
-				</header>
-				{#if add.choose}
-					<Select bind:value={kindLabel} aria-label="Kind of part">
-						{#each kindGroups as group (group.label)}
-							<optgroup label={group.label}>
-								{#each group.kinds as kind (kind.label)}
-									<option value={kind.label}>{kind.label}</option>
-								{/each}
-							</optgroup>
-						{/each}
-					</Select>
+				{#if !reminding}
+					<header class="pr-12">
+						<h2 id="detail-title" class="text-title leading-tight font-semibold">
+							{add.choose ? 'Add part' : `Add ${add.kind.label.toLowerCase()}`}
+						</h2>
+						<p class="truncate text-small text-muted-foreground">
+							{add.place?.label ?? 'Into stock or straight onto a bike'}
+						</p>
+					</header>
+					{#if add.choose}
+						<Select bind:value={kindLabel} aria-label="Kind of part">
+							{#each kindGroups as group (group.label)}
+								<optgroup label={group.label}>
+									{#each group.kinds as kind (kind.label)}
+										<option value={kind.label}>{kind.label}</option>
+									{/each}
+								</optgroup>
+							{/each}
+						</Select>
+					{/if}
 				{/if}
 				{#key add.kind}
 					<AddPartForm
@@ -254,27 +274,16 @@
 						fresh={add.fresh}
 						model={add.model}
 						{units}
+						bind:reminding
 						{ondone}
-					/>
+					>
+						{#snippet subheader({ title, note, back }: ReminderHeader)}
+							{@render backHeader(title, note, back)}
+						{/snippet}
+					</AddPartForm>
 				{/key}
 			{:else if ready !== null && heading !== null}
-				<header class="flex items-center gap-1.5 pr-12">
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label="Back"
-						class="-ml-3 flex-none"
-						onclick={oncancel}
-					>
-						<CaretLeftIcon class="size-5" aria-hidden="true" />
-					</Button>
-					<div class="min-w-0">
-						<h2 id="detail-title" class="text-title leading-tight font-semibold wrap-anywhere">
-							{heading.title}
-						</h2>
-						<p class="truncate text-small text-muted-foreground">{heading.subtitle}</p>
-					</div>
-				</header>
+				{@render backHeader(heading.title, heading.subtitle, oncancel)}
 				<ActionForm
 					data={ready}
 					{units}

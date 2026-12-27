@@ -24,9 +24,33 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	await form.getByLabel('Already ridden').fill('12');
 	await expect(form.getByRole('radio', { name: /Stock/ })).toBeChecked();
 	await expect(form.getByRole('radio', { name: /Grinder/ })).toBeVisible();
-	// Nothing is set up unless it is switched on.
-	await expect(form.getByRole('switch', { checked: true })).toHaveCount(0);
-	await form.getByRole('switch').first().click();
+	// A reminder has a page of its own: one service, and whose interval it uses.
+	await form.getByRole('button', { name: 'Add reminder' }).click();
+	await expect(form.getByRole('heading', { name: 'Add reminder' })).toBeVisible();
+	await expect(form.getByRole('radio', { name: 'Wax', exact: true })).toBeChecked();
+	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toBeChecked();
+	await form.getByRole('button', { name: 'Add reminder' }).click();
+	await expect(form.getByRole('button', { name: /^Wax Manufacturer Every 400 km/ })).toBeVisible();
+	// The form is as it was, and Escape leads back to it, too.
+	await expect(form.getByLabel('Name', { exact: true })).toHaveValue('Chain C');
+	await form.getByRole('button', { name: 'Add another reminder' }).click();
+	// A waxed chain takes no lube.
+	await expect(form.getByRole('radio', { name: 'Clean' })).toBeChecked();
+	await expect(form.getByRole('radio', { name: 'Lube' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await form.getByRole('button', { name: 'Add another reminder' }).click();
+	await form.getByRole('radio', { name: 'Replace' }).click();
+	await form.getByRole('button', { name: 'Add reminder' }).click();
+	await expect(form.getByText('Enter a number above zero.')).toBeVisible();
+	await form.getByLabel('Distance, in km').fill('4000');
+	await form.getByRole('button', { name: 'Add reminder' }).click();
+	await expect(
+		form.getByRole('button', { name: /^Replace Your own Every 4,000 km/ })
+	).toBeVisible();
+	await form.getByRole('button', { name: 'Add another reminder' }).click();
+	await form.getByLabel('Distance, in km').fill('500');
+	await form.getByRole('button', { name: 'Add reminder' }).click();
+	await form.getByRole('button', { name: 'Remove reminder: Clean' }).click();
 	await form.getByRole('button', { name: 'Add to stock' }).click();
 	await expect(page.getByText('Chain C is in stock')).toBeVisible();
 
@@ -36,7 +60,14 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	expect(added).toMatchObject({ brand: 'KMC', model: 'X12', initial_distance: 12_000 });
 	expect(added?.catalog_item_id).toBeTruthy();
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
-	expect(rules).toMatchObject([{ component_id: added?.id, kind: 'wax' }]);
+	expect(rules.every((rule) => rule.component_id === added?.id)).toBe(true);
+	expect(rules.map((rule) => [rule.kind, rule.interval_source, rule.interval_distance])).toEqual(
+		expect.arrayContaining([
+			['wax', 'manufacturer', 400_000],
+			['replace', 'own', 4_000_000]
+		])
+	);
+	expect(rules).toHaveLength(2);
 
 	if (isMobile) {
 		await main.getByRole('link', { name: /Chain C/ }).click();
@@ -131,4 +162,35 @@ test('the address of "Add part" opens the form beside the table', async ({
 	await form.getByRole('button', { name: 'Add to Grinder' }).click();
 	await expect(page.getByText('mounted on Grinder')).toBeVisible();
 	await expect(page.getByRole('radio', { name: 'Mounted' })).toBeChecked();
+});
+
+test('sets up a reminder with the interval of the maker or our own', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	await page.goto('/parts/new?type=rear_wheel');
+	const form = page.getByRole(isMobile ? 'main' : 'complementary');
+	await form.getByRole('button', { name: 'Add reminder' }).click();
+	await form.getByRole('radio', { name: 'Hub service' }).click();
+	await expect(form.getByRole('radio', { name: /^Our recommendation/ })).toBeChecked();
+	await form.getByRole('radio', { name: /^Manufacturer/ }).check();
+	if (isMobile) {
+		// The browser's way back leads to the form, not out of it.
+		await page.goBack();
+		await expect(form.getByRole('heading', { name: 'Add rear wheel' })).toBeVisible();
+		await form.getByRole('button', { name: 'Add reminder' }).click();
+		await form.getByRole('radio', { name: 'Hub service' }).click();
+		await form.getByRole('radio', { name: /^Manufacturer/ }).check();
+	}
+	await form.getByRole('button', { name: 'Add reminder' }).click();
+	// Tapped again, it can be changed.
+	await form.getByRole('button', { name: /^Hub service Manufacturer Every 1 year/ }).click();
+	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toBeChecked();
+	await form.getByRole('button', { name: 'Change reminder' }).click();
+	await form.getByRole('button', { name: 'Add to stock' }).click();
+	await expect(page.getByText('Rear wheel is in stock')).toBeVisible();
+	expect(ok(await user.api.GET('/v1/service-rules')).items).toMatchObject([
+		{ kind: 'hub_service', interval_source: 'manufacturer', interval_days: 365 }
+	]);
 });

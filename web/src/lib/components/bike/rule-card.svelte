@@ -9,10 +9,7 @@
 		ArrowSquareOutIcon,
 		BellIcon,
 		CaretDownIcon,
-		FactoryIcon,
-		LightbulbIcon,
 		PencilSimpleIcon,
-		UserIcon,
 		WarningIcon
 	} from 'phosphor-svelte';
 	import { untrack } from 'svelte';
@@ -41,6 +38,7 @@
 	} from '#lib/rule-card.js';
 	import type { WaxOnChain } from '#lib/products.js';
 	import { canPushBack } from '#lib/service.js';
+	import { sourceIcons } from '#lib/source-icons.js';
 	import { cn } from '#lib/utils.js';
 	import RuleScale from './rule-scale.svelte';
 
@@ -90,8 +88,7 @@
 	const choices = $derived(ruleChoices(rule, units));
 	const newer = $derived(newerGuidance(rule));
 	const credit = $derived(creditOf(rule));
-	const icons = { manufacturer: FactoryIcon, partcycle: LightbulbIcon, own: UserIcon };
-	const SourceIcon = $derived(icons[rule.interval_source]);
+	const SourceIcon = $derived(sourceIcons[rule.interval_source]);
 
 	async function save(source: IntervalSource, body: Body): Promise<void> {
 		if (chosen !== null) {
@@ -166,7 +163,7 @@
 {/snippet}
 
 {#snippet choice({ source, label, note, value }: Choice)}
-	{const Icon = $derived(icons[source])}
+	{const Icon = $derived(sourceIcons[source])}
 	{const active = $derived(source === (chosen ?? rule.interval_source))}
 	{#if value === null && source !== 'own'}
 		<p class={cn('flex min-h-touch items-center gap-3 px-3 py-2', muted)}>

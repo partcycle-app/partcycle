@@ -28,7 +28,7 @@
 	import { showDone } from '#lib/components/sheet/done.js';
 	import EditServiceSheet from '#lib/components/sheet/edit-service-sheet.svelte';
 	import OwnIntervalForm from '#lib/components/sheet/own-interval-form.svelte';
-	import OwnRuleForm from '#lib/components/sheet/own-rule-form.svelte';
+	import ReminderForm from '#lib/components/sheet/reminder-form.svelte';
 	import Sheet from '#lib/components/sheet/sheet.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -44,7 +44,10 @@
 		type HistoryEntry,
 		type LoggedService
 	} from '#lib/part.js';
+	import { reminderRule, type Reminder } from '#lib/reminder.js';
+	import { intervalProblem } from '#lib/rule-card.js';
 	import type { Done } from '#lib/service.js';
+	import { setUpRules } from '#lib/suggested-rules.js';
 	import { cn, onPlainClick } from '#lib/utils.js';
 
 	let {
@@ -116,7 +119,7 @@
 	/** The rule whose own interval is being set. */
 	let editingId = $state<string | null>(null);
 	const editing = $derived(view.rules.find((rule) => rule.id === editingId) ?? null);
-	/** The part that gets a reminder of the user's own. */
+	/** The part that gets another reminder. */
 	let addingTo = $state<string | null>(null);
 	/** The form in place of the details. */
 	const form = $derived(
@@ -125,8 +128,8 @@
 					title: 'Your own interval',
 					subtitle: `${ruleAction(editing.kind)}, ${part.name}`
 				}
-			: addingTo === part.id && view.ownKinds.length > 0
-				? { title: 'Your own reminder', subtitle: part.name }
+			: addingTo === part.id && view.reminderKinds.length > 0
+				? { title: 'Add reminder', subtitle: part.name }
 				: null
 	);
 
@@ -139,6 +142,20 @@
 		showDone(done);
 		await refreshAll();
 		closeForm();
+	}
+
+	/** Sets up another reminder; says what went wrong. */
+	async function remind(reminder: Reminder): Promise<string | null> {
+		const rule = reminderRule(reminder, view.templates, units);
+		if (rule === null) {
+			return intervalProblem;
+		}
+		const done = await setUpRules([{ component_id: part.id, ...rule }], units);
+		if (typeof done === 'string') {
+			return done;
+		}
+		await saved(done);
+		return null;
 	}
 
 	/** The service of the history being corrected. */
@@ -201,11 +218,12 @@
 	{#if editing !== null}
 		<OwnIntervalForm rule={editing} {units} {now} ondone={(done: Done) => void saved(done)} />
 	{:else}
-		<OwnRuleForm
-			id={part.id}
-			kinds={view.ownKinds}
+		<ReminderForm
+			kinds={view.reminderKinds}
+			templates={view.templates}
 			{units}
-			ondone={(done: Done) => void saved(done)}
+			label="Set up reminder"
+			save={remind}
 		/>
 	{/if}
 {/snippet}
@@ -259,7 +277,7 @@
 		<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
 	{/if}
 
-	{#if rules.length + wear.length + view.suggested.length + view.ownKinds.length > 0}
+	{#if rules.length + wear.length + view.suggested.length + view.reminderKinds.length > 0}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- sheet() resolve()s the path -->
 		<div class="segments">
 			{#each rules as { rule, action }, index (rule.id)}
@@ -304,17 +322,17 @@
 					/>
 				</div>
 			{/each}
-			{#if view.ownKinds.length > 0}
+			{#if view.reminderKinds.length > 0}
 				<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
 					<span class="min-w-0 flex-1">
-						<span class="block font-medium">Your own reminder</span>
+						<span class="block font-medium">Another reminder</span>
 						<span class="block text-small text-muted-foreground">
 							Pick the service and interval
 						</span>
 					</span>
 					<Button
 						variant="ghost"
-						aria-label={`Add your own reminder, ${part.name}`}
+						aria-label={`Add reminder, ${part.name}`}
 						class="flex-none"
 						onclick={() => {
 							addingTo = part.id;

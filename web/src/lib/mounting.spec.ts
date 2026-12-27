@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from './api/schema';
-import {
-	findItem,
-	findKind,
-	mountPlaces,
-	remindersFor,
-	searchItems,
-	suggestItems
-} from './mounting';
+import { findItem, findKind, mountPlaces, searchItems, suggestItems } from './mounting';
 
 type Schemas = components['schemas'];
 type ComponentType = Schemas['ComponentType'];
@@ -127,32 +120,6 @@ describe('findKind', () => {
 		expect(findKind('fork', 'rigid')?.label).toBe('Rigid fork');
 		expect(findKind('fork', 'air')?.label).toBe('Suspension fork');
 		expect(findKind('lubricant', null)).toBeNull();
-	});
-});
-
-describe('remindersFor', () => {
-	const templates: Schemas['RuleTemplate'][] = [
-		{
-			key: 'fork_lower_leg_service',
-			component_type: 'fork',
-			kind: 'lower_leg_service',
-			interval_source: 'manufacturer',
-			interval_moving_time: 180_000,
-			options: []
-		}
-	];
-
-	it('suggests what fits the kind', () => {
-		expect(remindersFor({ type: 'fork', subtype: null }, templates, types, 'metric')).toEqual([
-			{
-				template: 'fork_lower_leg_service',
-				action: 'Service lower legs',
-				interval: 'every 50 h'
-			}
-		]);
-		expect(remindersFor({ type: 'fork', subtype: 'rigid' }, templates, types, 'metric')).toEqual(
-			[]
-		);
 	});
 });
 

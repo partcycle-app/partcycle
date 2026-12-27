@@ -5,13 +5,11 @@ import type { UnitSystem } from './format.js';
 import { ruleAction } from './garage.js';
 import { ruleInterval } from './part.js';
 import type { Done, Undo } from './service.js';
-import { fits, templateInterval } from './setup.js';
+import { templateInterval } from './setup.js';
 
 type ComponentDetail = components['schemas']['ComponentDetail'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
-type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 type CreateRule = components['schemas']['CreateRule'];
-type ServiceKind = components['schemas']['ServiceKind'];
 type ServiceRule = components['schemas']['ServiceRule'];
 
 /** A reminder that a part could have, but has not. */
@@ -40,21 +38,6 @@ export function suggestedRules(
 			action: ruleAction(template.kind),
 			note: `Suggested ${templateInterval(template, units)}`
 		}));
-}
-
-/** The services this very part can get a reminder of the user's own for. */
-export function ownKinds(
-	part: Pick<ComponentDetail, 'type' | 'subtype' | 'retired_at'>,
-	types: ComponentTypeEntry[],
-	rules: ServiceRule[]
-): ServiceKind[] {
-	const type = types.find((entry) => entry.key === part.type);
-	if (type === undefined || (part.retired_at ?? null) !== null) {
-		return [];
-	}
-	return type.service_kinds.filter(
-		(kind) => fits(type, part.subtype ?? null, kind) && !rules.some((rule) => rule.kind === kind)
-	);
 }
 
 /**

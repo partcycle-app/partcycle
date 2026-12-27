@@ -85,12 +85,17 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 						? active && typeof option?.credit === 'string'
 							? `Based on ${option.credit}`
 							: ''
-						: [option?.maker, formOf(option)].filter(Boolean).join(', ');
+						: optionNote(option);
 		// The rule keeps the values it was given.
 		const intervals = active ? rule : (option ?? {});
 		choices.push({ source, label, note, value: ruleInterval(intervals, units) });
 	}
 	return choices;
+}
+
+/** Whose interval it is and for what: "Silca, drip wax"; empty for ours. */
+export function optionNote(option: IntervalOption | undefined): string {
+	return [option?.maker, formOf(option)].filter(Boolean).join(', ');
 }
 
 /** "drip wax" where an interval is only for that form of the product. */
@@ -256,7 +261,18 @@ const metresPerMile = 1609.344;
 
 /** What the field for the user's own interval starts with: theirs, or the active one. */
 export function ownText(rule: ServiceRule, unit: Interval, units: UnitSystem): string {
-	const value = valueOf(optionOf(rule, 'own') ?? rule, unit);
+	return fieldText(optionOf(rule, 'own') ?? rule, unit, units);
+}
+
+/** What the fields for an interval of `kind` start with when these are suggested. */
+export function fieldTexts(kind: ServiceKind, intervals: Intervals, units: UnitSystem): OwnTexts {
+	return Object.fromEntries(
+		kindUnits(kind).map((unit) => [unit, fieldText(intervals, unit, units)])
+	);
+}
+
+function fieldText(intervals: Intervals, unit: Interval, units: UnitSystem): string {
+	const value = valueOf(intervals, unit);
 	if (value === null) {
 		return '';
 	}
