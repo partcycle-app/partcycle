@@ -301,7 +301,11 @@ activities and mount intervals.
   computed on read, nothing is stored twice; entries are changed through
   their own resources (`/v1/services`, `/v1/measurements`, `/v1/mounts`).
 - `/v1/components` are all other parts. `POST` can mount the new component
-  in the same call (`mount: {parent_id, slot, mounted_at}`).
+  in the same call (`mount: {parent_id, slot, mounted_at}`), or put it in the
+  place of another one (`replaces: {component_id, at, retire}`), and bring its
+  service rules along (`rules`, each like the body of
+  [`POST /v1/service-rules`](#service-rules) without `component_id`). It is
+  all or nothing.
 - `retired_at` is for things that are gone but were ridden: they keep their
   distance and history and leave lists, reminders and stock. Setting it closes
   the open mounts of the component and of everything mounted on it at that

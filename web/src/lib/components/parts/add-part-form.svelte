@@ -93,6 +93,7 @@
 
 	const item = $derived(findItem(data.catalog, kind.type, model));
 	const fallback = $derived(model.trim() === '' ? kind.label : model.trim());
+	const newName = $derived(ownName.trim() === '' ? fallback : ownName.trim());
 	const subtype = $derived(kind.subtype ?? item?.subtype ?? null);
 	const templates = $derived(data.templates.filter((t) => t.component_type === kind.type));
 	const kindsNextTo = (others: Reminder[]): ServiceKind[] =>
@@ -139,44 +140,39 @@
 	const saving = new Saving();
 	let riddenError = $state<string | null>(null);
 
-	// What an attempt got done before it failed, so trying again adds nothing twice.
-	let created: { id: string; name: string } | null = null;
-	const reminded: ServiceKind[] = [];
+	/** The new part with its reminders and its place, all or nothing. */
+	async function add(to: MountPlace | null, at: string): Promise<{ id: string } | string> {
+		const answer = await ask(
+			api.POST('/v1/components', {
+				body: {
+					type: kind.type,
+					subtype,
+					name: newName,
+					brand: item === null || item.generic ? null : item.brand,
+					model: item?.model ?? (model.trim() === '' ? null : model.trim()),
+					catalog_item_id: item?.id ?? null,
+					initial_distance: parseDistance(ridden, units) ?? 0,
+					rules: reminders.flatMap((reminder) => reminderRule(reminder, templates, units) ?? []),
+					...(to === null
+						? {}
+						: to.current === null
+							? { mount: { parent_id: to.parent, slot: to.slot, mounted_at: at } }
+							: {
+									replaces: { component_id: to.current.id, at, retire: goesTo === 'retired' }
+								})
+				}
+			})
+		);
+		return answer.ok ? answer.data : answer.message;
+	}
 
-	async function add(): Promise<{ id: string; name: string } | string> {
-		if (created === null) {
-			const answer = await ask(
-				api.POST('/v1/components', {
-					body: {
-						type: kind.type,
-						subtype,
-						name: ownName.trim() === '' ? fallback : ownName.trim(),
-						brand: item === null || item.generic ? null : item.brand,
-						model: item?.model ?? (model.trim() === '' ? null : model.trim()),
-						catalog_item_id: item?.id ?? null,
-						initial_distance: parseDistance(ridden, units) ?? 0
-					}
-				})
-			);
-			if (!answer.ok) {
-				return answer.message;
-			}
-			created = { id: answer.data.id, name: answer.data.name };
-		}
-		for (const reminder of reminders) {
-			const rule = reminderRule(reminder, templates, units);
-			if (rule === null || reminded.includes(reminder.kind)) {
-				continue;
-			}
-			const answer = await ask(
-				api.POST('/v1/service-rules', { body: { component_id: created.id, ...rule } })
-			);
-			if (!answer.ok) {
-				return answer.message;
-			}
-			reminded.push(reminder.kind);
-		}
-		return created;
+	/** Mounts the spare that was picked. */
+	async function mountSpare(
+		part: { id: string },
+		to: MountPlace | null,
+		at: string
+	): Promise<{ id: string } | string> {
+		return (to === null ? null : await mountAt(part.id, to, at, goesTo === 'retired')) ?? part;
 	}
 
 	async function save(event: SubmitEvent): Promise<void> {
@@ -191,19 +187,15 @@
 		const to = place;
 		await saving.submit(async () => {
 			const at = (to === null || when === null ? new Date() : new Date(when)).toISOString();
-			const part = spare ?? (await add());
+			const called = spare?.name ?? newName;
+			const part = await (spare === null ? add(to, at) : mountSpare(spare, to, at));
 			if (typeof part === 'string') {
 				return part;
-			}
-			const failure = to === null ? null : await mountAt(part.id, to, at, goesTo === 'retired');
-			if (failure !== null) {
-				return failure;
 			}
 			ondone(
 				{
 					part: part.id,
-					message:
-						to === null ? `${part.name} is in stock` : `${part.name} mounted on ${to.bike.name}`
+					message: to === null ? `${called} is in stock` : `${called} mounted on ${to.bike.name}`
 				},
 				to?.bike.id ?? null
 			);
@@ -234,7 +226,7 @@
 	<div bind:this={subpage} tabindex="-1" class="flex flex-col gap-4 outline-none">
 		{@render subheader({
 			title: changing === null ? 'Add reminder' : 'Change reminder',
-			note: ownName.trim() === '' ? fallback : ownName.trim(),
+			note: newName,
 			back: () => void closeReminder()
 		})}
 		<ReminderForm

@@ -1,15 +1,15 @@
-//! `/v1/component-types` and `/v1/components`.
+//! `/v1/component-types` and `/v1/components`, except creating one: that can
+//! come with service rules, so it is in [`crate::maintenance`].
 
 use axum::{Json, extract::State, http::StatusCode};
-use domain::{part::ComponentType, timestamp::Timestamp};
+use domain::part::ComponentType;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use super::{
-    fields::{self, Fields, FieldsPatch, NewFields},
-    mounts,
+    fields::{self, FieldsPatch},
     store::{self, Component, Status},
     types::{self, ComponentTypeEntry},
     usage::{self, TimeOnBike, UsagePoint},
@@ -26,7 +26,7 @@ use crate::{
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_component_types))
-        .routes(routes!(list_components, create_component))
+        .routes(routes!(list_components))
         .routes(routes!(get_component, update_component, delete_component))
         .routes(routes!(get_usage_history))
 }
@@ -89,85 +89,6 @@ async fn list_components(
     )
     .await?;
     Ok(Json(Page::new(components, limit, |c| c.id.to_string())))
-}
-
-/// Where to mount a new component right away.
-#[derive(Debug, Deserialize, ToSchema)]
-struct InitialMount {
-    parent_id: Uuid,
-    /// A slot of the parent's type that takes this component's type.
-    #[schema(example = "chain")]
-    slot: String,
-    mounted_at: Timestamp,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-struct CreateComponent {
-    /// Any type but `bike` (bikes have their own endpoint); `unknown_type`
-    /// otherwise.
-    #[schema(value_type = ComponentType)]
-    r#type: String,
-    #[serde(flatten)]
-    fields: NewFields,
-    /// Model from the parts catalog; must be of the same type.
-    #[serde(default)]
-    catalog_item_id: Option<Uuid>,
-    /// A subtype of the component type (`unknown_subtype` otherwise);
-    /// defaults to the catalog entry's.
-    #[serde(default)]
-    subtype: Option<String>,
-    /// Mount the new component in the same step.
-    #[serde(default)]
-    mount: Option<InitialMount>,
-}
-
-/// Create a component, optionally mounted right away.
-#[utoipa::path(
-    post,
-    path = "/components",
-    tag = "components",
-    request_body = CreateComponent,
-    responses(
-        (status = 201, description = "Created", body = Component),
-        (status = 409, description = "Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`", body = Problem, content_type = "application/problem+json"),
-    ),
-)]
-async fn create_component(
-    State(state): State<AppState>,
-    auth: CurrentUser,
-    JsonBody(req): JsonBody<CreateComponent>,
-) -> Result<(StatusCode, Json<Component>), ApiError> {
-    let fields = Fields::from_new(req.fields)?;
-    // Parsed here, not by serde, so an unknown type is `unknown_type` like
-    // `bike` rather than a generic `invalid_body`.
-    let r#type = ComponentType::parse(&req.r#type)
-        .filter(|t| *t != ComponentType::Bike)
-        .ok_or(ApiError::invalid("unknown_type"))?;
-    let mut tx = state.db.begin().await?;
-    let id = store::create(
-        &mut tx,
-        auth.user_id,
-        r#type,
-        &fields,
-        req.catalog_item_id,
-        req.subtype,
-    )
-    .await?;
-    if let Some(m) = req.mount {
-        mounts::mount(
-            &mut tx,
-            auth.user_id,
-            id,
-            m.parent_id,
-            m.slot,
-            m.mounted_at.0,
-        )
-        .await?;
-    }
-    let component = store::load(&mut tx, auth.user_id, id).await?;
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(component)))
 }
 
 /// Get a component with its usage and current mount.

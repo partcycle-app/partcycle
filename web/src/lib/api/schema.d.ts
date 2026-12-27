@@ -138,7 +138,10 @@ export interface paths {
 		/** List components (everything except bikes). */
 		get: operations['list_components'];
 		put?: never;
-		/** Create a component, optionally mounted right away. */
+		/**
+		 * Create a component, optionally with its service rules and mounted right
+		 *     away, all or nothing.
+		 */
 		post: operations['create_component'];
 		delete?: never;
 		options?: never;
@@ -1901,6 +1904,12 @@ export interface components {
 			 */
 			subtype?: string | null;
 			mount?: components['schemas']['InitialMount'] | null;
+			replaces?: components['schemas']['Replaces'] | null;
+			/**
+			 * @description Service rules for the new component, like those of
+			 *     `POST /v1/service-rules`.
+			 */
+			rules?: components['schemas']['RuleFields'][];
 		};
 		CreateDeferral: {
 			/**
@@ -3424,6 +3433,18 @@ export interface components {
 			/** @description The component now in its place. */
 			replacement: components['schemas']['Component'];
 		};
+		/** @description The component whose place a new one takes. */
+		Replaces: {
+			/**
+			 * Format: uuid
+			 * @description A mounted component of the same type.
+			 */
+			component_id: string;
+			/** @description When the swap happened. */
+			at: components['schemas']['Timestamp'];
+			/** @description Also retire the replaced component at `at`, e.g. a worn-out chain. */
+			retire?: boolean;
+		};
 		/** @description The service that reset a rule. */
 		ResetBy: {
 			/** Format: uuid */
@@ -4653,7 +4674,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired` */
+			/** @description Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`; with `replaces` also `not_mounted` and `mount_overlap`. `rule_exists` for two rules of a kind */
 			409: {
 				headers: {
 					[name: string]: unknown;
@@ -4662,7 +4683,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot` */
+			/** @description Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`; with `replaces` `unknown_component`, `type_mismatch`, `invalid_interval`, `mount_and_replaces`; with `rules` `invalid_rules` (more than 50) or as for `POST /v1/service-rules` */
 			422: {
 				headers: {
 					[name: string]: unknown;

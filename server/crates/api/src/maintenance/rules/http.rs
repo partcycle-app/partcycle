@@ -176,7 +176,7 @@ async fn create_rule(
 }
 
 /// How many rules one request may create: a bike has about a dozen.
-const MAX_RULES: usize = 50;
+pub(crate) const MAX_RULES: usize = 50;
 
 #[derive(Debug, Deserialize, ToSchema)]
 struct CreateRules {
