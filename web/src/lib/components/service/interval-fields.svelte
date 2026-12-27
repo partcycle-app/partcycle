@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import type { components } from '#lib/api/schema.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import NumberField from '#lib/components/ui/number-field.svelte';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import { amountText, shortcuts, unitsIn, type OwnTexts } from '#lib/service/rule-card.js';
 	import { customUnit } from '#lib/service/service.js';
@@ -39,15 +39,13 @@
 {#each fields as { unit, options } (unit)}
 	<div class="flex flex-col gap-2">
 		<label for={`${id}-${unit}`} class="px-4 text-small font-medium text-muted-foreground">
-			{names[unit]}, in {customUnit(unit, units)}
+			{names[unit]}<span class="sr-only">, in {customUnit(unit, units)}</span>
 		</label>
-		<Input
+		<NumberField
 			id={`${id}-${unit}`}
-			inputmode="decimal"
-			autocomplete="off"
 			bind:value={texts[unit]}
+			unit={customUnit(unit, units)}
 			placeholder={fields.length > 1 ? 'None' : '0'}
-			class="text-center text-figure font-semibold"
 		/>
 		<Chips
 			label={`${names[unit]}, shortcuts`}

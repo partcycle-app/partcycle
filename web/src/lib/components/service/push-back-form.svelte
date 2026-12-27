@@ -10,7 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Chips from '#lib/components/ui/chips.svelte';
 	import FormError from '#lib/components/ui/form-error.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import NumberField from '#lib/components/ui/number-field.svelte';
 	import NoteField from '#lib/components/ui/note-field.svelte';
 	import {
 		customAmount,
@@ -143,19 +143,9 @@
 			bind:value={() => preset, pick}
 		/>
 		{#if preset === 'custom'}
-			<div class="flex items-center gap-3 pt-1">
-				<label for="custom" class="sr-only">
-					Push back by, in {customUnit(rule.push_back_unit, units)}
-				</label>
-				<Input
-					id="custom"
-					inputmode="decimal"
-					bind:value={draft.custom}
-					placeholder="0"
-					class="w-28 text-center text-lead font-semibold"
-				/>
-				<span class="text-muted-foreground">{customUnit(rule.push_back_unit, units)}</span>
-			</div>
+			{const unit = $derived(customUnit(rule.push_back_unit, units))}
+			<label for="custom" class="sr-only">Push back by, in {unit}</label>
+			<NumberField id="custom" bind:value={draft.custom} {unit} />
 		{/if}
 		{#if budget !== null}
 			<p class="px-4 text-small text-muted-foreground">
