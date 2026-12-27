@@ -100,7 +100,7 @@ const yearMs = 365 * 86_400_000;
 export function defaultChoices(
 	summary: StravaSummary,
 	bikes: Pick<Bike, 'id'>[],
-	now: Date
+	now = new Date()
 ): Record<string, Choice> {
 	const known = new Set(bikes.map((b) => b.id));
 	const choices: Record<string, Choice> = {};
