@@ -1,7 +1,8 @@
 <!-- The form for logging a service, swapping, unmounting, mounting, retiring, deleting or editing, in a sheet or a pane. -->
 <script lang="ts">
 	import type { UnitSystem } from '#lib/shared/format.js';
-	import type { AddForm, PartActionData } from '#lib/parts/part-action.js';
+	import type { AddForm } from '#lib/parts/part-action.js';
+	import type { PartFormData } from '#lib/parts/part-forms.js';
 	import type { Done } from '#lib/shared/undo.js';
 	import DeleteSheet from './delete-sheet.svelte';
 	import EditSheet from './edit-sheet.svelte';
@@ -19,7 +20,7 @@
 		onadd,
 		onretire
 	}: {
-		data: PartActionData;
+		data: PartFormData;
 		units: UnitSystem;
 		ondone: (done: Done) => void;
 		/** "Swap instead" on the unmount form; without it that opens the swap sheet. */
@@ -60,7 +61,7 @@
 		{ondone}
 		{onretire}
 	/>
-{:else if data.edit !== null}
+{:else if data.action === 'edit'}
 	<EditSheet
 		subject={data.subject}
 		edit={data.edit}
