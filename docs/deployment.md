@@ -160,13 +160,6 @@ CREATE ROLE backup LOGIN PASSWORD '...' IN ROLE pg_read_all_data;
 when a run fails. It also pauses scheduled workflows of a public repository after 60 days
 without activity, and announces that by email.
 
-After restoring a backup, delete the accounts again that were deleted since it was
-made. The log names them for 30 days, as long as the backups are kept:
-
-```kusto
-['partcycle-api-logs'] | where body == "account deleted"
-```
-
 The workflow needs these secrets in the GitHub environment `production`:
 
 | Secret | Value |
@@ -193,5 +186,13 @@ quicker. This is for when Neon itself or the project there is gone:
 
 4. Set the API's `DATABASE_URL` in Fly to the new database, which restarts it.
 5. Check the app before deleting anything old.
+
+After any restore, also from Neon's snapshots, delete the accounts again that were
+deleted since the backup was made. The log names them for 30 days, as long as the
+backups are kept:
+
+```kusto
+['partcycle-api-logs'] | where body == "account deleted"
+```
 
 Whatever was entered after the dump is lost.
