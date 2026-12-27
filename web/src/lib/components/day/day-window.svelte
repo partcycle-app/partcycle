@@ -6,7 +6,7 @@
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { Popover } from 'bits-ui';
-	import Sheet from '#lib/components/sheet/sheet.svelte';
+	import Sheet from '#lib/components/ui/sheet.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 
 	let {

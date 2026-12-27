@@ -1,7 +1,7 @@
 import { dataOrError } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
-import { loadComponentTypes, loadRuleTemplates, loadRules } from '#lib/data.js';
-import { buildOverview } from '#lib/bike.js';
+import { loadComponentTypes, loadRuleTemplates, loadRules } from '#lib/shared/data.js';
+import { buildOverview } from '#lib/bikes/bike.js';
 import type { LayoutLoad } from './$types';
 
 // The header, the drawing and the tabs share the bike with its parts.

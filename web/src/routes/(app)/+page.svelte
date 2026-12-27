@@ -3,15 +3,15 @@
 	import { resolve } from '$app/paths';
 	import { CaretRightIcon, PathIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
 	import WideGarage from '#lib/components/garage/wide-garage.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import RetiredBikes from '#lib/components/garage/retired-bikes.svelte';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
-	import DueCard from '#lib/components/bike/due-card.svelte';
-	import { IntervalsRow, SyncButton } from '#lib/components/intervals/index.js';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
+	import DueCard from '#lib/components/bikes/due-card.svelte';
+	import { IntervalsRow, SyncButton } from '#lib/components/imports/index.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { attention } from '#lib/menu.js';
+	import { attention } from '#lib/bikes/menu.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

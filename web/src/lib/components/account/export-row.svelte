@@ -3,10 +3,10 @@
 	import { DownloadSimpleIcon } from 'phosphor-svelte';
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
 	import { delayed, Ring } from '#lib/components/loading/index.js';
-	import { toDayInput } from '#lib/day.js';
-	import { Saving } from '#lib/saving.svelte.js';
+	import { toDayInput } from '#lib/shared/day.js';
+	import { Saving } from '#lib/shared/saving.svelte.js';
 
 	const loading = new Saving();
 	const ring = delayed(() => loading.busy);

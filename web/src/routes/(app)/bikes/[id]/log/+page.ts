@@ -1,6 +1,6 @@
 import { dataOrError } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
-import { loadProductNames } from '#lib/products.js';
+import { loadProductNames } from '#lib/service/products.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {

@@ -217,7 +217,7 @@
 	}
 }
 
-/* Scrolls with our own bar next to it, see components/app/scrollbar.svelte. */
+/* Scrolls with our own bar next to it, see components/ui/scrollbar.svelte. */
 @utility scroll-area {
 	@variant mouse {
 		scrollbar-width: none;
@@ -225,7 +225,7 @@
 }
 
 /*
- * Transitions, see lib/transition.ts. A new page fades in once the old one is
+ * Transitions, see lib/shared/transition.ts. A new page fades in once the old one is
  * gone, so no two texts lie on top of each other. The menus stay as they are;
  * the pane and the sheet come in from their edge. With reduced motion
  * everything only fades.

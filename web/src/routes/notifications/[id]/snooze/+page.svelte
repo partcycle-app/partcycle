@@ -12,13 +12,13 @@
 	import { api } from '#lib/api/client.js';
 	import MomentField from '#lib/components/day/moment-field.svelte';
 	import Toaster from '#lib/components/app/toaster.svelte';
-	import Chips from '#lib/components/sheet/chips.svelte';
-	import Sheet from '#lib/components/sheet/sheet.svelte';
+	import Chips from '#lib/components/ui/chips.svelte';
+	import Sheet from '#lib/components/ui/sheet.svelte';
 	import { StatusIcon } from '#lib/components/status/index.js';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Saving } from '#lib/saving.svelte.js';
-	import { toLocalInput } from '#lib/service.js';
+	import { Saving } from '#lib/shared/saving.svelte.js';
+	import { toLocalInput } from '#lib/shared/day.js';
 	import {
 		chosenItems,
 		formatWhen,
@@ -29,9 +29,9 @@
 		snoozePresets,
 		staysNote,
 		validUntil
-	} from '#lib/snooze.js';
-	import { showToast } from '#lib/toast.svelte.js';
-	import { undoAction } from '#lib/undo.js';
+	} from '#lib/service/snooze.js';
+	import { showToast } from '#lib/shared/toast.svelte.js';
+	import { undoAction } from '#lib/shared/undo.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

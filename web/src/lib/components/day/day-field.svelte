@@ -1,8 +1,8 @@
 <!-- A day as a row of a form: what it is, the day, and our calendar behind it. -->
 <script lang="ts">
 	import Calendar from '#lib/components/ui/calendar.svelte';
-	import { startOfDay, toDayInput } from '#lib/day.js';
-	import { formatShortDate } from '#lib/format.js';
+	import { startOfDay, toDayInput } from '#lib/shared/day.js';
+	import { formatShortDate } from '#lib/shared/format.js';
 	import DayRow from './day-row.svelte';
 	import DayWindow from './day-window.svelte';
 

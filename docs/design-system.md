@@ -290,7 +290,7 @@ navigation bar.
 The app can be added to the home screen (`web/static/manifest.webmanifest`). Its
 icon is a chain link on the dark `background`, and it starts on that same colour in
 both modes. The status bar takes the `background` of the current theme
-(`theme-color` in `web/src/app.html`, kept current by `web/src/lib/theme.ts`).
+(`theme-color` in `web/src/app.html`, kept current by `web/src/lib/shared/theme.ts`).
 
 ## Loading
 
@@ -324,7 +324,7 @@ be used right away, and moving from row to row in a table has no motion at all.
 | Scrollbar    | Its width and colour                                           | 0.15 s |
 
 With reduced motion pages, pane, sheet and toast only fade, menu and scrollbar change
-at once. In the web app: view transitions, started in `web/src/lib/transition.ts` and
+at once. In the web app: view transitions, started in `web/src/lib/shared/transition.ts` and
 styled in `web/src/routes/layout.css`. Browsers without them change at once.
 
 ## Words

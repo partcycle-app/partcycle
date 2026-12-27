@@ -2,12 +2,12 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { refreshAll } from '$app/navigation';
 	import { api } from '#lib/api/client.js';
-	import ListEnd from '#lib/components/app/list-end.svelte';
-	import WideBikeRides from '#lib/components/bike/wide-bike-rides.svelte';
-	import RideList from '#lib/components/ride/ride-list.svelte';
-	import { formatDuration } from '#lib/format.js';
-	import { hiddenRides } from '#lib/hidden.svelte.js';
-	import { PagedList } from '#lib/paged-list.svelte.js';
+	import ListEnd from '#lib/components/ui/list-end.svelte';
+	import WideBikeRides from '#lib/components/rides/wide-bike-rides.svelte';
+	import RideList from '#lib/components/rides/ride-list.svelte';
+	import { formatDuration } from '#lib/shared/format.js';
+	import { hiddenRides } from '#lib/shared/hidden.svelte.js';
+	import { PagedList } from '#lib/shared/paged-list.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

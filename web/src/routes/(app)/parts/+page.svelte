@@ -8,18 +8,18 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { MagnifyingGlassIcon, PlusIcon } from 'phosphor-svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PartSearch from '#lib/components/bike/part-search.svelte';
-	import SetUpButton from '#lib/components/bike/set-up-button.svelte';
-	import PartsWithPane from '#lib/components/bike/parts-with-pane.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import PartSearch from '#lib/components/parts/part-search.svelte';
+	import SetUpButton from '#lib/components/service/set-up-button.svelte';
+	import PartsWithPane from '#lib/components/parts/parts-with-pane.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
-	import Segmented from '#lib/components/sheet/segmented.svelte';
+	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatDistance } from '#lib/format.js';
-	import { addFormOf, type AddForm } from '#lib/part-action.js';
-	import { places, type Place } from '#lib/stock.js';
-	import { searchGroups, type SortKey } from '#lib/table.js';
+	import { formatDistance } from '#lib/shared/format.js';
+	import { addFormOf, type AddForm } from '#lib/parts/part-action.js';
+	import { places, type Place } from '#lib/parts/stock.js';
+	import { searchGroups, type SortKey } from '#lib/parts/table.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

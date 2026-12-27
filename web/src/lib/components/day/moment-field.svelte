@@ -1,9 +1,9 @@
 <!-- A day with its time as a row of a form, our calendar and the time behind it. -->
 <script lang="ts">
 	import { untrack, type Component } from 'svelte';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
 	import Calendar from '#lib/components/ui/calendar.svelte';
-	import { formatMoment } from '#lib/day.js';
+	import { formatMoment } from '#lib/shared/day.js';
 	import DayRow from './day-row.svelte';
 	import DayWindow from './day-window.svelte';
 

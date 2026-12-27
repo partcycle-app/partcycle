@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import { api } from '#lib/api/client.js';
-	import LogList from '#lib/components/bike/log-list.svelte';
-	import ListEnd from '#lib/components/app/list-end.svelte';
-	import WideLog from '#lib/components/bike/wide-log.svelte';
-	import { hiddenEntries } from '#lib/hidden.svelte.js';
-	import { PagedList } from '#lib/paged-list.svelte.js';
-	import { byMonth, logEntry } from '#lib/part.js';
+	import LogList from '#lib/components/bikes/log-list.svelte';
+	import ListEnd from '#lib/components/ui/list-end.svelte';
+	import WideLog from '#lib/components/bikes/wide-log.svelte';
+	import { hiddenEntries } from '#lib/shared/hidden.svelte.js';
+	import { PagedList } from '#lib/shared/paged-list.svelte.js';
+	import { byMonth, logEntry } from '#lib/parts/history.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

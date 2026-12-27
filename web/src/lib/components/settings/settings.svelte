@@ -25,16 +25,16 @@
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import { DeleteAccountSheet, ExportRow } from '#lib/components/account/index.js';
-	import FormError from '#lib/components/app/form-error.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
-	import { IntervalsRow } from '#lib/components/intervals/index.js';
+	import { IntervalsRow } from '#lib/components/imports/index.js';
 	import { delayed, Ring } from '#lib/components/loading/index.js';
-	import Segmented from '#lib/components/sheet/segmented.svelte';
+	import Segmented from '#lib/components/ui/segmented.svelte';
 	import Switch from '#lib/components/ui/switch.svelte';
-	import type { UnitSystem } from '#lib/format.js';
-	import { settleToasts } from '#lib/toast.svelte.js';
-	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/theme.js';
+	import type { UnitSystem } from '#lib/shared/format.js';
+	import { settleToasts } from '#lib/shared/toast.svelte.js';
+	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/shared/theme.js';
 
 	type Kind = keyof components['schemas']['Kinds'];
 

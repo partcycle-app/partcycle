@@ -2,12 +2,12 @@
 	import { untrack } from 'svelte';
 	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
-	import DueCard from '#lib/components/bike/due-card.svelte';
-	import LogList from '#lib/components/bike/log-list.svelte';
-	import NoParts from '#lib/components/bike/no-parts.svelte';
-	import PartTree from '#lib/components/bike/part-tree.svelte';
-	import WideParts from '#lib/components/bike/wide-parts.svelte';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
+	import DueCard from '#lib/components/bikes/due-card.svelte';
+	import LogList from '#lib/components/bikes/log-list.svelte';
+	import NoParts from '#lib/components/bikes/no-parts.svelte';
+	import PartTree from '#lib/components/bikes/part-tree.svelte';
+	import WideParts from '#lib/components/bikes/wide-parts.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

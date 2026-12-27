@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { CaretRightIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
-	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/format.js';
+	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/shared/format.js';
 
 	let { bikes, units }: { bikes: components['schemas']['Bike'][]; units: UnitSystem } = $props();
 

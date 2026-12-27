@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { loadAddPart } from '#lib/mounting.js';
-import { isWide } from '#lib/wide.js';
+import { loadAddPart } from '#lib/parts/mounting.js';
+import { isWide } from '#lib/shared/wide.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, url }) => {

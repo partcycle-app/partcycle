@@ -5,7 +5,7 @@
 	import { isActive, navItems } from '#lib/components/app/nav.js';
 	import Sidebar from '#lib/components/app/sidebar.svelte';
 	import Toaster from '#lib/components/app/toaster.svelte';
-	import { countConflicts } from '#lib/data.js';
+	import { countConflicts } from '#lib/shared/data.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 

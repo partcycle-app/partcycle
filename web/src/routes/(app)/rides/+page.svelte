@@ -6,17 +6,17 @@
 	import { UploadSimpleIcon } from 'phosphor-svelte';
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
-	import { IntervalsRow, SyncButton } from '#lib/components/intervals/index.js';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import ListEnd from '#lib/components/app/list-end.svelte';
-	import RideList from '#lib/components/ride/ride-list.svelte';
-	import SameRides from '#lib/components/ride/same-rides.svelte';
-	import WideRides from '#lib/components/ride/wide-rides.svelte';
-	import Segmented from '#lib/components/sheet/segmented.svelte';
+	import { IntervalsRow, SyncButton } from '#lib/components/imports/index.js';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import ListEnd from '#lib/components/ui/list-end.svelte';
+	import RideList from '#lib/components/rides/ride-list.svelte';
+	import SameRides from '#lib/components/rides/same-rides.svelte';
+	import WideRides from '#lib/components/rides/wide-rides.svelte';
+	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { hiddenConflicts, hiddenRides } from '#lib/hidden.svelte.js';
-	import { PagedList } from '#lib/paged-list.svelte.js';
-	import { byPeriod } from '#lib/rides.js';
+	import { hiddenConflicts, hiddenRides } from '#lib/shared/hidden.svelte.js';
+	import { PagedList } from '#lib/shared/paged-list.svelte.js';
+	import { byPeriod } from '#lib/rides/rides.js';
 	import type { PageProps } from './$types';
 
 	type Activity = components['schemas']['Activity'];

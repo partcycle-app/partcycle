@@ -3,7 +3,7 @@
 	and a bar below. The bar is decoration, the value says the same.
 -->
 <script lang="ts">
-	import type { Status } from '#lib/garage.js';
+	import type { Status } from '#lib/service/status.js';
 	import { cn } from '#lib/utils.js';
 	import StatusChip from './status-chip.svelte';
 
