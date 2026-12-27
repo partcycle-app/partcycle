@@ -407,6 +407,10 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   A mouse, a tap or the arrow keys read it: a line jumps to the closest thing drawn
   and a box says what happened there, when, and on which bike. Only what is known or
   marked as a guess is read, never a value between two measurements.
+  Phones have it below the actions, laid out for their width: a limit has its value and
+  name on its own line, the axis says only today and the guessed end, and what a tap or a
+  drag reads takes the place of the two lines above the curve, clear of the finger. Of the
+  services only one kind is drawn, a bar per bike only from the second bike on.
 - **Not available yet**: a function that is designed but does not work yet stays in
   its place, in `muted` with a neutral "Coming soon" badge. A button without room for
   the badge is dimmed; pressing it says so in a toast, and a mouse gets a tooltip.
