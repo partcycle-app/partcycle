@@ -875,6 +875,27 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/service-rules/batch': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Create several service rules, all or none.
+		 * @description Each is like the body of `POST /v1/service-rules`. The first one that is
+		 *     refused gives the error.
+		 */
+		post: operations['create_rules'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/service-rules/{id}': {
 		parameters: {
 			query?: never;
@@ -1935,37 +1956,15 @@ export interface components {
 			mounted_at: components['schemas']['Timestamp'];
 			unmounted_at?: components['schemas']['Timestamp'] | null;
 		};
-		CreateRule: {
+		CreateRule: components['schemas']['RuleFields'] & {
 			/**
 			 * Format: uuid
 			 * @description The bike or component.
 			 */
 			component_id: string;
-			/**
-			 * @description Start from a template (see `/v1/service-rule-templates`) of the
-			 *     component's type: it supplies `kind` and the intervals where the
-			 *     request leaves them out.
-			 * @example chain_wax
-			 */
-			template?: string | null;
-			kind?: components['schemas']['ServiceKind'] | null;
-			/**
-			 * Format: int64
-			 * @description Metres.
-			 * @example 500000
-			 */
-			interval_distance?: number | null;
-			/**
-			 * Format: int32
-			 * @description Seconds.
-			 */
-			interval_moving_time?: number | null;
-			/** Format: int32 */
-			interval_days?: number | null;
-			interval_source?: components['schemas']['IntervalSource'] | null;
-			/** @description Send a reminder when due. Default `true`. */
-			notify?: boolean | null;
-			starts_at?: components['schemas']['Timestamp'] | null;
+		};
+		CreateRules: {
+			rules: components['schemas']['CreateRule'][];
 		};
 		CreateService: {
 			/**
@@ -3465,6 +3464,34 @@ export interface components {
 			 */
 			after: components['schemas']['RuleStatus'];
 			reset_by?: components['schemas']['ResetBy'] | null;
+		};
+		/** @description What a new rule says, whatever component it is for. */
+		RuleFields: {
+			/**
+			 * @description Start from a template (see `/v1/service-rule-templates`) of the
+			 *     component's type: it supplies `kind` and the intervals where the
+			 *     request leaves them out.
+			 * @example chain_wax
+			 */
+			template?: string | null;
+			kind?: components['schemas']['ServiceKind'] | null;
+			/**
+			 * Format: int64
+			 * @description Metres.
+			 * @example 500000
+			 */
+			interval_distance?: number | null;
+			/**
+			 * Format: int32
+			 * @description Seconds.
+			 */
+			interval_moving_time?: number | null;
+			/** Format: int32 */
+			interval_days?: number | null;
+			interval_source?: components['schemas']['IntervalSource'] | null;
+			/** @description Send a reminder when due. Default `true`. */
+			notify?: boolean | null;
+			starts_at?: components['schemas']['Timestamp'] | null;
 		};
 		/** @description How far a rule is towards being due. */
 		RuleStatus: {
@@ -7554,6 +7581,66 @@ export interface operations {
 				};
 			};
 			/** @description Validation failed: `unknown_component`, `no_kind`, `kind_not_allowed` (see `service_kinds` of the component types), `no_interval`, `invalid_interval`, `unit_interval_missing` (no interval in the kind's push-back unit), `source_without_interval` (the source has none for this kind and part), `intervals_not_own` (intervals sent with another source than `own`), `unknown_template`, `template_mismatch`, `not_serviceable` (the part takes no rules, e.g. a rigid fork) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_rules: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CreateRules'];
+			};
+		};
+		responses: {
+			/** @description Created, in the order sent */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Page_ServiceRule'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `rule_exists`: a component already has a rule of this kind, or two of them are the same */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `invalid_rules` (none, or more than 50), or as for a single rule */
 			422: {
 				headers: {
 					[name: string]: unknown;

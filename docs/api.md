@@ -550,6 +550,7 @@ largest share of an interval used up, `1.0` = due) and `due`.
 
 - `GET /v1/service-rules` lists them most urgent first (highest
   `progress`), always on one page. Filters: `component_id`, `due`.
+- `POST /v1/service-rules/batch {rules}` creates up to 50, all or none.
 - `POST /v1/service-rules`, `GET`/`PATCH`/`DELETE /v1/service-rules/{id}`.
   `notify` (default `true`) sends a reminder when the rule becomes due.
 
