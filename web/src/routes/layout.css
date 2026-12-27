@@ -225,10 +225,11 @@
 }
 
 /*
- * Transitions, see lib/shared/transition.ts. A new page fades in once the old one is
- * gone, so no two texts lie on top of each other. The menus stay as they are;
- * the pane and the sheet come in from their edge. With reduced motion
- * everything only fades.
+ * Transitions, see lib/shared/transition.ts. The old page fades into the new one,
+ * as browsers do it on their own. Never one after the other: the screen would be
+ * empty in between, which looks like a flash. The menus stay as they are; the
+ * pane and the sheet come in from their edge. With reduced motion everything
+ * only fades.
  */
 @utility view-transition-still {
 	view-transition-name: still;
@@ -260,14 +261,6 @@
 	animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-:root[data-transition='page']::view-transition-old(root) {
-	animation: fade-out 0.08s ease-in both;
-}
-
-:root[data-transition='page']::view-transition-new(root) {
-	animation: fade-in 0.18s 0.06s ease-out both;
-}
-
 ::view-transition-old(still) {
 	display: none;
 }
@@ -291,18 +284,6 @@
 
 	::view-transition-old(sheet):only-child {
 		animation-name: to-bottom;
-	}
-}
-
-@keyframes fade-out {
-	to {
-		opacity: 0;
-	}
-}
-
-@keyframes fade-in {
-	from {
-		opacity: 0;
 	}
 }
 
