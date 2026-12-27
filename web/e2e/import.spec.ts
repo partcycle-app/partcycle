@@ -69,9 +69,7 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 	await expect(page.getByRole('region', { name: /Strava export: / })).toHaveCount(0);
 
 	const bikes = ok(await user.api.GET('/v1/bikes', { params: { query: { status: 'all' } } })).items;
-	expect(
-		bikes.map((b) => [b.name, b.retired_at === null || b.retired_at === undefined, b.bike_type])
-	).toEqual(
+	expect(bikes.map((b) => [b.name, b.retired_at === null, b.bike_type])).toEqual(
 		expect.arrayContaining([
 			['Synapse', true, 'road'],
 			['Old MTB', false, null]

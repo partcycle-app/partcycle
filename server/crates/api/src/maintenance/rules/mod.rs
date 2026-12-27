@@ -22,3 +22,4 @@ pub mod store;
 pub mod templates;
 
 pub use http::router;
+pub(super) use http::{MAX_RULES, RuleFields};

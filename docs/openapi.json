@@ -551,7 +551,7 @@
         "tags": [
           "components"
         ],
-        "summary": "Create a component, optionally mounted right away.",
+        "summary": "Create a component, optionally with its service rules and mounted right\naway, all or nothing.",
         "operationId": "create_component",
         "requestBody": {
           "content": {
@@ -585,7 +585,7 @@
             }
           },
           "409": {
-            "description": "Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`",
+            "description": "Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`; with `replaces` also `not_mounted` and `mount_overlap`. `rule_exists` for two rules of a kind",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -595,7 +595,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`",
+            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`; with `replaces` `unknown_component`, `type_mismatch`, `invalid_interval`, `mount_and_replaces`; with `rules` `invalid_rules` (more than 50) or as for `POST /v1/service-rules`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -870,6 +870,99 @@
           },
           "404": {
             "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/components/{id}/wear-limits/{kind}": {
+      "patch": {
+        "tags": [
+          "components"
+        ],
+        "summary": "Choose when a component counts as worn (JSON merge patch).",
+        "description": "The limit of the maker, our recommendation or the user's own. Only the\nactive one makes the part worn. Switching sends no notification.",
+        "operationId": "update_wear_limit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Component id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "What is measured",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MeasurementKind"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWearLimit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The wear with the limit now active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Wear"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`measurement_kind_mismatch`, `invalid_limit`, `source_without_limit` (the source has none for this part) or `limit_not_own` (a value sent with another source than `own`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3538,8 +3631,8 @@
         "tags": [
           "services"
         ],
-        "summary": "Record a service, optionally with measurements.",
-        "description": "Service rules of the same kind on the component count from the latest\nservice, so recording one resets them.",
+        "summary": "Record a service, optionally with measurements and a swap.",
+        "description": "Service rules of the same kind on the component count from the latest\nservice, so recording one resets them. If the swap is refused, the service\nis not recorded either.",
         "operationId": "create_service",
         "requestBody": {
           "content": {
@@ -3572,8 +3665,18 @@
               }
             }
           },
+          "409": {
+            "description": "Swap rejected: `not_mounted`, `already_mounted` (replacement), `mount_overlap`, `mount_cycle` or `component_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`",
+            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4411,6 +4514,78 @@
         }
       }
     },
+    "/v1/service-rules/batch": {
+      "post": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Create several service rules, all or none.",
+        "description": "Each is like the body of `POST /v1/service-rules`. The first one that is\nrefused gives the error.",
+        "operationId": "create_rules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created, in the order sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ServiceRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`rule_exists`: a component already has a rule of this kind, or two of them are the same",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_rules` (none, or more than 50), or as for a single rule",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/service-rules/{id}": {
       "get": {
         "tags": [
@@ -4640,7 +4815,7 @@
           {
             "name": "component_id",
             "in": "query",
-            "description": "Only templates for this bike or component, with the intervals its\ncatalog entries give (see `based_on`).",
+            "description": "Only templates for this bike or component, with the intervals for its\nbrand and model.",
             "required": false,
             "schema": {
               "type": "string",
@@ -6492,12 +6667,20 @@
         "description": "One ride as a summary.",
         "required": [
           "id",
+          "bike_id",
           "type",
+          "name",
           "started_at",
           "distance",
           "moving_time",
           "elapsed_time",
+          "elevation_gain",
+          "elevation_loss",
+          "start",
           "source",
+          "external_id",
+          "origin",
+          "device_name",
           "created_at"
         ],
         "properties": {
@@ -6759,9 +6942,16 @@
         "required": [
           "id",
           "name",
+          "brand",
+          "model",
+          "purchased_at",
+          "price",
           "initial_distance",
           "initial_moving_time",
+          "retired_at",
+          "notes",
           "created_at",
+          "bike_type",
           "is_default",
           "usage"
         ],
@@ -6932,6 +7122,8 @@
         "required": [
           "path",
           "type",
+          "subtype",
+          "catalog_item_id",
           "name",
           "optional"
         ],
@@ -7097,8 +7289,10 @@
         "required": [
           "id",
           "type",
+          "subtype",
           "brand",
           "model",
+          "mpn",
           "generic",
           "verified",
           "specs",
@@ -7162,7 +7356,7 @@
             "items": {
               "$ref": "#/components/schemas/ServiceInterval"
             },
-            "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
+            "description": "The maker's service intervals. In rules and templates they take the\nplace of what the brand says in general for a component of this\nmodel, or for one last serviced with this product."
           },
           "wear_limits": {
             "type": "array",
@@ -7178,6 +7372,7 @@
         "description": "A kind of catalog entry with its subtypes.",
         "required": [
           "key",
+          "component_type",
           "subtypes"
         ],
         "properties": {
@@ -7276,11 +7471,20 @@
           "id",
           "type",
           "name",
+          "brand",
+          "model",
+          "catalog_item_id",
+          "subtype",
           "serviceable",
+          "purchased_at",
+          "price",
           "initial_distance",
           "initial_moving_time",
+          "retired_at",
+          "notes",
           "created_at",
-          "usage"
+          "usage",
+          "mount"
         ],
         "properties": {
           "id": {
@@ -7467,6 +7671,7 @@
           "slots",
           "service_kinds",
           "interval_units",
+          "measurement",
           "measure_alone",
           "serviceable",
           "subtype_overrides"
@@ -7537,6 +7742,7 @@
         "description": "One parked ride.",
         "required": [
           "conflict_id",
+          "name",
           "started_at",
           "distance"
         ],
@@ -7568,9 +7774,15 @@
         "required": [
           "provider",
           "account_id",
+          "account_name",
           "method",
+          "scope",
           "connected_at",
           "status",
+          "history_from",
+          "without_gear_bike_id",
+          "synced_at",
+          "sync_error",
           "withheld_rides",
           "gear"
         ],
@@ -7826,6 +8038,25 @@
                     "type": "null"
                   }
                 ]
+              },
+              "replaces": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Replaces",
+                    "description": "Put the new component in the place of another one in the same step.\nNot together with `mount` (`mount_and_replaces`)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RuleFields"
+                },
+                "description": "Service rules for the new component, like those of\n`POST /v1/service-rules`.",
+                "maxItems": 50
               }
             }
           }
@@ -7962,90 +8193,38 @@
         }
       },
       "CreateRule": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RuleFields"
+          },
+          {
+            "type": "object",
+            "required": [
+              "component_id"
+            ],
+            "properties": {
+              "component_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The bike or component."
+              }
+            }
+          }
+        ]
+      },
+      "CreateRules": {
         "type": "object",
         "required": [
-          "component_id"
+          "rules"
         ],
         "properties": {
-          "component_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The bike or component."
-          },
-          "template": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Start from a template (see `/v1/service-rule-templates`) of the\ncomponent's type: it supplies `kind` and the intervals where the\nrequest leaves them out.",
-            "example": "chain_wax"
-          },
-          "kind": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ServiceKind",
-                "description": "The service kind that resets the rule. Required without a template\n(`422 no_kind`)."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "interval_distance": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Metres.",
-            "example": 500000,
-            "minimum": 1
-          },
-          "interval_moving_time": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Seconds.",
-            "minimum": 1
-          },
-          "interval_days": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "minimum": 1
-          },
-          "interval_source": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/IntervalSource",
-                "description": "Take the intervals of `manufacturer` or `partcycle` instead of\nsending any. Default with a template: the one it suggests."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "notify": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Send a reminder when due. Default `true`."
-          },
-          "starts_at": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Timestamp",
-                "description": "Count from here until the first service of this kind. Default:\neverything the part has been through, with what it had ridden before."
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateRule"
+            },
+            "maxItems": 50,
+            "minItems": 1
           }
         }
       },
@@ -8088,6 +8267,14 @@
               "$ref": "#/components/schemas/ServiceMeasurement"
             },
             "description": "Measurements taken at the same time, e.g. chain elongation."
+          },
+          "replacement_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A component of the same type from stock that takes the serviced one's\nplace at `performed_at`, e.g. the other chain after waxing this one."
           }
         }
       },
@@ -8148,7 +8335,8 @@
           "id",
           "parent_id",
           "slot",
-          "mounted_at"
+          "mounted_at",
+          "on_bike_since"
         ],
         "properties": {
           "id": {
@@ -8194,8 +8382,15 @@
           "component_id",
           "kind",
           "inspected_at",
+          "extend_distance",
+          "extend_moving_time",
+          "extend_days",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
           "used_distance",
           "used_moving_time",
+          "notes",
           "created_at"
         ],
         "properties": {
@@ -8342,11 +8537,16 @@
           "rule_id",
           "component_id",
           "component",
+          "bike",
           "kind",
           "counted_from",
+          "never_serviced",
           "distance",
           "moving_time",
-          "days"
+          "days",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days"
         ],
         "properties": {
           "rule_id": {
@@ -8511,7 +8711,10 @@
         "type": "object",
         "required": [
           "file",
-          "outcome"
+          "outcome",
+          "activity_id",
+          "conflict_id",
+          "code"
         ],
         "properties": {
           "file": {
@@ -8574,6 +8777,15 @@
           }
         ],
         "description": "Create the bike from a build (`POST /v1/bikes`)."
+      },
+      "GuidanceScope": {
+        "type": "string",
+        "description": "What an interval or a wear limit holds for, the most specific first.",
+        "enum": [
+          "model",
+          "brand",
+          "general"
+        ]
       },
       "ImportFiles": {
         "type": "object",
@@ -8759,11 +8971,16 @@
         "type": "object",
         "description": "The ride waiting to be stored, as the import read it.",
         "required": [
+          "bike_id",
           "type",
+          "name",
           "started_at",
           "distance",
           "moving_time",
           "elapsed_time",
+          "elevation_gain",
+          "elevation_loss",
+          "start",
           "source",
           "external_id"
         ],
@@ -8864,7 +9081,8 @@
         "description": "A provider and whether the user linked it.",
         "required": [
           "provider",
-          "methods"
+          "methods",
+          "connection"
         ],
         "properties": {
           "provider": {
@@ -8893,6 +9111,7 @@
       "Interface": {
         "type": "object",
         "required": [
+          "slot",
           "kind",
           "standard"
         ],
@@ -8980,7 +9199,16 @@
         "type": "object",
         "description": "An interval a rule can use.",
         "required": [
-          "source"
+          "source",
+          "maker",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
+          "source_url",
+          "credit",
+          "product_subtype",
+          "based_on",
+          "scope"
         ],
         "properties": {
           "source": {
@@ -9046,7 +9274,18 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The catalog entry the interval belongs to: the product of the\ncomponent's latest service of this kind (e.g. the drip wax used) or\nelse its own model. `null` for general guidance."
+            "description": "The catalog entry the interval belongs to: the product of the\ncomponent's latest service of this kind (e.g. the drip wax used) or\nelse its own model. `null` for guidance on a whole brand or on all\nparts."
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GuidanceScope",
+                "description": "What the interval holds for, `null` for the user's own. Clients say so\nat our recommendation: a general one is only a rough guide."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9119,6 +9358,92 @@
           }
         }
       },
+      "LimitOption": {
+        "type": "object",
+        "description": "A limit a part can use.",
+        "required": [
+          "source",
+          "maker",
+          "threshold",
+          "source_url",
+          "approved_tool",
+          "speeds",
+          "scope",
+          "set_at"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/LimitSource"
+          },
+          "maker": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose limit it is, only with source `manufacturer`.",
+            "example": "SRAM"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double",
+            "description": "In the kind's unit: percent for chain elongation, else millimetres.",
+            "example": 0.8
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The maker's guidance, or what our recommendation is based on; `null`\nfor the user's own."
+          },
+          "approved_tool": {
+            "type": "boolean",
+            "description": "It only holds when measured with a tool the maker approves, listed at\n`source_url`."
+          },
+          "speeds": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpeedRange",
+                "description": "The chains our recommendation is for, by their speeds; `null` for\nother parts and while the speeds are not known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GuidanceScope",
+                "description": "What the limit holds for, `null` for the user's own."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "set_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When the user set it, only with source `own`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LimitSource": {
+        "type": "string",
+        "description": "Where a part's wear limit comes from.",
+        "enum": [
+          "manufacturer",
+          "partcycle",
+          "own"
+        ]
+      },
       "LinkRequest": {
         "oneOf": [
           {
@@ -9175,7 +9500,8 @@
             "type": "object",
             "required": [
               "id",
-              "at"
+              "at",
+              "bike"
             ],
             "properties": {
               "id": {
@@ -9206,7 +9532,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "Maintenance on the bike or a part, with the measurements taken at it.",
+            "description": "Maintenance on the bike or a part. The measurements taken at it are\nentries of their own, too.",
             "required": [
               "component",
               "service",
@@ -9230,7 +9556,7 @@
           },
           {
             "type": "object",
-            "description": "A measurement taken on its own, not at a service.",
+            "description": "A measurement, on its own or at the service `service_id`.",
             "required": [
               "component",
               "measurement",
@@ -9257,6 +9583,7 @@
             "required": [
               "component",
               "parent",
+              "slot",
               "kind"
             ],
             "properties": {
@@ -9289,6 +9616,7 @@
             "required": [
               "component",
               "parent",
+              "slot",
               "kind"
             ],
             "properties": {
@@ -9402,6 +9730,7 @@
         "type": "object",
         "required": [
           "key",
+          "bike_id",
           "created"
         ],
         "properties": {
@@ -9437,9 +9766,12 @@
         "required": [
           "id",
           "component_id",
+          "service_id",
           "kind",
           "value",
           "unit",
+          "tool",
+          "notes",
           "measured_at",
           "created_at"
         ],
@@ -9527,7 +9859,10 @@
           "id",
           "component_id",
           "parent_id",
-          "mounted_at"
+          "slot",
+          "mounted_at",
+          "unmounted_at",
+          "on_bike_since"
         ],
         "properties": {
           "id": {
@@ -9797,6 +10132,9 @@
           "content",
           "created_at",
           "snoozable",
+          "snoozed_until",
+          "snoozed_items",
+          "resurfaced_at",
           "snooze_count"
         ],
         "properties": {
@@ -9869,7 +10207,8 @@
       "Page_Activity": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -9879,12 +10218,20 @@
               "description": "One ride as a summary.",
               "required": [
                 "id",
+                "bike_id",
                 "type",
+                "name",
                 "started_at",
                 "distance",
                 "moving_time",
                 "elapsed_time",
+                "elevation_gain",
+                "elevation_loss",
+                "start",
                 "source",
+                "external_id",
+                "origin",
+                "device_name",
                 "created_at"
               ],
               "properties": {
@@ -9999,7 +10346,8 @@
       "Page_ActivityConflict": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10046,7 +10394,8 @@
       "Page_Bike": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10057,9 +10406,16 @@
               "required": [
                 "id",
                 "name",
+                "brand",
+                "model",
+                "purchased_at",
+                "price",
                 "initial_distance",
                 "initial_moving_time",
+                "retired_at",
+                "notes",
                 "created_at",
+                "bike_type",
                 "is_default",
                 "usage"
               ],
@@ -10164,7 +10520,8 @@
       "Page_CatalogBuild": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10222,7 +10579,8 @@
       "Page_CatalogItem": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10233,8 +10591,10 @@
               "required": [
                 "id",
                 "type",
+                "subtype",
                 "brand",
                 "model",
+                "mpn",
                 "generic",
                 "verified",
                 "specs",
@@ -10298,7 +10658,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ServiceInterval"
                   },
-                  "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
+                  "description": "The maker's service intervals. In rules and templates they take the\nplace of what the brand says in general for a component of this\nmodel, or for one last serviced with this product."
                 },
                 "wear_limits": {
                   "type": "array",
@@ -10322,7 +10682,8 @@
       "Page_CatalogType": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10332,6 +10693,7 @@
               "description": "A kind of catalog entry with its subtypes.",
               "required": [
                 "key",
+                "component_type",
                 "subtypes"
               ],
               "properties": {
@@ -10372,7 +10734,8 @@
       "Page_Component": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10384,11 +10747,20 @@
                 "id",
                 "type",
                 "name",
+                "brand",
+                "model",
+                "catalog_item_id",
+                "subtype",
                 "serviceable",
+                "purchased_at",
+                "price",
                 "initial_distance",
                 "initial_moving_time",
+                "retired_at",
+                "notes",
                 "created_at",
-                "usage"
+                "usage",
+                "mount"
               ],
               "properties": {
                 "id": {
@@ -10512,7 +10884,8 @@
       "Page_ComponentTypeEntry": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10526,6 +10899,7 @@
                 "slots",
                 "service_kinds",
                 "interval_units",
+                "measurement",
                 "measure_alone",
                 "serviceable",
                 "subtype_overrides"
@@ -10604,7 +10978,8 @@
       "Page_Deferral": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10617,8 +10992,15 @@
                 "component_id",
                 "kind",
                 "inspected_at",
+                "extend_distance",
+                "extend_moving_time",
+                "extend_days",
+                "interval_distance",
+                "interval_moving_time",
+                "interval_days",
                 "used_distance",
                 "used_moving_time",
+                "notes",
                 "created_at"
               ],
               "properties": {
@@ -10718,7 +11100,8 @@
       "Page_InterfaceKindEntry": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10756,7 +11139,8 @@
       "Page_LogEntry": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10770,7 +11154,8 @@
                   "type": "object",
                   "required": [
                     "id",
-                    "at"
+                    "at",
+                    "bike"
                   ],
                   "properties": {
                     "id": {
@@ -10810,7 +11195,8 @@
       "Page_Measurement": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10821,9 +11207,12 @@
               "required": [
                 "id",
                 "component_id",
+                "service_id",
                 "kind",
                 "value",
                 "unit",
+                "tool",
+                "notes",
                 "measured_at",
                 "created_at"
               ],
@@ -10892,7 +11281,8 @@
       "Page_Mount": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10904,7 +11294,10 @@
                 "id",
                 "component_id",
                 "parent_id",
-                "mounted_at"
+                "slot",
+                "mounted_at",
+                "unmounted_at",
+                "on_bike_since"
               ],
               "properties": {
                 "id": {
@@ -10969,7 +11362,8 @@
       "Page_RuleTemplate": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10982,7 +11376,13 @@
                 "component_type",
                 "kind",
                 "interval_source",
-                "options"
+                "interval_distance",
+                "interval_moving_time",
+                "interval_days",
+                "source_url",
+                "based_on",
+                "options",
+                "specific"
               ],
               "properties": {
                 "key": {
@@ -11043,7 +11443,14 @@
                   "items": {
                     "$ref": "#/components/schemas/IntervalOption"
                   },
-                  "description": "All intervals on offer, manufacturer first."
+                  "description": "All intervals on offer, manufacturer first. Without `component_id`\nonly what holds for every brand."
+                },
+                "specific": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpecificOptions"
+                  },
+                  "description": "What a part of one of these models or brands is offered instead, for\na part still to be added. Empty with `component_id`, where `options`\nhas it."
                 }
               }
             }
@@ -11060,7 +11467,8 @@
       "Page_Service": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -11073,6 +11481,8 @@
                 "component_id",
                 "kind",
                 "performed_at",
+                "product_id",
+                "notes",
                 "created_at",
                 "measurements"
               ],
@@ -11131,7 +11541,8 @@
       "Page_ServiceRule": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -11144,10 +11555,15 @@
                 "component_id",
                 "kind",
                 "interval_source",
+                "interval_distance",
+                "interval_moving_time",
+                "interval_days",
                 "options",
                 "notify",
+                "starts_at",
                 "created_at",
                 "deferral",
+                "measured_by",
                 "push_back_unit",
                 "status"
               ],
@@ -11167,7 +11583,7 @@
                 },
                 "interval_source": {
                   "$ref": "#/components/schemas/IntervalSource",
-                  "description": "Where the active intervals below come from."
+                  "description": "Where the active intervals below come from. `manufacturer` only while\nthe maker of the part, or of the product used last, has an interval:\nafter that it is `partcycle`."
                 },
                 "interval_distance": {
                   "type": [
@@ -11255,7 +11671,8 @@
       "Page_StravaImportEntry": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -11303,6 +11720,9 @@
           "id",
           "type",
           "name",
+          "parent_id",
+          "slot",
+          "counted",
           "usage_after",
           "rules"
         ],
@@ -11510,7 +11930,11 @@
         "description": "A bike as the provider knows it.",
         "required": [
           "key",
+          "name",
           "retired",
+          "distance",
+          "bike_id",
+          "suggested_bike_id",
           "unassigned_rides"
         ],
         "properties": {
@@ -11598,6 +12022,29 @@
           }
         }
       },
+      "Replaces": {
+        "type": "object",
+        "description": "The component whose place a new one takes.",
+        "required": [
+          "component_id",
+          "at"
+        ],
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A mounted component of the same type."
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the swap happened."
+          },
+          "retire": {
+            "type": "boolean",
+            "description": "Also retire the replaced component at `at`, e.g. a worn-out chain."
+          }
+        }
+      },
       "ResetBy": {
         "type": "object",
         "description": "The service that reset a rule.",
@@ -11637,8 +12084,12 @@
         "required": [
           "id",
           "kind",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
           "before",
-          "after"
+          "after",
+          "reset_by"
         ],
         "properties": {
           "id": {
@@ -11694,14 +12145,99 @@
           }
         }
       },
+      "RuleFields": {
+        "type": "object",
+        "description": "What a new rule says, whatever component it is for.",
+        "properties": {
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Start from a template (see `/v1/service-rule-templates`) of the\ncomponent's type: it supplies `kind` and the intervals where the\nrequest leaves them out.",
+            "example": "chain_wax"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServiceKind",
+                "description": "The service kind that resets the rule. Required without a template\n(`422 no_kind`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interval_distance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Metres.",
+            "example": 500000,
+            "minimum": 1
+          },
+          "interval_moving_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seconds.",
+            "minimum": 1
+          },
+          "interval_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 1
+          },
+          "interval_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IntervalSource",
+                "description": "Take the intervals of `manufacturer` or `partcycle` instead of\nsending any. Default with a template: the one it suggests."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notify": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Send a reminder when due. Default `true`."
+          },
+          "starts_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Count from here until the first service of this kind. Default:\neverything the part has been through, with what it had ridden before."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "RuleStatus": {
         "type": "object",
         "description": "How far a rule is towards being due.",
         "required": [
           "counted_from",
+          "last_service_id",
           "distance",
           "moving_time",
           "deferred",
+          "remaining_distance",
+          "remaining_moving_time",
+          "due_by",
           "limiting",
           "progress",
           "due"
@@ -11783,7 +12319,13 @@
           "component_type",
           "kind",
           "interval_source",
-          "options"
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
+          "source_url",
+          "based_on",
+          "options",
+          "specific"
         ],
         "properties": {
           "key": {
@@ -11844,7 +12386,14 @@
             "items": {
               "$ref": "#/components/schemas/IntervalOption"
             },
-            "description": "All intervals on offer, manufacturer first."
+            "description": "All intervals on offer, manufacturer first. Without `component_id`\nonly what holds for every brand."
+          },
+          "specific": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecificOptions"
+            },
+            "description": "What a part of one of these models or brands is offered instead, for\na part still to be added. Empty with `component_id`, where `options`\nhas it."
           }
         }
       },
@@ -11898,6 +12447,8 @@
           "component_id",
           "kind",
           "performed_at",
+          "product_id",
+          "notes",
           "created_at",
           "measurements"
         ],
@@ -11962,6 +12513,9 @@
         "type": "object",
         "required": [
           "template",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
           "source_url"
         ],
         "properties": {
@@ -12058,10 +12612,15 @@
           "component_id",
           "kind",
           "interval_source",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
           "options",
           "notify",
+          "starts_at",
           "created_at",
           "deferral",
+          "measured_by",
           "push_back_unit",
           "status"
         ],
@@ -12081,7 +12640,7 @@
           },
           "interval_source": {
             "$ref": "#/components/schemas/IntervalSource",
-            "description": "Where the active intervals below come from."
+            "description": "Where the active intervals below come from. `manufacturer` only while\nthe maker of the part, or of the product used last, has an interval:\nafter that it is `partcycle`."
           },
           "interval_distance": {
             "type": [
@@ -12161,6 +12720,7 @@
         "required": [
           "id",
           "user",
+          "token",
           "expires_at"
         ],
         "properties": {
@@ -12224,7 +12784,8 @@
         "required": [
           "key",
           "component_type",
-          "interface_kinds"
+          "interface_kinds",
+          "bike_types"
         ],
         "properties": {
           "key": {
@@ -12251,7 +12812,7 @@
             "items": {
               "$ref": "#/components/schemas/BikeType"
             },
-            "description": "Bike slots only: the bike types that have this slot, e.g.\n`rear_shock` only on `full_suspension`. Absent = every bike type.\nA bike without a type has none of these slots."
+            "description": "Bike slots only: the bike types that have this slot, e.g.\n`rear_shock` only on `full_suspension`. `null` = every bike type.\nA bike without a type has none of these slots."
           }
         }
       },
@@ -12291,7 +12852,8 @@
         "required": [
           "id",
           "kind",
-          "snoozed_until"
+          "snoozed_until",
+          "snoozed_items"
         ],
         "properties": {
           "id": {
@@ -12330,13 +12892,63 @@
           "intervals"
         ]
       },
+      "SpecificOptions": {
+        "type": "object",
+        "description": "The intervals of a template for the parts of one brand or model.",
+        "required": [
+          "brand",
+          "catalog_item_id",
+          "interval_source",
+          "options"
+        ],
+        "properties": {
+          "brand": {
+            "type": "string",
+            "description": "As the catalog spells it. A part without a catalog entry is of this\nbrand if its brand and model start with it, whatever the case, gaps\nand hyphens.",
+            "example": "RockShox"
+          },
+          "catalog_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Only for this catalog entry; `null` for all other parts of the brand."
+          },
+          "interval_source": {
+            "$ref": "#/components/schemas/IntervalSource",
+            "description": "The one of `options` that a new rule starts with."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntervalOption"
+            },
+            "description": "All intervals on offer, manufacturer first."
+          }
+        }
+      },
+      "SpeedRange": {
+        "type": "string",
+        "description": "Chains by their speeds, as far as it matters for the wear limit.",
+        "enum": [
+          "up_to_10",
+          "from_11"
+        ]
+      },
       "StravaBike": {
         "type": "object",
         "description": "A bike as it appears in the export.",
         "required": [
           "key",
+          "brand",
+          "model",
+          "strava_gear_id",
           "rides",
-          "distance"
+          "distance",
+          "first_ride_at",
+          "last_ride_at",
+          "suggested_bike_id"
         ],
         "properties": {
           "key": {
@@ -12409,8 +13021,11 @@
         "required": [
           "id",
           "status",
+          "error",
+          "progress",
           "created_at",
-          "expires_at"
+          "expires_at",
+          "summary"
         ],
         "properties": {
           "id": {
@@ -12616,7 +13231,9 @@
         "type": "object",
         "description": "A time a component was on a bike, without a break.",
         "required": [
-          "bike_id"
+          "bike_id",
+          "from",
+          "until"
         ],
         "properties": {
           "bike_id": {
@@ -13149,6 +13766,31 @@
         },
         "additionalProperties": false
       },
+      "UpdateWearLimit": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LimitSource",
+                "description": "Switch to the limit of this source (see `limits` of the component's\n`wear`). The user's own is kept to switch back to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The user's own limit, in the kind's unit: percent for chain\nelongation, else millimetres. Setting one makes it the active one;\n`null` removes it.",
+            "example": 0.65
+          }
+        }
+      },
       "UploadExport": {
         "type": "object",
         "description": "Multipart form of an export upload.",
@@ -13250,6 +13892,12 @@
           "kind",
           "unit",
           "direction",
+          "new_value",
+          "limit",
+          "limit_source",
+          "limits",
+          "first",
+          "latest",
           "worn"
         ],
         "properties": {
@@ -13276,7 +13924,25 @@
               "null"
             ],
             "format": "double",
-            "description": "The part's own limit, else the maker's for its catalog model, else the\ngeneral default; `null` if there is none (tyres without an own limit)."
+            "description": "The active limit; `null` if there is none (tyres without an own limit)."
+          },
+          "limit_source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LimitSource",
+                "description": "Where the active limit comes from: what the user chose, else the\nmanufacturer, else our recommendation. `null` without a limit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitOption"
+            },
+            "description": "The limits to choose from, one per source at most: manufacturer, our\nrecommendation, the user's own."
           },
           "first": {
             "oneOf": [
@@ -13320,7 +13986,8 @@
         "required": [
           "kind",
           "threshold",
-          "source_url"
+          "source_url",
+          "approved_tool"
         ],
         "properties": {
           "kind": {
@@ -13334,6 +14001,10 @@
           },
           "source_url": {
             "type": "string"
+          },
+          "approved_tool": {
+            "type": "boolean",
+            "description": "It only holds when measured with a tool the maker approves, listed at\n`source_url`."
           }
         }
       },
@@ -13342,7 +14013,8 @@
         "description": "One measured value with its time.",
         "required": [
           "value",
-          "measured_at"
+          "measured_at",
+          "distance"
         ],
         "properties": {
           "value": {
@@ -13352,6 +14024,11 @@
           },
           "measured_at": {
             "$ref": "#/components/schemas/Timestamp"
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres the part had been ridden by then, with the initial distance."
           }
         }
       },
@@ -13361,6 +14038,7 @@
         "required": [
           "component_id",
           "component",
+          "bike",
           "measurement",
           "value",
           "limit",

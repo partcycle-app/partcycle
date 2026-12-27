@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import {
 	creditOf,
 	guidanceText,
 	newerGuidance,
 	nextText,
+	optionNote,
 	ownText,
 	parseOwn,
 	ruleChoices,
@@ -19,18 +21,25 @@ type IntervalOption = components['schemas']['IntervalOption'];
 
 const now = new Date('2026-12-25T12:00:00Z');
 const silca: IntervalOption = {
+	...empty.option,
 	source: 'manufacturer',
 	maker: 'Silca',
 	interval_distance: 400_000
 };
-const ours: IntervalOption = { source: 'partcycle', interval_distance: 350_000 };
-const own: IntervalOption = { source: 'own', interval_distance: 500_000 };
+const ours: IntervalOption = {
+	...empty.option,
+	source: 'partcycle',
+	interval_distance: 350_000,
+	scope: 'general'
+};
+const own: IntervalOption = { ...empty.option, source: 'own', interval_distance: 500_000 };
 
 function rule(
 	patch: Partial<ServiceRule>,
 	status: Partial<ServiceRule['status']> = {}
 ): ServiceRule {
 	return {
+		...empty.rule,
 		id: 'r',
 		component_id: 'c',
 		kind: 'wax',
@@ -44,6 +53,7 @@ function rule(
 		created_at: '2026-01-01T00:00:00Z',
 		...patch,
 		status: {
+			...empty.status,
 			counted_from: '2026-12-15T12:00:00Z',
 			distance: 320_000,
 			moving_time: 0,
@@ -69,7 +79,7 @@ describe('ruleChoices', () => {
 	it('lists all three', () => {
 		expect(texts(rule({}))).toEqual([
 			['manufacturer', 'Silca', '400 km'],
-			['partcycle', '', '350 km'],
+			['partcycle', 'General value', '350 km'],
 			['own', 'Set by you', '500 km']
 		]);
 	});
@@ -81,7 +91,7 @@ describe('ruleChoices', () => {
 			interval_distance: ours.interval_distance,
 			options: [silca, zfc]
 		});
-		expect(texts(credited)[1]).toEqual(['partcycle', 'Based on ZFC', '350 km']);
+		expect(texts(credited)[1]).toEqual(['partcycle', 'General value, based on ZFC', '350 km']);
 		expect(creditOf(credited)).toEqual({ name: 'ZFC', url: 'https://example.com/tests' });
 		expect(creditOf(rule({ interval_source: 'partcycle' }))).toBeNull();
 	});
@@ -89,19 +99,26 @@ describe('ruleChoices', () => {
 	it('does not name it while our recommendation is only on offer', () => {
 		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
 		const offered = rule({ options: [silca, zfc] });
-		expect(texts(offered)[1]).toEqual(['partcycle', '', '350 km']);
+		expect(texts(offered)[1]).toEqual(['partcycle', 'General value', '350 km']);
 		expect(creditOf(offered)).toBeNull();
 	});
 
-	it('says that a maker gives nothing only next to ours', () => {
+	it('leaves out a maker without an interval', () => {
 		expect(texts(rule({ interval_source: 'partcycle', options: [ours] }))).toEqual([
-			['manufacturer', 'No interval given', null],
 			['partcycle', 'Earlier value', '400 km'],
 			['own', 'Not set yet', null]
 		]);
 		expect(
 			texts(rule({ interval_source: 'own', interval_distance: 500_000, options: [own] }))
 		).toEqual([['own', 'Set by you', '500 km']]);
+	});
+
+	it('says how far our recommendation reaches', () => {
+		const note = (patch: Partial<IntervalOption>) => optionNote({ ...ours, ...patch });
+		expect(note({ product_subtype: 'hot_wax' })).toBe('General value for hot wax');
+		expect(note({ scope: 'brand' })).toBe('For this brand');
+		expect(note({ scope: 'model' })).toBe('For this model');
+		expect(note({ scope: 'model', product_subtype: 'hot_wax' })).toBe('For this product');
 	});
 
 	it('keeps the value of a rule when its source has a newer one', () => {
@@ -137,11 +154,12 @@ describe('ruleScale', () => {
 
 	it('leaves out other units and icons without room', () => {
 		const yearly: IntervalOption = {
+			...empty.option,
 			source: 'manufacturer',
 			maker: 'DT Swiss',
 			interval_days: 365
 		};
-		const near: IntervalOption = { source: 'own', interval_distance: 410_000 };
+		const near: IntervalOption = { ...empty.option, source: 'own', interval_distance: 410_000 };
 		const marks = ruleScale(
 			rule({ interval_source: 'partcycle', options: [yearly, ours, near] }),
 			now

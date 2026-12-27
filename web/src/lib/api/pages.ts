@@ -1,7 +1,7 @@
 import { dataOrError } from './ask.js';
 
 interface PageResult<T> {
-	data?: { items: T[]; next_cursor?: string | null };
+	data?: { items: T[]; next_cursor: string | null };
 	error?: unknown;
 	response: Response;
 }
@@ -20,7 +20,7 @@ export async function allPages<T>(
 		const page = dataOrError(await get(cursor));
 		items.push(...page.items);
 		const next = page.next_cursor;
-		if (next === null || next === undefined) {
+		if (next === null) {
 			return items;
 		}
 		cursor = next;

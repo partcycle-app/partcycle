@@ -104,7 +104,7 @@
 		rules
 			.filter((rule) => rule.kind !== 'replace')
 			.map((rule) => {
-				const service = rule.status.last_service_id ?? null;
+				const service = rule.status.last_service_id;
 				return {
 					kind: rule.kind,
 					service,

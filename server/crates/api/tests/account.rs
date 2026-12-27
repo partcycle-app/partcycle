@@ -126,7 +126,10 @@ async fn fill(db: &PgPool, client: &Client) -> Uuid {
             "measurement (component_id, kind, value, measured_at)
              VALUES ('{chain}', 'chain_elongation', 0.25, '2026-12-03Z')"
         ),
-        format!("component_wear_limit VALUES ('{chain}', 'chain_elongation', 0.5)"),
+        format!(
+            "component_wear_limit (component_id, kind, source, threshold, set_at)
+             VALUES ('{chain}', 'chain_elongation', 'own', 0.5, '2026-12-03Z')"
+        ),
         format!(
             "service_rule (component_id, kind, interval_distance, own_interval_distance,
                            interval_source, starts_at)

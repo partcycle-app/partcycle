@@ -31,7 +31,7 @@
 	let name = $state(before);
 	let nameError = $state<string | null>(null);
 	let picked = $state<BikeType | null>(null);
-	const chosen = $derived(picked ?? bike.bike_type ?? null);
+	const chosen = $derived(picked ?? bike.bike_type);
 	const saving = new Saving();
 
 	async function save(event: SubmitEvent): Promise<void> {

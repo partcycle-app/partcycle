@@ -116,7 +116,7 @@ pub struct CatalogItem {
     /// offers to parts mounted in its slots. Several of one kind mean "any of".
     pub interfaces: Vec<Interface>,
     /// The maker's service intervals. In rules and templates they take the
-    /// place of the general manufacturer's guidance for a component of this
+    /// place of what the brand says in general for a component of this
     /// model, or for one last serviced with this product.
     pub service_intervals: Vec<ServiceInterval>,
     /// The maker's own wear limits. They take the place of the general limit
@@ -155,6 +155,9 @@ pub struct WearLimit {
     #[schema(example = 0.8)]
     pub threshold: f64,
     pub source_url: String,
+    /// It only holds when measured with a tool the maker approves, listed at
+    /// `source_url`.
+    pub approved_tool: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -231,7 +234,8 @@ async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<Catal
     .await?;
 
     let limits: Vec<WearLimitRow> = sqlx::query_as(
-        "SELECT catalog_item_id, kind, threshold::float8 AS threshold, source_url
+        "SELECT catalog_item_id, kind, threshold::float8 AS threshold, source_url,
+                approved_tool
          FROM catalog_item_wear_limit WHERE catalog_item_id = ANY($1)
          ORDER BY kind",
     )

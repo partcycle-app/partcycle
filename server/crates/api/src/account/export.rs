@@ -184,7 +184,8 @@ fn tables(user_id: Uuid) -> Vec<(&'static str, String)> {
         (
             "wear_limits",
             format!(
-                "SELECT x.component_id, c.name AS component, x.kind, x.threshold
+                "SELECT x.component_id, c.name AS component, x.kind, x.source,
+                        x.threshold, x.set_at
                  FROM component_wear_limit x
                  {of_own_part}
                  ORDER BY x.component_id, x.kind"

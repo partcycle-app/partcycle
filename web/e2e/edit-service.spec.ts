@@ -51,7 +51,7 @@ test('a service with a wrong date is corrected from the history of its part', as
 	await expect(sheet).toHaveCount(0);
 	await expect(page.getByText('Service saved')).toBeVisible();
 	expect(momentInput(new Date((await saved()).performed_at))).toBe(right);
-	expect((await saved()).notes ?? null).toBeNull();
+	expect((await saved()).notes).toBeNull();
 
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect.poll(async () => (await saved()).performed_at).toBe(service.performed_at);

@@ -34,8 +34,7 @@ export interface PartLife {
 }
 
 export function partLife(history: UsageHistory, nameOf: (id: string) => string): PartLife {
-	const date = (at: string | null | undefined): Date | null =>
-		at === null || at === undefined ? null : new Date(at);
+	const date = (at: string | null): Date | null => (at === null ? null : new Date(at));
 	return {
 		ridden: new Map(history.points.map((p) => [Date.parse(p.at), p.usage.distance])),
 		bikes: history.bikes.map((t) => ({
@@ -113,7 +112,7 @@ function place(
 	units: UnitSystem,
 	now: Date
 ): Fact {
-	const retired = part.retired_at ?? null;
+	const retired = part.retired_at;
 	if (retired !== null) {
 		return { label: 'Retired', value: formatShortDate(new Date(retired), now) };
 	}

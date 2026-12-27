@@ -53,8 +53,8 @@ export function buildStock(
 	const rowsOf: Record<Place, StockRow[]> = { stock: [], mounted: [], retired: [] };
 	for (const part of parts) {
 		const { bike } = placeOf(part.id);
-		const retiredAt = part.retired_at ?? null;
-		const mount = part.mount ?? null;
+		const retiredAt = part.retired_at;
+		const mount = part.mount;
 		const place: Place = retiredAt !== null ? 'retired' : bike === null ? 'stock' : 'mounted';
 		const own = row(
 			part.id,
@@ -110,11 +110,7 @@ export function buildStock(
 export function stockFor(part: Pick<Component, 'id' | 'type'>, parts: Component[]): Component[] {
 	return parts
 		.filter(
-			(p) =>
-				p.id !== part.id &&
-				p.type === part.type &&
-				(p.mount === null || p.mount === undefined) &&
-				(p.retired_at === null || p.retired_at === undefined)
+			(p) => p.id !== part.id && p.type === part.type && p.mount === null && p.retired_at === null
 		)
 		.sort((a, b) => a.usage.distance - b.usage.distance);
 }

@@ -25,6 +25,20 @@ async function takeBack(undo: Undo): Promise<void> {
 /** Takes a change back; resolves with the answer of the API. */
 export type Undo = () => Promise<{ error?: unknown; response: Response }>;
 
+/**
+ * For an Undo that removes several things: the answer that counts, the first
+ * that failed, else any. Gone already is just as good.
+ */
+export async function removeAll(requests: ReturnType<Undo>[]): ReturnType<Undo> {
+	const results = await Promise.all(requests);
+	const failed = results.find(({ response }) => !response.ok && response.status !== 404);
+	const answer = failed ?? results[0];
+	if (answer === undefined) {
+		throw new Error('Nothing to remove');
+	}
+	return answer;
+}
+
 /** What a sheet hands back after saving: the toast to show and its undo. */
 export interface Done {
 	message: string;

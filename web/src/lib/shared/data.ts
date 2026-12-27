@@ -2,6 +2,7 @@ import { dataOrError } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
 import type { components } from '#lib/api/schema.js';
+import { hiddenRules } from './hidden.svelte.js';
 
 /**
  * Lists that many screens need, loaded in one place. A page, the menu and the
@@ -84,14 +85,19 @@ export const loadParts = shared<Schemas['Component'][]>(userAge, (fetch) =>
 );
 
 /** The bikes or parts that are not retired. */
-export function active<T extends { retired_at?: string | null }>(items: T[]): T[] {
-	return items.filter((item) => (item.retired_at ?? null) === null);
+export function active<T extends { retired_at: string | null }>(items: T[]): T[] {
+	return items.filter((item) => item.retired_at === null);
 }
 
-/** All of the user's rules: a handful per part. */
-export const loadRules = shared<Schemas['ServiceRule'][]>(userAge, (fetch) =>
+const loadAllRules = shared<Schemas['ServiceRule'][]>(userAge, (fetch) =>
 	allPages(() => api.GET('/v1/service-rules', { fetch }))
 );
+
+/** The user's rules, a handful per part, without those being removed. */
+export async function loadRules(fetch: Fetch): Promise<Schemas['ServiceRule'][]> {
+	const rules = await loadAllRules(fetch);
+	return rules.filter((rule) => !hiddenRules.ids.includes(rule.id));
+}
 
 /** How many rides were recorded twice and wait for a decision. */
 export const countConflicts = shared<number>(userAge, async (fetch) => {

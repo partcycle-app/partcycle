@@ -17,7 +17,7 @@ import { drawnAs, type PartOnBike } from './drawn.js';
 import { partLabel, typeLabel } from './labels.js';
 import { mountPlaces } from './mounting.js';
 import type { PaneForm, PartAction } from './part-action.js';
-import { PartLoadError } from './part-page.js';
+import { loadOwnTemplates, openKinds, PartLoadError } from './part-page.js';
 import { buildSubtree, type SubtreeRow } from './rows.js';
 import { stockFor } from './stock.js';
 
@@ -108,7 +108,7 @@ async function loadPart(fetch: Fetch, id: string): Promise<LoadedPart> {
 		throw new PartLoadError(problem.status, problem.detail ?? problem.title);
 	}
 	const part = answer.data;
-	const mount = part.mount ?? null;
+	const mount = part.mount;
 	const own = rules.filter((r) => r.component_id === id);
 	const holders = holdersOf(part, parts);
 	const top = holders.at(-1)?.mount ?? mount;
@@ -264,10 +264,24 @@ async function loadDeleteForm(fetch: Fetch, id: string, units: Units) {
 		used:
 			part.usage.distance > 0 ||
 			// Listed for its limit alone, too: only a measurement counts.
-			part.wear.some((wear) => (wear.latest ?? null) !== null) ||
-			base.rules.some((r) => (r.status.last_service_id ?? null) !== null),
-		retired: (part.retired_at ?? null) !== null
+			part.wear.some((wear) => wear.latest !== null) ||
+			base.rules.some((r) => r.status.last_service_id !== null),
+		retired: part.retired_at !== null
 	};
+}
+
+/** Sets up a reminder: the services that have none yet, and the intervals for them. */
+async function loadRemindForm(fetch: Fetch, id: string) {
+	const [{ base, part }, types, templates] = await Promise.all([
+		loadPart(fetch, id),
+		loadComponentTypes(fetch),
+		loadOwnTemplates(fetch, id)
+	]);
+	const kinds = openKinds(part, types, base.rules);
+	if (kinds.length === 0) {
+		throw new PartLoadError(404, 'There is nothing more to remind you of on this part');
+	}
+	return { ...base, kinds, templates, types };
 }
 
 async function loadEditForm(fetch: Fetch, id: string): Promise<FormBase & { edit: PartEdit }> {
@@ -285,8 +299,8 @@ async function loadEditForm(fetch: Fetch, id: string): Promise<FormBase & { edit
 	return {
 		...base,
 		edit: {
-			brand: part.brand ?? null,
-			model: part.model ?? null,
+			brand: part.brand,
+			model: part.model,
 			initial: { distance: part.initial_distance, movingTime: part.initial_moving_time },
 			catalog: catalog.filter((item) => item.type === part.type),
 			parent,
@@ -294,7 +308,7 @@ async function loadEditForm(fetch: Fetch, id: string): Promise<FormBase & { edit
 				({ mount }) =>
 					mount?.parent_id === part.id &&
 					mount.mounted_at === part.mount?.mounted_at &&
-					(mount.on_bike_since ?? null) === null
+					mount.on_bike_since === null
 			)
 		}
 	};
@@ -344,6 +358,8 @@ export async function loadPartForm(
 			return { action, ...(await loadDeleteForm(fetch, id, units)) };
 		case 'edit':
 			return { action, ...(await loadEditForm(fetch, id)) };
+		case 'remind':
+			return { action, kind, ...(await loadRemindForm(fetch, id)) };
 	}
 }
 
@@ -356,7 +372,8 @@ const labels: Record<PartAction, string> = {
 	mount: 'Mount',
 	retire: 'Retire',
 	delete: 'Delete',
-	edit: 'Edit'
+	edit: 'Edit',
+	remind: 'Set up reminder for'
 };
 
 /** What a form is about on two lines: the most urgent rule, else the distance. */
@@ -389,6 +406,8 @@ export function actionHeading(
 			return { label, title: `Delete ${place}`, subtitle: `${subject.name}, ${ridden}` };
 		case 'edit':
 			return { label, title: `Edit ${place}`, subtitle: `${subject.name}, ${ridden}` };
+		case 'remind':
+			return { label, title: 'Set up reminder', subtitle: subject.name };
 		case 'unmount':
 			return { label, title: `Unmount ${place}`, subtitle: `${subject.name}, ${ridden}` };
 	}

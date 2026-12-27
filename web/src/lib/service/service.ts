@@ -1,4 +1,3 @@
-import type { Done } from '#lib/shared/undo.js';
 import type { components } from '#lib/api/schema.js';
 import {
 	distanceUnit,
@@ -229,7 +228,7 @@ export function deferralBudget(rule: ServiceRule): number | null {
 			: limiting === 'moving_time'
 				? [rule.interval_moving_time, deferred.moving_time]
 				: [rule.interval_days, deferred.days];
-	if (interval === null || interval === undefined) {
+	if (interval === null) {
 		return null;
 	}
 	// The API allows at most half an interval per cycle.
@@ -304,8 +303,7 @@ export function nextDue(
 			return { value: `${String(Math.round(left / 3600))} h`, detail: 'left' };
 		}
 		case 'days': {
-			const dueBy =
-				status.due_by === null || status.due_by === undefined ? now : new Date(status.due_by);
+			const dueBy = status.due_by === null ? now : new Date(status.due_by);
 			const from = dueBy.getTime() < now.getTime() ? now : dueBy;
 			const at = new Date(from.getTime() + amount * 86_400_000);
 			const days = Math.round((at.getTime() - now.getTime()) / 86_400_000);
@@ -369,13 +367,6 @@ export interface ServiceDraft {
 export interface PushBackDraft {
 	picked: { rule: string; preset: number | 'custom' } | null;
 	custom: string;
-}
-
-/** The swap that goes with a service, once that is saved. */
-export interface SwapStep {
-	done: Done;
-	at: string;
-	spare: components['schemas']['Component'];
 }
 
 /** A note as the API takes it: `null` for an empty one. */

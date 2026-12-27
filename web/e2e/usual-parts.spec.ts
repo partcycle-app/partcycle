@@ -25,7 +25,7 @@ test('adds the usual parts to a bike from an import', async ({ page, user, isMob
 	await page.getByRole('checkbox', { name: /^Headset/ }).uncheck();
 	await step('Reminders');
 	await pick(page, isMobile, 'Service lower legs every 50 h', 'Fork');
-	await pick(page, isMobile, 'Wax every 400 km', 'Chain');
+	await pick(page, isMobile, 'Wax every 300 km', 'Chain');
 	if (!isMobile) {
 		// Under the pointer, the way back loads the bike as it still is.
 		await page.getByRole('link', { name: 'Cancel' }).hover();
@@ -100,7 +100,7 @@ test('gives parts a day of their own', async ({ page, user, isMobile }) => {
 		await next.click();
 	}
 	// Waxed before last week's ride, which counts for the reminder then.
-	await pick(page, isMobile, 'Wax every 400 km', 'Chain', async () => {
+	await pick(page, isMobile, 'Wax every 300 km', 'Chain', async () => {
 		await page.getByRole('button', { name: /^Wax .*, Chain, last service: Never/ }).click();
 		const last = page.getByRole('dialog', { name: /^Last service/ });
 		await pickDay(page, dayInput(hoursAgo(24 * 14)));

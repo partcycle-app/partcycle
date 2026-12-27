@@ -70,6 +70,8 @@ Status is never told by colour alone. It always has its own shape and its own wo
 | Soon   | amber text, bold clock icon, no fill            | "60 km left"    |
 | Fine   | plain text                                      | "1,170 km left" |
 
+The words are `small` (14) on phones too, one step below the title of their row.
+
 - **Bars show what is left**, never what is used up. A bar is amber when the part
   is soon or due, otherwise `gauge`. It is decoration (`aria-hidden`); the value
   next to it says the same. The exceptions are the rule card and the parts of a
@@ -85,7 +87,9 @@ Status is never told by colour alone. It always has its own shape and its own wo
   them with an icon each, which also sits above the mark: factory for the
   manufacturer, light bulb for ours, person for the user's own. A tap switches at
   once, with Undo. An interval in another unit is only in the list. Newer guidance is
-  offered in a box with "Use" and "Keep", never applied by itself. "Push back" shows
+  offered in a box with "Use" and "Keep", never applied by itself. "Manufacturer"
+  is only listed where the part's own brand has a value. Ours says how far it reaches:
+  "For this model", "For this brand" or "General value". "Push back" shows
   once the rule is soon or due, before that there is nothing to push back.
   Closed, the active source is only its icon before the interval, with the name for
   screen readers and the mouse; the list has the names: "Manufacturer", "Our
@@ -93,6 +97,13 @@ Status is never told by colour alone. It always has its own shape and its own wo
   beside the interval, so the title has the whole width. Waxing also says what the chain runs on, right below the
   bar: "On the chain: Silca Secret Chain Blend, since Nov 20". The name wraps, it is not
   cut off. The line is gone if the wax is not known or the chain was lubed since.
+- **Wear card**: what is measured on a part (elongation, thickness, tread depth), built
+  like the rule card. The bar fills with the wear since the part was new, or since the
+  first measurement where new parts differ. The limits to choose from say when they are
+  reached if it goes on like this ("in 1,300 km") or that they are "reached". That
+  we have no value is said, not hidden ("No value, go by eye"). Once the active limit is
+  reached, the card is the due card ("Replace Chain B") and moves to the top, before
+  any service, also when that comes from switching.
 - **Product of a service**: its name is a second, muted line below what was done
   ("Waxed"), in a part's history and in the log.
 - **Parts of a ride**: the bar runs along the row and fills with what was _ridden_ up
@@ -125,17 +136,20 @@ figures, so there is no separate font for them. Weights: 400 for text, 500 for
 names in rows and tonal buttons, 600 for headings, values, the main action and
 whatever is selected. Nothing heavier.
 
-| Token        | px  | Use                                                       |
-| ------------ | --- | --------------------------------------------------------- |
-| `label`      | 12  | Navigation bar, badges, key caps                          |
-| `caption`    | 13  | Table headers, counts in the side menu                    |
-| `small`      | 14  | Secondary lines, section labels; **body text on desktop** |
-| `body`       | 16  | Body text on phones                                       |
-| `lead`       | 18  | Bike names, headings inside a pane                        |
-| `card-title` | 20  | Title of the due card                                     |
-| `title`      | 22  | Sheet and pane titles, values in desktop tiles            |
-| `figure`     | 24  | Key figures on a part                                     |
-| `heading`    | 28  | Page titles                                               |
+| Token     | px  | Use                                                       |
+| --------- | --- | --------------------------------------------------------- |
+| `label`   | 12  | Navigation bar, badges, key caps                          |
+| `caption` | 13  | Table headers, counts in the side menu                    |
+| `small`   | 14  | Secondary lines, status, labels; **body text on desktop** |
+| `body`    | 16  | Body text on phones, titles of cards and rows there       |
+| `lead`    | 18  | Bike names, headings in the main column on desktop        |
+| `title`   | 22  | Sheet and pane titles, values in desktop tiles            |
+| `figure`  | 24  | Key figures on a part                                     |
+| `heading` | 28  | Page titles                                               |
+
+Every card and row in a list has its title in the size of the body text (16, on
+desktop 14). Only the title of the due card is one step larger (`lead`, 18, on
+desktop `body`, 16), so it does not get lost on the amber.
 
 Sentence case everywhere, no uppercase labels.
 
@@ -189,6 +203,9 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   services of the part to tick: "Usual" first, then "More". A ticked one has the day of the last
   service and a pencil that leads to its interval in the same window; one without an interval asks
   for it first. `Esc` leads back one step. Phones have a list and a page for the interval.
+- **"Set up"** at a part without a reminder never creates one right away: it opens the form with
+  the service and whose interval counts (`parts/remind-sheet.svelte`), in the pane on wide
+  screens and as a sheet on phones, like the other actions on a part.
 - **Picking a day** uses our own calendar (`ui/calendar.svelte`), not the browser's. It
   opens in a small window (320 px) right at the day, so the list stays put, and in a sheet
   on phones. A tap on the month leads to the months of a year. Days to come cannot be
@@ -198,12 +215,16 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   sheet around it), `day/day-field.svelte` (a row of a form with name and day) and
   `day/moment-field.svelte` (the same with a time below the month). A new form with a day
   uses one of the last two, never the browser's date field.
-- **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
-  and unmount happen in the pane, so the table stays visible; no dialogs.
+- **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it, a double
+  click on a part opens its page. Log service, swap and unmount happen in the pane, so
+  the table stays visible; no dialogs.
 - **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps
   its address. Its row is marked `selected`; `Esc` and the close button lead back.
 - **Address of one thing** (`/rides/…`, `/parts/new`): wide screens open it in the pane beside
   its table, phones as a page. A part has a page of its own on both.
+- **The arrow at the top of a page** leads to the page that was open before, like the
+  browser's way back (`goBack` in `shared/way-back.ts`). The tabs of a bike count as one
+  page. Only a page opened directly leads to the one above it.
 - **Hover** shows row actions (log service, swap, more). The same actions are in
   the row menu and the pane, so they never depend on hover.
 - **Keys**: arrows move the selection, `L` logs service, `S` swaps, `/` searches,
@@ -247,6 +268,7 @@ tonal.
 | **Sheet**           | `panel` with a handle, icon, title, one line about the part, close button; main action at the bottom.                                                                                                                                         |
 | **Table**           | 38 px rows without lines. Hover `surface`, selected `selected`, corners `md`. Numbers right-aligned.                                                                                                                                          |
 | **Text field**      | 56 px, radius `lg`, outline `border-strong`, label above. Focus: 2 px `foreground`.                                                                                                                                                           |
+| **Number field**    | A text field with the number centred in `figure`, the unit inside at the right edge in `muted`. With minus and plus the field sits exactly between the two buttons. In the web app: `ui/number-field.svelte`.                                 |
 | **Switch**          | On: `foreground` track. Off: `track` with a `border-strong` thumb. The whole row is the target.                                                                                                                                               |
 | **Radio, checkbox** | Selected in `foreground`, never amber.                                                                                                                                                                                                        |
 | **Toast**           | Inverse (`foreground` ground), radius `lg`, with Undo. Replaces confirmation dialogs.                                                                                                                                                         |
@@ -271,7 +293,7 @@ Its variables are filled from the tokens in `web/src/routes/layout.css`:
 
 `desktop:` applies from 1024 px with a mouse, for the dense sizes; `segments` makes
 the children of an element a segmented list. Tailwind has a class for each token of ours: `bg-panel`, `bg-raised`,
-`text-status-soon`, `rounded-xl`, `min-h-row`, `gap-segment`, `text-card-title`.
+`text-status-soon`, `rounded-xl`, `min-h-row`, `gap-segment`, `text-lead`.
 
 ## Icons
 
@@ -353,6 +375,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 - **Delete** is for entries made by mistake. Where it changes other numbers (a bike,
   a part) there is no Undo: a sheet says what is lost, and for something that was
   ridden the main action is "Retire instead".
+- **Remove reminder**: at the bottom of the opened rule card, at once and with Undo,
+  which brings it back as it was. The history of the part stays, and a reminder set
+  up again later counts from the last service in it.
 - **Push back**: presets in the unit of the rule, with the new due point. In the
   service sheet its tab stays whatever service is chosen: it is about the chosen one
   if that can be pushed back, else about the most urgent one, and names it.
@@ -371,10 +396,14 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   there is no drawing and the figures are one row.
 - **Wear curve**: measured values over the distance ridden, never over time. A solid
   line up to the last value, dashed straight on to the limit, and "about" in the words,
-  because it is a guess. On the same axis below: services as dots (what is due in
+  because it is a guess. The active limit is a strong line ("Limit, manufacturer"), the
+  others are thin ones that say where they are reached. On the same axis below: services as dots (what is due in
   amber) and a bar per time on a bike. Until something is measured, an example is
   drawn in its place under a half-transparent layer, labelled "Example". "Measure to
   show the diagram" and the button stand right on the layer, without a box of their own.
+  A mouse, a tap or the arrow keys read it: a line jumps to the closest thing drawn
+  and a box says what happened there, when, and on which bike. Only what is known or
+  marked as a guess is read, never a value between two measurements.
 - **Not available yet**: a function that is designed but does not work yet stays in
   its place, in `muted` with a neutral "Coming soon" badge. A button without room for
   the badge is dimmed; pressing it says so in a toast, and a mouse gets a tooltip.

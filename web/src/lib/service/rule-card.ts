@@ -33,6 +33,9 @@ export const sourceLabels: Record<IntervalSource, string> = {
 	own: 'Your own'
 };
 
+/** A recommendation of ours that is not for one brand or model. */
+export const generalValue = 'General value';
+
 const fields = {
 	distance: 'interval_distance',
 	moving_time: 'interval_moving_time',
@@ -40,7 +43,7 @@ const fields = {
 } as const satisfies Record<Interval, keyof Intervals>;
 
 function valueOf(intervals: Intervals, unit: Interval): number | null {
-	return intervals[fields[unit]] ?? null;
+	return intervals[fields[unit]];
 }
 
 function same(a: Intervals, b: Intervals): boolean {
@@ -59,15 +62,17 @@ export function ruleEvery(rule: ServiceRule, units: UnitSystem): string {
 export interface Choice {
 	source: IntervalSource;
 	label: string;
-	/** "Silca", "Based on ZFC", "Set by you"; empty where the label says it all. */
+	/** "Silca", "General value", "Set by you"; empty where the label says it all. */
 	note: string;
-	/** "400 km"; `null` where the source has no interval. */
+	/** "400 km"; `null` where the source has none. */
 	value: string | null;
+	/** How far away that is: "in 1,300 km", "reached". */
+	away?: string;
 }
 
 /**
- * What the open card lists. The user's own is always there, to be set. That
- * a maker gives nothing is only said next to a recommendation of ours.
+ * What the open card lists. The user's own is always there, to be set. The
+ * manufacturer only shows where the part's brand has an interval.
  */
 export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 	const choices: Choice[] = [];
@@ -79,8 +84,6 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 		if (option === undefined && !active) {
 			if (source === 'own') {
 				choices.push({ source, label, note: 'Not set yet', value: null });
-			} else if (source === 'manufacturer' && optionOf(rule, 'partcycle') !== undefined) {
-				choices.push({ source, label, note: 'No interval given', value: null });
 			}
 			continue;
 		}
@@ -89,21 +92,37 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 				? 'Set by you'
 				: active && (outdated || option === undefined)
 					? 'Earlier value'
-					: source === 'partcycle'
-						? active && typeof option?.credit === 'string'
-							? `Based on ${option.credit}`
-							: ''
-						: optionNote(option);
+					: optionNote(option, active);
 		// The rule keeps the values it was given.
-		const intervals = active ? rule : (option ?? {});
+		const intervals = active ? rule : option;
 		choices.push({ source, label, note, value: ruleInterval(intervals, units) });
 	}
 	return choices;
 }
 
-/** Whose interval it is and for what: "Silca, drip wax"; empty for ours. */
-export function optionNote(option: IntervalOption | undefined): string {
+/**
+ * Whose interval it is and for what: "Silca, drip wax". Ours says how far it
+ * reaches, "General value for drip wax", and once it is `active` whose work it
+ * is based on.
+ */
+export function optionNote(option: IntervalOption | undefined, active = false): string {
+	if (option?.source === 'partcycle') {
+		const credit = active && typeof option.credit === 'string' ? `based on ${option.credit}` : '';
+		return [reachOf(option), credit].filter(Boolean).join(', ');
+	}
 	return [option?.maker, formOf(option)].filter(Boolean).join(', ');
+}
+
+/** What an interval of ours is for. */
+function reachOf(option: IntervalOption): string {
+	const form = formOf(option);
+	if (option.scope === 'model') {
+		return form === '' ? 'For this model' : 'For this product';
+	}
+	if (option.scope === 'brand') {
+		return form === '' ? 'For this brand' : `For ${form} of this brand`;
+	}
+	return form === '' ? generalValue : `${generalValue} for ${form}`;
 }
 
 /** "drip wax" where an interval is only for that form of the product. */
@@ -193,8 +212,21 @@ export function ruleScale(rule: ServiceRule, now: Date): Scale | null {
 		const value = option.source === rule.interval_source ? null : valueOf(option, unit);
 		return value === null ? [] : [{ source: option.source, value }];
 	});
-	const end = Math.max(due, used, ...others.map((o) => o.value));
-	const marks: Mark[] = [{ source: rule.interval_source, at: due / end, active: true, icon: true }];
+	return scaleOf(used, { source: rule.interval_source, value: due }, others);
+}
+
+/** A bar from zero, with the active mark and the others in the same unit. */
+export function scaleOf(
+	used: number,
+	active: { source: IntervalSource; value: number },
+	others: { source: IntervalSource; value: number }[]
+): Scale | null {
+	const end = Math.max(active.value, used, ...others.map((o) => o.value));
+	if (end <= 0) {
+		return null;
+	}
+	const due = active.value;
+	const marks: Mark[] = [{ source: active.source, at: due / end, active: true, icon: true }];
 	for (const { source, value } of others) {
 		const at = value / end;
 		const icon = marks.every((mark) => !mark.icon || Math.abs(mark.at - at) >= iconRoom);
@@ -225,14 +257,14 @@ export function undoChange(before: ServiceRule): UpdateRule | null {
 /** The request that makes the active interval the user's own, whatever its source says later. */
 export function keepActive(rule: ServiceRule): UpdateRule {
 	return ownIntervals({
-		distance: rule.interval_distance ?? null,
-		moving_time: rule.interval_moving_time ?? null,
-		days: rule.interval_days ?? null
+		distance: rule.interval_distance,
+		moving_time: rule.interval_moving_time,
+		days: rule.interval_days
 	});
 }
 
 /** The request that sets the user's own interval; units left empty are removed. */
-export function ownIntervals(values: Partial<Record<Interval, number | null>>): UpdateRule {
+export function ownIntervals(values: Partial<Record<Interval, number | null>>): Intervals {
 	return {
 		interval_distance: values.distance ?? null,
 		interval_moving_time: values.moving_time ?? null,

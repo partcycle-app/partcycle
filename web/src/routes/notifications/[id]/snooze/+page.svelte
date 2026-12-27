@@ -52,7 +52,7 @@
 		if (!notification.snoozable) {
 			return 'This message can’t be put off.';
 		}
-		if (notification.resurfaced_at !== null && notification.resurfaced_at !== undefined) {
+		if (notification.resurfaced_at !== null) {
 			return 'This reminder came back already. The garage shows what is still due.';
 		}
 		return null;
@@ -229,7 +229,7 @@
 					{outOfReach}
 				{/if}
 			</p>
-			{#if notification.snoozed_until !== null && notification.snoozed_until !== undefined}
+			{#if notification.snoozed_until !== null}
 				<p class="-mt-2 text-small text-muted-foreground">
 					Already set for {formatWhen(new Date(notification.snoozed_until), now)}. Pick again to
 					change it.

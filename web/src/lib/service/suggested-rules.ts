@@ -1,20 +1,20 @@
 import { refreshAll } from '$app/navigation';
-import { ask, askToRemove } from '#lib/api/ask.js';
+import { ask } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
 import type { components } from '#lib/api/schema.js';
 import type { UnitSystem } from '#lib/shared/format.js';
 import { ruleAction } from './status.js';
 import { ruleInterval, templateInterval } from './texts.js';
-import type { Done, Undo } from '#lib/shared/undo.js';
+import { settleToasts } from '#lib/shared/toast.svelte.js';
+import { type Done, removeAll } from '#lib/shared/undo.js';
 
-type ComponentDetail = components['schemas']['ComponentDetail'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
 type CreateRule = components['schemas']['CreateRule'];
-type ServiceRule = components['schemas']['ServiceRule'];
+type ServiceKind = components['schemas']['ServiceKind'];
 
 /** A reminder that a part could have, but has not. */
 export interface SuggestedRule {
-	template: string;
+	kind: ServiceKind;
 	/** "Wax" */
 	action: string;
 	/** "Suggested every 400 km" */
@@ -23,18 +23,15 @@ export interface SuggestedRule {
 
 /** What the templates for this very part offer that it has no rule for. */
 export function suggestedRules(
-	part: Pick<ComponentDetail, 'retired_at'>,
 	templates: RuleTemplate[],
-	rules: ServiceRule[],
+	/** The services it can still get a reminder for. */
+	kinds: ServiceKind[],
 	units: UnitSystem
 ): SuggestedRule[] {
-	if ((part.retired_at ?? null) !== null) {
-		return [];
-	}
 	return templates
-		.filter((template) => !rules.some((rule) => rule.kind === template.kind))
+		.filter((template) => kinds.includes(template.kind))
 		.map((template) => ({
-			template: template.key,
+			kind: template.kind,
 			action: ruleAction(template.kind),
 			note: `Suggested ${templateInterval(template, units)}`
 		}));
@@ -45,50 +42,26 @@ export function suggestedRules(
  * why not. The page then shows which are there now.
  */
 export async function setUpRules(wanted: CreateRule[], units: UnitSystem): Promise<Done | string> {
-	const made: ServiceRule[] = [];
-	for (const body of wanted) {
-		const answer = await ask(api.POST('/v1/service-rules', { body }));
-		if (answer.ok) {
-			made.push(answer.data);
-			continue;
-		}
-		const left = await removeRules(made);
+	// A rule being removed still takes the place of a new one for the same service.
+	await settleToasts();
+	const answer = await ask(api.POST('/v1/service-rules/batch', { body: { rules: wanted } }));
+	if (!answer.ok) {
 		// Without a connection there would be an error page instead.
 		if (answer.problem.status !== 0) {
 			await refreshAll();
 		}
-		return left === 0
-			? answer.message
-			: `Only ${String(left)} of ${String(wanted.length)} reminders set up. ${answer.message}`;
+		return answer.message;
 	}
+	const made = answer.data.items;
 	const [first] = made;
 	return {
 		message:
 			made.length === 1 && first !== undefined
 				? `Reminder set up: ${ruleAction(first.kind).toLowerCase()} every ${ruleInterval(first, units)}`
 				: `${String(made.length)} reminders set up`,
-		undo: () => undoRules(made)
+		undo: () =>
+			removeAll(
+				made.map(({ id }) => api.DELETE('/v1/service-rules/{id}', { params: { path: { id } } }))
+			)
 	};
-}
-
-const removeRule = (rule: ServiceRule) =>
-	api.DELETE('/v1/service-rules/{id}', { params: { path: { id: rule.id } } });
-
-const isGone = ({ response }: { response: Response }): boolean =>
-	response.ok || response.status === 404;
-
-/** Removes rules; says how many are still there. */
-async function removeRules(rules: ServiceRule[]): Promise<number> {
-	const answers = await Promise.all(rules.map((rule) => askToRemove(removeRule(rule))));
-	return answers.filter((answer) => !answer.ok).length;
-}
-
-/** The answer that counts: the first that failed, else any. */
-async function undoRules(rules: ServiceRule[]): ReturnType<Undo> {
-	const results = await Promise.all(rules.map(removeRule));
-	const answer = results.find((result) => !isGone(result)) ?? results[0];
-	if (answer === undefined) {
-		throw new Error('No rules to remove');
-	}
-	return answer;
 }

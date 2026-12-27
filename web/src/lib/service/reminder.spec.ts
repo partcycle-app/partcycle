@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import {
 	newReminder,
@@ -12,6 +13,7 @@ type Schemas = components['schemas'];
 
 const types: Schemas['ComponentTypeEntry'][] = [
 	{
+		...empty.componentType,
 		key: 'chain',
 		slots: [],
 		counted_activity_types: [],
@@ -25,6 +27,7 @@ const types: Schemas['ComponentTypeEntry'][] = [
 		subtype_overrides: []
 	},
 	{
+		...empty.componentType,
 		key: 'fork',
 		slots: [],
 		counted_activity_types: [],
@@ -37,14 +40,15 @@ const types: Schemas['ComponentTypeEntry'][] = [
 ];
 const templates: Schemas['RuleTemplate'][] = [
 	{
+		...empty.template,
 		key: 'chain_wax',
 		component_type: 'chain',
 		kind: 'wax',
 		interval_source: 'manufacturer',
 		interval_distance: 400_000,
 		options: [
-			{ source: 'manufacturer', maker: 'Silca', interval_distance: 400_000 },
-			{ source: 'partcycle', interval_distance: 300_000 }
+			{ ...empty.option, source: 'manufacturer', maker: 'Silca', interval_distance: 400_000 },
+			{ ...empty.option, source: 'partcycle', interval_distance: 300_000 }
 		]
 	}
 ];

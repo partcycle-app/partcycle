@@ -5,25 +5,25 @@
 	import type { PartRow } from '#lib/parts/rows.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
-	import type { UnitSystem } from '#lib/shared/format.js';
 	import { cn, inPlace } from '#lib/utils.js';
-	import SetUpButton from '#lib/components/service/set-up-button.svelte';
+	import SetUpLink from './set-up-link.svelte';
 
 	let {
 		row,
-		units,
 		icon = false,
 		depth = 0,
-		onselect
+		onselect,
+		onremind
 	}: {
 		row: PartRow;
-		units: UnitSystem;
 		/** With its icon, where no group header above has one. */
 		icon?: boolean;
 		/** Mounted on the part above it: one step further in. */
 		depth?: number;
 		/** Selects the part in place instead of opening its page. */
 		onselect?: (id: string) => void;
+		/** Opens the form for a reminder in place instead of its sheet. */
+		onremind?: (id: string) => void;
 	} = $props();
 
 	// The bike itself has no part page; its row logs the service right away.
@@ -56,17 +56,19 @@
 			<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">{row.name}</span>
 			<span class="block text-small text-muted-foreground">{row.note}</span>
 		</span>
-		{#if row.suggested.length === 0}
+		{#if !row.suggested}
 			<RemainingValue status={row.status} value={row.value} left={row.left} />
 			<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
 		{/if}
 	</a>
-	{#if row.suggested.length > 0}
-		<SetUpButton
+	{#if row.suggested}
+		<SetUpLink
 			id={row.id}
-			templates={row.suggested}
-			label={`Set up reminders for ${row.name}`}
-			{units}
+			label={`Set up reminder for ${row.name}`}
+			onopen={onremind &&
+				(() => {
+					onremind(row.id);
+				})}
 			class="mr-1 flex-none"
 		/>
 	{/if}

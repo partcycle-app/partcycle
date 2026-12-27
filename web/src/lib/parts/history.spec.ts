@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import { formatMeasurement } from '#lib/service/texts.js';
 import { buildHistory, byMonth, logEntry } from './history.js';
 
@@ -7,10 +8,11 @@ const now = new Date('2026-12-19T12:00:00Z');
 const products = new Map([['silca', 'Silca Secret Chain Blend']]);
 
 describe('buildHistory', () => {
-	it('merges services, lone measurements and mounts, newest first', () => {
+	it('merges services, measurements and mounts, newest first', () => {
 		const history = buildHistory(
 			[
 				{
+					...empty.service,
 					id: 's1',
 					component_id: 'c',
 					kind: 'wax',
@@ -19,6 +21,7 @@ describe('buildHistory', () => {
 					product_id: 'silca',
 					measurements: [
 						{
+							...empty.measurement,
 							id: 'm1',
 							component_id: 'c',
 							service_id: 's1',
@@ -33,6 +36,7 @@ describe('buildHistory', () => {
 			],
 			[
 				{
+					...empty.measurement,
 					id: 'm1',
 					component_id: 'c',
 					service_id: 's1',
@@ -43,6 +47,7 @@ describe('buildHistory', () => {
 					created_at: '2026-12-10T10:00:00Z'
 				},
 				{
+					...empty.measurement,
 					id: 'm2',
 					component_id: 'c',
 					kind: 'chain_elongation',
@@ -69,12 +74,19 @@ describe('buildHistory', () => {
 		);
 		expect(history.map((e) => [e.date, e.text])).toEqual([
 			['Dec 15', 'Measured elongation 0.30 %'],
-			['Dec 10', 'Waxed, measured 0.25 %'],
+			['Dec 10', 'Waxed'],
+			['Dec 10', 'Measured elongation 0.25 %'],
 			['Oct 1', 'Unmounted from Gravel'],
 			['Nov 2, 2025', 'Mounted on Gravel']
 		]);
 		// Only a service can be corrected from here.
-		expect(history.map((e) => e.service?.id)).toEqual([undefined, 's1', undefined, undefined]);
+		expect(history.map((e) => e.service?.id)).toEqual([
+			undefined,
+			's1',
+			undefined,
+			undefined,
+			undefined
+		]);
 		expect(history[1]?.service?.product).toBe('Silca Secret Chain Blend');
 	});
 
@@ -86,6 +98,7 @@ describe('buildHistory', () => {
 			[
 				{
 					...base,
+					...empty.measurement,
 					id: 'm2',
 					parent_id: 'wheel',
 					slot: 'cassette',
@@ -95,6 +108,7 @@ describe('buildHistory', () => {
 				},
 				{
 					...base,
+					...empty.measurement,
 					id: 'm1',
 					parent_id: 'bike',
 					slot: null,
@@ -122,6 +136,7 @@ describe('logEntry', () => {
 		const entry = logEntry(
 			{
 				kind: 'replaced',
+				...empty.measurement,
 				id: 'm2',
 				at: '2026-12-01T09:00:00Z',
 				component: { id: 'new', type: 'chain', name: 'Chain C' },
@@ -146,6 +161,7 @@ describe('logEntry', () => {
 	it('says where the part was when it was not on this bike', () => {
 		const base = {
 			kind: 'mounted' as const,
+			...empty.measurement,
 			id: 'm1',
 			at: '2026-05-01T09:00:00Z',
 			component: { id: 'c', type: 'chain' as const, name: 'Chain A' },

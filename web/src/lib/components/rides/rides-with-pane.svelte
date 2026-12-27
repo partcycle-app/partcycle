@@ -28,7 +28,7 @@
 		/** Newest first. */
 		rides: Schemas['Activity'][];
 		/** Leave out where all rides are of one bike. */
-		bikeName?: (id: string | null | undefined) => string | null;
+		bikeName?: (id: string | null) => string | null;
 		/** To choose from in the pane. */
 		bikes: Schemas['Bike'][];
 		units: UnitSystem;

@@ -250,8 +250,8 @@ async fn rules_take_the_interval_that_was_picked(db: PgPool) {
             "/v1/bikes",
             json!({ "name": "Grinder", "build": { "id": gravel["id"], "rules": [
                 { "part": "rear_wheel", "template": "rear_wheel_hub_service" },
-                { "part": "front_wheel", "template": "front_wheel_hub_service",
-                  "interval_source": "manufacturer" },
+                { "part": "front_wheel", "template": "front_wheel_true",
+                  "interval_source": "partcycle" },
                 { "part": "chain", "kind": "wax", "interval_distance": 350_000,
                   "last_service_at": "2026-06-01T00:00:00Z" },
                 // Nothing is suggested for it, the rider can still ask for it.
@@ -275,9 +275,9 @@ async fn rules_take_the_interval_that_was_picked(db: PgPool) {
     assert_eq!(
         picked,
         [
-            ("hub_service", "manufacturer", None, Some(365)),
             ("hub_service", "partcycle", Some(10_000_000), None),
             ("replace", "own", Some(10_000_000), None),
+            ("truing", "partcycle", Some(3_200_000), None),
             ("wax", "own", Some(350_000), None),
         ]
     );

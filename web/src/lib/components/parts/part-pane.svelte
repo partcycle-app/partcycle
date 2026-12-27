@@ -308,6 +308,9 @@
 					marked={line?.historyId ?? null}
 					editable={!entryActions}
 					{onselect}
+					onremind={(id: string) => {
+						onaction({ id, action: 'remind', kind: null });
+					}}
 					onaction={openForm}
 				/>
 			{/if}
@@ -346,12 +349,12 @@
 			{#if own === undefined}
 				<span class="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> Select</span>
 			{/if}
-			{#if view?.part.serviceable === true && (view.part.retired_at ?? null) === null}
+			{#if view?.part.serviceable === true && view.part.retired_at === null}
 				<span class="flex items-center gap-1"><Kbd>L</Kbd> Log service</span>
 			{/if}
 			{#if (view?.part.mount ?? null) !== null}
 				<span class="flex items-center gap-1"><Kbd>S</Kbd> Swap</span>
-			{:else if view !== null && (view.part.retired_at ?? null) === null}
+			{:else if view?.part.retired_at === null}
 				<span class="flex items-center gap-1"><Kbd>M</Kbd> Mount</span>
 			{/if}
 		{:else}

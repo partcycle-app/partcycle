@@ -1,4 +1,4 @@
-<!-- The form for logging a service, swapping, unmounting, mounting, retiring, deleting or editing, in a sheet or a pane. -->
+<!-- The form for logging a service, swapping, unmounting, mounting, retiring, deleting, editing or a reminder, in a sheet or a pane. -->
 <script lang="ts">
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import type { AddForm } from '#lib/parts/part-action.js';
@@ -7,6 +7,7 @@
 	import DeleteSheet from './delete-sheet.svelte';
 	import EditSheet from './edit-sheet.svelte';
 	import MountSheet from './mount-sheet.svelte';
+	import RemindSheet from './remind-sheet.svelte';
 	import RetireSheet from './retire-sheet.svelte';
 	import ServiceSheet from '#lib/components/service/service-sheet.svelte';
 	import SwapSheet from './swap-sheet.svelte';
@@ -67,6 +68,16 @@
 		edit={data.edit}
 		rules={data.rules}
 		bikeName={data.bike?.name ?? null}
+		{units}
+		{ondone}
+	/>
+{:else if data.action === 'remind'}
+	<RemindSheet
+		id={data.subject.id}
+		kinds={data.kinds}
+		templates={data.templates}
+		types={data.types}
+		requested={data.kind}
 		{units}
 		{ondone}
 	/>

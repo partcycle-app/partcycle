@@ -165,8 +165,9 @@ async fn logs_what_happened_on_the_bike(db: PgPool) {
             "mounted Chain A on MTB",
             "unmounted Chain A on Gravel",
             "measurement Chain A",
-            "service Chain A",
             // Same time: newest record first.
+            "measurement Chain A",
+            "service Chain A",
             "mounted Chain A on Gravel",
             "mounted Tyre on Wheel",
             "mounted Wheel on Gravel",
@@ -177,7 +178,7 @@ async fn logs_what_happened_on_the_bike(db: PgPool) {
         bikes,
         [
             "MTB", "", "Gravel", "MTB", "MTB", "Gravel", "Gravel", "Gravel", "Gravel", "Gravel",
-            "Gravel"
+            "Gravel", "Gravel"
         ]
         .map(|b| if b.is_empty() { Value::Null } else { json!(b) })
         .iter()
@@ -185,10 +186,10 @@ async fn logs_what_happened_on_the_bike(db: PgPool) {
     );
     assert_eq!(entries[1]["bike"], Value::Null, "the tyre was in stock");
     assert_eq!(entries[6]["measurement"]["value"], 0.2);
-    assert_eq!(
-        entries[7]["service"]["measurements"][0]["kind"],
-        "chain_elongation"
-    );
+    let (taken, wax) = (&entries[7]["measurement"], &entries[8]["service"]);
+    assert_eq!(taken["value"], 0.1, "taken at the service");
+    assert_eq!(taken["service_id"], wax["id"]);
+    assert_eq!(wax["measurements"][0]["id"], taken["id"]);
 
     // Paging through gives the same entries.
     let mut paged = Vec::new();

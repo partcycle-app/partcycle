@@ -22,7 +22,7 @@ export function formatAgo(date: Date, now: Date = new Date()): string {
 
 /** Whether syncing stopped until the user links the account again. */
 export function isRevoked(connection: Connection): boolean {
-	return connection.sync_error !== null && connection.sync_error !== undefined;
+	return connection.sync_error !== null;
 }
 
 /** How the connection is doing, for the line below "Intervals.icu". */
@@ -33,7 +33,7 @@ export function statusLine(connection: Connection, now: Date = new Date()): stri
 	if (connection.status === 'setup') {
 		return 'Connected, choose your bikes';
 	}
-	return connection.synced_at === null || connection.synced_at === undefined
+	return connection.synced_at === null
 		? 'Connected, first sync is running'
 		: `Synced ${formatAgo(new Date(connection.synced_at), now)}`;
 }
@@ -48,7 +48,7 @@ export function gearChoices(connection: Connection): Record<string, Choice> {
 	for (const gear of connection.gear) {
 		const setup = connection.status === 'setup';
 		const bike = gear.bike_id ?? (setup ? gear.suggested_bike_id : null);
-		if (bike !== null && bike !== undefined) {
+		if (bike !== null) {
 			choices[gear.key] = `bike:${bike}`;
 		} else if (setup) {
 			choices[gear.key] = gear.retired ? 'create_retired' : 'create';

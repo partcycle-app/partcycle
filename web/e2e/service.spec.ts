@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { expectSaved } from './support/part-form.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('a due service shows up in the garage and is logged from the sheet', async ({
@@ -129,4 +130,34 @@ test('keeps "Push back" on offer when another service is chosen', async ({ page,
 		await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } })
 	);
 	expect(state.status.deferred.count).toBe(1);
+});
+
+test('what was measured at a service is an entry of its own', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	const log = async (): Promise<void> => {
+		await page.goto(`/parts/${chain.id}/service`);
+		await page.getByRole('radio', { name: 'Lube' }).click();
+		await page.getByLabel(/elongation/i).fill('0.25');
+		await page.getByRole('button', { name: 'Log lube' }).click();
+		await expectSaved(page, 'Logged lube', `/parts/${chain.id}`);
+	};
+	const main = page.getByRole('main');
+	await log();
+	await page.getByRole('button', { name: 'Undo' }).click();
+	const path = { id: chain.id };
+	await expect
+		.poll(async () => {
+			const params = { path };
+			const [services, measurements] = await Promise.all([
+				user.api.GET('/v1/components/{id}/services', { params }),
+				user.api.GET('/v1/components/{id}/measurements', { params })
+			]);
+			return ok(services).items.length + ok(measurements).items.length;
+		})
+		.toBe(0);
+
+	await log();
+	await page.goto(`/parts/${chain.id}`);
+	await expect(main.getByText('Lubed', { exact: true })).toBeVisible();
+	await expect(main.getByText('Measured elongation 0.25 %')).toBeVisible();
 });

@@ -52,8 +52,8 @@ export interface PartRow {
 	serviceable: boolean;
 	/** In stock and not retired, so it can go on a bike. */
 	mountable?: boolean;
-	/** Templates to set up in one step while the part has no rule at all. */
-	suggested: string[];
+	/** It has no rule at all, but there are usual ones for its type. */
+	suggested: boolean;
 }
 
 /** A spot on the bike where a part is missing. */
@@ -132,15 +132,13 @@ export function rowBuilder(
 		const top = own[0];
 		const remaining = own.flatMap((r) => r.status.remaining_distance ?? []);
 		const services = own.flatMap((r) =>
-			(r.status.last_service_id ?? null) === null ? [] : Date.parse(r.status.counted_from)
+			r.status.last_service_id === null ? [] : Date.parse(r.status.counted_from)
 		);
 		const status = top === undefined ? 'ok' : statusOf(top);
 		const suggested =
-			top === undefined && serviceable
-				? templates
-						.filter((template) => template.component_type === type)
-						.map((template) => template.key)
-				: [];
+			top === undefined &&
+			serviceable &&
+			templates.some((template) => template.component_type === type);
 		return {
 			id,
 			name,
@@ -150,7 +148,7 @@ export function rowBuilder(
 			note:
 				top !== undefined && status !== 'ok'
 					? `${label}: ${ruleAction(top.kind).toLowerCase()}`
-					: suggested.length > 0
+					: suggested
 						? `${label}, no reminder`
 						: label,
 			value:

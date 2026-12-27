@@ -1,7 +1,8 @@
 <!--
   Parts of a bike on a wide screen: one line each, in groups with the urgent
   ones first. A click on a column sorts all parts by it, a third click brings
-  the groups back. A row selects its part; its actions show under the pointer.
+  the groups back. A row selects its part, a double click opens the part's page;
+  its actions show under the pointer.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -24,7 +25,7 @@
 	import type { PartAction } from '#lib/parts/part-action.js';
 	import { nextSort, type Sort, type SortKey } from '#lib/parts/table.js';
 	import { cn, inPlace } from '#lib/utils.js';
-	import SetUpButton from '#lib/components/service/set-up-button.svelte';
+	import SetUpLink from './set-up-link.svelte';
 
 	let {
 		groups,
@@ -34,6 +35,7 @@
 		selected,
 		hovered,
 		onselect,
+		onopen,
 		onhover,
 		onaction,
 		onadd
@@ -51,6 +53,8 @@
 		/** Part under the pointer in the drawing. */
 		hovered: string | null;
 		onselect: (id: string) => void;
+		/** Opens the page of a part, after its clicks have selected it. */
+		onopen: (id: string) => void;
 		/** Part under the pointer in the table, `null` when it leaves. */
 		onhover?: (id: string | null) => void;
 		onaction: (id: string, action: PartAction) => void;
@@ -75,11 +79,31 @@
 	const action =
 		'flex size-touch items-center justify-center rounded-md hover:bg-background/50 data-[state=open]:bg-background/50 desktop:size-8';
 
+	/** The part the current click or double click began on. */
+	let clicked: string | null = null;
+
 	function sheet(row: PartRow, name: PartAction): string {
 		const path = resolve('/(app)/parts/[id]/[action=action]', { id: row.id, action: name });
 		return row.isBike ? `${path}?bike` : path;
 	}
 </script>
+
+<!--
+  On the window: while the first click opens the pane with a transition, the
+  browser gives the second one to the page instead of the row.
+-->
+<svelte:window
+	onclickcapture={(event: MouseEvent) => {
+		if (event.detail === 1) {
+			clicked = null;
+		}
+	}}
+	ondblclick={() => {
+		if (clicked !== null) {
+			onopen(clicked);
+		}
+	}}
+/>
 
 {#snippet line(row: PartRow)}
 	{const current = $derived(row.id === selected)}
@@ -109,6 +133,7 @@
 						// The bike itself has no details, only services.
 						onaction(row.id, 'service');
 					} else {
+						clicked = row.id;
 						onselect(row.id);
 					}
 				})}
@@ -136,13 +161,14 @@
 							left={row.left}
 							class="flex-row-reverse items-center justify-end gap-3 *:font-medium"
 						/>
-					{:else if row.suggested.length > 0}
+					{:else if row.suggested}
 						<!-- Above the link that covers the row. -->
-						<SetUpButton
+						<SetUpLink
 							id={row.id}
-							templates={row.suggested}
-							label={`Set up reminders for ${row.name}`}
-							{units}
+							label={`Set up reminder for ${row.name}`}
+							onopen={() => {
+								onaction(row.id, 'remind');
+							}}
 							class="relative z-1 -ml-2.5 px-2.5 desktop:h-8 desktop:min-h-0"
 						/>
 					{/if}
@@ -151,7 +177,7 @@
 				{:else if key === 'type'}
 					{row.label}
 				{:else if key === 'next'}
-					{#if row.suggested.length > 0}
+					{#if row.suggested}
 						<span class="text-muted-foreground">No reminder</span>
 					{:else}
 						{row.next}

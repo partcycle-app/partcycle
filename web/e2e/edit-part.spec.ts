@@ -1,5 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
-import { partForm } from './support/part-form.ts';
+import { expectSaved, partForm } from './support/part-form.ts';
 import { setDay } from './support/pick-day.ts';
 import { bikeWithChain, dayInput, hoursAgo, importRides } from './support/seed.ts';
 
@@ -100,7 +100,7 @@ test('sets when a part was last serviced, for its reminders', async ({ page, use
 		const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
 		await setDay(page, sheet.getByRole('button', { name: /^Wax:/ }), day);
 		await sheet.getByRole('button', { name: 'Save' }).click();
-		await expect(page.getByText('Chain A saved')).toBeVisible();
+		await expectSaved(page, 'Chain A saved', `/parts/${chain.id}`);
 		expect(dayInput(new Date((await status()).counted_from))).toBe(day);
 	}
 	const services = ok(
@@ -142,7 +142,7 @@ test('moves the parts that came with a wheel along', async ({ page, user }) => {
 	const day = dayInput(hoursAgo(24 * 40));
 	await setDay(page, sheet.getByRole('button', { name: /^Mounted on:/ }), day);
 	await sheet.getByRole('button', { name: 'Save' }).click();
-	await expect(page.getByText('rear_wheel saved')).toBeVisible();
+	await expectSaved(page, 'rear_wheel saved', `/parts/${wheel.id}`);
 
 	const moved = ok(
 		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
@@ -157,7 +157,7 @@ test('moves the parts that came with a wheel along', async ({ page, user }) => {
 	await setDay(page, page.getByRole('button', { name: /^Mounted on:/ }), older);
 	await expect(before).toBeChecked();
 	await page.getByRole('button', { name: 'Save' }).click();
-	await expect(page.getByText('tire saved')).toBeVisible();
+	await expectSaved(page, 'tire saved', `/parts/${tire.id}`);
 	const changed = ok(
 		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
 	);
@@ -179,7 +179,7 @@ test('moves the parts that came with a wheel along', async ({ page, user }) => {
 	// Not on the bike then, but on the wheel: one mount again.
 	await before.uncheck();
 	await page.getByRole('button', { name: 'Save' }).click();
-	await expect(page.getByText('tire saved')).toBeVisible();
+	await expectSaved(page, 'tire saved', `/parts/${tire.id}`);
 	const onWheel = ok(
 		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
 	);

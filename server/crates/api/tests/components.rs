@@ -1315,3 +1315,86 @@ async fn usage_history_is_only_for_the_owner(db: PgPool) {
     let other = client.other_user("other@example.com").await;
     assert_eq!(other.get(&path).await.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn a_new_part_comes_with_its_rules_and_place_or_not_at_all(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = id(&client
+        .create("/v1/bikes", json!({ "name": "Gravel" }))
+        .await);
+    let mount = json!({ "parent_id": bike, "slot": "chain", "mounted_at": "2027-03-01T00:00:00Z" });
+    let old = id(&client
+        .create(
+            "/v1/components",
+            json!({ "type": "chain", "name": "Old", "mount": mount }),
+        )
+        .await);
+    let tire = id(&client
+        .create("/v1/components", json!({ "type": "tire", "name": "Tire" }))
+        .await);
+    let new = |replaces: Value, rules: Value| json!({ "type": "chain", "name": "New", "replaces": replaces, "rules": rules });
+    let at = "2027-04-01T00:00:00Z";
+    let swap = json!({ "component_id": old, "at": at, "retire": true });
+    let wax = json!({ "template": "chain_wax" });
+
+    let mut both = new(swap.clone(), json!([]));
+    both["mount"] = mount;
+    for (body, status, code) in [
+        (both, 422, "mount_and_replaces"),
+        (
+            new(
+                json!({ "component_id": Uuid::now_v7(), "at": at }),
+                json!([]),
+            ),
+            422,
+            "unknown_component",
+        ),
+        (
+            new(json!({ "component_id": tire, "at": at }), json!([])),
+            422,
+            "type_mismatch",
+        ),
+        (
+            new(
+                json!({ "component_id": old, "at": "2027-02-01T00:00:00Z" }),
+                json!([wax]),
+            ),
+            422,
+            "invalid_interval",
+        ),
+        (new(swap.clone(), json!([wax, wax])), 409, "rule_exists"),
+        (
+            new(
+                swap.clone(),
+                json!([{ "kind": "truing", "interval_days": 9 }]),
+            ),
+            422,
+            "kind_not_allowed",
+        ),
+        (
+            new(swap.clone(), json!(vec![&wax; 51])),
+            422,
+            "invalid_rules",
+        ),
+    ] {
+        let reply = client.post("/v1/components", body).await;
+        assert_eq!(reply.status.as_u16(), status, "{code}");
+        assert_eq!(reply.code(), code);
+        let parts = client.get("/v1/components?type=chain").await.body;
+        assert_eq!(parts["items"].as_array().unwrap().len(), 1, "{code}");
+        assert_eq!(parts["items"][0]["mount"]["parent_id"], bike, "{code}");
+    }
+
+    let created = client
+        .create("/v1/components", new(swap, json!([wax])))
+        .await;
+    assert_eq!(created["mount"]["parent_id"], bike);
+    assert_eq!(created["mount"]["mounted_at"], at);
+    let replaced = client.get(&format!("/v1/components/{old}")).await.body;
+    assert_eq!(replaced["mount"], Value::Null);
+    assert_eq!(replaced["retired_at"], at);
+    let rules = client.get("/v1/service-rules").await.body;
+    assert_eq!(rules["items"].as_array().unwrap().len(), 1);
+    assert_eq!(rules["items"][0]["component_id"], created["id"]);
+    assert_eq!(rules["items"][0]["kind"], "wax");
+}

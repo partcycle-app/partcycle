@@ -4,7 +4,7 @@
   its history. What can be done is in the pane, forms open there.
 -->
 <script lang="ts">
-	import { goto, refreshAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { BellIcon, CaretLeftIcon, PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
 	import { ComingSoonMenu } from '#lib/components/coming-soon/index.js';
@@ -12,6 +12,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
+	import { backOnClick, goBack } from '#lib/shared/way-back.js';
 	import { hasModifier, isTaken } from '#lib/shared/keys.js';
 	import type { AddForm, PaneForm, PartAction } from '#lib/parts/part-action.js';
 	import { historyRows, partFigures } from '#lib/parts/part-life.js';
@@ -33,13 +34,14 @@
 	}: {
 		view: PartPage;
 		units: UnitSystem;
-		back: { href: string; label: string };
+		/** The page above, for a part that was opened directly. */
+		back: { href: string };
 	} = $props();
 
 	const now = new Date();
 	const part = $derived(view.part);
-	const retired = $derived((part.retired_at ?? null) !== null);
-	const mounted = $derived((part.mount ?? null) !== null);
+	const retired = $derived(part.retired_at !== null);
+	const mounted = $derived(part.mount !== null);
 	const figures = $derived(partFigures(view, view.life, units, now));
 	const curve = $derived(wearCurve(view, view.life, units));
 	const rows = $derived(historyRows(view.history, view.life));
@@ -59,8 +61,7 @@
 	async function done(result: Done): Promise<void> {
 		showDone(result);
 		if (result.gone === true) {
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page resolve()s it
-			await goto(back.href, { replace: true });
+			await goBack(back.href, resolve('/(app)/parts/[id]', { id: part.id }));
 			return;
 		}
 		await refreshAll();
@@ -102,9 +103,10 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- the page resolve()s it -->
 		<Button
 			href={back.href}
+			onclick={backOnClick(back.href)}
 			variant="ghost"
 			size="icon"
-			aria-label={`Back to ${back.label}`}
+			aria-label="Back"
 			class="-ml-2 flex-none"
 		>
 			<CaretLeftIcon aria-hidden="true" class="size-5" />
@@ -170,7 +172,14 @@
 			<h2 id="parts-on-it" class="px-2.5 text-lead font-semibold">Parts on it</h2>
 			<ul class="segments">
 				{#each view.children as child (child.id)}
-					<PartRow icon row={child} {units} depth={child.depth} />
+					<PartRow
+						icon
+						row={child}
+						depth={child.depth}
+						onremind={(id: string) => {
+							form = { id, action: 'remind', kind: null };
+						}}
+					/>
 				{/each}
 			</ul>
 		</section>

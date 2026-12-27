@@ -696,18 +696,9 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "overhaul",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "overhaul", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -724,53 +715,53 @@
 				{
 					"key": "rear_wheel",
 					"component_type": "rear_wheel",
-					"interface_kinds": ["axle", "wheel_size"]
+					"interface_kinds": ["axle", "wheel_size"],
+					"bike_types": null
 				},
 				{
 					"key": "front_wheel",
 					"component_type": "front_wheel",
-					"interface_kinds": ["axle", "wheel_size"]
+					"interface_kinds": ["axle", "wheel_size"],
+					"bike_types": null
 				},
 				{
 					"key": "chain",
 					"component_type": "chain",
-					"interface_kinds": ["chain_speed"]
+					"interface_kinds": ["chain_speed"],
+					"bike_types": null
 				},
 				{
 					"key": "bottom_bracket",
 					"component_type": "bottom_bracket",
-					"interface_kinds": ["bb_shell"]
+					"interface_kinds": ["bb_shell"],
+					"bike_types": null
 				},
 				{
 					"key": "headset",
 					"component_type": "headset",
-					"interface_kinds": ["headset_upper", "headset_lower"]
+					"interface_kinds": ["headset_upper", "headset_lower"],
+					"bike_types": null
 				},
 				{
 					"key": "brake_front",
 					"component_type": "brake",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "brake_rear",
 					"component_type": "brake",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "pads_front",
 					"component_type": "pads",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
-				{
-					"key": "pads_rear",
-					"component_type": "pads",
-					"interface_kinds": []
-				},
-				{
-					"key": "fork",
-					"component_type": "fork",
-					"interface_kinds": []
-				},
+				{ "key": "pads_rear", "component_type": "pads", "interface_kinds": [], "bike_types": null },
+				{ "key": "fork", "component_type": "fork", "interface_kinds": [], "bike_types": null },
 				{
 					"key": "rear_shock",
 					"component_type": "rear_shock",
@@ -784,18 +775,9 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "clean",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "overhaul",
-					"units": ["distance"]
-				}
+				{ "service_kind": "clean", "units": ["distance"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "overhaul", "units": ["distance"] }
 			]
 		},
 		{
@@ -808,22 +790,10 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "brake_bleed",
-					"units": ["days"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "overhaul",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "brake_bleed", "units": ["days"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "overhaul", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -843,18 +813,9 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "overhaul",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "overhaul", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -874,18 +835,9 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "clean",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "clean", "units": ["distance"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -905,22 +857,10 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "wax",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "lube",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "clean",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "wax", "units": ["distance"] },
+				{ "service_kind": "lube", "units": ["distance"] },
+				{ "service_kind": "clean", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -932,29 +872,13 @@
 			"measure_alone": false,
 			"serviceable": true,
 			"subtype_overrides": [
-				{
-					"subtype": "rigid",
-					"serviceable": false,
-					"service_kinds": ["replace"]
-				}
+				{ "subtype": "rigid", "serviceable": false, "service_kinds": ["replace"] }
 			],
 			"interval_units": [
-				{
-					"service_kind": "lower_leg_service",
-					"units": ["moving_time", "days"]
-				},
-				{
-					"service_kind": "damper_service",
-					"units": ["moving_time", "days"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "lower_leg_service", "units": ["moving_time", "days"] },
+				{ "service_kind": "damper_service", "units": ["moving_time", "days"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -967,18 +891,9 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "freehub_service",
-					"units": ["distance", "days"]
-				},
-				{
-					"service_kind": "clean",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "freehub_service", "units": ["distance", "days"] },
+				{ "service_kind": "clean", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -988,22 +903,26 @@
 				{
 					"key": "tire",
 					"component_type": "tire",
-					"interface_kinds": ["wheel_size"]
+					"interface_kinds": ["wheel_size"],
+					"bike_types": null
 				},
 				{
 					"key": "rotor",
 					"component_type": "rotor",
-					"interface_kinds": ["rotor_mount"]
+					"interface_kinds": ["rotor_mount"],
+					"bike_types": null
 				},
 				{
 					"key": "bearing_left",
 					"component_type": "bearing",
-					"interface_kinds": ["bearing_size"]
+					"interface_kinds": ["bearing_size"],
+					"bike_types": null
 				},
 				{
 					"key": "bearing_right",
 					"component_type": "bearing",
-					"interface_kinds": ["bearing_size"]
+					"interface_kinds": ["bearing_size"],
+					"bike_types": null
 				}
 			],
 			"service_kinds": ["truing", "hub_service", "check", "replace"],
@@ -1012,22 +931,10 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "truing",
-					"units": ["distance", "days"]
-				},
-				{
-					"service_kind": "hub_service",
-					"units": ["distance", "days"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "truing", "units": ["distance", "days"] },
+				{ "service_kind": "hub_service", "units": ["distance", "days"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -1040,18 +947,9 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "overhaul",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "overhaul", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -1064,14 +962,8 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "pad_check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "pad_check", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -1084,22 +976,10 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "air_can_service",
-					"units": ["moving_time", "days"]
-				},
-				{
-					"service_kind": "damper_service",
-					"units": ["moving_time", "days"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "air_can_service", "units": ["moving_time", "days"] },
+				{ "service_kind": "damper_service", "units": ["moving_time", "days"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -1109,32 +989,38 @@
 				{
 					"key": "tire",
 					"component_type": "tire",
-					"interface_kinds": ["wheel_size"]
+					"interface_kinds": ["wheel_size"],
+					"bike_types": null
 				},
 				{
 					"key": "cassette",
 					"component_type": "cassette",
-					"interface_kinds": ["freehub_body"]
+					"interface_kinds": ["freehub_body"],
+					"bike_types": null
 				},
 				{
 					"key": "freehub",
 					"component_type": "freehub",
-					"interface_kinds": []
+					"interface_kinds": [],
+					"bike_types": null
 				},
 				{
 					"key": "rotor",
 					"component_type": "rotor",
-					"interface_kinds": ["rotor_mount"]
+					"interface_kinds": ["rotor_mount"],
+					"bike_types": null
 				},
 				{
 					"key": "bearing_left",
 					"component_type": "bearing",
-					"interface_kinds": ["bearing_size"]
+					"interface_kinds": ["bearing_size"],
+					"bike_types": null
 				},
 				{
 					"key": "bearing_right",
 					"component_type": "bearing",
-					"interface_kinds": ["bearing_size"]
+					"interface_kinds": ["bearing_size"],
+					"bike_types": null
 				}
 			],
 			"service_kinds": ["truing", "hub_service", "check", "replace"],
@@ -1143,22 +1029,10 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "truing",
-					"units": ["distance", "days"]
-				},
-				{
-					"service_kind": "hub_service",
-					"units": ["distance", "days"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "truing", "units": ["distance", "days"] },
+				{ "service_kind": "hub_service", "units": ["distance", "days"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -1171,18 +1045,9 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "clean",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "clean", "units": ["distance"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		},
 		{
@@ -1195,18 +1060,9 @@
 			"serviceable": true,
 			"subtype_overrides": [],
 			"interval_units": [
-				{
-					"service_kind": "sealant_refresh",
-					"units": ["days"]
-				},
-				{
-					"service_kind": "check",
-					"units": ["distance"]
-				},
-				{
-					"service_kind": "replace",
-					"units": ["distance"]
-				}
+				{ "service_kind": "sealant_refresh", "units": ["days"] },
+				{ "service_kind": "check", "units": ["distance"] },
+				{ "service_kind": "replace", "units": ["distance"] }
 			]
 		}
 	],
@@ -1215,7 +1071,7 @@
 			"key": "brake_bleed",
 			"component_type": "brake",
 			"kind": "brake_bleed",
-			"interval_source": "manufacturer",
+			"interval_source": "partcycle",
 			"interval_distance": null,
 			"interval_moving_time": null,
 			"interval_days": 365,
@@ -1223,15 +1079,328 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "SRAM",
+					"source": "partcycle",
+					"maker": null,
 					"interval_distance": null,
 					"interval_moving_time": null,
 					"interval_days": 365,
 					"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-798a-9947-a9144f263ab1",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-798a-9947-a9144f263ab1",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7a2b-9d92-5352c1722c9a",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7a2b-9d92-5352c1722c9a",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7a40-985b-282d172e5c76",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7a40-985b-282d172e5c76",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7a55-90a6-9079c81ea545",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7a55-90a6-9079c81ea545",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7a67-8e6f-a6b9a3c15c3d",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7a67-8e6f-a6b9a3c15c3d",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7a76-a7e5-9387e35fbccb",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7a76-a7e5-9387e35fbccb",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7a83-89e2-00040bd31aef",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7a83-89e2-00040bd31aef",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7a92-96a2-680b4159b0b6",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7a92-96a2-680b4159b0b6",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7a9f-bb95-6d8ee409e3c2",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7a9f-bb95-6d8ee409e3c2",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "SRAM",
+					"catalog_item_id": "01a2b89b-6db6-7ae5-bfa4-38c47a8f56a8",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "SRAM",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 730,
+							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7ae5-bfa4-38c47a8f56a8",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1239,31 +1408,33 @@
 			"key": "chain_wax",
 			"component_type": "chain",
 			"kind": "wax",
-			"interval_source": "manufacturer",
-			"interval_distance": 400000,
+			"interval_source": "partcycle",
+			"interval_distance": 300000,
 			"interval_moving_time": null,
 			"interval_days": null,
-			"source_url": "https://silca.gorgias.help/en-US/how-do-i-maintain-my-waxed-chain-265361",
+			"source_url": "https://zerofrictioncycling.com.au/wax-instructions/",
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "Silca",
-					"interval_distance": 400000,
+					"source": "partcycle",
+					"maker": null,
+					"interval_distance": 300000,
 					"interval_moving_time": null,
 					"interval_days": null,
-					"source_url": "https://silca.gorgias.help/en-US/how-do-i-maintain-my-waxed-chain-265361",
-					"credit": null,
+					"source_url": "https://zerofrictioncycling.com.au/wax-instructions/",
+					"credit": "ZFC",
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
 				}
-			]
+			],
+			"specific": []
 		},
 		{
 			"key": "fork_lower_leg_service",
 			"component_type": "fork",
 			"kind": "lower_leg_service",
-			"interval_source": "manufacturer",
+			"interval_source": "partcycle",
 			"interval_distance": null,
 			"interval_moving_time": 180000,
 			"interval_days": null,
@@ -1271,15 +1442,49 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "RockShox",
+					"source": "partcycle",
+					"maker": null,
 					"interval_distance": null,
 					"interval_moving_time": 180000,
 					"interval_days": null,
 					"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "RockShox",
+					"catalog_item_id": null,
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "RockShox",
+							"interval_distance": null,
+							"interval_moving_time": 180000,
+							"interval_days": null,
+							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": 180000,
+							"interval_days": null,
+							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1287,7 +1492,7 @@
 			"key": "fork_damper_service",
 			"component_type": "fork",
 			"kind": "damper_service",
-			"interval_source": "manufacturer",
+			"interval_source": "partcycle",
 			"interval_distance": null,
 			"interval_moving_time": 450000,
 			"interval_days": null,
@@ -1295,15 +1500,49 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "FOX",
+					"source": "partcycle",
+					"maker": null,
 					"interval_distance": null,
 					"interval_moving_time": 450000,
 					"interval_days": null,
 					"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "FOX",
+					"catalog_item_id": null,
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "FOX",
+							"interval_distance": null,
+							"interval_moving_time": 450000,
+							"interval_days": null,
+							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": 450000,
+							"interval_days": null,
+							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1319,17 +1558,6 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "DT Swiss",
-					"interval_distance": null,
-					"interval_moving_time": null,
-					"interval_days": 180,
-					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-					"credit": null,
-					"product_subtype": null,
-					"based_on": null
-				},
-				{
 					"source": "partcycle",
 					"maker": null,
 					"interval_distance": 5000000,
@@ -1338,7 +1566,41 @@
 					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "DT Swiss",
+					"catalog_item_id": null,
+					"interval_source": "partcycle",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "DT Swiss",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 180,
+							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": 5000000,
+							"interval_moving_time": null,
+							"interval_days": null,
+							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1346,7 +1608,7 @@
 			"key": "front_wheel_true",
 			"component_type": "front_wheel",
 			"kind": "truing",
-			"interval_source": "manufacturer",
+			"interval_source": "partcycle",
 			"interval_distance": 3200000,
 			"interval_moving_time": null,
 			"interval_days": null,
@@ -1354,15 +1616,49 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "Halo",
+					"source": "partcycle",
+					"maker": null,
 					"interval_distance": 3200000,
 					"interval_moving_time": null,
 					"interval_days": null,
 					"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "Halo",
+					"catalog_item_id": null,
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "Halo",
+							"interval_distance": 3200000,
+							"interval_moving_time": null,
+							"interval_days": null,
+							"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": 3200000,
+							"interval_moving_time": null,
+							"interval_days": null,
+							"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1378,17 +1674,6 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "DT Swiss",
-					"interval_distance": null,
-					"interval_moving_time": null,
-					"interval_days": 365,
-					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-					"credit": null,
-					"product_subtype": null,
-					"based_on": null
-				},
-				{
 					"source": "partcycle",
 					"maker": null,
 					"interval_distance": 10000000,
@@ -1397,7 +1682,41 @@
 					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "DT Swiss",
+					"catalog_item_id": null,
+					"interval_source": "partcycle",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "DT Swiss",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": 10000000,
+							"interval_moving_time": null,
+							"interval_days": null,
+							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1421,15 +1740,17 @@
 					"source_url": "https://support.sram.com/hc/en-us/articles/5927458875931-When-should-my-SRAM-brake-pads-be-replaced-",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
 				}
-			]
+			],
+			"specific": []
 		},
 		{
 			"key": "rear_shock_air_can_service",
 			"component_type": "rear_shock",
 			"kind": "air_can_service",
-			"interval_source": "manufacturer",
+			"interval_source": "partcycle",
 			"interval_distance": null,
 			"interval_moving_time": 180000,
 			"interval_days": null,
@@ -1437,15 +1758,49 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "RockShox",
+					"source": "partcycle",
+					"maker": null,
 					"interval_distance": null,
 					"interval_moving_time": 180000,
 					"interval_days": null,
 					"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "RockShox",
+					"catalog_item_id": null,
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "RockShox",
+							"interval_distance": null,
+							"interval_moving_time": 180000,
+							"interval_days": null,
+							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": 180000,
+							"interval_days": null,
+							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1453,7 +1808,7 @@
 			"key": "rear_shock_damper_service",
 			"component_type": "rear_shock",
 			"kind": "damper_service",
-			"interval_source": "manufacturer",
+			"interval_source": "partcycle",
 			"interval_distance": null,
 			"interval_moving_time": 450000,
 			"interval_days": null,
@@ -1461,15 +1816,173 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "FOX",
+					"source": "partcycle",
+					"maker": null,
 					"interval_distance": null,
 					"interval_moving_time": 450000,
 					"interval_days": null,
 					"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "FOX",
+					"catalog_item_id": null,
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "FOX",
+							"interval_distance": null,
+							"interval_moving_time": 450000,
+							"interval_days": null,
+							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": 450000,
+							"interval_days": null,
+							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "RockShox",
+					"catalog_item_id": "01a2b89b-6db6-7e71-9257-48b5d60e22cd",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "RockShox",
+							"interval_distance": null,
+							"interval_moving_time": 720000,
+							"interval_days": null,
+							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7e71-9257-48b5d60e22cd",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": 450000,
+							"interval_days": null,
+							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "RockShox",
+					"catalog_item_id": "01a2b89b-6db6-7ebf-bd29-7853eb00b833",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "RockShox",
+							"interval_distance": null,
+							"interval_moving_time": 720000,
+							"interval_days": null,
+							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7ebf-bd29-7853eb00b833",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": 450000,
+							"interval_days": null,
+							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "RockShox",
+					"catalog_item_id": "01a2b89b-6db6-7ed4-b1b4-f7b64f39457e",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "RockShox",
+							"interval_distance": null,
+							"interval_moving_time": 720000,
+							"interval_days": null,
+							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7ed4-b1b4-f7b64f39457e",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": 450000,
+							"interval_days": null,
+							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
+				},
+				{
+					"brand": "RockShox",
+					"catalog_item_id": "01a2b89b-6db6-7ee5-98a7-aea81a1a7407",
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "RockShox",
+							"interval_distance": null,
+							"interval_moving_time": 720000,
+							"interval_days": null,
+							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": "01a2b89b-6db6-7ee5-98a7-aea81a1a7407",
+							"scope": "model"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": null,
+							"interval_moving_time": 450000,
+							"interval_days": null,
+							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1477,7 +1990,7 @@
 			"key": "rear_wheel_true",
 			"component_type": "rear_wheel",
 			"kind": "truing",
-			"interval_source": "manufacturer",
+			"interval_source": "partcycle",
 			"interval_distance": 3200000,
 			"interval_moving_time": null,
 			"interval_days": null,
@@ -1485,15 +1998,49 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "Halo",
+					"source": "partcycle",
+					"maker": null,
 					"interval_distance": 3200000,
 					"interval_moving_time": null,
 					"interval_days": null,
 					"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "Halo",
+					"catalog_item_id": null,
+					"interval_source": "manufacturer",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "Halo",
+							"interval_distance": 3200000,
+							"interval_moving_time": null,
+							"interval_days": null,
+							"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": 3200000,
+							"interval_moving_time": null,
+							"interval_days": null,
+							"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1509,17 +2056,6 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "DT Swiss",
-					"interval_distance": null,
-					"interval_moving_time": null,
-					"interval_days": 365,
-					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-					"credit": null,
-					"product_subtype": null,
-					"based_on": null
-				},
-				{
 					"source": "partcycle",
 					"maker": null,
 					"interval_distance": 10000000,
@@ -1528,7 +2064,41 @@
 					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
+				}
+			],
+			"specific": [
+				{
+					"brand": "DT Swiss",
+					"catalog_item_id": null,
+					"interval_source": "partcycle",
+					"options": [
+						{
+							"source": "manufacturer",
+							"maker": "DT Swiss",
+							"interval_distance": null,
+							"interval_moving_time": null,
+							"interval_days": 365,
+							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "brand"
+						},
+						{
+							"source": "partcycle",
+							"maker": null,
+							"interval_distance": 10000000,
+							"interval_moving_time": null,
+							"interval_days": null,
+							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
+							"credit": null,
+							"product_subtype": null,
+							"based_on": null,
+							"scope": "general"
+						}
+					]
 				}
 			]
 		},
@@ -1536,7 +2106,7 @@
 			"key": "tire_sealant",
 			"component_type": "tire",
 			"kind": "sealant_refresh",
-			"interval_source": "manufacturer",
+			"interval_source": "partcycle",
 			"interval_distance": null,
 			"interval_moving_time": null,
 			"interval_days": 90,
@@ -1544,17 +2114,19 @@
 			"based_on": null,
 			"options": [
 				{
-					"source": "manufacturer",
-					"maker": "Stan's",
+					"source": "partcycle",
+					"maker": null,
 					"interval_distance": null,
 					"interval_moving_time": null,
 					"interval_days": 90,
 					"source_url": "https://stans-etkmsbgxoap.gorgias.help/en-US/how-long-will-the-sealant-last-in-my-tire-440960",
 					"credit": null,
 					"product_subtype": null,
-					"based_on": null
+					"based_on": null,
+					"scope": "general"
 				}
-			]
+			],
+			"specific": []
 		}
 	]
 }

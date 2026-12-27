@@ -20,11 +20,11 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		wideGarage.ready()
 	]);
 	const now = new Date();
-	const bikes = allBikes.filter((bike) => (bike.retired_at ?? null) === null);
+	const bikes = allBikes.filter((bike) => bike.retired_at === null);
 	return {
 		garage: buildGarage(bikes, parts, rules, user.unit_system, now),
 		nextUp: buildNextUp(bikes, parts, rules, user.unit_system, now),
-		retired: allBikes.filter((bike) => (bike.retired_at ?? null) !== null),
+		retired: allBikes.filter((bike) => bike.retired_at !== null),
 		distance: bikes.reduce((sum, bike) => sum + bike.usage.distance, 0),
 		rides: rides.data?.items ?? [],
 		conflicts: {

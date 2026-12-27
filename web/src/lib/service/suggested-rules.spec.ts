@@ -15,7 +15,8 @@ const answer = (status: number, body?: unknown): never =>
 		response: new Response(null, { status }),
 		...(status < 400 ? { data: body } : { error: body })
 	}) as never;
-const created = (id: string): never => answer(201, { id, kind: 'wax', interval_distance: 400_000 });
+const created = (...ids: string[]): never =>
+	answer(201, { items: ids.map((id) => ({ id, kind: 'wax', interval_distance: 400_000 })) });
 
 describe('setUpRules', () => {
 	const post = vi.spyOn(api, 'POST');
@@ -28,20 +29,6 @@ describe('setUpRules', () => {
 		vi.resetAllMocks();
 	});
 
-	it('takes back what was made when the connection breaks', async () => {
-		post.mockResolvedValueOnce(created('one')).mockRejectedValueOnce(new TypeError('Failed'));
-		expect(await setUpRules(wanted, 'metric')).toBe('Check your connection and try again.');
-		expect(remove).toHaveBeenCalledOnce();
-	});
-
-	it('says how many are left when they cannot be taken back', async () => {
-		post.mockResolvedValueOnce(created('one')).mockRejectedValueOnce(new TypeError('Failed'));
-		remove.mockRejectedValue(new TypeError('Failed'));
-		expect(await setUpRules(wanted, 'metric')).toBe(
-			'Only 1 of 2 reminders set up. Check your connection and try again.'
-		);
-	});
-
 	it('says why when nothing was made', async () => {
 		post.mockRejectedValueOnce(new TypeError('Failed'));
 		expect(await setUpRules(wanted, 'metric')).toBe('Check your connection and try again.');
@@ -49,10 +36,11 @@ describe('setUpRules', () => {
 	});
 
 	it('undoes all of them, and reports the one that failed', async () => {
-		post.mockResolvedValueOnce(created('one')).mockResolvedValueOnce(created('two'));
+		post.mockResolvedValueOnce(created('one', 'two'));
 		const done = await setUpRules(wanted, 'metric');
 		remove.mockResolvedValueOnce(answer(204)).mockResolvedValueOnce(answer(503));
 		const result = typeof done === 'string' ? undefined : await done.undo?.();
 		expect(result?.response.status).toBe(503);
+		expect(remove).toHaveBeenCalledTimes(2);
 	});
 });

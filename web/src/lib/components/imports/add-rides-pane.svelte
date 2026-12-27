@@ -67,7 +67,7 @@
 	</p>
 
 	<section aria-labelledby="automatic">
-		<h3 id="automatic" class="pb-2 font-medium">Automatic</h3>
+		<h3 id="automatic" class="px-4 pb-2 text-small font-medium text-muted-foreground">Automatic</h3>
 		<div class="segments"><IntervalsRow integration={intervals} /></div>
 	</section>
 </SidePane>

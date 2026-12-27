@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { buildGarage } from './garage.js';
 
@@ -10,6 +11,7 @@ const now = new Date('2026-12-19T12:00:00Z');
 
 function bike(id: string, name: string, km: number): Bike {
 	return {
+		...empty.bike,
 		id,
 		name,
 		brand: 'Canyon',
@@ -24,6 +26,7 @@ function bike(id: string, name: string, km: number): Bike {
 
 function part(id: string, name: string, parent: string | null): Component {
 	return {
+		...empty.component,
 		id,
 		type: 'chain',
 		name,
@@ -53,6 +56,7 @@ function rule(
 	remainingKm: number | null
 ): ServiceRule {
 	return {
+		...empty.rule,
 		id,
 		component_id: componentId,
 		kind,
@@ -65,6 +69,7 @@ function rule(
 		starts_at: '2026-01-01T00:00:00Z',
 		created_at: '2026-01-01T00:00:00Z',
 		status: {
+			...empty.status,
 			counted_from: '2026-01-01T00:00:00Z',
 			distance: 0,
 			moving_time: 0,

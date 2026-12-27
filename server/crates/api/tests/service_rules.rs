@@ -350,7 +350,7 @@ async fn adopts_templates(db: PgPool) {
     let wax = &chains.body["items"][0];
     assert_eq!(chains.body["items"].as_array().unwrap().len(), 1);
     assert_eq!(wax["kind"], "wax");
-    assert_eq!(wax["interval_distance"], 400_000);
+    assert_eq!(wax["interval_distance"], 300_000);
     assert!(wax["source_url"].as_str().unwrap().starts_with("https://"));
 
     let rule = client
@@ -360,7 +360,7 @@ async fn adopts_templates(db: PgPool) {
         )
         .await;
     assert_eq!(rule["kind"], "wax");
-    assert_eq!(rule["interval_distance"], 400_000);
+    assert_eq!(rule["interval_distance"], 300_000);
     assert_eq!(rule["interval_days"], Value::Null);
 
     // Own intervals replace the template's.
@@ -421,7 +421,8 @@ async fn catalog_intervals_replace_template_intervals(db: PgPool) {
     // Without a product the template's own interval holds.
     let plain = client.get(&templates).await.body;
     assert_eq!(plain["items"][0]["key"], "chain_wax");
-    assert_eq!(plain["items"][0]["interval_distance"], 400_000);
+    assert_eq!(plain["items"][0]["interval_source"], "partcycle");
+    assert_eq!(plain["items"][0]["interval_distance"], 300_000);
     assert_eq!(plain["items"][0]["based_on"], Value::Null);
 
     // Waxed last with a drip wax that lasts 300 km.
@@ -607,6 +608,19 @@ async fn suspension_counts_ride_hours(db: PgPool) {
     }
 }
 
+/// Logs a waxing with the catalog's first match for `query` on March `day`.
+async fn wax_with(client: &Client, chain: &Value, query: &str, day: u8) -> Value {
+    let product = catalog_item(client, &format!("type=lubricant&q={query}")).await;
+    client
+        .create(
+            "/v1/services",
+            json!({"component_id": id(chain), "kind": "wax", "product_id": product["id"],
+                   "performed_at": format!("2027-03-0{day}T18:00:00Z")}),
+        )
+        .await;
+    product
+}
+
 /// The options of a rule as `source: metres or days`.
 fn options(rule: &Value) -> Vec<(String, i64)> {
     rule["options"]
@@ -631,14 +645,7 @@ fn pairs(expected: &[(&str, i64)]) -> Vec<(String, i64)> {
 async fn switches_between_interval_sources(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
     let (_bike, chain) = bike_with_chain(&client).await;
-    // Made up: we recommend no distance for waxing yet.
-    sqlx::query(
-        "INSERT INTO service_rule_template_interval (template, source, interval_distance, source_url)
-         VALUES ('chain_wax', 'partcycle', 350000, 'https://example.com')",
-    )
-    .execute(&db)
-    .await
-    .unwrap();
+    wax_with(&client, &chain, "Secret%20Chain%20Blend", 1).await;
     let rule = client
         .create(
             "/v1/service-rules",
@@ -649,7 +656,7 @@ async fn switches_between_interval_sources(db: PgPool) {
     assert_eq!(rule["interval_source"], "manufacturer");
     assert_eq!(
         options(&rule),
-        pairs(&[("manufacturer", 400_000), ("partcycle", 350_000)])
+        pairs(&[("manufacturer", 480_000), ("partcycle", 300_000)])
     );
     assert_eq!(rule["options"][0]["maker"], "Silca");
     assert_eq!(rule["options"][1]["maker"], Value::Null);
@@ -666,16 +673,16 @@ async fn switches_between_interval_sources(db: PgPool) {
     assert_eq!(own.status, StatusCode::OK, "{:?}", own.body);
     assert_eq!(own.body["interval_source"], "own");
     let all = pairs(&[
-        ("manufacturer", 400_000),
-        ("partcycle", 350_000),
+        ("manufacturer", 480_000),
+        ("partcycle", 300_000),
         ("own", 500_000),
     ]);
     assert_eq!(options(&own.body), all);
 
     // It is kept while others are active, through several switches.
     for (source, distance) in [
-        ("partcycle", 350_000),
-        ("manufacturer", 400_000),
+        ("partcycle", 300_000),
+        ("manufacturer", 480_000),
         ("own", 500_000),
     ] {
         let reply = client
@@ -706,32 +713,27 @@ async fn switches_between_interval_sources(db: PgPool) {
         .await;
     let clean = client.patch(&path, json!({"kind": "clean"})).await.body;
     assert_eq!(clean["interval_source"], "own");
-    assert_eq!(options(&clean), pairs(&[("own", 400_000)]));
+    assert_eq!(options(&clean), pairs(&[("own", 480_000)]));
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn new_guidance_is_offered_not_applied(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
     let (_bike, chain) = bike_with_chain(&client).await;
+    wax_with(&client, &chain, "Secret%20Chain%20Blend", 1).await;
     let rule = client
         .create(
             "/v1/service-rules",
             json!({"component_id": id(&chain), "template": "chain_wax"}),
         )
         .await;
+    assert_eq!(rule["interval_source"], "manufacturer");
     let path = format!("/v1/service-rules/{}", id(&rule));
 
     // Waxed with a drip wax whose maker says 300 km.
-    let drip = catalog_item(&client, "type=lubricant&q=UFO%20Drip%20All").await;
-    client
-        .create(
-            "/v1/services",
-            json!({"component_id": id(&chain), "kind": "wax", "performed_at": "2027-03-01T18:00:00Z",
-                   "product_id": drip["id"]}),
-        )
-        .await;
+    let drip = wax_with(&client, &chain, "UFO%20Drip%20All", 2).await;
     let state = client.get(&path).await.body;
-    assert_eq!(state["interval_distance"], 400_000);
+    assert_eq!(state["interval_distance"], 480_000);
     assert_eq!(state["options"][0]["maker"], "CeramicSpeed");
     assert_eq!(state["options"][0]["interval_distance"], 300_000);
     assert_eq!(state["options"][0]["based_on"], drip["id"]);
@@ -742,76 +744,29 @@ async fn new_guidance_is_offered_not_applied(db: PgPool) {
         .await
         .body;
     assert_eq!(taken["interval_distance"], 300_000);
-}
 
-/// A drip wax lasts shorter than a hot wax; the latest waxing tells which.
-#[sqlx::test(migrator = "api::MIGRATOR")]
-async fn hot_and_drip_wax_have_their_own_intervals(db: PgPool) {
-    let client = Client::logged_in(db, "rider@example.com").await;
-    let (_bike, chain) = bike_with_chain(&client).await;
-    let rule = client
-        .create(
-            "/v1/service-rules",
-            json!({"component_id": id(&chain), "template": "chain_wax"}),
-        )
-        .await;
-    let path = format!("/v1/service-rules/{}", id(&rule));
-    assert_eq!(rule["options"][0]["product_subtype"], Value::Null);
-
-    for (day, wax, maker, subtype, distance) in [
-        (1, "q=Generic%20Drip%20wax", "Silca", "drip_wax", 160_000),
-        (2, "q=Generic%20Hot%20wax", "Silca", "hot_wax", 480_000),
-        // The maker of the very wax wins.
-        (3, "q=UFO%20Wax%20Ultra", "CeramicSpeed", "hot_wax", 500_000),
-    ] {
-        let product = catalog_item(&client, &format!("type=lubricant&{wax}")).await;
-        client
-            .create(
-                "/v1/services",
-                json!({"component_id": id(&chain), "kind": "wax", "product_id": product["id"],
-                       "performed_at": format!("2027-03-0{day}T18:00:00Z")}),
-            )
-            .await;
-        let state = client.get(&path).await.body;
-        let option = &state["options"][0];
-        assert_eq!(option["interval_distance"], distance, "{wax}");
-        assert_eq!(option["maker"], maker, "{wax}");
-        assert_eq!(option["product_subtype"], subtype, "{wax}");
-        assert_eq!(state["interval_distance"], 400_000);
-    }
-
-    // A wax whose maker gives no figure does not get another maker's.
-    let product = catalog_item(&client, "type=lubricant&q=Graphene%20Chain%20Wax").await;
-    client
-        .create(
-            "/v1/services",
-            json!({"component_id": id(&chain), "kind": "wax", "product_id": product["id"],
-                   "performed_at": "2027-03-04T18:00:00Z"}),
-        )
-        .await;
+    // The next wax has no figure from its maker: the rule keeps its interval,
+    // but no maker stands behind it any more.
+    wax_with(&client, &chain, "Graphene%20Chain%20Wax", 3).await;
     let state = client.get(&path).await.body;
-    let options = state["options"].as_array().unwrap();
-    assert!(options.iter().all(|o| o["source"] != "manufacturer"));
-    assert_eq!(state["interval_source"], "manufacturer");
-    assert_eq!(state["interval_distance"], 400_000);
-
-    // A new rule still has something to start with.
-    client.delete(&path).await;
-    let rule = client
-        .create(
-            "/v1/service-rules",
-            json!({"component_id": id(&chain), "template": "chain_wax"}),
-        )
-        .await;
-    assert_eq!(rule["interval_distance"], 160_000);
+    assert_eq!(state["interval_source"], "partcycle");
+    assert_eq!(state["interval_distance"], 300_000);
+    assert_eq!(options(&state), pairs(&[("partcycle", 160_000)]));
 }
 
-/// Our value for the very wax wins over the one for hot waxes; a drip wax
-/// ZFC says nothing about has none.
+/// The wax used last decides: its maker's interval only for the maker's own
+/// wax, ours for the very wax, else for its form.
 #[sqlx::test(migrator = "api::MIGRATOR")]
-async fn waxing_recommendations_credit_zfc(db: PgPool) {
+async fn waxing_follows_the_wax_used(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let (_bike, chain) = bike_with_chain(&client).await;
+    // Who made the chain says nothing about the wax.
+    client
+        .patch(
+            &format!("/v1/components/{}", id(&chain)),
+            json!({"brand": "Silca"}),
+        )
+        .await;
     let rule = client
         .create(
             "/v1/service-rules",
@@ -819,53 +774,215 @@ async fn waxing_recommendations_credit_zfc(db: PgPool) {
         )
         .await;
     let path = format!("/v1/service-rules/{}", id(&rule));
-    assert_eq!(options(&rule), pairs(&[("manufacturer", 400_000)]));
+    assert_eq!(options(&rule), pairs(&[("partcycle", 300_000)]));
+    assert_eq!(rule["options"][0]["scope"], "general");
 
-    for (day, wax, ours, own_value, maker_says) in [
-        (1, "Generic%20Hot%20wax", Some(300_000), false, true),
-        (2, "Cyclowax%20Performance", Some(300_000), false, true),
-        (3, "UFO%20Wax%20Ultra", Some(650_000), true, true),
-        (4, "Black%20Diamond", Some(650_000), true, false),
-        (5, "Cyclowax%20Race", Some(650_000), true, true),
-        (6, "Squirt%20Performance", Some(300_000), true, false),
-        (7, "UFO%20Drip%20All", Some(300_000), true, true),
-        (8, "Generic%20Drip%20wax", None, false, true),
+    let zfc = Some("ZFC");
+    for (day, wax, maker, ours, scope, credit) in [
+        (1, "Generic%20Hot%20wax", None, 300_000, "general", zfc),
+        (
+            2,
+            "Cyclowax%20Performance",
+            Some(300_000),
+            300_000,
+            "general",
+            zfc,
+        ),
+        (3, "UFO%20Wax%20Ultra", Some(500_000), 650_000, "model", zfc),
+        (4, "Black%20Diamond", None, 650_000, "model", zfc),
+        (5, "UFO%20Drip%20All", Some(300_000), 300_000, "model", zfc),
+        (6, "UFO%20Drip%20Wet", None, 160_000, "general", None),
+        (7, "Generic%20Drip%20wax", None, 160_000, "general", None),
     ] {
-        let product = catalog_item(&client, &format!("type=lubricant&q={wax}")).await;
-        client
-            .create(
-                "/v1/services",
-                json!({"component_id": id(&chain), "kind": "wax", "product_id": product["id"],
-                       "performed_at": format!("2027-03-0{day}T18:00:00Z")}),
-            )
-            .await;
+        let product = wax_with(&client, &chain, wax, day).await;
         let state = client.get(&path).await.body;
         let all = state["options"].as_array().unwrap();
         let of = |source: &str| all.iter().find(|o| o["source"] == source);
-        // Rex and Squirt give no interval themselves.
-        let maker = of("manufacturer");
-        assert_eq!(maker.is_some(), maker_says, "{wax}");
-        assert!(maker.is_none_or(|o| o["credit"].is_null()), "{wax}");
-        let option = of("partcycle");
+        let of_maker = of("manufacturer");
         assert_eq!(
-            option.map(|o| o["interval_distance"].as_i64().unwrap()),
-            ours,
+            of_maker.map(|o| o["interval_distance"].as_i64().unwrap()),
+            maker,
             "{wax}"
         );
-        if let Some(option) = option {
-            assert_eq!(option["credit"], "ZFC", "{wax}");
-            assert_eq!(option["maker"], Value::Null, "{wax}");
-            let based_on = if own_value {
-                &product["id"]
-            } else {
-                &Value::Null
-            };
-            assert_eq!(&option["based_on"], based_on, "{wax}");
-        }
+        assert!(
+            of_maker.is_none_or(|o| o["maker"] == product["brand"]
+                && o["scope"] == "model"
+                && o["credit"].is_null()),
+            "{wax}"
+        );
+        let option = of("partcycle").unwrap();
+        assert_eq!(option["interval_distance"], ours, "{wax}");
+        assert_eq!(option["scope"], scope, "{wax}");
+        assert_eq!(option["credit"], json!(credit), "{wax}");
+        assert_eq!(option["maker"], Value::Null, "{wax}");
+        assert_eq!(option["product_subtype"], product["subtype"], "{wax}");
+        let based_on = if scope == "model" {
+            &product["id"]
+        } else {
+            &Value::Null
+        };
+        assert_eq!(&option["based_on"], based_on, "{wax}");
         // Offered, never applied by itself.
-        assert_eq!(state["interval_source"], "manufacturer");
-        assert_eq!(state["interval_distance"], 400_000);
+        assert_eq!(state["interval_distance"], 300_000);
     }
+}
+
+/// A maker's interval is only for its own brand, however that is written, and
+/// one for a model only for its catalog entry.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn makers_only_speak_for_their_own_parts(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let db8 = catalog_item(&client, "type=brake&q=SRAM%20DB8").await;
+    let bearing = catalog_item(&client, "type=bearing&q=6902").await;
+    assert_eq!(bearing["brand"], "Generic");
+    let brand = |brand: &str| json!({"type": "rear_wheel", "brand": brand});
+    let model = |model: &str| json!({"type": "rear_wheel", "model": model});
+    for (part, kind, maker, scope) in [
+        (json!({"type": "rear_wheel"}), "truing", None, None),
+        (brand("DT Swiss"), "truing", None, None),
+        (brand("Halogen"), "truing", None, None),
+        (brand("halo"), "truing", Some(3_200_000), Some("brand")),
+        (brand("DTSwiss"), "hub_service", Some(365), Some("brand")),
+        (
+            model("dt-swiss ARC 1400"),
+            "hub_service",
+            Some(365),
+            Some("brand"),
+        ),
+        (model("Built by DT Swiss"), "hub_service", None, None),
+        // Some of its brakes run on DOT fluid, some on mineral oil.
+        (
+            json!({"type": "brake", "catalog_item_id": db8["id"]}),
+            "brake_bleed",
+            Some(730),
+            Some("model"),
+        ),
+        (
+            json!({"type": "brake", "brand": "SRAM", "model": "Code RSC"}),
+            "brake_bleed",
+            None,
+            None,
+        ),
+    ] {
+        let mut body = part.clone();
+        body["name"] = json!("Part");
+        let created = client.create("/v1/components", body).await;
+        let templates = client
+            .get(&format!(
+                "/v1/service-rule-templates?component_id={}",
+                id(&created)
+            ))
+            .await
+            .body;
+        let template = templates["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["kind"] == kind)
+            .unwrap();
+        let offered = template["options"].as_array().unwrap();
+        let of = |source: &str| offered.iter().find(|o| o["source"] == source);
+        let of_maker = of("manufacturer");
+        let value = of_maker.map(|o| {
+            o["interval_distance"]
+                .as_i64()
+                .or(o["interval_days"].as_i64())
+                .unwrap()
+        });
+        assert_eq!(value, maker, "{part}");
+        assert_eq!(
+            of_maker.map(|o| o["scope"].as_str().unwrap()),
+            scope,
+            "{part}"
+        );
+        assert_eq!(of("partcycle").unwrap()["scope"], "general", "{part}");
+        assert_eq!(template["specific"], json!([]));
+    }
+}
+
+/// Every template has a general recommendation, and the list says what each
+/// brand and model has on top.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn lists_templates_by_brand_and_model(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let shock = catalog_item(&client, "type=rear_shock&q=Super%20Deluxe%20Ultimate").await;
+    let all = client.get("/v1/service-rule-templates").await.body;
+    let templates = all["items"].as_array().unwrap();
+    for template in templates {
+        assert_eq!(template["interval_source"], "partcycle");
+        assert_eq!(template["options"].as_array().unwrap().len(), 1);
+        assert_eq!(template["options"][0]["scope"], "general");
+    }
+    let specific = |key: &str| {
+        templates.iter().find(|t| t["key"] == key).unwrap()["specific"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let hubs = specific("rear_wheel_hub_service");
+    assert_eq!(hubs.len(), 1);
+    assert_eq!(hubs[0]["brand"], "DT Swiss");
+    assert_eq!(hubs[0]["catalog_item_id"], Value::Null);
+    // Hubs start with our distance, the maker gives months.
+    assert_eq!(hubs[0]["interval_source"], "partcycle");
+    assert_eq!(options(&hubs[0]).len(), 2);
+
+    let dampers = specific("rear_shock_damper_service");
+    assert_eq!(dampers[0]["brand"], "FOX");
+    let deluxe = dampers
+        .iter()
+        .find(|s| s["catalog_item_id"] == shock["id"])
+        .unwrap();
+    assert_eq!(deluxe["interval_source"], "manufacturer");
+    assert_eq!(deluxe["options"][0]["interval_moving_time"], 200 * 3600);
+    assert_eq!(deluxe["options"][0]["scope"], "model");
+    assert_eq!(deluxe["options"][1]["scope"], "general");
+    // No product was used on a new part yet.
+    assert_eq!(specific("chain_wax"), Vec::<Value>::new());
+}
+
+/// A model or brand added or removed later changes what is on offer, never the interval.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn a_new_brand_leaves_the_rule_alone(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let model = catalog_item(&client, "type=rear_shock&q=Super%20Deluxe%20Ultimate").await;
+    let shock = client
+        .create(
+            "/v1/components",
+            json!({"type": "rear_shock", "name": "Shock"}),
+        )
+        .await;
+    let rule = client
+        .create(
+            "/v1/service-rules",
+            json!({"component_id": id(&shock), "template": "rear_shock_damper_service"}),
+        )
+        .await;
+    let path = format!("/v1/service-rules/{}", id(&rule));
+    let part = format!("/v1/components/{}", id(&shock));
+    let hours = |rule: &Value| rule["interval_moving_time"].as_i64().unwrap() / 3600;
+    assert_eq!(rule["interval_source"], "partcycle");
+    assert_eq!(hours(&rule), 125);
+
+    client
+        .patch(&part, json!({"catalog_item_id": model["id"]}))
+        .await;
+    let state = client.get(&path).await.body;
+    assert_eq!(state["interval_source"], "partcycle");
+    assert_eq!(hours(&state), 125);
+    assert_eq!(state["options"][0]["maker"], "RockShox");
+    assert_eq!(hours(&state["options"][0]), 200);
+
+    let taken = client
+        .patch(&path, json!({"interval_source": "manufacturer"}))
+        .await
+        .body;
+    assert_eq!(hours(&taken), 200);
+    client.patch(&part, json!({"catalog_item_id": null})).await;
+    let state = client.get(&path).await.body;
+    assert_eq!(state["interval_source"], "partcycle");
+    assert_eq!(hours(&state), 200);
+    assert_eq!(state["options"].as_array().unwrap().len(), 1);
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -874,7 +991,7 @@ async fn wheels_start_with_our_distance_and_offer_the_makers_time(db: PgPool) {
     let wheel = client
         .create(
             "/v1/components",
-            json!({"type": "rear_wheel", "name": "Rear"}),
+            json!({"type": "rear_wheel", "name": "Rear", "brand": "DT Swiss"}),
         )
         .await;
     let create = |body: Value| {
@@ -901,10 +1018,15 @@ async fn wheels_start_with_our_distance_and_offer_the_makers_time(db: PgPool) {
     assert_eq!(yearly["push_back_unit"], "days");
 
     // A source can be named at once, without a template.
-    let truing = create(json!({"kind": "truing", "interval_source": "manufacturer"})).await;
+    let truing = create(json!({"kind": "truing", "interval_source": "partcycle"})).await;
     assert_eq!(truing.status, StatusCode::CREATED, "{:?}", truing.body);
     assert_eq!(truing.body["interval_distance"], 3_200_000);
     for (body, code) in [
+        // Halo has one, DT Swiss has not.
+        (
+            json!({"kind": "truing", "interval_source": "manufacturer"}),
+            "source_without_interval",
+        ),
         (
             json!({"kind": "check", "interval_source": "partcycle"}),
             "source_without_interval",
@@ -1176,4 +1298,49 @@ async fn migrates_bleeding_from_the_bike_to_its_brakes(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(left, 0, "nothing stays on the bikes");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn creates_several_rules_or_none(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let (bike, chain) = bike_with_chain(&client).await;
+    let stranger = client.other_user("other@example.com").await;
+    let theirs = stranger
+        .create("/v1/bikes", json!({"name": "Theirs"}))
+        .await;
+    let path = "/v1/service-rules/batch";
+    let wax = json!({"component_id": id(&chain), "template": "chain_wax"});
+    let clean = json!({"component_id": id(&bike), "kind": "clean", "interval_distance": 300_000});
+
+    for (rules, status, code) in [
+        (json!([]), 422, "invalid_rules"),
+        (json!(vec![&wax; 51]), 422, "invalid_rules"),
+        (json!([wax, wax]), 409, "rule_exists"),
+        (
+            json!([wax, {"component_id": id(&chain), "kind": "lube"}]),
+            422,
+            "no_interval",
+        ),
+        (
+            json!([wax, {"component_id": id(&theirs), "kind": "clean", "interval_distance": 1000}]),
+            422,
+            "unknown_component",
+        ),
+    ] {
+        let res = client.post(path, json!({ "rules": rules })).await;
+        assert_eq!(res.status.as_u16(), status, "{code}");
+        assert_eq!(res.code(), code);
+        let all = client.get("/v1/service-rules").await.body;
+        assert_eq!(all["items"], json!([]), "{code}: none is created");
+    }
+
+    let created = client.create(path, json!({"rules": [wax, clean]})).await;
+    let kinds: Vec<&str> = created["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["wax", "clean"], "in the order sent");
+    assert_eq!(created["items"][1]["component_id"], bike["id"]);
 }

@@ -24,7 +24,7 @@
 </script>
 
 <label
-	class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 -outline-offset-2 outline-ring hover:bg-raised has-focus-visible:outline-2"
+	class="flex cursor-pointer items-center gap-3.5 px-4 py-2.5 -outline-offset-2 outline-ring hover:bg-raised has-focus-visible:outline-2 desktop:gap-2.5"
 >
 	<input
 		type="radio"

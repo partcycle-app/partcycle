@@ -5,11 +5,14 @@
 //! `docs/openapi.json` is compared against it in the test suite; regenerate it
 //! with `UPDATE_OPENAPI=1 cargo test --test openapi`.
 
+use std::collections::HashSet;
+
 use utoipa::{
-    Modify, OpenApi,
+    Modify, OpenApi, ToSchema,
     openapi::{
-        Components, Content, Ref, Response, SecurityRequirement,
+        Components, Content, Ref, RefOr, Response, Schema, SecurityRequirement,
         path::Operation,
+        schema::ArrayItems,
         security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme},
     },
 };
@@ -114,11 +117,96 @@ impl Modify for ProblemResponses {
     }
 }
 
+/// Marks every property of a response as required. The API always sends all
+/// of them, `null` if there is no value, but the derive takes an `Option` for
+/// a property that may be missing. What requests consist of stays as it is.
+struct RequiredInResponses;
+
+/// The schemas directly inside `schema`.
+fn children(schema: &mut Schema) -> Vec<&mut RefOr<Schema>> {
+    match schema {
+        Schema::Object(object) => object.properties.values_mut().collect(),
+        Schema::Array(array) => match &mut array.items {
+            ArrayItems::RefOrSchema(items) => vec![&mut **items],
+            ArrayItems::False => Vec::new(),
+        },
+        Schema::OneOf(one_of) => one_of.items.iter_mut().collect(),
+        Schema::AllOf(all_of) => all_of.items.iter_mut().collect(),
+        Schema::AnyOf(any_of) => any_of.items.iter_mut().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Collects the names of the components `schema` refers to.
+fn collect_refs(schema: &mut RefOr<Schema>, names: &mut Vec<String>) {
+    match schema {
+        RefOr::Ref(reference) => {
+            names.extend(reference.ref_location.rsplit('/').next().map(str::to_owned));
+        }
+        RefOr::T(schema) => {
+            for child in children(schema) {
+                collect_refs(child, names);
+            }
+        }
+    }
+}
+
+fn require_all(schema: &mut RefOr<Schema>) {
+    let RefOr::T(schema) = schema else { return };
+    if let Schema::Object(object) = schema {
+        object.required = object.properties.keys().cloned().collect();
+    }
+    for child in children(schema) {
+        require_all(child);
+    }
+}
+
+impl Modify for RequiredInResponses {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let Some(components) = &mut openapi.components else {
+            return;
+        };
+        let mut pending = Vec::new();
+        for item in openapi.paths.paths.values_mut() {
+            let ops = [&mut item.put, &mut item.post, &mut item.patch];
+            for body in ops
+                .into_iter()
+                .flatten()
+                .filter_map(|op| op.request_body.as_mut())
+            {
+                let RefOr::T(body) = body else { continue };
+                for content in body.content.values_mut() {
+                    if let RefOr::T(content) = content
+                        && let Some(schema) = &mut content.schema
+                    {
+                        collect_refs(schema, &mut pending);
+                    }
+                }
+            }
+        }
+        // Errors leave out what they don't have, see `Problem`.
+        let mut skipped = HashSet::from([Problem::name().into_owned()]);
+        while let Some(name) = pending.pop() {
+            if let Some(schema) = components.schemas.get_mut(&name)
+                && skipped.insert(name)
+            {
+                collect_refs(schema, &mut pending);
+            }
+        }
+        for (name, schema) in &mut components.schemas {
+            if !skipped.contains(name) {
+                require_all(schema);
+            }
+        }
+    }
+}
+
 /// Adds what applies to every operation. Runs after all routes are
 /// registered, since `OpenApiRouter` adds paths after the derive's modifiers.
 pub fn finish(openapi: &mut utoipa::openapi::OpenApi) {
     Security.modify(openapi);
     ProblemResponses.modify(openapi);
+    RequiredInResponses.modify(openapi);
 }
 
 /// The complete description, including every route.

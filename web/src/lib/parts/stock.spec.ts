@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { buildStock, stockFor } from './stock.js';
 
@@ -15,6 +16,7 @@ function part(
 	more: Partial<Schemas['Component']> = {}
 ): Schemas['Component'] {
 	return {
+		...empty.component,
 		id,
 		type,
 		name: id,
@@ -38,6 +40,7 @@ function part(
 }
 
 const bike: Schemas['Bike'] = {
+	...empty.bike,
 	id: 'b1',
 	name: 'Grinder',
 	is_default: true,
@@ -48,6 +51,7 @@ const bike: Schemas['Bike'] = {
 };
 
 const waxDue: Schemas['ServiceRule'] = {
+	...empty.rule,
 	id: 'r1',
 	component_id: 'Old chain',
 	kind: 'wax',
@@ -60,6 +64,7 @@ const waxDue: Schemas['ServiceRule'] = {
 	starts_at: '2026-01-01T00:00:00Z',
 	created_at: '2026-01-01T00:00:00Z',
 	status: {
+		...empty.status,
 		counted_from: '2026-01-01T00:00:00Z',
 		distance: 0,
 		moving_time: 0,
@@ -73,6 +78,7 @@ const waxDue: Schemas['ServiceRule'] = {
 
 function chain(id: string, patch: Partial<Schemas['Component']> = {}): Schemas['Component'] {
 	return {
+		...empty.component,
 		id,
 		type: 'chain',
 		name: id,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import {
 	byPeriod,
@@ -17,6 +18,7 @@ const at = (y: number, m: number, d: number, h = 8, min = 0): string =>
 
 function ride(id: string, startedAt: string): Activity {
 	return {
+		...empty.activity,
 		id,
 		type: 'ride',
 		started_at: startedAt,

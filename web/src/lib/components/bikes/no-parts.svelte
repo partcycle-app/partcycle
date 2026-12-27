@@ -4,10 +4,10 @@
 	import { PlusIcon } from 'phosphor-svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 
-	let { bike }: { bike: { id: string; retired_at?: string | null } } = $props();
+	let { bike }: { bike: { id: string; retired_at: string | null } } = $props();
 </script>
 
-{#if (bike.retired_at ?? null) === null}
+{#if bike.retired_at === null}
 	<div class="flex flex-col items-start gap-4 rounded-xl bg-card px-4 py-5">
 		<p class="text-muted-foreground">
 			No parts on this bike yet. Add the usual ones in one go, or one by one below.

@@ -68,9 +68,7 @@ export function buildOverview(
 	): void {
 		for (const slot of types.find((type) => type.key === parentType)?.slots ?? []) {
 			const fitsBike =
-				slot.bike_types === null ||
-				slot.bike_types === undefined ||
-				slot.bike_types.some((type) => type === bike.bike_type);
+				slot.bike_types === null || slot.bike_types.some((type) => type === bike.bike_type);
 			if (
 				!fitsBike ||
 				// Few riders track wheel bearings one by one, so a missing one is no gap.
@@ -151,7 +149,7 @@ export function buildOverview(
 			.filter(Boolean)
 			.join(', ');
 		const first = byLeft(rows)[0];
-		const without = rows.filter((r) => r.suggested.length > 0).length;
+		const without = rows.filter((r) => r.suggested).length;
 		const group: PartGroup = {
 			key,
 			label: groupLabels[key],
@@ -217,8 +215,8 @@ export function buildNextUp(
 			...own,
 			bike: bike?.name ?? null,
 			bikeId: bike?.id ?? null,
-			mounted: (part.mount ?? null) !== null,
-			mountable: (part.mount ?? null) === null,
+			mounted: part.mount !== null,
+			mountable: part.mount === null,
 			spares: replace ? stockFor(part, parts).length : null
 		});
 	}

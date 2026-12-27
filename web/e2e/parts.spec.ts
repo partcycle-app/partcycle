@@ -21,8 +21,8 @@ test('swaps the chain for a spare from stock', async ({ page, user, isMobile }) 
 	);
 	expect(mounted.mount?.parent_id).toBe(bike.id);
 	const old = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } }));
-	expect(old.mount ?? null).toBeNull();
-	expect(old.retired_at ?? null).toBeNull();
+	expect(old.mount).toBeNull();
+	expect(old.retired_at).toBeNull();
 });
 
 test('says why a part cannot come off before it was mounted', async ({ page, user }) => {
@@ -66,7 +66,7 @@ test('unmounts a wheel together with its tire', async ({ page, user, isMobile })
 	await expect(page.getByRole('status')).toContainText(/Rear wheel/);
 
 	const off = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: wheel.id } } }));
-	expect(off.mount ?? null).toBeNull();
+	expect(off.mount).toBeNull();
 	// The tire stays on the wheel.
 	const still = ok(
 		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
@@ -122,20 +122,22 @@ test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
 
 	await page.goto(`/parts/${chain.id}`);
 	const main = page.getByRole('main');
-	await main.getByRole('button', { name: /Manufacturer Every 400 km/ }).click();
+	await main.getByRole('button', { name: /Our recommendation Every 300 km/ }).click();
+	await expect(main.getByText('We recommend every 650 km for hot wax.')).toBeVisible();
+	await main.getByRole('radio', { name: /^Manufacturer/ }).check();
+	await expect(main.getByText('For this product')).toBeVisible();
 	// Whose work it is based on shows once it is chosen.
 	await expect(main.getByText(/ZFC/)).toHaveCount(0);
 	await main.getByRole('radio', { name: /^Our recommendation/ }).check();
 	await expect(main.getByRole('button', { name: /Our recommendation Every 650 km/ })).toBeVisible();
-	await expect(main.getByText('Based on ZFC')).toBeVisible();
+	await expect(main.getByText('For this product, based on ZFC')).toBeVisible();
 	await expect(main.getByRole('link', { name: /zerofrictioncycling/ })).toBeVisible();
 });
 
-test('sets up a reminder from the parts of a bike with one click', async ({
-	page,
-	user,
-	isMobile
-}) => {
+/** What opens the form for a reminder: a link to its sheet on phones, a button where it opens in the pane. */
+const opener = (isMobile: boolean) => (isMobile ? 'link' : 'button');
+
+test('sets up a reminder from the parts of a bike', async ({ page, user, isMobile }) => {
 	const { bike, chain } = await bikeWithChain(user.api);
 	const rules = async () => ok(await user.api.GET('/v1/service-rules')).items;
 	await page.goto(`/bikes/${bike.id}`);
@@ -144,9 +146,21 @@ test('sets up a reminder from the parts of a bike with one click', async ({
 		await main.getByRole('button', { name: /Drivetrain.*1 without a reminder/ }).click();
 		await expect(main.getByText('Chain, no reminder')).toBeVisible();
 	}
-	const setUp = main.getByRole('button', { name: 'Set up reminders for Chain A' });
+	const setUp = main.getByRole(opener(isMobile), { name: 'Set up reminder for Chain A' });
 	await setUp.click();
-	await expect(page.getByText('Reminder set up: wax every 400 km')).toBeVisible();
+	// Whose interval counts is asked for first.
+	const form = partForm(page, isMobile, 'Set up reminder for Chain A');
+	await expect(form.getByRole('radio', { name: 'Wax' })).toBeChecked();
+	await expect(form.getByRole('radio', { name: /^Our recommendation/ })).toBeChecked();
+	expect(await rules()).toEqual([]);
+	await form.getByRole('radio', { name: /^Your own/ }).check();
+	await form.getByRole('radio', { name: /^Our recommendation/ }).check();
+	await form.getByRole('button', { name: 'Set up reminder' }).click();
+	await expect(page.getByText('Reminder set up: wax every 300 km')).toBeVisible();
+	if (isMobile) {
+		// The group is still open.
+		await expect(main.getByRole('link', { name: /^Chain A/ })).toBeVisible();
+	}
 	await expect(setUp).toHaveCount(0);
 	expect(await rules()).toMatchObject([{ component_id: chain.id, kind: 'wax' }]);
 
@@ -162,11 +176,13 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	const rules = async () => ok(await user.api.GET('/v1/service-rules')).items;
 	await page.goto(`/parts/${part.id}`);
 	const main = page.getByRole('main');
-	await expect(main.getByRole('button', { name: /^Set up reminder/ })).toHaveCount(0);
+	await expect(main.getByRole(opener(isMobile), { name: /^Set up reminder/ })).toHaveCount(0);
 
-	const add = main.getByRole('button', { name: 'Add reminder, GXP' });
+	await expect(main.getByText('No reminder yet')).toBeVisible();
+	await expect(main.getByText('Another reminder')).toHaveCount(0);
+	const add = main.getByRole(opener(isMobile), { name: 'Add reminder, GXP' });
 	await add.click();
-	const form = partForm(page, isMobile, 'Add reminder: GXP');
+	const form = partForm(page, isMobile, 'Set up reminder for GXP');
 	await form.getByRole('button', { name: 'Set up reminder' }).click();
 	await expect(form.getByText('Enter a number above zero.')).toBeVisible();
 	await form.getByRole('radio', { name: 'Replace' }).click();
@@ -179,7 +195,48 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	]);
 
 	// Another service can still get one, not the same again.
+	await expect(main.getByText('Another reminder')).toBeVisible();
 	await add.click();
 	await expect(form.getByRole('radio', { name: 'Check' })).toBeVisible();
 	await expect(form.getByRole('radio', { name: 'Replace' })).toHaveCount(0);
+});
+
+test('asks for the interval at every "Set up"', async ({ page, user, isMobile }) => {
+	const wheel = ok(
+		await user.api.POST('/v1/components', {
+			body: { name: 'Spare wheel', type: 'front_wheel', brand: 'DT Swiss' }
+		})
+	);
+	const rules = async () =>
+		ok(await user.api.GET('/v1/service-rules')).items.map((r) => [r.kind, r.interval_source]);
+	const main = page.getByRole('main');
+
+	// In the list of all parts.
+	await page.goto('/parts');
+	await main.getByRole(opener(isMobile), { name: 'Set up reminder for Spare wheel' }).click();
+	const form = partForm(page, isMobile, 'Set up reminder for Spare wheel');
+	await expect(form.getByRole('radio', { name: 'Truing' })).toBeChecked();
+	await form.getByRole('radio', { name: /^Your own/ }).check();
+	await form.getByLabel('Distance, in km').fill('2500');
+	await form.getByRole('button', { name: 'Set up reminder' }).click();
+	await expect(page.getByText('Reminder set up: truing every 2,500 km')).toBeVisible();
+	await expect(
+		main.getByRole(opener(isMobile), { name: 'Set up reminder for Spare wheel' })
+	).toHaveCount(0);
+	expect(await rules()).toEqual([['truing', 'own']]);
+
+	// On the page of the part, with the service that was clicked.
+	await page.goto(`/parts/${wheel.id}`);
+	await main
+		.getByRole(opener(isMobile), { name: 'Set up reminder: Hub service, Spare wheel' })
+		.click();
+	await expect(form.getByRole('radio', { name: 'Hub service' })).toBeChecked();
+	await form.getByRole('radio', { name: /^Manufacturer/ }).check();
+	await form.getByRole('button', { name: 'Set up reminder' }).click();
+	await expect(page.getByText(/^Reminder set up: hub service every/)).toBeVisible();
+	await expect(main.getByText('Suggested')).toHaveCount(0);
+	expect((await rules()).sort()).toEqual([
+		['hub_service', 'manufacturer'],
+		['truing', 'own']
+	]);
 });

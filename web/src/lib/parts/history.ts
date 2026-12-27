@@ -30,8 +30,8 @@ export interface HistoryEntry {
 }
 
 /**
- * The part's history, newest first: services (with what was measured),
- * measurements taken on their own, and mounts. `nameOf` names a parent
+ * The part's history, newest first: services, measurements and mounts. What
+ * was measured at a service is an entry of its own, too. `nameOf` names a parent
  * (bike or part) by id. Of a part older than the one it hangs on, only its own
  * day shows: nothing happened to it when that one came.
  */
@@ -57,9 +57,6 @@ export function buildHistory(
 		});
 	}
 	for (const m of measurements) {
-		if (m.service_id !== null && m.service_id !== undefined) {
-			continue;
-		}
 		entries.push({
 			id: `measurement-${m.id}`,
 			at: new Date(m.measured_at),
@@ -70,9 +67,7 @@ export function buildHistory(
 			service: null
 		});
 	}
-	const stayedOn = new Set(
-		mounts.filter((m) => (m.on_bike_since ?? null) !== null).map((m) => m.mounted_at)
-	);
+	const stayedOn = new Set(mounts.filter((m) => m.on_bike_since !== null).map((m) => m.mounted_at));
 	for (const mount of mounts) {
 		const parent = nameOf(mount.parent_id);
 		if (!stayedOn.has(mount.mounted_at)) {
@@ -86,11 +81,7 @@ export function buildHistory(
 				service: null
 			});
 		}
-		if (
-			mount.unmounted_at !== null &&
-			mount.unmounted_at !== undefined &&
-			!stayedOn.has(mount.unmounted_at)
-		) {
+		if (mount.unmounted_at !== null && !stayedOn.has(mount.unmounted_at)) {
 			entries.push({
 				id: `unmount-${mount.id}`,
 				at: new Date(mount.unmounted_at),
@@ -110,7 +101,7 @@ export interface BikeLogEntry {
 	id: string;
 	at: Date;
 	date: string;
-	/** "Waxed, measured 0.25 %", "Mounted on DT 1800" */
+	/** "Waxed", "Mounted on DT 1800" */
 	text: string;
 	/** The part it happened to; links to its page unless it is the bike. */
 	part: { id: string; name: string; type: ComponentType; isBike: boolean };
@@ -134,7 +125,7 @@ export function logEntry(
 	now: Date
 ): BikeLogEntry {
 	const at = new Date(entry.at);
-	const where = entry.bike ?? null;
+	const where = entry.bike;
 	const base = {
 		id: `${entry.kind}-${entry.id}`,
 		at,

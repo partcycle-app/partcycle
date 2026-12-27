@@ -1,28 +1,25 @@
 <!-- What comes up on a part: its rules, what is measured, and reminders it could have. -->
 <script lang="ts">
-	import { PlusIcon } from 'phosphor-svelte';
 	import RuleCard from '#lib/components/service/rule-card.svelte';
-	import SetUpButton from '#lib/components/service/set-up-button.svelte';
-	import { RemainingValue } from '#lib/components/status/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PartView } from '#lib/parts/part-page.js';
-	import type { PartReminding } from '#lib/parts/part-reminding.svelte.js';
-	import { ruleTasks, wearRow } from '#lib/parts/part.js';
+	import type { PartInterval } from '#lib/parts/part-interval.svelte.js';
+	import { ruleTasks } from '#lib/parts/part.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
-	import { cn } from '#lib/utils.js';
 	import { actionLinks, type OnAction } from './action-link.js';
+	import SetUpLink from './set-up-link.svelte';
+	import WearCard from './wear-card.svelte';
 
 	let {
 		view,
-		reminding,
+		interval,
 		units,
 		now,
 		dense = false,
 		onaction
 	}: {
 		view: PartView;
-		/** Opens the forms for intervals and reminders. */
-		reminding: PartReminding;
+		/** Opens the form for an interval or a limit of the user's own. */
+		interval: PartInterval;
 		units: UnitSystem;
 		now: Date;
 		/** In a pane. */
@@ -32,59 +29,78 @@
 
 	const part = $derived(view.part);
 	const link = $derived(actionLinks(part.id, onaction));
-	const tasks = $derived(ruleTasks(view.rules));
-	const wear = $derived(
-		part.wear.flatMap((entry) => {
-			const row = wearRow(entry, now);
-			return row === null ? [] : [{ ...row, kind: entry.kind }];
-		})
+	const tasks = $derived(ruleTasks(view.rules).map((task) => ({ id: task.rule.id, ...task })));
+	/**
+	 * Rules and what is measured in one list, so that a card stays open when it
+	 * moves: a part that is worn out comes before any service on it.
+	 */
+	const cards = $derived.by(() => {
+		const wear = part.wear.map((entry) => ({ id: entry.kind, wear: entry }));
+		const worn = wear.filter((entry) => entry.wear.worn && part.retired_at === null);
+		return [...worn, ...tasks, ...wear.filter((entry) => !worn.includes(entry))];
+	});
+
+	/** Of what is not offered right above, the first. */
+	const other = $derived(
+		view.reminderKinds.find((kind) => !view.suggested.some((s) => s.kind === kind)) ?? null
 	);
 
-	const row = $derived(
-		cn('flex items-center gap-3.5 px-4 py-2.5 hover:bg-raised', dense && 'desktop:min-h-row-dense')
-	);
+	/** Opens the form for a reminder in place, where there is a pane for it. */
+	const opens = (kind: string | null) =>
+		onaction &&
+		(() => {
+			onaction('remind', kind);
+		});
 </script>
 
-{#if tasks.length + wear.length + view.suggested.length + view.reminderKinds.length > 0}
+{#if cards.length + view.suggested.length + view.reminderKinds.length > 0}
 	<div class="segments">
-		{#each tasks as { rule, status, action }, index (rule.id)}
-			{const log = $derived(link(action.sheet, action.kind))}
-			{const pushBack = $derived(link('service', rule.kind, true))}
-			<RuleCard
-				{rule}
-				{action}
-				{units}
-				{now}
-				partName={part.name}
-				wax={rule.kind === 'wax' ? view.wax : null}
-				filled={index === 0 && status === 'due'}
-				{log}
-				{pushBack}
-				onown={() => {
-					reminding.setInterval(rule.id);
-				}}
-			/>
+		{#each cards as card, index (card.id)}
+			{#if 'wear' in card}
+				<WearCard
+					{part}
+					wear={card.wear}
+					{units}
+					{now}
+					{dense}
+					filled={index === 0 && card.wear.worn && part.retired_at === null}
+					measure={link('service', 'measure')}
+					swap={part.mount === null ? null : link('swap')}
+					onown={() => {
+						interval.openLimit(card.wear.kind);
+					}}
+				/>
+			{:else}
+				{const { rule, status, action } = $derived(card)}
+				{const log = $derived(link(action.sheet, action.kind))}
+				{const pushBack = $derived(link('service', rule.kind, true))}
+				<RuleCard
+					{rule}
+					{action}
+					{units}
+					{now}
+					partName={part.name}
+					wax={rule.kind === 'wax' ? view.wax : null}
+					filled={index === 0 && status === 'due'}
+					{log}
+					{pushBack}
+					onown={() => {
+						interval.open(rule.id);
+					}}
+				/>
+			{/if}
 		{/each}
-		{#each wear as entry (entry.kind)}
-			<a {...link('service', 'measure')} class={row}>
-				<span class="min-w-0 flex-1">
-					<span class="block font-medium">{entry.label}</span>
-					<span class="block text-small text-muted-foreground">{entry.note}</span>
-				</span>
-				<RemainingValue status={entry.status} value={entry.value} left={entry.left} />
-			</a>
-		{/each}
-		{#each view.suggested as { template, action, note } (template)}
+		{#each view.suggested as { kind, action, note } (kind)}
 			<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
 				<span class="min-w-0 flex-1">
 					<span class="block font-medium">{action}</span>
 					<span class="block text-small text-muted-foreground">{note}</span>
 				</span>
-				<SetUpButton
+				<SetUpLink
 					id={part.id}
-					templates={[template]}
+					{kind}
 					label={`Set up reminder: ${action}, ${part.name}`}
-					{units}
+					onopen={opens(kind)}
 					class="flex-none"
 				/>
 			</div>
@@ -92,21 +108,21 @@
 		{#if view.reminderKinds.length > 0}
 			<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
 				<span class="min-w-0 flex-1">
-					<span class="block font-medium">Another reminder</span>
+					<span class="block font-medium">
+						{tasks.length === 0 ? 'No reminder yet' : 'Another reminder'}
+					</span>
 					<span class="block text-small text-muted-foreground">
 						Pick the service and interval
 					</span>
 				</span>
-				<Button
-					variant="ghost"
-					aria-label={`Add reminder, ${part.name}`}
+				<SetUpLink
+					id={part.id}
+					kind={other}
+					text="Add"
+					label={`Add reminder, ${part.name}`}
+					onopen={opens(other)}
 					class="flex-none"
-					onclick={() => {
-						reminding.add();
-					}}
-				>
-					<PlusIcon weight="bold" aria-hidden="true" />Add
-				</Button>
+				/>
 			</div>
 		{/if}
 	</div>

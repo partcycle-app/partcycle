@@ -16,7 +16,7 @@
 	const WideBikeHeader = $derived(wideBikeHeader.current);
 
 	const bike = $derived(data.bike);
-	const retiredAt = $derived(bike.retired_at ?? null);
+	const retiredAt = $derived(bike.retired_at);
 	const units = $derived(data.user.unit_system);
 	const note = $derived(
 		[

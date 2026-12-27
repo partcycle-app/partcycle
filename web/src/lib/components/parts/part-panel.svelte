@@ -16,6 +16,7 @@
 		marked,
 		editable,
 		onselect,
+		onremind,
 		onaction
 	}: {
 		view: PartView;
@@ -29,6 +30,8 @@
 		editable: boolean;
 		/** Clicking a mounted part selects it instead of opening its page. */
 		onselect?: (id: string) => void;
+		/** Opens the form for a reminder of a mounted part in place. */
+		onremind: (id: string) => void;
 		onaction: OnAction;
 	} = $props();
 
@@ -46,7 +49,7 @@
 			<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
 		{/if}
 	{/snippet}
-	<PartRecord {view} {units} {now} {marked} {onselect} dense />
+	<PartRecord {view} {units} {now} {marked} {onselect} {onremind} dense />
 	{#if editable}
 		<PartManage id={part.id} class="grid-cols-2" {onaction} />
 	{/if}

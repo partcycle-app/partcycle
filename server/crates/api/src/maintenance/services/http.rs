@@ -11,7 +11,7 @@ use super::store::{self, NewService, Service};
 use crate::{
     AppState,
     auth::CurrentUser,
-    components::store as components,
+    components::{mounts::store as mounts, store as components},
     error::{ApiError, IdPath, JsonBody, Problem, QueryParams},
     fields::{self, MAX_NOTES_LEN, nullable},
     maintenance::measurements::store::NewMeasurement,
@@ -63,12 +63,17 @@ struct CreateService {
     /// Measurements taken at the same time, e.g. chain elongation.
     #[serde(default)]
     measurements: Vec<ServiceMeasurement>,
+    /// A component of the same type from stock that takes the serviced one's
+    /// place at `performed_at`, e.g. the other chain after waxing this one.
+    #[serde(default)]
+    replacement_id: Option<Uuid>,
 }
 
-/// Record a service, optionally with measurements.
+/// Record a service, optionally with measurements and a swap.
 ///
 /// Service rules of the same kind on the component count from the latest
-/// service, so recording one resets them.
+/// service, so recording one resets them. If the swap is refused, the service
+/// is not recorded either.
 #[utoipa::path(
     post,
     path = "/services",
@@ -76,7 +81,8 @@ struct CreateService {
     request_body = CreateService,
     responses(
         (status = 201, description = "Recorded", body = Service),
-        (status = 422, description = "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Swap rejected: `not_mounted`, `already_mounted` (replacement), `mount_overlap`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_service(
@@ -94,6 +100,17 @@ async fn create_service(
     };
     let mut tx = state.db.begin().await?;
     let service = store::create(&mut tx, &state.jobs, auth.user_id, new).await?;
+    if let Some(replacement) = req.replacement_id {
+        mounts::replace(
+            &mut tx,
+            auth.user_id,
+            service.component_id,
+            replacement,
+            service.performed_at.0,
+            false,
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(service)))
 }

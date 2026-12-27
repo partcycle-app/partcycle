@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import type { FreeSlot, PartGroup } from '#lib/parts/rows.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import { hasModifier, isTaken } from '#lib/shared/keys.js';
@@ -80,6 +81,19 @@
 		// Opening and closing moves; from part to part it is quick, also with the keys.
 		const isOpen = selected !== null || form !== null;
 		await (isOpen === (id !== null) ? show(id) : withTransition(() => show(id)));
+	}
+
+	/** Ends once the clicks so far have shown their part. */
+	let picked: Promise<unknown> = Promise.resolve();
+
+	function pick(id: string): void {
+		picked = Promise.all([picked, select(id)]);
+	}
+
+	/** To the page of a part; a selection still on its way would call that off. */
+	async function openPage(id: string): Promise<void> {
+		await picked;
+		await goto(resolve('/(app)/parts/[id]', { id }));
 	}
 
 	async function show(id: string | null): Promise<void> {
@@ -218,7 +232,8 @@
 		{units}
 		{selected}
 		{hovered}
-		onselect={(id: string) => void select(id)}
+		onselect={pick}
+		onopen={(id: string) => void openPage(id)}
 		{onhover}
 		onaction={(id: string, action: PartAction) => void open({ id, action, kind: null })}
 		onadd={add}

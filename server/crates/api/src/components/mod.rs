@@ -7,9 +7,11 @@
 //! - [`mounts`]: which component hangs where and when.
 //! - [`usage`]: distance and time ridden, computed on read, never stored.
 //! - [`wear`]: how far a part has worn, from its measurements.
+//! - [`limits`]: when a part counts as worn, by its maker, us or the user.
 
 pub mod fields;
 mod http;
+pub mod limits;
 pub mod mounts;
 pub mod store;
 pub mod types;

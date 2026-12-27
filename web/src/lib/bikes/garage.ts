@@ -135,7 +135,7 @@ export function buildGarage(
 			return {
 				id: bike.id,
 				name: bike.name,
-				type: bike.bike_type ?? null,
+				type: bike.bike_type,
 				distance: formatDistance(bike.usage.distance, units),
 				due,
 				soon,
