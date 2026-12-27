@@ -98,3 +98,16 @@ test('sorts and searches the parts', async ({ page, user }) => {
 	await page.keyboard.press('Escape');
 	await expect(names).toHaveCount(2);
 });
+
+test('changes to the table when the window becomes wide', async ({ page, user }) => {
+	const { bike } = await bikeWithChain(user.api);
+	await page.setViewportSize({ width: 800, height: 900 });
+	await page.goto(`/bikes/${bike.id}`);
+	await expect(page.getByRole('button', { name: /Drivetrain/ })).toBeVisible();
+	await expect(page.getByRole('table')).toHaveCount(0);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(page.getByRole('row', { name: /Chain A/ })).toBeVisible();
+	await page.setViewportSize({ width: 800, height: 900 });
+	await expect(page.getByRole('table')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /Drivetrain/ })).toBeVisible();
+});

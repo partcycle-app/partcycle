@@ -17,13 +17,12 @@
 	import type { ReminderHeader } from '#lib/service/reminder.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
-	import { wide } from '#lib/shared/wide.js';
 	import BuildCards from './build-cards.svelte';
 	import PartPicker from './part-picker.svelte';
 	import RulePicker from './rule-picker.svelte';
 	import SetupReminder from './setup-reminder.svelte';
 	import Steps from './steps.svelte';
-	import WideSetup from './wide-setup.svelte';
+	import { wideSetup } from '#lib/components/bikes/lazy.js';
 
 	let {
 		setup,
@@ -66,6 +65,9 @@
 		/** Another way to start, next to the kinds of bikes. */
 		belowKinds?: Snippet;
 	} = $props();
+
+	wideSetup.follow();
+	const WideSetup = $derived(wideSetup.current);
 
 	const titles = {
 		type: 'What kind of bike?',
@@ -121,7 +123,7 @@
 </script>
 
 <svelte:head>
-	<title>{wide.current ? title : titles[step]}</title>
+	<title>{WideSetup !== null ? title : titles[step]}</title>
 </svelte:head>
 
 {#snippet fields()}
@@ -129,7 +131,7 @@
 	{@render belowKinds?.()}
 {/snippet}
 
-{#if wide.current}
+{#if WideSetup !== null}
 	<WideSetup
 		{setup}
 		{builds}

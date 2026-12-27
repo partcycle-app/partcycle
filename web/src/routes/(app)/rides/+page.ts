@@ -4,6 +4,7 @@ import { dataOrError } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
 import { loadBikes } from '#lib/shared/data.js';
 import { wide } from '#lib/shared/wide.js';
+import { wideRides } from '#lib/components/rides/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, url }) => {
@@ -16,7 +17,8 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		api.GET('/v1/activities', { fetch, params: { query: { limit: 50 } } }),
 		// Oldest first. Any beyond these move up as they get resolved.
 		api.GET('/v1/activity-conflicts', { fetch, params: { query: { limit: 50 } } }),
-		loadBikes(fetch)
+		loadBikes(fetch),
+		wideRides.ready()
 	]);
 	const first = dataOrError(rides);
 	return {

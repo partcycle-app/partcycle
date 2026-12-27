@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { wide } from '#lib/shared/wide.js';
 	import { refreshAll } from '$app/navigation';
 	import { api } from '#lib/api/client.js';
 	import ListEnd from '#lib/components/ui/list-end.svelte';
-	import WideBikeRides from '#lib/components/rides/wide-bike-rides.svelte';
+	import { wideBikeRides } from '#lib/components/rides/lazy.js';
 	import RideList from '#lib/components/rides/ride-list.svelte';
 	import { formatDuration } from '#lib/shared/format.js';
 	import { hiddenRides } from '#lib/shared/hidden.svelte.js';
@@ -11,6 +10,9 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	wideBikeRides.follow();
+	const WideBikeRides = $derived(wideBikeRides.current);
 
 	const list = new PagedList<(typeof data.rides)[number]>({
 		about: () => data.bike.id,
@@ -33,7 +35,7 @@
 	<title>{data.bike.name} · Rides</title>
 </svelte:head>
 
-{#if wide.current}
+{#if WideBikeRides !== null}
 	<!-- Another bike starts over: its own selection. -->
 	{#key data.bike.id}
 		<WideBikeRides

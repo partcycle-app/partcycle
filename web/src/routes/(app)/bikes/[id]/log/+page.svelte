@@ -1,15 +1,17 @@
 <script lang="ts">
-	import { wide } from '#lib/shared/wide.js';
 	import { api } from '#lib/api/client.js';
 	import LogList from '#lib/components/bikes/log-list.svelte';
 	import ListEnd from '#lib/components/ui/list-end.svelte';
-	import WideLog from '#lib/components/bikes/wide-log.svelte';
+	import { wideLog } from '#lib/components/bikes/lazy.js';
 	import { hiddenEntries } from '#lib/shared/hidden.svelte.js';
 	import { PagedList } from '#lib/shared/paged-list.svelte.js';
 	import { byMonth, logEntry } from '#lib/parts/history.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	wideLog.follow();
+	const WideLog = $derived(wideLog.current);
 
 	const list = new PagedList<(typeof data.entries)[number]>({
 		about: () => data.bike.id,
@@ -32,7 +34,7 @@
 	<title>{data.bike.name} · Log</title>
 </svelte:head>
 
-{#if wide.current}
+{#if WideLog !== null}
 	<!-- Another bike starts over: its own filter and selection. -->
 	{#key data.bike.id}
 		<WideLog

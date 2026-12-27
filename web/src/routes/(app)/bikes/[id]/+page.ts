@@ -4,6 +4,7 @@ import { api } from '#lib/api/client.js';
 import { logEntry } from '#lib/parts/history.js';
 import { loadProductNames, type ProductNames } from '#lib/service/products.js';
 import { wide } from '#lib/shared/wide.js';
+import { wideParts } from '#lib/components/bikes/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, url }) => {
@@ -20,7 +21,8 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
 			params: { path: { id: params.id }, query: { limit: 20 } }
 		}),
 		api.GET('/v1/activities', { fetch, params: { query: { bike_id: params.id, limit: 1 } } }),
-		loadProductNames(fetch).catch((): ProductNames => new Map())
+		loadProductNames(fetch).catch((): ProductNames => new Map()),
+		wideParts.ready()
 	]);
 	const now = new Date();
 	const entries = log.data?.items ?? [];

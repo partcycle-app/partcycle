@@ -1,6 +1,5 @@
 <!-- All rides, newest first; above them the ones that were recorded twice. -->
 <script lang="ts">
-	import { wide } from '#lib/shared/wide.js';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { UploadSimpleIcon } from 'phosphor-svelte';
@@ -11,7 +10,7 @@
 	import ListEnd from '#lib/components/ui/list-end.svelte';
 	import RideList from '#lib/components/rides/ride-list.svelte';
 	import SameRides from '#lib/components/rides/same-rides.svelte';
-	import WideRides from '#lib/components/rides/wide-rides.svelte';
+	import { wideRides } from '#lib/components/rides/lazy.js';
 	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { hiddenConflicts, hiddenRides } from '#lib/shared/hidden.svelte.js';
@@ -22,6 +21,9 @@
 	type Activity = components['schemas']['Activity'];
 
 	let { data }: PageProps = $props();
+
+	wideRides.follow();
+	const WideRides = $derived(wideRides.current);
 
 	const units = $derived(data.user.unit_system);
 	const bikeNames = $derived(new Map(data.bikes.map((b) => [b.id, b.name])));
@@ -71,7 +73,7 @@
 	<title>Rides</title>
 </svelte:head>
 
-{#if wide.current && (data.rides.length > 0 || conflicts.length > 0)}
+{#if WideRides !== null && (data.rides.length > 0 || conflicts.length > 0)}
 	<WideRides
 		{rides}
 		{conflicts}

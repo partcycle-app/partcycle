@@ -5,6 +5,7 @@ import {
 	loadGenericBuilds,
 	loadRuleTemplates
 } from '#lib/shared/data.js';
+import { wideSetup } from '#lib/components/bikes/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch }) => {
@@ -13,7 +14,8 @@ export const load: PageLoad = async ({ fetch }) => {
 		// Which kinds a part's subtype takes, for the suggested rules.
 		loadComponentTypes(fetch),
 		loadRuleTemplates(fetch),
-		loadBikes(fetch).then(active)
+		loadBikes(fetch).then(active),
+		wideSetup.ready()
 	]);
 	return {
 		builds,

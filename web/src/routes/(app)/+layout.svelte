@@ -3,13 +3,16 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { isActive, navItems } from '#lib/components/app/nav.js';
-	import Sidebar from '#lib/components/app/sidebar.svelte';
+	import { sidebar } from '#lib/components/app/lazy.js';
 	import Toaster from '#lib/components/app/toaster.svelte';
 	import { countConflicts } from '#lib/shared/data.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	sidebar.follow();
+	const Sidebar = $derived(sidebar.current);
 
 	// Rides that need a decision, on the tab bar. Like the side menu it loads on
 	// its own, and again with every change of page data.
@@ -37,7 +40,7 @@
 
 <div class="min-h-dvh lg:flex">
 	<!-- Wide screens: the menu on the left, open or closed. -->
-	{#if besideMenu.current}
+	{#if Sidebar !== null}
 		<Sidebar />
 	{/if}
 

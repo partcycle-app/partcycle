@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import { loadBikes, loadParts, loadRuleTemplates, loadRules } from '#lib/shared/data.js';
 import { buildStock } from '#lib/parts/stock.js';
 import { wide } from '#lib/shared/wide.js';
+import { partsWithPane } from '#lib/components/parts/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, parent, url }) => {
@@ -23,7 +24,8 @@ export const load: PageLoad = async ({ fetch, parent, url }) => {
 		loadParts(fetch),
 		loadRules(fetch),
 		// To offer a rule for the parts without one.
-		loadRuleTemplates(fetch)
+		loadRuleTemplates(fetch),
+		partsWithPane.ready()
 	]);
 	return { stock: buildStock(bikes, parts, rules, user.unit_system, new Date(), templates) };
 };

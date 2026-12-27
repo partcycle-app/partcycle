@@ -6,6 +6,7 @@ import {
 	loadRuleTemplates,
 	loadRules
 } from '#lib/shared/data.js';
+import { wideSetup } from '#lib/components/bikes/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
@@ -14,7 +15,8 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		loadGenericBuilds(fetch),
 		loadComponentTypes(fetch),
 		loadRuleTemplates(fetch),
-		loadRules(fetch)
+		loadRules(fetch),
+		wideSetup.ready()
 	]);
 	const bike = dataOrError(result);
 	// What the bike itself is reminded of already is not suggested again.

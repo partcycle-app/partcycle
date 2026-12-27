@@ -1,15 +1,17 @@
 <script lang="ts">
-	import { wide } from '#lib/shared/wide.js';
 	import { resolve } from '$app/paths';
 	import { BellIcon } from 'phosphor-svelte';
 	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import PartDetail from '#lib/components/parts/part-detail.svelte';
-	import WidePart from '#lib/components/parts/wide-part.svelte';
+	import { widePart } from '#lib/components/parts/lazy.js';
 	import { ComingSoonMenu } from '#lib/components/coming-soon/index.js';
 	import { partNote } from '#lib/parts/part.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	widePart.follow();
+	const WidePart = $derived(widePart.current);
 
 	const part = $derived(data.part);
 	const units = $derived(data.user.unit_system);
@@ -25,7 +27,7 @@
 	<title>{part.name}</title>
 </svelte:head>
 
-{#if wide.current}
+{#if WidePart !== null}
 	<!-- Each part starts without a form and with its whole history. -->
 	{#key part.id}
 		<WidePart view={data} {units} {back} />

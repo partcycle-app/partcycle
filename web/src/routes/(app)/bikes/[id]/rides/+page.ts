@@ -3,6 +3,7 @@ import { api } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
 import { loadBikes } from '#lib/shared/data.js';
 import { startOfLastMonth } from '#lib/rides/rides.js';
+import { wideBikeRides } from '#lib/components/rides/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
@@ -20,7 +21,8 @@ export const load: PageLoad = async ({ fetch, params }) => {
 			})
 		),
 		// A ride can go to another bike; this one may be retired.
-		loadBikes(fetch)
+		loadBikes(fetch),
+		wideBikeRides.ready()
 	]);
 	const first = dataOrError(result);
 	return { rides: first.items, next: first.next_cursor ?? null, recent, bikes };

@@ -99,6 +99,10 @@ Only components: `garage`, `account`, `settings` and `app` (menu, logo, toasts)
 come after these, in this order. Import from the same folder with `./`, from any
 other with `#lib/`.
 
+Views that only wide screens show are loaded when needed, so that phones do not
+download them: each area lists its own in `lazy.ts` (`LazyView`). The `load` of
+the page waits for `ready()`, the page calls `follow()` and shows `current`.
+
 ## Conventions
 
 - TypeScript in every `<script>`, runes mode everywhere.
