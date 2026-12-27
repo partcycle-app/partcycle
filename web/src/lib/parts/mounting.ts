@@ -93,9 +93,7 @@ export function mountPlaces(
 	const slotsOf = new Map(types.map((entry) => [entry.key, entry.slots]));
 	const mounted = new Map(
 		parts.flatMap((part) =>
-			part.mount === null || part.mount === undefined
-				? []
-				: [[placeKey(part.mount.parent_id, part.mount.slot), part] as const]
+			part.mount === null ? [] : [[placeKey(part.mount.parent_id, part.mount.slot), part] as const]
 		)
 	);
 	const places: MountPlace[] = [];
@@ -111,7 +109,6 @@ export function mountPlaces(
 			for (const slot of slotsOf.get(parentType) ?? []) {
 				const fitsBike =
 					slot.bike_types === null ||
-					slot.bike_types === undefined ||
 					slot.bike_types.some((bikeType) => bikeType === bike.bike_type);
 				if (!fitsBike) {
 					continue;

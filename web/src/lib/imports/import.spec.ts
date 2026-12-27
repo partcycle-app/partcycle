@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { defaultChoices, mappings, reportRows } from './import.js';
 
@@ -15,16 +16,29 @@ const summary: StravaSummary = {
 	implausible: 0,
 	unreadable: 0,
 	bikes: [
-		{ key: 'Synapse', rides: 20, distance: 900_000, last_ride_at: '2026-12-01T08:00:00Z' },
-		{ key: 'Old MTB', rides: 8, distance: 300_000, last_ride_at: '2023-05-01T08:00:00Z' },
 		{
+			...empty.stravaBike,
+			key: 'Synapse',
+			rides: 20,
+			distance: 900_000,
+			last_ride_at: '2026-12-01T08:00:00Z'
+		},
+		{
+			...empty.stravaBike,
+			key: 'Old MTB',
+			rides: 8,
+			distance: 300_000,
+			last_ride_at: '2023-05-01T08:00:00Z'
+		},
+		{
+			...empty.stravaBike,
 			key: 'Grinder',
 			rides: 2,
 			distance: 80_000,
 			last_ride_at: '2026-12-10T08:00:00Z',
 			suggested_bike_id: 'b1'
 		},
-		{ key: 'Never ridden', rides: 0, distance: 0 }
+		{ ...empty.stravaBike, key: 'Never ridden', rides: 0, distance: 0 }
 	]
 };
 
@@ -59,8 +73,20 @@ describe('reportRows', () => {
 			skipped: 0,
 			failed: 1,
 			results: [
-				{ file: 'a.fit', outcome: 'created' as const },
-				{ file: 'b.txt', outcome: 'failed' as const, code: 'unsupported_file' as const }
+				{
+					file: 'a.fit',
+					outcome: 'created' as const,
+					activity_id: 'a',
+					conflict_id: null,
+					code: null
+				},
+				{
+					file: 'b.txt',
+					outcome: 'failed' as const,
+					activity_id: null,
+					conflict_id: null,
+					code: 'unsupported_file' as const
+				}
 			]
 		};
 		expect(reportRows(report, '6 files').map((row) => [row.title, row.note])).toEqual([

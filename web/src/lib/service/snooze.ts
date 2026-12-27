@@ -34,13 +34,13 @@ function plural(n: number, one: string, many: string): string {
 
 /** How far past its interval a due rule is, on the interval that made it due. */
 export function overdue(item: DueItem, units: UnitSystem): string {
-	const over: [number | null | undefined, number, (n: number) => string][] = [
+	const over: [number | null, number, (n: number) => string][] = [
 		[item.interval_distance, item.distance, (n) => formatDistance(n, units)],
 		[item.interval_moving_time, item.moving_time, formatHours],
 		[item.interval_days, item.days, (n) => plural(n, 'day', 'days')]
 	];
 	for (const [interval, used, format] of over) {
-		if (interval !== null && interval !== undefined && used >= interval) {
+		if (interval !== null && used >= interval) {
 			return used === interval ? 'due now' : `${format(used - interval)} over`;
 		}
 	}

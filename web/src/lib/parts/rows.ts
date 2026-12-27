@@ -132,7 +132,7 @@ export function rowBuilder(
 		const top = own[0];
 		const remaining = own.flatMap((r) => r.status.remaining_distance ?? []);
 		const services = own.flatMap((r) =>
-			(r.status.last_service_id ?? null) === null ? [] : Date.parse(r.status.counted_from)
+			r.status.last_service_id === null ? [] : Date.parse(r.status.counted_from)
 		);
 		const status = top === undefined ? 'ok' : statusOf(top);
 		const suggested =

@@ -82,7 +82,7 @@ function rideShare({ before, after }: RuleEffect): RideShare {
 		after.limiting === 'distance'
 			? [after.distance, before.distance, after.remaining_distance]
 			: [after.moving_time, before.moving_time, after.remaining_moving_time];
-	if (after.limiting === 'days' || remaining === null || remaining === undefined) {
+	if (after.limiting === 'days' || remaining === null) {
 		return { used: after.progress, ride: 0, label: null };
 	}
 	const interval = ridden + remaining;
@@ -110,7 +110,7 @@ function ruleRow(
 		.join(', ');
 	// An old ride may show something due that has long been done.
 	const done =
-		status === 'ok' || rule.reset_by === null || rule.reset_by === undefined
+		status === 'ok' || rule.reset_by === null
 			? ''
 			: `. ${pastTense[rule.kind]} ${formatShortDate(new Date(rule.reset_by.performed_at), now)}`;
 	return { note: note + done, status, value, left: shareLeft(after), share: rideShare(rule) };
@@ -130,7 +130,7 @@ function effectRow(part: PartEffect, units: UnitSystem, at: Date, now: Date): Ef
 	}
 	return {
 		...base,
-		note: partLabel(part.type, part.slot ?? null),
+		note: partLabel(part.type, part.slot),
 		status: 'ok',
 		value: `${formatDistance(part.usage_after.distance, units)} ridden`,
 		left: null,
@@ -153,7 +153,7 @@ export function buildEffects(
 ): RideEffects {
 	const shown = parts.filter((part) => part.type !== 'bike' || part.rules.length > 0);
 	const row = (part: PartEffect): EffectRow => effectRow(part, units, at, now);
-	const counted = shown.filter((part) => (part.counted ?? null) !== null).map(row);
+	const counted = shown.filter((part) => part.counted !== null).map(row);
 	// Sorting keeps the order of the bike among equals.
 	const planned = counted
 		.filter((r) => r.left !== null)
@@ -163,6 +163,6 @@ export function buildEffects(
 	return {
 		first: planned.slice(0, cut),
 		rest: [...planned.slice(cut), ...counted.filter((r) => r.left === null)],
-		uncounted: shown.filter((part) => (part.counted ?? null) === null).map(row)
+		uncounted: shown.filter((part) => part.counted === null).map(row)
 	};
 }

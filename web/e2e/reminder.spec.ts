@@ -73,7 +73,7 @@ test('the email link snoozes some parts without signing in', async ({ browser, u
 	await expect
 		.poll(async () => {
 			const view = ok(await user.api.GET('/v1/notifications/{id}', { params: { path: { id } } }));
-			return view.snoozed_until ?? null;
+			return view.snoozed_until;
 		})
 		.toBeNull();
 	await context.close();

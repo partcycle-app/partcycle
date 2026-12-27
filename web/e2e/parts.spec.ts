@@ -21,8 +21,8 @@ test('swaps the chain for a spare from stock', async ({ page, user, isMobile }) 
 	);
 	expect(mounted.mount?.parent_id).toBe(bike.id);
 	const old = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } }));
-	expect(old.mount ?? null).toBeNull();
-	expect(old.retired_at ?? null).toBeNull();
+	expect(old.mount).toBeNull();
+	expect(old.retired_at).toBeNull();
 });
 
 test('says why a part cannot come off before it was mounted', async ({ page, user }) => {
@@ -66,7 +66,7 @@ test('unmounts a wheel together with its tire', async ({ page, user, isMobile })
 	await expect(page.getByRole('status')).toContainText(/Rear wheel/);
 
 	const off = ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: wheel.id } } }));
-	expect(off.mount ?? null).toBeNull();
+	expect(off.mount).toBeNull();
 	// The tire stays on the wheel.
 	const still = ok(
 		await user.api.GET('/v1/components/{id}', { params: { path: { id: tire.id } } })
@@ -164,6 +164,8 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	const main = page.getByRole('main');
 	await expect(main.getByRole('button', { name: /^Set up reminder/ })).toHaveCount(0);
 
+	await expect(main.getByText('No reminder yet')).toBeVisible();
+	await expect(main.getByText('Another reminder')).toHaveCount(0);
 	const add = main.getByRole('button', { name: 'Add reminder, GXP' });
 	await add.click();
 	const form = partForm(page, isMobile, 'Add reminder: GXP');
@@ -179,6 +181,7 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	]);
 
 	// Another service can still get one, not the same again.
+	await expect(main.getByText('Another reminder')).toBeVisible();
 	await add.click();
 	await expect(form.getByRole('radio', { name: 'Check' })).toBeVisible();
 	await expect(form.getByRole('radio', { name: 'Replace' })).toHaveCount(0);

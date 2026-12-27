@@ -92,7 +92,9 @@
 		{#if view.reminderKinds.length > 0}
 			<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
 				<span class="min-w-0 flex-1">
-					<span class="block font-medium">Another reminder</span>
+					<span class="block font-medium">
+						{tasks.length === 0 ? 'No reminder yet' : 'Another reminder'}
+					</span>
 					<span class="block text-small text-muted-foreground">
 						Pick the service and interval
 					</span>

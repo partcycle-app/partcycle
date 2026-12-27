@@ -48,8 +48,8 @@
 
 	const names = $derived(new Map(bikes.map((bike) => [bike.id, bike.name])));
 
-	function bikeName(id: string | null | undefined): string | null {
-		return id === null || id === undefined ? null : (names.get(id) ?? null);
+	function bikeName(id: string | null): string | null {
+		return id === null ? null : (names.get(id) ?? null);
 	}
 </script>
 

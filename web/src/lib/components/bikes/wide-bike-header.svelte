@@ -56,7 +56,7 @@
 		<div class="ml-auto max-w-60 min-w-40 flex-1">
 			<PartSearch label={current === 'log' ? 'Search log' : 'Search parts'} bind:value={query} />
 		</div>
-		{#if current === 'parts' && (bike.retired_at ?? null) === null}
+		{#if current === 'parts' && bike.retired_at === null}
 			<ComingSoonButton icon={PlusIcon} label="Add part" />
 		{/if}
 	{/if}

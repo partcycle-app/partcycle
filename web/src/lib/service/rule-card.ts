@@ -40,7 +40,7 @@ const fields = {
 } as const satisfies Record<Interval, keyof Intervals>;
 
 function valueOf(intervals: Intervals, unit: Interval): number | null {
-	return intervals[fields[unit]] ?? null;
+	return intervals[fields[unit]];
 }
 
 function same(a: Intervals, b: Intervals): boolean {
@@ -95,7 +95,7 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 							: ''
 						: optionNote(option);
 		// The rule keeps the values it was given.
-		const intervals = active ? rule : (option ?? {});
+		const intervals = active ? rule : option;
 		choices.push({ source, label, note, value: ruleInterval(intervals, units) });
 	}
 	return choices;
@@ -225,14 +225,14 @@ export function undoChange(before: ServiceRule): UpdateRule | null {
 /** The request that makes the active interval the user's own, whatever its source says later. */
 export function keepActive(rule: ServiceRule): UpdateRule {
 	return ownIntervals({
-		distance: rule.interval_distance ?? null,
-		moving_time: rule.interval_moving_time ?? null,
-		days: rule.interval_days ?? null
+		distance: rule.interval_distance,
+		moving_time: rule.interval_moving_time,
+		days: rule.interval_days
 	});
 }
 
 /** The request that sets the user's own interval; units left empty are removed. */
-export function ownIntervals(values: Partial<Record<Interval, number | null>>): UpdateRule {
+export function ownIntervals(values: Partial<Record<Interval, number | null>>): Intervals {
 	return {
 		interval_distance: values.distance ?? null,
 		interval_moving_time: values.moving_time ?? null,

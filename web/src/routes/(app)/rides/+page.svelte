@@ -27,9 +27,7 @@
 
 	const units = $derived(data.user.unit_system);
 	const bikeNames = $derived(new Map(data.bikes.map((b) => [b.id, b.name])));
-	const activeBikes = $derived(
-		data.bikes.filter((b) => b.retired_at === null || b.retired_at === undefined)
-	);
+	const activeBikes = $derived(data.bikes.filter((b) => b.retired_at === null));
 
 	// "all" bikes, "none" = unassigned, else a bike id. A filter loads its
 	// own first page; without one the page's data is used.
@@ -64,8 +62,8 @@
 		await list.settled();
 	}
 
-	function bikeName(id: string | null | undefined): string | null {
-		return id === null || id === undefined ? null : (bikeNames.get(id) ?? null);
+	function bikeName(id: string | null): string | null {
+		return id === null ? null : (bikeNames.get(id) ?? null);
 	}
 </script>
 

@@ -46,7 +46,7 @@ export function setupParts(build: CatalogBuild): SetupPart[] {
 			path: part.path,
 			parent: cut === -1 ? null : part.path.slice(0, cut),
 			type: part.type,
-			subtype: part.subtype ?? null,
+			subtype: part.subtype,
 			name: part.name,
 			group: groupOf(part.path),
 			optional: part.optional,

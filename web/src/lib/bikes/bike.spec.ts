@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { buildNextUp, buildOverview } from './bike.js';
 
@@ -18,6 +19,7 @@ function node(
 	serviceable = true
 ): ComponentNode {
 	return {
+		...empty.component,
 		id,
 		type,
 		name,
@@ -44,6 +46,7 @@ function rule(
 	progress: number
 ): ServiceRule {
 	return {
+		...empty.rule,
 		id,
 		component_id: componentId,
 		kind,
@@ -56,6 +59,7 @@ function rule(
 		starts_at: '2026-01-01T00:00:00Z',
 		created_at: '2026-01-01T00:00:00Z',
 		status: {
+			...empty.status,
 			counted_from: '2026-01-01T00:00:00Z',
 			distance: 0,
 			moving_time: 0,
@@ -69,6 +73,7 @@ function rule(
 }
 
 const bike: BikeDetail = {
+	...empty.bike,
 	id: 'bike',
 	name: 'Gravel',
 	initial_distance: 0,
@@ -142,6 +147,7 @@ describe('buildOverview', () => {
 	it('offers a rule only for parts that have none and could have one', () => {
 		const template = (key: string, type: ComponentType, kind: ServiceRule['kind']) => ({
 			key,
+			...empty.template,
 			component_type: type,
 			kind,
 			interval_source: 'partcycle' as const,
@@ -213,6 +219,7 @@ describe('buildOverview', () => {
 			bike_types: bikes
 		});
 		const type = (key: ComponentType, slots: ReturnType<typeof slot>[]) => ({
+			...empty.componentType,
 			key,
 			slots,
 			counted_activity_types: [],

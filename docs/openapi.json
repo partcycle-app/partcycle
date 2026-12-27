@@ -6574,12 +6574,20 @@
         "description": "One ride as a summary.",
         "required": [
           "id",
+          "bike_id",
           "type",
+          "name",
           "started_at",
           "distance",
           "moving_time",
           "elapsed_time",
+          "elevation_gain",
+          "elevation_loss",
+          "start",
           "source",
+          "external_id",
+          "origin",
+          "device_name",
           "created_at"
         ],
         "properties": {
@@ -6841,9 +6849,16 @@
         "required": [
           "id",
           "name",
+          "brand",
+          "model",
+          "purchased_at",
+          "price",
           "initial_distance",
           "initial_moving_time",
+          "retired_at",
+          "notes",
           "created_at",
+          "bike_type",
           "is_default",
           "usage"
         ],
@@ -7014,6 +7029,8 @@
         "required": [
           "path",
           "type",
+          "subtype",
+          "catalog_item_id",
           "name",
           "optional"
         ],
@@ -7179,8 +7196,10 @@
         "required": [
           "id",
           "type",
+          "subtype",
           "brand",
           "model",
+          "mpn",
           "generic",
           "verified",
           "specs",
@@ -7260,6 +7279,7 @@
         "description": "A kind of catalog entry with its subtypes.",
         "required": [
           "key",
+          "component_type",
           "subtypes"
         ],
         "properties": {
@@ -7358,11 +7378,20 @@
           "id",
           "type",
           "name",
+          "brand",
+          "model",
+          "catalog_item_id",
+          "subtype",
           "serviceable",
+          "purchased_at",
+          "price",
           "initial_distance",
           "initial_moving_time",
+          "retired_at",
+          "notes",
           "created_at",
-          "usage"
+          "usage",
+          "mount"
         ],
         "properties": {
           "id": {
@@ -7549,6 +7578,7 @@
           "slots",
           "service_kinds",
           "interval_units",
+          "measurement",
           "measure_alone",
           "serviceable",
           "subtype_overrides"
@@ -7619,6 +7649,7 @@
         "description": "One parked ride.",
         "required": [
           "conflict_id",
+          "name",
           "started_at",
           "distance"
         ],
@@ -7650,9 +7681,15 @@
         "required": [
           "provider",
           "account_id",
+          "account_name",
           "method",
+          "scope",
           "connected_at",
           "status",
+          "history_from",
+          "without_gear_bike_id",
+          "synced_at",
+          "sync_error",
           "withheld_rides",
           "gear"
         ],
@@ -8205,7 +8242,8 @@
           "id",
           "parent_id",
           "slot",
-          "mounted_at"
+          "mounted_at",
+          "on_bike_since"
         ],
         "properties": {
           "id": {
@@ -8251,8 +8289,15 @@
           "component_id",
           "kind",
           "inspected_at",
+          "extend_distance",
+          "extend_moving_time",
+          "extend_days",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
           "used_distance",
           "used_moving_time",
+          "notes",
           "created_at"
         ],
         "properties": {
@@ -8399,11 +8444,16 @@
           "rule_id",
           "component_id",
           "component",
+          "bike",
           "kind",
           "counted_from",
+          "never_serviced",
           "distance",
           "moving_time",
-          "days"
+          "days",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days"
         ],
         "properties": {
           "rule_id": {
@@ -8568,7 +8618,10 @@
         "type": "object",
         "required": [
           "file",
-          "outcome"
+          "outcome",
+          "activity_id",
+          "conflict_id",
+          "code"
         ],
         "properties": {
           "file": {
@@ -8816,11 +8869,16 @@
         "type": "object",
         "description": "The ride waiting to be stored, as the import read it.",
         "required": [
+          "bike_id",
           "type",
+          "name",
           "started_at",
           "distance",
           "moving_time",
           "elapsed_time",
+          "elevation_gain",
+          "elevation_loss",
+          "start",
           "source",
           "external_id"
         ],
@@ -8921,7 +8979,8 @@
         "description": "A provider and whether the user linked it.",
         "required": [
           "provider",
-          "methods"
+          "methods",
+          "connection"
         ],
         "properties": {
           "provider": {
@@ -8950,6 +9009,7 @@
       "Interface": {
         "type": "object",
         "required": [
+          "slot",
           "kind",
           "standard"
         ],
@@ -9037,7 +9097,15 @@
         "type": "object",
         "description": "An interval a rule can use.",
         "required": [
-          "source"
+          "source",
+          "maker",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
+          "source_url",
+          "credit",
+          "product_subtype",
+          "based_on"
         ],
         "properties": {
           "source": {
@@ -9232,7 +9300,8 @@
             "type": "object",
             "required": [
               "id",
-              "at"
+              "at",
+              "bike"
             ],
             "properties": {
               "id": {
@@ -9314,6 +9383,7 @@
             "required": [
               "component",
               "parent",
+              "slot",
               "kind"
             ],
             "properties": {
@@ -9346,6 +9416,7 @@
             "required": [
               "component",
               "parent",
+              "slot",
               "kind"
             ],
             "properties": {
@@ -9459,6 +9530,7 @@
         "type": "object",
         "required": [
           "key",
+          "bike_id",
           "created"
         ],
         "properties": {
@@ -9494,9 +9566,12 @@
         "required": [
           "id",
           "component_id",
+          "service_id",
           "kind",
           "value",
           "unit",
+          "tool",
+          "notes",
           "measured_at",
           "created_at"
         ],
@@ -9584,7 +9659,10 @@
           "id",
           "component_id",
           "parent_id",
-          "mounted_at"
+          "slot",
+          "mounted_at",
+          "unmounted_at",
+          "on_bike_since"
         ],
         "properties": {
           "id": {
@@ -9854,6 +9932,9 @@
           "content",
           "created_at",
           "snoozable",
+          "snoozed_until",
+          "snoozed_items",
+          "resurfaced_at",
           "snooze_count"
         ],
         "properties": {
@@ -9926,7 +10007,8 @@
       "Page_Activity": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -9936,12 +10018,20 @@
               "description": "One ride as a summary.",
               "required": [
                 "id",
+                "bike_id",
                 "type",
+                "name",
                 "started_at",
                 "distance",
                 "moving_time",
                 "elapsed_time",
+                "elevation_gain",
+                "elevation_loss",
+                "start",
                 "source",
+                "external_id",
+                "origin",
+                "device_name",
                 "created_at"
               ],
               "properties": {
@@ -10056,7 +10146,8 @@
       "Page_ActivityConflict": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10103,7 +10194,8 @@
       "Page_Bike": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10114,9 +10206,16 @@
               "required": [
                 "id",
                 "name",
+                "brand",
+                "model",
+                "purchased_at",
+                "price",
                 "initial_distance",
                 "initial_moving_time",
+                "retired_at",
+                "notes",
                 "created_at",
+                "bike_type",
                 "is_default",
                 "usage"
               ],
@@ -10221,7 +10320,8 @@
       "Page_CatalogBuild": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10279,7 +10379,8 @@
       "Page_CatalogItem": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10290,8 +10391,10 @@
               "required": [
                 "id",
                 "type",
+                "subtype",
                 "brand",
                 "model",
+                "mpn",
                 "generic",
                 "verified",
                 "specs",
@@ -10379,7 +10482,8 @@
       "Page_CatalogType": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10389,6 +10493,7 @@
               "description": "A kind of catalog entry with its subtypes.",
               "required": [
                 "key",
+                "component_type",
                 "subtypes"
               ],
               "properties": {
@@ -10429,7 +10534,8 @@
       "Page_Component": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10441,11 +10547,20 @@
                 "id",
                 "type",
                 "name",
+                "brand",
+                "model",
+                "catalog_item_id",
+                "subtype",
                 "serviceable",
+                "purchased_at",
+                "price",
                 "initial_distance",
                 "initial_moving_time",
+                "retired_at",
+                "notes",
                 "created_at",
-                "usage"
+                "usage",
+                "mount"
               ],
               "properties": {
                 "id": {
@@ -10569,7 +10684,8 @@
       "Page_ComponentTypeEntry": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10583,6 +10699,7 @@
                 "slots",
                 "service_kinds",
                 "interval_units",
+                "measurement",
                 "measure_alone",
                 "serviceable",
                 "subtype_overrides"
@@ -10661,7 +10778,8 @@
       "Page_Deferral": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10674,8 +10792,15 @@
                 "component_id",
                 "kind",
                 "inspected_at",
+                "extend_distance",
+                "extend_moving_time",
+                "extend_days",
+                "interval_distance",
+                "interval_moving_time",
+                "interval_days",
                 "used_distance",
                 "used_moving_time",
+                "notes",
                 "created_at"
               ],
               "properties": {
@@ -10775,7 +10900,8 @@
       "Page_InterfaceKindEntry": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10813,7 +10939,8 @@
       "Page_LogEntry": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10827,7 +10954,8 @@
                   "type": "object",
                   "required": [
                     "id",
-                    "at"
+                    "at",
+                    "bike"
                   ],
                   "properties": {
                     "id": {
@@ -10867,7 +10995,8 @@
       "Page_Measurement": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10878,9 +11007,12 @@
               "required": [
                 "id",
                 "component_id",
+                "service_id",
                 "kind",
                 "value",
                 "unit",
+                "tool",
+                "notes",
                 "measured_at",
                 "created_at"
               ],
@@ -10949,7 +11081,8 @@
       "Page_Mount": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -10961,7 +11094,10 @@
                 "id",
                 "component_id",
                 "parent_id",
-                "mounted_at"
+                "slot",
+                "mounted_at",
+                "unmounted_at",
+                "on_bike_since"
               ],
               "properties": {
                 "id": {
@@ -11026,7 +11162,8 @@
       "Page_RuleTemplate": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -11039,6 +11176,11 @@
                 "component_type",
                 "kind",
                 "interval_source",
+                "interval_distance",
+                "interval_moving_time",
+                "interval_days",
+                "source_url",
+                "based_on",
                 "options"
               ],
               "properties": {
@@ -11117,7 +11259,8 @@
       "Page_Service": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -11130,6 +11273,8 @@
                 "component_id",
                 "kind",
                 "performed_at",
+                "product_id",
+                "notes",
                 "created_at",
                 "measurements"
               ],
@@ -11188,7 +11333,8 @@
       "Page_ServiceRule": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -11201,10 +11347,15 @@
                 "component_id",
                 "kind",
                 "interval_source",
+                "interval_distance",
+                "interval_moving_time",
+                "interval_days",
                 "options",
                 "notify",
+                "starts_at",
                 "created_at",
                 "deferral",
+                "measured_by",
                 "push_back_unit",
                 "status"
               ],
@@ -11312,7 +11463,8 @@
       "Page_StravaImportEntry": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -11360,6 +11512,9 @@
           "id",
           "type",
           "name",
+          "parent_id",
+          "slot",
+          "counted",
           "usage_after",
           "rules"
         ],
@@ -11567,7 +11722,11 @@
         "description": "A bike as the provider knows it.",
         "required": [
           "key",
+          "name",
           "retired",
+          "distance",
+          "bike_id",
+          "suggested_bike_id",
           "unassigned_rides"
         ],
         "properties": {
@@ -11717,8 +11876,12 @@
         "required": [
           "id",
           "kind",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
           "before",
-          "after"
+          "after",
+          "reset_by"
         ],
         "properties": {
           "id": {
@@ -11860,9 +12023,13 @@
         "description": "How far a rule is towards being due.",
         "required": [
           "counted_from",
+          "last_service_id",
           "distance",
           "moving_time",
           "deferred",
+          "remaining_distance",
+          "remaining_moving_time",
+          "due_by",
           "limiting",
           "progress",
           "due"
@@ -11944,6 +12111,11 @@
           "component_type",
           "kind",
           "interval_source",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
+          "source_url",
+          "based_on",
           "options"
         ],
         "properties": {
@@ -12059,6 +12231,8 @@
           "component_id",
           "kind",
           "performed_at",
+          "product_id",
+          "notes",
           "created_at",
           "measurements"
         ],
@@ -12123,6 +12297,9 @@
         "type": "object",
         "required": [
           "template",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
           "source_url"
         ],
         "properties": {
@@ -12219,10 +12396,15 @@
           "component_id",
           "kind",
           "interval_source",
+          "interval_distance",
+          "interval_moving_time",
+          "interval_days",
           "options",
           "notify",
+          "starts_at",
           "created_at",
           "deferral",
+          "measured_by",
           "push_back_unit",
           "status"
         ],
@@ -12322,6 +12504,7 @@
         "required": [
           "id",
           "user",
+          "token",
           "expires_at"
         ],
         "properties": {
@@ -12385,7 +12568,8 @@
         "required": [
           "key",
           "component_type",
-          "interface_kinds"
+          "interface_kinds",
+          "bike_types"
         ],
         "properties": {
           "key": {
@@ -12412,7 +12596,7 @@
             "items": {
               "$ref": "#/components/schemas/BikeType"
             },
-            "description": "Bike slots only: the bike types that have this slot, e.g.\n`rear_shock` only on `full_suspension`. Absent = every bike type.\nA bike without a type has none of these slots."
+            "description": "Bike slots only: the bike types that have this slot, e.g.\n`rear_shock` only on `full_suspension`. `null` = every bike type.\nA bike without a type has none of these slots."
           }
         }
       },
@@ -12452,7 +12636,8 @@
         "required": [
           "id",
           "kind",
-          "snoozed_until"
+          "snoozed_until",
+          "snoozed_items"
         ],
         "properties": {
           "id": {
@@ -12496,8 +12681,14 @@
         "description": "A bike as it appears in the export.",
         "required": [
           "key",
+          "brand",
+          "model",
+          "strava_gear_id",
           "rides",
-          "distance"
+          "distance",
+          "first_ride_at",
+          "last_ride_at",
+          "suggested_bike_id"
         ],
         "properties": {
           "key": {
@@ -12570,8 +12761,11 @@
         "required": [
           "id",
           "status",
+          "error",
+          "progress",
           "created_at",
-          "expires_at"
+          "expires_at",
+          "summary"
         ],
         "properties": {
           "id": {
@@ -12777,7 +12971,9 @@
         "type": "object",
         "description": "A time a component was on a bike, without a break.",
         "required": [
-          "bike_id"
+          "bike_id",
+          "from",
+          "until"
         ],
         "properties": {
           "bike_id": {
@@ -13411,6 +13607,10 @@
           "kind",
           "unit",
           "direction",
+          "new_value",
+          "limit",
+          "first",
+          "latest",
           "worn"
         ],
         "properties": {
@@ -13522,6 +13722,7 @@
         "required": [
           "component_id",
           "component",
+          "bike",
           "measurement",
           "value",
           "limit",

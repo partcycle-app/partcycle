@@ -36,7 +36,7 @@
 
 	const idPrefix = $props.id();
 	const part = $derived(view.part);
-	const mount = $derived(part.mount ?? null);
+	const mount = $derived(part.mount);
 
 	/** The service of the history being corrected. */
 	let correcting = $state.raw<LoggedService | null>(null);

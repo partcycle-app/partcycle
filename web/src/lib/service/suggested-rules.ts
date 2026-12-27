@@ -28,7 +28,7 @@ export function suggestedRules(
 	rules: ServiceRule[],
 	units: UnitSystem
 ): SuggestedRule[] {
-	if ((part.retired_at ?? null) !== null) {
+	if (part.retired_at !== null) {
 		return [];
 	}
 	return templates

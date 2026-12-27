@@ -78,6 +78,8 @@ Errors:
 - Calendar days without a time (e.g. a purchase date) are `YYYY-MM-DD`.
 - Units are SI as in the database: distances in metres, durations in seconds.
   Clients convert for display, following the user's `unit_system`.
+- Responses always have every field, `null` where there is no value; only
+  errors leave out what they don't have.
 - Money is a decimal string with up to two decimals (`"49.99"`), never a float.
 - `PATCH` bodies are JSON merge patches: a missing field stays as it is,
   `null` clears it.
@@ -378,7 +380,7 @@ below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
 
 Some bike slots exist only on some bike types, listed as the slot's
-`bike_types` (absent = every type): `rear_shock` only on `full_suspension`.
+`bike_types` (`null` = every type): `rear_shock` only on `full_suspension`.
 On other bikes, and on bikes without a `bike_type`, such a slot does not
 exist (`invalid_slot`). Changing `bike_type` while a part is mounted in a
 slot the new type lacks is `409 slot_in_use`; unmount it first.

@@ -43,19 +43,15 @@
 
 	const id = $props.id();
 	const ride = $derived(view.ride);
-	const choices = $derived(
-		bikes.filter(
-			(b) => b.id === ride.bike_id || b.retired_at === null || b.retired_at === undefined
-		)
-	);
+	const choices = $derived(bikes.filter((b) => b.id === ride.bike_id || b.retired_at === null));
 	/** What the ride adds up to, two in a row. */
 	const numbers = $derived([
 		{ label: 'distance', value: formatRideDistance(ride.distance, units) },
 		{ label: 'moving', value: formatDuration(ride.moving_time) },
-		...(ride.elevation_gain === null || ride.elevation_gain === undefined
+		...(ride.elevation_gain === null
 			? []
 			: [{ label: 'climbed', value: formatElevation(ride.elevation_gain, units) }]),
-		...(ride.elevation_loss === null || ride.elevation_loss === undefined
+		...(ride.elevation_loss === null
 			? []
 			: [{ label: 'descended', value: formatElevation(ride.elevation_loss, units) }])
 	]);
@@ -82,7 +78,7 @@
 
 	async function change(select: HTMLSelectElement): Promise<void> {
 		const rideId = ride.id;
-		const before = ride.bike_id ?? null;
+		const before = ride.bike_id;
 		const target = select.value === '' ? null : select.value;
 		if (!(await moveTo(rideId, target))) {
 			// Not saved: show the bike it still has.
@@ -163,7 +159,7 @@
 			</Select>
 		</div>
 	</div>
-	{#if (ride.bike_id ?? null) === null}
+	{#if ride.bike_id === null}
 		<p class="px-4 pt-2 text-small text-muted-foreground">
 			Choose a bike and the ride counts for its parts.
 		</p>
@@ -175,9 +171,9 @@
 
 {#if view.effects === null}
 	<FormError message="Couldn't load what the ride did to the parts. Reload to try again." />
-{:else if (ride.bike_id ?? null) !== null}
+{:else if ride.bike_id !== null}
 	<!-- Another ride or bike starts with everything folded. -->
-	{#key `${ride.id} ${ride.bike_id ?? ''}`}
+	{#key `${ride.id} ${ride.bike_id}`}
 		<RideEffects {ride} effects={view.effects} {units} {panel} />
 	{/key}
 {/if}

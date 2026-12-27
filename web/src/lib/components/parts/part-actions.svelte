@@ -32,8 +32,8 @@
 	} = $props();
 
 	const part = $derived(view.part);
-	const mount = $derived(part.mount ?? null);
-	const retired = $derived((part.retired_at ?? null) !== null);
+	const mount = $derived(part.mount);
+	const retired = $derived(part.retired_at !== null);
 	const serviceable = $derived(part.serviceable && !retired);
 	const due = $derived(view.rules.some((rule) => statusOf(rule) === 'due'));
 	const link = $derived(actionLinks(part.id, onaction));
@@ -50,7 +50,7 @@
 			if (!answer.ok) {
 				return answer.message;
 			}
-			showDone({ message: `${name} is in stock`, undo: () => retireAt(before ?? null) });
+			showDone({ message: `${name} is in stock`, undo: () => retireAt(before) });
 			await refreshAll();
 			return null;
 		});

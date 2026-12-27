@@ -18,6 +18,7 @@ const due: DueItem = {
 	bike: 'Grinder',
 	kind: 'wax',
 	counted_from: '2026-12-01T00:00:00Z',
+	never_serviced: false,
 	distance: 410_000,
 	moving_time: 50_000,
 	days: 20,

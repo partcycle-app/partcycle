@@ -20,7 +20,7 @@ export const load: LayoutLoad = async ({ fetch, params, parent }) => {
 	]);
 	const bike = dataOrError(result);
 	// Nothing comes up on a retired bike, and nothing can be mounted on it.
-	const retired = (bike.retired_at ?? null) !== null;
+	const retired = bike.retired_at !== null;
 	return {
 		bike,
 		overview: buildOverview(

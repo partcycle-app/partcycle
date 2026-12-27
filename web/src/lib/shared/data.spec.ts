@@ -3,7 +3,10 @@ import { api } from '#lib/api/client.js';
 import { forgetLists, forgetOnWrite, loadComponentTypes, loadRules } from './data.js';
 
 const answer = (ids: string[]): never =>
-	({ data: { items: ids.map((id) => ({ id })) }, response: new Response() }) as never;
+	({
+		data: { items: ids.map((id) => ({ id })), next_cursor: null },
+		response: new Response()
+	}) as never;
 
 describe('shared lists', () => {
 	const get = vi.spyOn(api, 'GET');

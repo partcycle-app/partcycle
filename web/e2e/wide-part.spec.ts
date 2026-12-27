@@ -23,6 +23,21 @@ test('an example stands in for the curve until something is measured', async ({ 
 	await expect(curve.getByRole('img', { name: /0\.25 % at 25 km/ })).toBeVisible();
 	await expect(curve).toContainText('Worn at about 50 km, 30 km from now');
 	await expect(curve).not.toContainText('Measure to show the diagram');
+
+	// Read with the arrow keys, and with the mouse while it is over the curve.
+	const reader = curve.getByRole('slider', { name: 'Read the diagram' });
+	await reader.focus();
+	await expect(reader).toHaveAttribute('aria-valuetext', /^25 km, Grinder, Elongation 0\.25 %/);
+	await page.keyboard.press('ArrowRight');
+	await expect(reader).toContainText('About 50 km');
+	await expect(reader).toContainText('Limit of 0.50 % reached');
+	await page.keyboard.press('Escape');
+	await expect(reader).not.toContainText('km');
+	await reader.hover();
+	await expect(reader).toContainText('25 km');
+	await page.mouse.move(0, 0);
+	await expect(reader).not.toContainText('km');
+
 	await expect(page.getByRole('row', { name: /Measured elongation 0\.25 %/ })).toContainText(
 		/Grinder\s*25 km/
 	);
