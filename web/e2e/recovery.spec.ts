@@ -192,8 +192,10 @@ test('opens an address of a wide screen on a phone', async ({ page, user, isMobi
 
 test('the pane recovers after a part could not be loaded', async ({ page, user, isMobile }) => {
 	test.skip(isMobile, 'The pane is for wide screens.');
-	const { chain } = await bikeWithChain(user.api);
+	const { bike, chain } = await bikeWithChain(user.api);
+	await page.goto(`/bikes/${bike.id}`);
 	const row = page.getByRole('row', { name: /Chain A/ });
+	await expect(row).toBeVisible();
 	const pane = page.getByRole('complementary');
 	await page.goto('/parts');
 	await expect(page.getByRole('heading', { name: 'Parts' })).toBeVisible();
