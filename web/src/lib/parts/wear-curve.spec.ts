@@ -3,7 +3,17 @@ import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import type { PartLife } from './part-life.js';
 import type { PartView } from './part-page.js';
-import { curveRange, curveStops, nearestStop, ticks, wearCurve } from './wear-curve.js';
+import {
+	curveRange,
+	curveStops,
+	heightAt,
+	lineAhead,
+	nearestStop,
+	readStop,
+	restingReadout,
+	ticks,
+	wearCurve
+} from './wear-curve.js';
 
 type Schemas = components['schemas'];
 
@@ -70,12 +80,12 @@ describe('wearCurve', () => {
 		expect(curve?.start).toEqual({ distance: 0, value: 0 });
 		expect(curve?.measured.map((p) => p.distance)).toEqual([360_000, 730_000, 1_110_000]);
 		expect(curve?.forecast).toBeCloseTo(2_220_000);
-		expect(curve?.note).toBe('Worn at about 2,200 km, 960 km from now');
+		expect([curve?.note, curve?.away]).toEqual(['Worn at about 2,200 km', '960 km from now']);
 	});
 
 	it('counts in miles', () => {
 		const curve = wearCurve(...setup([[1110, 0.25]]), 'imperial');
-		expect(curve?.note).toBe('Worn at about 1,400 mi, 630 mi from now');
+		expect([curve?.note, curve?.away]).toEqual(['Worn at about 1,400 mi', '630 mi from now']);
 	});
 
 	it('needs two values where a new part has no fixed one', () => {
@@ -83,7 +93,7 @@ describe('wearCurve', () => {
 		const wear = { new_value: null, limit: 1 };
 		const one = wearCurve(...setup([[500, 3]], { ...tire, wear }), 'metric');
 		expect(one?.forecast).toBeNull();
-		expect(one?.note).toBe('Measure again later to see when it is worn');
+		expect(one?.away).toBe('Measure again later to see when it is worn');
 		const two = wearCurve(
 			...setup(
 				[
@@ -111,8 +121,12 @@ describe('wearCurve', () => {
 		const curve = wearCurve(...setup(measured, { wear, ridden: 2700 }), 'metric');
 		expect(curve?.limitLabel).toBe('Limit, manufacturer');
 		expect(curve?.otherLimits).toEqual([
-			{ value: 0.5, label: 'Our recommendation, reached at about 2,500 km' },
-			{ value: 0.65, label: 'Your own, reached at about 3,300 km' }
+			{
+				value: 0.5,
+				name: 'Recommended',
+				label: 'Our recommendation, reached at about 2,500 km'
+			},
+			{ value: 0.65, name: 'Your own', label: 'Your own, reached at about 3,300 km' }
 		]);
 		// No second line on the active one.
 		const same = limits.map((limit) => ({ ...limit, threshold: 0.8 }));
@@ -194,6 +208,83 @@ describe('curveStops', () => {
 		expect(nearestStop(stops, 700_000)).toBe(1);
 		expect(nearestStop(stops, 9_000_000)).toBe(4);
 		expect(nearestStop([], 0)).toBe(-1);
+	});
+});
+
+describe('readStop', () => {
+	const kind = 'chain_elongation';
+	const at = new Date(2026, 5, 1);
+	const stop = { distance: 360_000, title: '360 km', bike: 'Grinder', values: [], lines: [] };
+
+	it('puts what was measured first', () => {
+		const lines = [
+			{ text: 'Elongation 0.12 %', at },
+			{ text: 'Elongation 0.10 %', at },
+			{ text: 'Waxed', at }
+		];
+		const read = readStop(kind, { ...stop, values: [0.12, 0.1], lines });
+		expect(read.title).toBe('0.10 % at 360 km');
+		expect(read.detail).toMatch(/^Elongation 0\.12 %, Waxed, Jun 1.*, on Grinder$/);
+	});
+
+	it('says what happened, or what is only a guess', () => {
+		expect(readStop(kind, { ...stop, lines: [{ text: 'Waxed', at }] }).title).toBe(
+			'Waxed at 360 km'
+		);
+		const guess = { ...stop, title: 'About 2,200 km', bike: '' };
+		const lines = [{ text: 'Limit of 0.50 % reached', at: null }];
+		expect(readStop(kind, { ...guess, lines })).toEqual({
+			title: 'Limit of 0.50 % reached',
+			detail: 'About 2,200 km'
+		});
+	});
+});
+
+describe('restingReadout', () => {
+	const rest = (...args: Parameters<typeof setup>) => {
+		const curve = wearCurve(...setup(...args), 'metric');
+		return curve === null ? null : restingReadout(curve, curveStops(curve, 'metric'));
+	};
+
+	it('says when it is worn, else what was measured last', () => {
+		expect(rest([[1110, 0.25]])).toEqual({
+			title: 'Worn at about 2,200 km',
+			detail: '960 km from now'
+		});
+		expect(rest([[1000, 0.5]], { wear: { worn: true } })).toEqual({
+			title: 'Worn out',
+			detail: '0.50 % at 1,000 km'
+		});
+		const gone = { part: { retired_at: '2026-07-01T00:00:00Z' } };
+		expect(rest([[1000, 0.4]], gone)?.title).toBe('0.40 % at 1,000 km');
+		const tire = { part: { type: 'tire' as const }, kind: 'tread_depth' as const };
+		expect(rest([[500, 3]], { ...tire, wear: { new_value: null, limit: 1 } })).toEqual({
+			title: '3 mm at 500 km',
+			detail: 'Measure again later to see when it is worn'
+		});
+	});
+});
+
+describe('the drawn line', () => {
+	it('ends at the edge when the limit is further away', () => {
+		const curve = wearCurve(...setup([[1000, 0.25]]), 'metric');
+		expect(curve && lineAhead(curve, 3_000_000)).toEqual({
+			reached: true,
+			to: { distance: 2_000_000, value: 0.5 }
+		});
+		expect(curve && lineAhead(curve, 1_500_000)).toEqual({
+			reached: false,
+			to: { distance: 1_500_000, value: 0.375 }
+		});
+	});
+
+	it('has a height everywhere', () => {
+		const line = [
+			{ distance: 0, value: 0 },
+			{ distance: 1000, value: 0.5 }
+		];
+		expect([-1, 500, 1000, 2000].map((at) => heightAt(line, at))).toEqual([0, 0.25, 0.5, 0.5]);
+		expect(heightAt([], 0)).toBeNull();
 	});
 });
 
