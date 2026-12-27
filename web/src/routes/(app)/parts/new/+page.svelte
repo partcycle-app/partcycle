@@ -78,10 +78,10 @@
 			{title}
 			note={place?.label ?? ''}
 			back={place !== null
-				? { href: resolve('/(app)/bikes/[id]', { id: place.bike.id }), label: place.bike.name }
+				? { href: resolve('/(app)/bikes/[id]', { id: place.bike.id }) }
 				: kind !== null
-					? { href: resolve('/(app)/parts/new'), label: 'the kinds' }
-					: { href: resolve('/(app)/parts'), label: 'Parts' }}
+					? { href: resolve('/(app)/parts/new') }
+					: { href: resolve('/(app)/parts') }}
 		/>
 	{/if}
 	{#if kind === null}

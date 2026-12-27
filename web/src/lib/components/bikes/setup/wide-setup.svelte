@@ -16,6 +16,7 @@
 	import Kbd from '#lib/components/ui/kbd.svelte';
 	import { drawnAs, type WheelSide } from '#lib/parts/drawn.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
+	import { backOnClick } from '#lib/shared/way-back.js';
 	import type { UsualStart } from '#lib/bikes/setup.js';
 	import BuildCards from './build-cards.svelte';
 	import SetupTable from './setup-table.svelte';
@@ -38,7 +39,7 @@
 		builds: components['schemas']['CatalogBuild'][];
 		title: string;
 		/** Where "Back" and "Cancel" lead. */
-		back: { href: string; label: string };
+		back: { href: string };
 		/** The bike's name, empty while it has none. */
 		bike: string;
 		usual: UsualStart;
@@ -142,7 +143,7 @@
 				{/if}
 				<div class="flex gap-2">
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the page resolve()s it -->
-					<Button href={back.href} variant="tonal">Cancel</Button>
+					<Button href={back.href} onclick={backOnClick(back.href)} variant="tonal">Cancel</Button>
 					<Button type="submit" class="flex-1" loading={saving}>
 						<CheckIcon aria-hidden="true" />{submit}<Kbd>Ctrl ↵</Kbd>
 					</Button>

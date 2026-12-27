@@ -188,10 +188,7 @@
 	/>
 {:else}
 	<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6">
-		<PageHeader
-			title="Import"
-			back={{ href: resolve('/(app)/rides'), label: 'Rides', phone: true }}
-		/>
+		<PageHeader title="Import" back={{ href: resolve('/(app)/rides'), phone: true }} />
 
 		{@render status()}
 		<AddRidesList

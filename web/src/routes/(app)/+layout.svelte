@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { besideMenu } from '#lib/shared/wide.js';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { isActive, navItems } from '#lib/components/app/nav.js';
 	import { sidebar } from '#lib/components/app/lazy.js';
 	import Toaster from '#lib/components/app/toaster.svelte';
 	import { countConflicts } from '#lib/shared/data.js';
+	import { followNavigation } from '#lib/shared/way-back.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	afterNavigate(followNavigation);
 
 	sidebar.follow();
 	const Sidebar = $derived(sidebar.current);

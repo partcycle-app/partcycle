@@ -136,7 +136,7 @@
 	{setup}
 	builds={data.builds}
 	title="Add bike"
-	back={{ href: resolve('/(app)'), label: 'Garage' }}
+	back={{ href: resolve('/(app)') }}
 	bike={name.trim()}
 	{usual}
 	{units}

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
@@ -7,6 +6,7 @@
 	import { showDone } from '#lib/components/service/done.js';
 	import Sheet from '#lib/components/ui/sheet.svelte';
 	import { actionHeading } from '#lib/parts/part-forms.js';
+	import { goBack } from '#lib/shared/way-back.js';
 	import type { Done } from '#lib/shared/undo.js';
 	import type { PageProps } from './$types';
 
@@ -17,33 +17,20 @@
 	const units = $derived(data.user.unit_system);
 	const heading = $derived(actionHeading(form, units, new Date()));
 
-	// Came here from another screen of the app: closing goes back there, so the
-	// bike page or the garage stays where it was. Opened directly: the part.
-	let cameFromApp = $state(false);
-	afterNavigate(({ from }) => {
-		cameFromApp = from !== null;
-	});
+	const partPage = $derived(resolve('/(app)/parts/[id]', { id: subject.id }));
 
-	async function close(): Promise<void> {
-		if (cameFromApp) {
-			history.back();
-			return;
-		}
-		await goto(
-			subject.isBike
-				? resolve('/(app)/bikes/[id]', { id: subject.id })
-				: resolve('/(app)/parts/[id]', { id: subject.id }),
-			{ replace: true }
-		);
-	}
+	// Back to the screen it was opened from, so the bike page or the garage stays
+	// where it was. Opened directly: the part.
+	const close = (): Promise<void> =>
+		goBack(subject.isBike ? resolve('/(app)/bikes/[id]', { id: subject.id }) : partPage);
 
 	async function done(result: Done): Promise<void> {
 		showDone(result);
 		if (result.gone === true) {
-			// Not back: the part's own page is gone, too.
-			await goto(
+			// The part's own page is gone, too.
+			await goBack(
 				bike === null ? resolve('/(app)/parts') : resolve('/(app)/bikes/[id]', { id: bike.id }),
-				{ replace: true }
+				partPage
 			);
 			return;
 		}
