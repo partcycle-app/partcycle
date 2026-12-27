@@ -224,11 +224,10 @@
 }
 
 /*
- * Transitions, see lib/shared/transition.ts. The old page fades into the new one,
- * as browsers do it on their own. Never one after the other: the screen would be
- * empty in between, which looks like a flash. The menus stay as they are; the
- * pane and the sheet come in from their edge. With reduced motion everything
- * only fades.
+ * Transitions, see lib/shared/transition.ts. The old page fades into the new one.
+ * Never one after the other: the screen would be empty in between, which looks
+ * like a flash. The menus stay as they are; the pane and the sheet come in from
+ * their edge. With reduced motion everything only fades.
  */
 @utility view-transition-still {
 	view-transition-name: still;
@@ -261,21 +260,32 @@
 }
 
 /*
- * Gone, unless its animation shows it. Browsers add up the light of both
- * pictures, and Chrome sometimes drops the animation a few frames before the
- * pictures: the old one came back at full strength and the screen lit up.
+ * The new picture is simply there, and the old one fades out on top of it.
+ * Chrome sometimes drops the animations a few frames before the pictures. If
+ * both fade, as browsers do it on their own, the screen then lights up or is
+ * empty for a moment. Like this, what is left is the new page.
  */
+::view-transition-new(*) {
+	animation-name: none;
+	mix-blend-mode: normal;
+}
+
 ::view-transition-old(*) {
+	z-index: 1;
 	opacity: 0;
 	animation-name: fade-out;
+	mix-blend-mode: normal;
 }
 
 ::view-transition-old(still) {
 	display: none;
 }
 
-::view-transition-new(still) {
-	animation: none;
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-new(pane):only-child,
+	::view-transition-new(sheet):only-child {
+		animation-name: fade-in;
+	}
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -293,6 +303,12 @@
 
 	::view-transition-old(sheet):only-child {
 		animation-name: to-bottom;
+	}
+}
+
+@keyframes fade-in {
+	from {
+		opacity: 0;
 	}
 }
 
