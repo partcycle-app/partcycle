@@ -17,7 +17,7 @@
 
 <PartPanelNow {view} {units} {now} {onaction}>
 	{#snippet header()}
-		<h2 id="detail-title" class="text-lead font-semibold">
+		<h2 id="detail-title" class="text-title leading-tight font-semibold">
 			{serviceable ? 'Service' : 'Actions'}
 		</h2>
 	{/snippet}

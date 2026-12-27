@@ -130,12 +130,14 @@ whatever is selected. Nothing heavier.
 | `label`      | 12  | Navigation bar, badges, key caps                          |
 | `caption`    | 13  | Table headers, counts in the side menu                    |
 | `small`      | 14  | Secondary lines, section labels; **body text on desktop** |
-| `body`       | 16  | Body text on phones                                       |
-| `lead`       | 18  | Bike names, headings inside a pane                        |
-| `card-title` | 20  | Title of the due card                                     |
+| `body`       | 16  | Body text on phones, titles of cards and rows there       |
+| `lead`       | 18  | Bike names, headings in the main column on desktop        |
 | `title`      | 22  | Sheet and pane titles, values in desktop tiles            |
 | `figure`     | 24  | Key figures on a part                                     |
 | `heading`    | 28  | Page titles                                               |
+
+Every card and row in a list has its title in the size of the body text (16, on
+desktop 14), the due card too: amber, icon and weight 600 set it apart, not the size.
 
 Sentence case everywhere, no uppercase labels.
 
@@ -198,8 +200,9 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   sheet around it), `day/day-field.svelte` (a row of a form with name and day) and
   `day/moment-field.svelte` (the same with a time below the month). A new form with a day
   uses one of the last two, never the browser's date field.
-- **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it. Log service, swap
-  and unmount happen in the pane, so the table stays visible; no dialogs.
+- **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it, a double
+  click on a part opens its page. Log service, swap and unmount happen in the pane, so
+  the table stays visible; no dialogs.
 - **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps
   its address. Its row is marked `selected`; `Esc` and the close button lead back.
 - **Address of one thing** (`/rides/…`, `/parts/new`): wide screens open it in the pane beside
@@ -271,7 +274,7 @@ Its variables are filled from the tokens in `web/src/routes/layout.css`:
 
 `desktop:` applies from 1024 px with a mouse, for the dense sizes; `segments` makes
 the children of an element a segmented list. Tailwind has a class for each token of ours: `bg-panel`, `bg-raised`,
-`text-status-soon`, `rounded-xl`, `min-h-row`, `gap-segment`, `text-card-title`.
+`text-status-soon`, `rounded-xl`, `min-h-row`, `gap-segment`, `text-lead`.
 
 ## Icons
 

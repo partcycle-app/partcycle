@@ -164,6 +164,8 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	const main = page.getByRole('main');
 	await expect(main.getByRole('button', { name: /^Set up reminder/ })).toHaveCount(0);
 
+	await expect(main.getByText('No reminder yet')).toBeVisible();
+	await expect(main.getByText('Another reminder')).toHaveCount(0);
 	const add = main.getByRole('button', { name: 'Add reminder, GXP' });
 	await add.click();
 	const form = partForm(page, isMobile, 'Add reminder: GXP');
@@ -179,6 +181,7 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	]);
 
 	// Another service can still get one, not the same again.
+	await expect(main.getByText('Another reminder')).toBeVisible();
 	await add.click();
 	await expect(form.getByRole('radio', { name: 'Check' })).toBeVisible();
 	await expect(form.getByRole('radio', { name: 'Replace' })).toHaveCount(0);

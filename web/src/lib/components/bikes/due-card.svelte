@@ -42,11 +42,7 @@
 >
 	<PartIcon {type} class="size-7" />
 	<div class="min-w-0 flex-1">
-		<p
-			class="line-clamp-2 text-card-title leading-tight font-semibold wrap-anywhere desktop:text-lead"
-		>
-			{title}
-		</p>
+		<p class="line-clamp-2 leading-tight font-semibold wrap-anywhere">{title}</p>
 		<p class="text-small text-status-due-muted">{why}</p>
 	</div>
 	<Button {href} {...inPlace(onopen)} variant="due" aria-label={`${action.label}: ${title}`}>

@@ -73,7 +73,7 @@
 			: (names.get(id) ?? retired.find((bike) => bike.id === id)?.name ?? null);
 	}
 
-	const label = 'px-4 pb-2 font-medium text-muted-foreground';
+	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
 	const line = 'flex min-h-row-dense items-center gap-3.5 px-4 py-2';
 </script>
 
