@@ -12,7 +12,7 @@
 		class: className
 	}: {
 		/** Of the heading, for the pane's `aria-labelledby`. */
-		id: string;
+		id?: string;
 		title: string;
 		note: string;
 		back: () => void;

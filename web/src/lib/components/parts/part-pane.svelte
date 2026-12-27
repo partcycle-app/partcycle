@@ -9,7 +9,6 @@
 	import BackHeader from '#lib/components/ui/back-header.svelte';
 	import SidePane from '#lib/components/ui/side-pane.svelte';
 	import AddPartForm from './add-part-form.svelte';
-	import PartDetail from './part-detail.svelte';
 	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
 	import ActionForm from './action-form.svelte';
 	import EditServiceSheet from '#lib/components/service/edit-service-sheet.svelte';
@@ -38,6 +37,8 @@
 	import type { Done } from '#lib/shared/undo.js';
 	import LogEntryDetail from './log-entry-detail.svelte';
 	import PartFacts from './part-facts.svelte';
+	import PartPanel from './part-panel.svelte';
+	import PartUpkeep from './part-upkeep.svelte';
 
 	let {
 		selected,
@@ -180,6 +181,13 @@
 	const slow = delayed(() => loading);
 	const heading = $derived(ready === null ? null : actionHeading(ready, units, new Date()));
 
+	/** A form for the part that is shown. */
+	function openForm(action: PartAction, kind: string | null, pushBack = false): void {
+		if (view !== null) {
+			onaction({ id: view.part.id, action, kind, pushBack });
+		}
+	}
+
 	function submit(event: KeyboardEvent): void {
 		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 			event.preventDefault();
@@ -288,23 +296,22 @@
 			{#if line !== null}
 				<LogEntryDetail {line} />
 			{/if}
-			<PartDetail
-				{view}
-				{units}
-				now={new Date()}
-				panel
-				brief={own !== undefined}
-				titled={line === null && own === undefined}
-				marked={line?.historyId ?? null}
-				editable={!entryActions}
-				{onselect}
-				onaction={(action: PartAction, kind: string | null, pushBack = false) => {
-					onaction({ id: part.id, action, kind, pushBack });
-				}}
-			/>
 			{#if own !== undefined}
+				<PartUpkeep view={own} {units} now={new Date()} onaction={openForm} />
 				<PartFacts facts={partFacts(own, units)} />
-			{:else if line === null}
+			{:else}
+				<PartPanel
+					{view}
+					{units}
+					now={new Date()}
+					titled={line === null}
+					marked={line?.historyId ?? null}
+					editable={!entryActions}
+					{onselect}
+					onaction={openForm}
+				/>
+			{/if}
+			{#if own === undefined && line === null}
 				<a
 					href={resolve('/(app)/parts/[id]', { id: part.id })}
 					class="flex min-h-touch items-center gap-1.5 self-start text-small font-medium hover:underline desktop:min-h-dense"
