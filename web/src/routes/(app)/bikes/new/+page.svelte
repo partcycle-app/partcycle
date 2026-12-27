@@ -10,7 +10,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { CheckIcon, PlusCircleIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import { BikeSetup } from '#lib/bike-setup.svelte.js';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
@@ -21,6 +22,7 @@
 	import Steps from '#lib/components/setup/steps.svelte';
 	import WideSetup from '#lib/components/setup/wide-setup.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import { parseDistance } from '#lib/setup.js';
 	import { cn } from '#lib/utils.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -50,8 +52,7 @@
 
 	const wide = new MediaQuery('min-width: 80rem');
 
-	let saving = $state(false);
-	let error = $state<string | null>(null);
+	const saving = new Saving();
 
 	/** Says what is wrong with name and distance. */
 	function aboutIsRight(): boolean {
@@ -65,7 +66,7 @@
 
 	function next(event: SubmitEvent): void {
 		event.preventDefault();
-		error = null;
+		saving.failure = null;
 		if (step === 'type') {
 			if (setup.build !== undefined) {
 				go('parts');
@@ -75,8 +76,8 @@
 				window.scrollTo({ top: 0 });
 				return;
 			}
-			error = setup.partsProblem(new Date());
-			if (error === null) {
+			saving.failure = setup.partsProblem(new Date());
+			if (saving.failure === null) {
 				go('reminders');
 			}
 		} else {
@@ -86,8 +87,8 @@
 
 	function submit(): void {
 		const now = new Date();
-		error = setup.partsProblem(now) ?? setup.rulesProblem(now);
-		if (error === null) {
+		saving.failure = setup.partsProblem(now) ?? setup.rulesProblem(now);
+		if (saving.failure === null) {
 			void create();
 		}
 	}
@@ -98,39 +99,30 @@
 	}
 
 	function back(): void {
-		error = null;
+		saving.failure = null;
 		go(steps[Math.max(stepIndex - 1, 0)] ?? 'type');
 	}
 
-	function message(result: { error?: unknown; response: Response }): string {
-		const problem = problemOf(result);
-		return problem.detail ?? problem.title;
-	}
-
 	async function create(): Promise<void> {
-		saving = true;
-		error = null;
-		try {
+		await saving.run(async () => {
 			// One request: the server adds the parts and rules with the bike, or nothing.
-			const result = await api.POST('/v1/bikes', {
-				body: {
-					name: name.trim(),
-					is_default: data.firstBike,
-					initial_distance: parseDistance(ridden, units) ?? 0,
-					build: setup.request()
-				}
-			});
-			if (result.data === undefined) {
-				error = message(result);
-				return;
+			const answer = await ask(
+				api.POST('/v1/bikes', {
+					body: {
+						name: name.trim(),
+						is_default: data.firstBike,
+						initial_distance: parseDistance(ridden, units) ?? 0,
+						build: setup.request()
+					}
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
-			showToast(`${result.data.name} added`);
-			await goto(resolve('/(app)/bikes/[id]', { id: result.data.id }), { replace: true });
-		} catch {
-			error = offline.detail ?? offline.title;
-		} finally {
-			saving = false;
-		}
+			showToast(`${answer.data.name} added`);
+			await goto(resolve('/(app)/bikes/[id]', { id: answer.data.id }), { replace: true });
+			return null;
+		});
 	}
 
 	const titles = {
@@ -224,10 +216,10 @@
 		{usual}
 		{units}
 		submit="Add bike"
-		{saving}
-		{error}
+		saving={saving.busy}
+		error={saving.failure}
 		onsubmit={() => {
-			error = null;
+			saving.failure = null;
 			if (aboutIsRight()) {
 				submit();
 			}
@@ -274,14 +266,14 @@
 				</p>
 				<RulePicker bind:rules={() => setup.rules, () => undefined} bike={name.trim()} />
 			{/if}
-			{#if error !== null}
-				<FormError message={error} />
+			{#if saving.failure !== null}
+				<FormError message={saving.failure} />
 			{/if}
 
 			<div
 				class="sticky bottom-[calc(var(--token-size-nav-bar)+env(safe-area-inset-bottom))] -mx-4 bg-background px-4 py-3 lg:bottom-0"
 			>
-				<Button type="submit" size="lg" class="w-full lg:w-auto lg:min-w-64" loading={saving}>
+				<Button type="submit" size="lg" class="w-full lg:w-auto lg:min-w-64" loading={saving.busy}>
 					{#if step === 'reminders'}
 						<CheckIcon aria-hidden="true" />{`Add bike with ${String(setup.added.length)} parts`}
 					{:else}

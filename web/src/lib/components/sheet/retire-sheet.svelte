@@ -4,10 +4,12 @@
 -->
 <script lang="ts">
 	import { ArchiveIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { SubtreeRow } from '#lib/bike.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import ToStock from './to-stock.svelte';
 	import WhenField from './when-field.svelte';
@@ -23,8 +25,7 @@
 	} = $props();
 
 	let when: string | null = $state(null);
-	let saving = $state(false);
-	let failure: string | null = $state(null);
+	const saving = new Saving();
 
 	async function retireAt(at: string | null) {
 		return api.PATCH('/v1/components/{id}', {
@@ -35,26 +36,20 @@
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		failure = null;
-		saving = true;
-		try {
-			const result = await retireAt((when === null ? new Date() : new Date(when)).toISOString());
-			if (result.data !== undefined) {
-				// Undo cannot mount anything again, so it is only offered where nothing came off.
-				const whole = subject.mount === null && children.length === 0;
-				// Stays locked while the sheet closes and the page behind it loads.
-				ondone({
-					message: `${subject.name} retired`,
-					undo: whole ? () => retireAt(null) : undefined
-				});
-				return;
+		await saving.submit(async () => {
+			const at = when === null ? new Date() : new Date(when);
+			const answer = await ask(retireAt(at.toISOString()));
+			if (!answer.ok) {
+				return answer.message;
 			}
-			const problem = problemOf(result);
-			failure = problem.detail ?? problem.title;
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		saving = false;
+			// Undo cannot mount anything again, so it is only offered where nothing came off.
+			const whole = subject.mount === null && children.length === 0;
+			ondone({
+				message: `${subject.name} retired`,
+				undo: whole ? () => retireAt(null) : undefined
+			});
+			return null;
+		});
 	}
 </script>
 
@@ -65,10 +60,10 @@
 		For parts that are worn out, sold or broken. {subject.name} keeps its distance and history but leaves
 		your stock.
 	</p>
-	{#if failure !== null}
-		<FormError message={failure} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
-	<Button type="submit" size="lg" loading={saving}>
+	<Button type="submit" size="lg" loading={saving.busy}>
 		<ArchiveIcon aria-hidden="true" />Retire
 	</Button>
 </form>

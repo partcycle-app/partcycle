@@ -8,7 +8,8 @@
 	import { BellZIcon, PencilSimpleIcon } from 'phosphor-svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import MomentField from '#lib/components/day/moment-field.svelte';
 	import Toaster from '#lib/components/app/toaster.svelte';
 	import Chips from '#lib/components/sheet/chips.svelte';
@@ -16,6 +17,7 @@
 	import { StatusIcon } from '#lib/components/status/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import { toLocalInput } from '#lib/service.js';
 	import {
 		chosenItems,
@@ -80,8 +82,7 @@
 
 	const outOfReach = 'Pick a time between 15 minutes and 30 days from now.';
 
-	let busy = $state(false);
-	let problem = $state<string | null>(null);
+	const saving = new Saving();
 	/** Snoozed without a session: when the email comes again. */
 	let snoozedFor = $state<string | null>(null);
 
@@ -100,33 +101,32 @@
 	}
 
 	async function remind(): Promise<void> {
-		if (busy || !untilValid || selected.length === 0) {
+		if (!untilValid || selected.length === 0) {
 			return;
 		}
-		busy = true;
-		problem = null;
-		const result = await api
-			.POST('/v1/notifications/{id}/snooze', {
-				params: { path: { id: data.id } },
-				body: {
-					until: until.toISOString(),
-					items: chosenItems(items, selected),
-					token: data.token
-				}
-			})
-			.catch(() => null);
-		busy = false;
-		if (result?.data === undefined) {
-			problem = result === null ? offline.title : (problemOf(result).detail ?? 'Could not save.');
-			return;
-		}
-		const when = formatWhen(until, new Date());
-		showToast(`Reminding you ${when}`, undoAction(undo));
-		if (data.user === null) {
-			snoozedFor = when;
-			return;
-		}
-		await close();
+		await saving.run(async () => {
+			const answer = await ask(
+				api.POST('/v1/notifications/{id}/snooze', {
+					params: { path: { id: data.id } },
+					body: {
+						until: until.toISOString(),
+						items: chosenItems(items, selected),
+						token: data.token
+					}
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
+			}
+			const when = formatWhen(until, new Date());
+			showToast(`Reminding you ${when}`, undoAction(undo));
+			if (data.user === null) {
+				snoozedFor = when;
+			} else {
+				await close();
+			}
+			return null;
+		});
 	}
 </script>
 
@@ -236,13 +236,13 @@
 				</p>
 			{/if}
 
-			{#if problem !== null}
-				<FormError message={problem} />
+			{#if saving.failure !== null}
+				<FormError message={saving.failure} />
 			{/if}
 
 			<Button
 				size="lg"
-				loading={busy}
+				loading={saving.busy}
 				disabled={!untilValid || selected.length === 0}
 				onclick={remind}
 			>

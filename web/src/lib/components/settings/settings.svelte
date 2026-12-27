@@ -21,7 +21,8 @@
 		WarningIcon,
 		WrenchIcon
 	} from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask, type Result } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import { DeleteAccountSheet, ExportRow } from '#lib/components/account/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
@@ -62,21 +63,13 @@
 	];
 
 	/** Runs a save and says why it failed, if it did. */
-	async function save(
-		request: () => Promise<{ error?: unknown; response: Response }>
-	): Promise<boolean> {
+	async function save(request: Promise<Result>): Promise<boolean> {
 		saveError = null;
-		try {
-			const result = await request();
-			if (result.response.ok) {
-				return true;
-			}
-			const problem = problemOf(result);
-			saveError = problem.detail ?? problem.title;
-		} catch {
-			saveError = offline.detail ?? offline.title;
+		const answer = await ask(request);
+		if (!answer.ok) {
+			saveError = answer.message;
 		}
-		return false;
+		return answer.ok;
 	}
 
 	async function notify(
@@ -85,7 +78,7 @@
 	): Promise<void> {
 		const before = notifications;
 		notifications = shown;
-		if (!(await save(() => api.PATCH('/v1/users/me/notification-settings', { body: change })))) {
+		if (!(await save(api.PATCH('/v1/users/me/notification-settings', { body: change })))) {
 			notifications = before;
 		}
 	}
@@ -107,7 +100,7 @@
 	async function setUnits(value: UnitSystem): Promise<void> {
 		const before = units;
 		units = value;
-		if (await save(() => api.PATCH('/v1/users/me', { body: { unit_system: value } }))) {
+		if (await save(api.PATCH('/v1/users/me', { body: { unit_system: value } }))) {
 			// The numbers everywhere, the menu included, are in the new unit.
 			await refreshAll();
 		} else {
@@ -131,22 +124,16 @@
 	async function signOut(path: Sessions): Promise<void> {
 		signingOut = path;
 		error = null;
-		try {
-			// What waits behind an Undo toast needs the session.
-			await settleToasts();
-			const result = await api.DELETE(path);
-			// 401: the session was already gone, which is what we wanted.
-			if (result.response.ok || result.response.status === 401) {
-				await goto(resolve('/sign-in'), { replace: true });
-				return;
-			}
-			const problem = problemOf(result);
-			error = problem.detail ?? problem.title;
-		} catch {
-			error = offline.detail ?? offline.title;
-		} finally {
-			signingOut = null;
+		// What waits behind an Undo toast needs the session.
+		await settleToasts();
+		const answer = await ask(api.DELETE(path));
+		// 401: the session was already gone, which is what we wanted.
+		if (answer.ok || answer.problem.status === 401) {
+			await goto(resolve('/sign-in'), { replace: true });
+		} else {
+			error = answer.message;
 		}
+		signingOut = null;
 	}
 
 	let deleting = $state(false);

@@ -1,5 +1,5 @@
-import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
 import { loadProductNames } from '#lib/products.js';
 import type { PageLoad } from './$types';
 
@@ -11,9 +11,6 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		}),
 		loadProductNames(fetch)
 	]);
-	if (result.data === undefined) {
-		const problem = problemOf(result);
-		error(500, problem.detail ?? problem.title);
-	}
-	return { entries: result.data.items, next: result.data.next_cursor ?? null, products };
+	const first = dataOrError(result);
+	return { entries: first.items, next: first.next_cursor ?? null, products };
 };

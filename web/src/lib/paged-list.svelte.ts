@@ -1,5 +1,5 @@
 import { tick, untrack } from 'svelte';
-import { offline, problemOf } from './api/client.js';
+import { ask } from './api/ask.js';
 
 interface Entry {
 	id: string;
@@ -169,24 +169,19 @@ export class PagedList<T extends Entry> {
 			const enough = items.length + count;
 			while (first || (next !== null && items.length < enough)) {
 				const limit = Math.min(Math.max(enough - items.length, pageSize), maxPageSize);
-				const result = await get(next === null ? { limit } : { limit, cursor: next });
+				const answer = await ask(get(next === null ? { limit } : { limit, cursor: next }));
 				if (isLate()) {
 					return;
 				}
-				if (result.data === undefined) {
-					const problem = problemOf(result);
-					this.failure = problem.detail ?? problem.title;
+				if (!answer.ok) {
+					this.failure = answer.message;
 					return;
 				}
-				items = append(items, result.data.items);
-				next = result.data.next_cursor ?? null;
+				items = append(items, answer.data.items);
+				next = answer.data.next_cursor ?? null;
 				first = false;
 			}
 			this.#loaded = { about: aboutNow, source: sourceNow, items, next };
-		} catch {
-			if (!isLate()) {
-				this.failure = offline.detail ?? offline.title;
-			}
 		} finally {
 			if (!isLate()) {
 				this.loading = false;

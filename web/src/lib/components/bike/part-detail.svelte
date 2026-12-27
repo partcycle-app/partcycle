@@ -19,7 +19,8 @@
 		TrashIcon,
 		WrenchIcon
 	} from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PartRow from '#lib/components/bike/part-row.svelte';
 	import RuleCard from '#lib/components/bike/rule-card.svelte';
@@ -46,6 +47,7 @@
 	} from '#lib/part.js';
 	import { reminderRule, type Reminder } from '#lib/reminder.js';
 	import { intervalProblem } from '#lib/rule-card.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import { setUpRules } from '#lib/suggested-rules.js';
 	import { cn, onPlainClick } from '#lib/utils.js';
@@ -161,30 +163,22 @@
 	/** The service of the history being corrected. */
 	let correcting = $state.raw<LoggedService | null>(null);
 
-	let restoring = $state(false);
-	let failure = $state<string | null>(null);
+	const restoring = new Saving();
 
 	/** Takes a retired part back into stock. */
 	async function restore(): Promise<void> {
 		const { id, name, retired_at: before } = part;
 		const retireAt = (at: string | null) =>
 			api.PATCH('/v1/components/{id}', { params: { path: { id } }, body: { retired_at: at } });
-		restoring = true;
-		failure = null;
-		try {
-			const result = await retireAt(null);
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				failure = problem.detail ?? problem.title;
-				return;
+		await restoring.run(async () => {
+			const answer = await ask(retireAt(null));
+			if (!answer.ok) {
+				return answer.message;
 			}
 			showDone({ message: `${name} is in stock`, undo: () => retireAt(before ?? null) });
 			await refreshAll();
-		} catch {
-			failure = offline.detail ?? offline.title;
-		} finally {
-			restoring = false;
-		}
+			return null;
+		});
 	}
 
 	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
@@ -397,11 +391,11 @@
 	{/if}
 
 	{#if (part.retired_at ?? null) !== null}
-		<Button variant="tonal" loading={restoring} onclick={() => void restore()}>
+		<Button variant="tonal" loading={restoring.busy} onclick={() => void restore()}>
 			<ArrowCounterClockwiseIcon aria-hidden="true" />Back in stock
 		</Button>
-		{#if failure !== null}
-			<FormError message={failure} />
+		{#if restoring.failure !== null}
+			<FormError message={restoring.failure} />
 		{/if}
 	{/if}
 

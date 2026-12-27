@@ -6,7 +6,8 @@
 <script lang="ts">
 	import { PlusIcon, TrashIcon } from 'phosphor-svelte';
 	import { tick, type Snippet } from 'svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import ModelField from '#lib/components/sheet/model-field.svelte';
@@ -32,6 +33,7 @@
 	} from '#lib/reminder.js';
 	import { ruleAction } from '#lib/garage.js';
 	import { sourceLabels } from '#lib/rule-card.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import { sourceIcons } from '#lib/source-icons.js';
 	import { stockFor, type Done } from '#lib/service.js';
 	import { parseDistance } from '#lib/setup.js';
@@ -135,9 +137,8 @@
 		return null;
 	}
 
-	let saving = $state(false);
+	const saving = new Saving();
 	let riddenError = $state<string | null>(null);
-	let failure = $state<string | null>(null);
 
 	// What an attempt got done before it failed, so trying again adds nothing twice.
 	let created: { id: string; name: string } | null = null;
@@ -145,34 +146,34 @@
 
 	async function add(): Promise<{ id: string; name: string } | string> {
 		if (created === null) {
-			const result = await api.POST('/v1/components', {
-				body: {
-					type: kind.type,
-					subtype,
-					name: ownName.trim() === '' ? fallback : ownName.trim(),
-					brand: item === null || item.generic ? null : item.brand,
-					model: item?.model ?? (model.trim() === '' ? null : model.trim()),
-					catalog_item_id: item?.id ?? null,
-					initial_distance: parseDistance(ridden, units) ?? 0
-				}
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				return problem.detail ?? problem.title;
+			const answer = await ask(
+				api.POST('/v1/components', {
+					body: {
+						type: kind.type,
+						subtype,
+						name: ownName.trim() === '' ? fallback : ownName.trim(),
+						brand: item === null || item.generic ? null : item.brand,
+						model: item?.model ?? (model.trim() === '' ? null : model.trim()),
+						catalog_item_id: item?.id ?? null,
+						initial_distance: parseDistance(ridden, units) ?? 0
+					}
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
-			created = { id: result.data.id, name: result.data.name };
+			created = { id: answer.data.id, name: answer.data.name };
 		}
 		for (const reminder of reminders) {
 			const rule = reminderRule(reminder, templates, units);
 			if (rule === null || reminded.includes(reminder.kind)) {
 				continue;
 			}
-			const result = await api.POST('/v1/service-rules', {
-				body: { component_id: created.id, ...rule }
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				return problem.detail ?? problem.title;
+			const answer = await ask(
+				api.POST('/v1/service-rules', { body: { component_id: created.id, ...rule } })
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
 			reminded.push(reminder.kind);
 		}
@@ -188,36 +189,27 @@
 		if (riddenError !== null) {
 			return;
 		}
-		failure = null;
-		saving = true;
-		try {
-			const at = (place === null || when === null ? new Date() : new Date(when)).toISOString();
+		const to = place;
+		await saving.submit(async () => {
+			const at = (to === null || when === null ? new Date() : new Date(when)).toISOString();
 			const part = spare ?? (await add());
 			if (typeof part === 'string') {
-				failure = part;
-			} else {
-				if (place !== null) {
-					failure = await mountAt(part.id, place, at, goesTo === 'retired');
-				}
-				if (failure === null) {
-					// Stays locked while the form closes and the page behind it loads.
-					ondone(
-						{
-							part: part.id,
-							message:
-								place === null
-									? `${part.name} is in stock`
-									: `${part.name} mounted on ${place.bike.name}`
-						},
-						place?.bike.id ?? null
-					);
-					return;
-				}
+				return part;
 			}
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		saving = false;
+			const failure = to === null ? null : await mountAt(part.id, to, at, goesTo === 'retired');
+			if (failure !== null) {
+				return failure;
+			}
+			ondone(
+				{
+					part: part.id,
+					message:
+						to === null ? `${part.name} is in stock` : `${part.name} mounted on ${to.bike.name}`
+				},
+				to?.bike.id ?? null
+			);
+			return null;
+		});
 	}
 
 	const heading = 'mb-2 px-4 text-small font-medium text-muted-foreground';
@@ -403,10 +395,10 @@
 		</section>
 	{/if}
 
-	{#if failure !== null}
-		<FormError message={failure} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
-	<Button type="submit" size="lg" loading={saving}>
+	<Button type="submit" size="lg" loading={saving.busy}>
 		{#if place === null}
 			Add to stock
 		{:else if spare === null}

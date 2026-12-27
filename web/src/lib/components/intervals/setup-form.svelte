@@ -2,7 +2,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { CheckIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import BikeMatch from '#lib/components/ride/bike-match.svelte';
@@ -14,6 +15,7 @@
 	import type { BikeType } from '#lib/bike-type.js';
 	import { mapping, type Choice } from '#lib/import.js';
 	import { gearChoices, gearMappings } from '#lib/intervals.js';
+	import { Saving } from '#lib/saving.svelte.js';
 
 	type Schemas = components['schemas'];
 
@@ -53,36 +55,27 @@
 	let history = $state<string | null>(start.from === null ? 'all' : 'from');
 	let from = $state(start.from ?? toDayInput(new Date()));
 
-	let saving = $state(false);
-	let error = $state<string | null>(null);
+	const saving = new Saving();
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		if (saving) {
-			return;
-		}
-		saving = true;
-		error = null;
-		try {
-			const result = await api.POST('/v1/integrations/{provider}/setup', {
-				params: { path: { provider: 'intervals' } },
-				body: {
-					bikes: gearMappings(connection.gear, choices, types),
-					without_gear: mapping('', withoutGear ?? 'unassigned').bike_id ?? null,
-					history_from: history === 'from' ? from : null
-				}
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				error = problem.detail ?? problem.title;
-				return;
+		await saving.run(async () => {
+			const answer = await ask(
+				api.POST('/v1/integrations/{provider}/setup', {
+					params: { path: { provider: 'intervals' } },
+					body: {
+						bikes: gearMappings(connection.gear, choices, types),
+						without_gear: mapping('', withoutGear ?? 'unassigned').bike_id ?? null,
+						history_from: history === 'from' ? from : null
+					}
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
 			await onsaved();
-		} catch {
-			error = offline.detail ?? offline.title;
-		} finally {
-			saving = false;
-		}
+			return null;
+		});
 	}
 
 	function note(gear: Schemas['ProviderBike']): string {
@@ -146,14 +139,14 @@
 		</div>
 	</fieldset>
 
-	{#if error !== null}
-		<FormError message={error} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
 	<div class="flex gap-2">
 		<Button
 			type="submit"
 			size="lg"
-			loading={saving}
+			loading={saving.busy}
 			class="flex-1 sm:flex-none desktop:h-dense desktop:text-small"
 		>
 			<CheckIcon aria-hidden="true" />
@@ -163,7 +156,7 @@
 			<Button
 				size="lg"
 				variant="tonal"
-				disabled={saving}
+				disabled={saving.busy}
 				onclick={oncancel}
 				class="desktop:h-dense desktop:text-small"
 			>

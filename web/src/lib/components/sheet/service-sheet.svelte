@@ -7,12 +7,14 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { ArrowsLeftRightIcon, ClockClockwiseIcon, MinusIcon, PlusIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { formatDistance, formatHours, formatShortDate, type UnitSystem } from '#lib/format.js';
 	import { logLabels } from '#lib/garage.js';
 	import { formatMeasurement, measurementLabels, ruleInterval } from '#lib/part.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import {
 		customAmount,
 		customUnit,
@@ -176,8 +178,7 @@
 		return when === null ? `Next ${name} in ${interval}` : '';
 	});
 
-	let saving = $state(false);
-	let failure: string | null = $state(null);
+	const saving = new Saving();
 
 	function noteText(): string | null {
 		return note.trim() === '' ? null : note.trim();
@@ -189,115 +190,113 @@
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		failure = null;
-		// The field is hidden while pushing back.
-		const measured = showMeasurement ? parseMeasurement(value) : null;
-		if (Number.isNaN(measured)) {
-			failure = 'Enter the measurement as a number, e.g. 0.35.';
-			return;
-		}
-		if (!checking && kind === 'measure' && measured === null) {
-			failure = 'Enter what you measured.';
-			return;
-		}
-		saving = true;
-		try {
+		await saving.submit(async () => {
+			// The field is hidden while pushing back.
+			const measured = showMeasurement ? parseMeasurement(value) : null;
+			if (Number.isNaN(measured)) {
+				return 'Enter the measurement as a number, e.g. 0.35.';
+			}
+			if (!checking && kind === 'measure' && measured === null) {
+				return 'Enter what you measured.';
+			}
 			const done =
 				logged !== null
 					? await swapTo(logged)
 					: checking
 						? await pushBack()
 						: await logService(measured);
-			if (done !== null) {
-				// Stays locked while the sheet closes, or a slow page behind it
-				// would leave time to save twice.
-				ondone(done);
-				return;
+			if (typeof done === 'string') {
+				return done;
 			}
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		saving = false;
+			ondone(done);
+			return null;
+		});
 	}
 
-	async function logService(measured: number | null): Promise<Done | null> {
+	/** What was logged, or why it was not. */
+	async function logService(measured: number | null): Promise<Done | string> {
 		const performedAt = at();
 		if (kind === 'measure') {
 			if (measurement === null || measured === null) {
-				return null;
+				return 'Enter what you measured.';
 			}
-			const result = await api.POST('/v1/measurements', {
-				body: {
-					component_id: subject.id,
-					kind: measurement,
-					value: measured,
-					measured_at: performedAt,
-					notes: noteText()
-				}
-			});
-			if (result.data === undefined) {
-				return fail(result);
+			const answer = await ask(
+				api.POST('/v1/measurements', {
+					body: {
+						component_id: subject.id,
+						kind: measurement,
+						value: measured,
+						measured_at: performedAt,
+						notes: noteText()
+					}
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
-			const id = result.data.id;
+			const { id } = answer.data;
 			return {
 				message: `Measured ${formatMeasurement(measurement, measured)}`,
 				undo: () => api.DELETE('/v1/measurements/{id}', { params: { path: { id } } })
 			};
 		}
 
-		const result = await api.POST('/v1/services', {
-			body: {
-				component_id: subject.id,
-				kind,
-				performed_at: performedAt,
-				product_id: kind === 'wax' ? (product ?? null) : null,
-				notes: noteText(),
-				measurements:
-					measurement === null || measured === null ? [] : [{ kind: measurement, value: measured }]
-			}
-		});
-		if (result.data === undefined) {
-			return fail(result);
+		const answer = await ask(
+			api.POST('/v1/services', {
+				body: {
+					component_id: subject.id,
+					kind,
+					performed_at: performedAt,
+					product_id: kind === 'wax' ? (product ?? null) : null,
+					notes: noteText(),
+					measurements:
+						measurement === null || measured === null
+							? []
+							: [{ kind: measurement, value: measured }]
+				}
+			})
+		);
+		if (!answer.ok) {
+			return answer.message;
 		}
-		const serviceId = result.data.id;
+		const { id } = answer.data;
 		const done: Done = {
 			message: `Logged ${kindLabel(kind).toLowerCase()}`,
-			undo: () => api.DELETE('/v1/services/{id}', { params: { path: { id: serviceId } } })
+			undo: () => api.DELETE('/v1/services/{id}', { params: { path: { id } } })
 		};
 		return swap && spare !== undefined ? swapTo({ done, at: performedAt, spare }) : done;
 	}
 
 	/** Leaves the sheet open if only the swap is left to do: saving again must not log twice. */
-	async function swapTo(step: SwapStep): Promise<Done | null> {
-		const result = await api
-			.POST('/v1/components/{id}/replace', {
+	async function swapTo(step: SwapStep): Promise<Done | string> {
+		const answer = await ask(
+			api.POST('/v1/components/{id}/replace', {
 				params: { path: { id: subject.id } },
 				body: { replacement_id: step.spare.id, at: step.at }
 			})
-			.catch(() => null);
-		if (result?.data === undefined) {
-			const problem = result === null ? offline : problemOf(result);
-			failure = `${step.done.message}, but the swap failed. ${problem.detail ?? problem.title}`;
+		);
+		if (!answer.ok) {
 			logged = step;
-			return null;
+			return `${step.done.message}, but the swap failed. ${answer.message}`;
 		}
 		logged = null;
 		return { message: `${step.done.message}, now on ${step.spare.name}`, part: step.spare.id };
 	}
 
-	async function pushBack(): Promise<Done | null> {
+	async function pushBack(): Promise<Done | string> {
 		if (pushed === undefined || amount === null) {
-			failure = 'Pick how far to push it back.';
-			return null;
+			return 'Pick how far to push it back.';
 		}
-		const result = await api.POST('/v1/service-rules/{id}/deferrals', {
-			params: { path: { id: pushed.id } },
-			body: { ...deferralBody(pushed, amount), notes: noteText() }
-		});
-		if (result.data === undefined) {
-			return fail(result);
+		const answer = await ask(
+			api.POST('/v1/service-rules/{id}/deferrals', {
+				params: { path: { id: pushed.id } },
+				body: { ...deferralBody(pushed, amount), notes: noteText() }
+			})
+		);
+		if (!answer.ok) {
+			return answer.message;
 		}
-		const id = result.data.id;
+		const { id } = answer.data;
 		const next = nextDue(pushed, amount, units, now);
 		return {
 			message:
@@ -306,12 +305,6 @@
 					: `Pushed back, ${next.value} left`,
 			undo: () => api.DELETE('/v1/service-rule-deferrals/{id}', { params: { path: { id } } })
 		};
-	}
-
-	function fail(result: { error?: unknown; response: Response }): null {
-		const problem = problemOf(result);
-		failure = problem.detail ?? problem.title;
-		return null;
 	}
 </script>
 
@@ -464,18 +457,18 @@
 		{/if}
 	{/if}
 
-	{#if failure !== null}
-		<FormError message={failure} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
 
 	{#if logged !== null}
 		{const { done, spare: other } = $derived(logged)}
 		<div class="flex flex-col gap-2.5">
-			<Button type="submit" size="lg" loading={saving}>Swap to {other.name}</Button>
+			<Button type="submit" size="lg" loading={saving.busy}>Swap to {other.name}</Button>
 			<Button
 				variant="tonal"
 				size="lg"
-				disabled={saving}
+				disabled={saving.busy}
 				onclick={() => {
 					logged = null;
 					ondone(done);
@@ -489,7 +482,7 @@
 			<Button
 				type="submit"
 				size="lg"
-				loading={saving}
+				loading={saving.busy}
 				disabled={checking && (amount === null || overBudget)}
 			>
 				{checking

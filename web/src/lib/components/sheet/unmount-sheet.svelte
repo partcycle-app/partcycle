@@ -6,11 +6,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { MinusCircleIcon, WarningIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { partLabel, type SubtreeRow } from '#lib/bike.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import { onPlainClick } from '#lib/utils.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -43,40 +45,24 @@
 
 	let goesTo: 'stock' | 'retired' = $state('stock');
 	let when: string | null = $state(null);
-	let saving = $state(false);
-	let failure: string | null = $state(null);
+	const saving = new Saving();
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		failure = null;
-		saving = true;
-		const at = (when === null ? new Date() : new Date(when)).toISOString();
-		try {
-			const result =
-				goesTo === 'retired'
-					? // Retiring closes the open mounts of the part and of everything on it.
-						await api.PATCH('/v1/components/{id}', {
-							params: { path: { id: subject.id } },
-							body: { retired_at: at }
-						})
-					: await api.POST('/v1/components/{id}/unmount', {
-							params: { path: { id: subject.id } },
-							body: { at }
-						});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				failure = problem.detail ?? problem.title;
-				saving = false;
-				return;
+		await saving.submit(async () => {
+			const params = { path: { id: subject.id } };
+			const at = (when === null ? new Date() : new Date(when)).toISOString();
+			const retire = goesTo === 'retired';
+			const answer = await (retire
+				? // Retiring closes the open mounts of the part and of everything on it.
+					ask(api.PATCH('/v1/components/{id}', { params, body: { retired_at: at } }))
+				: ask(api.POST('/v1/components/{id}/unmount', { params, body: { at } })));
+			if (!answer.ok) {
+				return answer.message;
 			}
-			// Stays locked while the sheet closes and the page behind it loads.
-			ondone({
-				message: goesTo === 'retired' ? `${subject.name} retired` : `${subject.name} is in stock`
-			});
-		} catch {
-			failure = offline.detail ?? offline.title;
-			saving = false;
-		}
+			ondone({ message: `${subject.name} ${retire ? 'retired' : 'is in stock'}` });
+			return null;
+		});
 	}
 </script>
 
@@ -128,12 +114,12 @@
 			</span>
 		</p>
 
-		{#if failure !== null}
-			<FormError message={failure} />
+		{#if saving.failure !== null}
+			<FormError message={saving.failure} />
 		{/if}
 
 		<div class="flex flex-col gap-1">
-			<Button type="submit" size="lg" loading={saving}>
+			<Button type="submit" size="lg" loading={saving.busy}>
 				<MinusCircleIcon aria-hidden="true" />Unmount
 			</Button>
 			<Button

@@ -1,5 +1,5 @@
-import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
 import { loadBikes } from '#lib/data.js';
 import { startOfLastMonth } from '#lib/rides.js';
@@ -22,9 +22,6 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		// A ride can go to another bike; this one may be retired.
 		loadBikes(fetch)
 	]);
-	if (result.data === undefined) {
-		const problem = problemOf(result);
-		error(500, problem.detail ?? problem.title);
-	}
-	return { rides: result.data.items, next: result.data.next_cursor ?? null, recent, bikes };
+	const first = dataOrError(result);
+	return { rides: first.items, next: first.next_cursor ?? null, recent, bikes };
 };

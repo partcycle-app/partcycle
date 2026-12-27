@@ -4,10 +4,12 @@
 -->
 <script lang="ts">
 	import { ArchiveIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import Segmented from './segmented.svelte';
 	import Sheet from './sheet.svelte';
@@ -25,36 +27,26 @@
 
 	let parts: components['schemas']['PartsGoTo'] = $state('retired');
 	let when: string | null = $state(null);
-	let saving = $state(false);
-	let failure: string | null = $state(null);
+	const saving = new Saving();
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		failure = null;
-		saving = true;
-		const path = { id: bike.id };
-		try {
-			const result = await api.POST('/v1/bikes/{id}/retire', {
-				params: { path },
-				body: { at: (when === null ? new Date() : new Date(when)).toISOString(), parts }
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				failure =
-					problem.code === 'invalid_interval'
-						? 'A part was mounted after that date. Pick a later one.'
-						: (problem.detail ?? problem.title);
-				return;
+		await saving.submit(async () => {
+			const path = { id: bike.id };
+			const at = (when === null ? new Date() : new Date(when)).toISOString();
+			const answer = await ask(
+				api.POST('/v1/bikes/{id}/retire', { params: { path }, body: { at, parts } }),
+				{ invalid_interval: 'A part was mounted after that date. Pick a later one.' }
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
 			await ondone({
 				message: `${bike.name} retired`,
 				undo: () => api.POST('/v1/bikes/{id}/restore', { params: { path } })
 			});
-		} catch {
-			failure = offline.detail ?? offline.title;
-		} finally {
-			saving = false;
-		}
+			return null;
+		});
 	}
 </script>
 
@@ -82,10 +74,10 @@
 		<p class="px-4 text-small text-muted-foreground">
 			{bike.name} keeps its rides and history. You find it at the end of the garage and can bring it back.
 		</p>
-		{#if failure !== null}
-			<FormError message={failure} />
+		{#if saving.failure !== null}
+			<FormError message={saving.failure} />
 		{/if}
-		<Button type="submit" size="lg" loading={saving}>
+		<Button type="submit" size="lg" loading={saving.busy}>
 			<ArchiveIcon aria-hidden="true" />Retire
 		</Button>
 	</form>

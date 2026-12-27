@@ -19,7 +19,8 @@
 	} from 'phosphor-svelte';
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask, askToRemove } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import SidePane from '#lib/components/app/side-pane.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
@@ -261,31 +262,25 @@
 		}
 		applying = true;
 		stravaError = null;
-		try {
-			const result = await api.POST('/v1/strava-imports/{id}/apply', {
+		const answer = await ask(
+			api.POST('/v1/strava-imports/{id}/apply', {
 				params: { path: { id: current.id } },
 				body: {
 					bikes: mappings(current.summary, choices, types),
 					without_gear: mapping('', withoutGear ?? 'unassigned').bike_id ?? null
 				}
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				stravaError = problem.detail ?? problem.title;
-				return;
-			}
-			forget();
-			lastUpload = null;
-			applied = result.data;
-		} catch {
-			stravaError = offline.detail ?? offline.title;
-		} finally {
-			applying = false;
+			})
+		);
+		applying = false;
+		if (!answer.ok) {
+			stravaError = answer.message;
+			return;
 		}
+		forget();
+		lastUpload = null;
+		applied = answer.data;
 		// The new bikes, for the menu and the choices here.
-		if (applied !== null) {
-			await refreshAll();
-		}
+		await refreshAll();
 	}
 
 	async function discard(): Promise<void> {
@@ -294,18 +289,13 @@
 			return;
 		}
 		stravaError = null;
-		try {
-			const result = await api.DELETE('/v1/strava-imports/{id}', {
-				params: { path: { id: current.id } }
-			});
-			if (result.response.ok || result.response.status === 404) {
-				forget();
-				return;
-			}
-			const problem = problemOf(result);
-			stravaError = problem.detail ?? problem.title;
-		} catch {
-			stravaError = offline.detail ?? offline.title;
+		const answer = await askToRemove(
+			api.DELETE('/v1/strava-imports/{id}', { params: { path: { id: current.id } } })
+		);
+		if (answer.ok) {
+			forget();
+		} else {
+			stravaError = answer.message;
 		}
 	}
 

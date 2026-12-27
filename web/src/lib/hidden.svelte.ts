@@ -1,4 +1,5 @@
 import { refreshAll } from '$app/navigation';
+import { askToRemove, type Result } from './api/ask.js';
 import { showToast } from './toast.svelte.js';
 
 /**
@@ -28,18 +29,11 @@ export function unhide(list: { ids: string[] }, id: string): void {
 export async function settle(
 	list: { ids: string[] },
 	id: string,
-	request: () => Promise<{ response: Response }>,
+	request: () => Promise<Result>,
 	failure: string
 ): Promise<void> {
-	let done = false;
-	try {
-		const { response } = await request();
-		// 404: gone already, e.g. deleted on another device.
-		done = response.ok || response.status === 404;
-	} catch {
-		// No connection.
-	}
-	if (!done) {
+	const answer = await askToRemove(request());
+	if (!answer.ok) {
 		unhide(list, id);
 		showToast(failure);
 	}

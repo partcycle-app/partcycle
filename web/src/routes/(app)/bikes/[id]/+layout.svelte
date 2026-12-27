@@ -11,7 +11,8 @@
 		TrashIcon,
 		UploadSimpleIcon
 	} from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
@@ -30,6 +31,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { formatDistance, formatHours, formatShortDate } from '#lib/format.js';
 	import { setPartSearch } from '#lib/part-search.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
@@ -84,27 +86,19 @@
 		showDone({ message: `Deleted ${name}` });
 	}
 
-	let restoring = $state(false);
-	let failure = $state<string | null>(null);
+	const restoring = new Saving();
 
 	async function restore(): Promise<void> {
-		restoring = true;
-		failure = null;
-		try {
-			const result = await api.POST('/v1/bikes/{id}/restore', {
-				params: { path: { id: bike.id } }
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				failure = problem.detail ?? problem.title;
-				return;
+		await restoring.run(async () => {
+			const answer = await ask(
+				api.POST('/v1/bikes/{id}/restore', { params: { path: { id: bike.id } } })
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
-			await saved({ message: `${result.data.name} is back` });
-		} catch {
-			failure = offline.detail ?? offline.title;
-		} finally {
-			restoring = false;
-		}
+			await saved({ message: `${answer.data.name} is back` });
+			return null;
+		});
 	}
 
 	const tabs = $derived([
@@ -212,12 +206,12 @@
 			<p class="min-w-48 flex-1">
 				Retired {formatShortDate(new Date(retiredAt), new Date())}. Its rides and distance stay.
 			</p>
-			<Button variant="tonal" loading={restoring} onclick={() => void restore()}>
+			<Button variant="tonal" loading={restoring.busy} onclick={() => void restore()}>
 				<ArrowCounterClockwiseIcon aria-hidden="true" />Bring back
 			</Button>
 		</div>
-		{#if failure !== null}
-			<FormError message={failure} />
+		{#if restoring.failure !== null}
+			<FormError message={restoring.failure} />
 		{/if}
 	{/if}
 

@@ -42,9 +42,9 @@ describe('setUpRules', () => {
 		);
 	});
 
-	it('throws when nothing was made', async () => {
+	it('says why when nothing was made', async () => {
 		post.mockRejectedValueOnce(new TypeError('Failed'));
-		await expect(setUpRules(wanted, 'metric')).rejects.toThrow('Failed');
+		expect(await setUpRules(wanted, 'metric')).toBe('Check your connection and try again.');
 		expect(remove).not.toHaveBeenCalled();
 	});
 

@@ -1,4 +1,5 @@
-import { api, problemOf } from './api/client.js';
+import { ask } from './api/ask.js';
+import { api } from './api/client.js';
 import {
 	active,
 	loadBikes,
@@ -214,19 +215,18 @@ export async function mountAt(
 	at: string,
 	retire: boolean
 ): Promise<string | null> {
-	const result =
-		place.current === null
-			? await api.POST('/v1/components/{id}/mount', {
+	const answer = await (place.current === null
+		? ask(
+				api.POST('/v1/components/{id}/mount', {
 					params: { path: { id } },
 					body: { parent_id: place.parent, slot: place.slot, at }
 				})
-			: await api.POST('/v1/components/{id}/replace', {
+			)
+		: ask(
+				api.POST('/v1/components/{id}/replace', {
 					params: { path: { id: place.current.id } },
 					body: { replacement_id: id, at, retire }
-				});
-	if (result.data !== undefined) {
-		return null;
-	}
-	const problem = problemOf(result);
-	return problem.detail ?? problem.title;
+				})
+			));
+	return answer.ok ? null : answer.message;
 }

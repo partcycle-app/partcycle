@@ -13,7 +13,8 @@
 		WarningIcon
 	} from 'phosphor-svelte';
 	import { untrack } from 'svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { showDone } from '#lib/components/sheet/done.js';
@@ -98,30 +99,21 @@
 		const path = { id: before.id };
 		chosen = source;
 		failure = null;
-		try {
-			const result = await api.PATCH('/v1/service-rules/{id}', {
-				params: { path },
-				body
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				failure = problem.detail ?? problem.title;
-				return;
-			}
+		const answer = await ask(api.PATCH('/v1/service-rules/{id}', { params: { path }, body }));
+		if (answer.ok) {
 			const undo = undoChange(before);
 			showDone({
-				message: switchedText(result.data, units),
+				message: switchedText(answer.data, units),
 				undo:
 					undo === null
 						? undefined
 						: () => api.PATCH('/v1/service-rules/{id}', { params: { path }, body: undo })
 			});
 			await refreshAll();
-		} catch {
-			failure = offline.detail ?? offline.title;
-		} finally {
-			chosen = null;
+		} else {
+			failure = answer.message;
 		}
+		chosen = null;
 	}
 
 	const use = (source: IntervalSource): Promise<void> => save(source, { interval_source: source });

@@ -4,13 +4,13 @@
 -->
 <script lang="ts">
 	import { PlusCircleIcon } from 'phosphor-svelte';
-	import { offline } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { typeLabel } from '#lib/bike.js';
 	import { formatDistance, type UnitSystem } from '#lib/format.js';
 	import { mountAt, type MountPlace } from '#lib/mounting.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import PlaceFields from './place-fields.svelte';
 	import RadioRow from './radio-row.svelte';
@@ -41,28 +41,22 @@
 	const place = $derived(places.find((p) => p.key === chosen) ?? null);
 	let goesTo: 'stock' | 'retired' = $state('stock');
 	let when: string | null = $state(null);
-	let saving = $state(false);
-	let failure: string | null = $state(null);
+	const saving = new Saving();
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		if (place === null) {
+		const to = place;
+		if (to === null) {
 			return;
 		}
-		failure = null;
-		saving = true;
-		try {
+		await saving.submit(async () => {
 			const at = (when === null ? new Date() : new Date(when)).toISOString();
-			failure = await mountAt(subject.id, place, at, goesTo === 'retired');
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		if (failure !== null) {
-			saving = false;
-			return;
-		}
-		// Stays locked while the sheet closes and the page behind it loads.
-		ondone({ message: `${subject.name} mounted on ${place.bike.name}` });
+			const failure = await mountAt(subject.id, to, at, goesTo === 'retired');
+			if (failure === null) {
+				ondone({ message: `${subject.name} mounted on ${to.bike.name}` });
+			}
+			return failure;
+		});
 	}
 </script>
 
@@ -90,10 +84,10 @@
 			</div>
 		</fieldset>
 		<PlaceFields {place} bind:goesTo bind:when />
-		{#if failure !== null}
-			<FormError message={failure} />
+		{#if saving.failure !== null}
+			<FormError message={saving.failure} />
 		{/if}
-		<Button type="submit" size="lg" loading={saving}>
+		<Button type="submit" size="lg" loading={saving.busy}>
 			<PlusCircleIcon aria-hidden="true" />Mount on {place.bike.name}
 		</Button>
 	{/if}

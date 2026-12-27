@@ -7,12 +7,14 @@
 	import { onMount, untrack } from 'svelte';
 	import { CheckIcon } from 'phosphor-svelte';
 	import { refreshAll } from '$app/navigation';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { LoggedService } from '#lib/part.js';
 	import { loadLubricants } from '#lib/data.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import { momentProblem, toLocalInput } from '#lib/service.js';
 	import { showDone } from './done.js';
 	import NoteField from './note-field.svelte';
@@ -44,8 +46,7 @@
 	let catalog = $state<components['schemas']['CatalogItem'][] | null>(null);
 	/** Without the catalog the rest can still be corrected. */
 	let noCatalog = $state(false);
-	let saving = $state(false);
-	let failure = $state<string | null>(null);
+	const saving = new Saving();
 
 	onMount(async () => {
 		if (logged.kind === 'wax') {
@@ -63,24 +64,22 @@
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		// Only what was changed: the field leaves out the seconds.
-		const moved = when === before.when ? null : when;
-		failure = moved === null ? null : momentProblem(moved, new Date());
-		if (failure !== null) {
-			return;
-		}
-		saving = true;
-		try {
-			const result = await update({
-				...(moved === null ? {} : { performed_at: new Date(moved).toISOString() }),
-				...(note === before.note ? {} : { notes: note.trim() === '' ? null : note.trim() }),
-				...(wax === before.wax ? {} : { product_id: wax ?? null })
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				failure = problem.detail ?? problem.title;
-				saving = false;
-				return;
+		await saving.submit(async () => {
+			// Only what was changed: the field leaves out the seconds.
+			const moved = when === before.when ? null : when;
+			const wrong = moved === null ? null : momentProblem(moved, new Date());
+			if (wrong !== null) {
+				return wrong;
+			}
+			const answer = await ask(
+				update({
+					...(moved === null ? {} : { performed_at: new Date(moved).toISOString() }),
+					...(note === before.note ? {} : { notes: note.trim() === '' ? null : note.trim() }),
+					...(wax === before.wax ? {} : { product_id: wax ?? null })
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
 			const undo = {
 				performed_at: logged.at.toISOString(),
@@ -90,10 +89,8 @@
 			showDone({ message: 'Service saved', undo: () => update(undo) });
 			await refreshAll();
 			onclose();
-		} catch {
-			failure = offline.detail ?? offline.title;
-			saving = false;
-		}
+			return null;
+		});
 	}
 </script>
 
@@ -115,10 +112,10 @@
 			<WhenField bind:value={when} />
 			<NoteField bind:value={note} />
 		</div>
-		{#if failure !== null}
-			<FormError message={failure} />
+		{#if saving.failure !== null}
+			<FormError message={saving.failure} />
 		{/if}
-		<Button type="submit" size="lg" loading={saving}>
+		<Button type="submit" size="lg" loading={saving.busy}>
 			<CheckIcon aria-hidden="true" />Save
 		</Button>
 	</form>

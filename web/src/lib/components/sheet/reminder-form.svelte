@@ -4,13 +4,13 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { offline } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
 	import { newReminder, reminderChoices, reminderRule, type Reminder } from '#lib/reminder.js';
 	import { intervalProblem, kindUnits } from '#lib/rule-card.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import { kindLabel } from '#lib/service.js';
 	import { sourceIcons } from '#lib/source-icons.js';
 	import Chips from './chips.svelte';
@@ -47,30 +47,15 @@
 	);
 	const choices = $derived(reminderChoices(reminder.kind, templates, units));
 
-	let saving = $state(false);
-	let failure = $state<string | null>(null);
+	const saving = new Saving();
 
 	async function submit(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		if (saving) {
-			return;
-		}
-		if (reminderRule(reminder, templates, units) === null) {
-			failure = intervalProblem;
-			return;
-		}
-		failure = null;
-		saving = true;
-		try {
-			failure = await save($state.snapshot(reminder));
-			if (failure === null) {
-				// Stays locked while the form closes.
-				return;
-			}
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		saving = false;
+		await saving.submit(async () =>
+			reminderRule(reminder, templates, units) === null
+				? intervalProblem
+				: save($state.snapshot(reminder))
+		);
 	}
 
 	const heading = 'px-4 text-small font-medium text-muted-foreground';
@@ -86,7 +71,7 @@
 				() => reminder.kind,
 				(kind) => {
 					reminder = newReminder(kind, templates, units);
-					failure = null;
+					saving.failure = null;
 				}
 			}
 		/>
@@ -120,8 +105,8 @@
 		{/if}
 		Counts everything the part has ridden, or from the last service you log.
 	</p>
-	{#if failure !== null}
-		<FormError message={failure} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
-	<Button type="submit" size="lg" loading={saving}>{label}</Button>
+	<Button type="submit" size="lg" loading={saving.busy}>{label}</Button>
 </form>

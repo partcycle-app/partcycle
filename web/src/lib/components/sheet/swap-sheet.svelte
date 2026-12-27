@@ -5,12 +5,14 @@
 <script lang="ts">
 	import { ArrowsLeftRightIcon, MagnifyingGlassIcon, PlusIcon, ScalesIcon } from 'phosphor-svelte';
 	import { resolve } from '$app/paths';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { typeLabel } from '#lib/bike.js';
 	import { formatDistance, formatMonthYear, type UnitSystem } from '#lib/format.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { AddForm } from '#lib/part-action.js';
@@ -68,8 +70,7 @@
 	let replacement: string | null = $state(stock[0]?.id ?? null);
 	let goesTo: 'stock' | 'retired' = $state('stock');
 	let when: string | null = $state(null);
-	let saving = $state(false);
-	let failure: string | null = $state(null);
+	const saving = new Saving();
 
 	function about(part: Component): string {
 		const maker = [part.brand, part.model].filter(Boolean).join(' ');
@@ -81,40 +82,33 @@
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		const next = stock.find((p) => p.id === replacement);
-		if (next === undefined) {
-			failure = 'Pick the part that goes on.';
-			return;
-		}
-		failure = null;
-		saving = true;
-		try {
-			const result = await api.POST('/v1/components/{id}/replace', {
-				params: { path: { id: subject.id } },
-				body: {
-					replacement_id: next.id,
-					at: (when === null ? new Date() : new Date(when)).toISOString(),
-					retire: goesTo === 'retired'
-				}
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				failure = problem.detail ?? problem.title;
-				saving = false;
-				return;
+		await saving.submit(async () => {
+			const next = stock.find((p) => p.id === replacement);
+			if (next === undefined) {
+				return 'Pick the part that goes on.';
 			}
-			// Stays locked while the sheet closes and the page behind it loads.
+			const retire = goesTo === 'retired';
+			const answer = await ask(
+				api.POST('/v1/components/{id}/replace', {
+					params: { path: { id: subject.id } },
+					body: {
+						replacement_id: next.id,
+						at: (when === null ? new Date() : new Date(when)).toISOString(),
+						retire
+					}
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
+			}
 			ondone({
 				part: next.id,
-				message:
-					goesTo === 'retired'
-						? `Swapped to ${next.name}, ${subject.name} retired`
-						: `Swapped to ${next.name}`
+				message: retire
+					? `Swapped to ${next.name}, ${subject.name} retired`
+					: `Swapped to ${next.name}`
 			});
-		} catch {
-			failure = offline.detail ?? offline.title;
-			saving = false;
-		}
+			return null;
+		});
 	}
 </script>
 
@@ -172,13 +166,13 @@
 			<div class="segments"><WhenField bind:value={when} /><DistanceRow /></div>
 		{/if}
 
-		{#if failure !== null}
-			<FormError message={failure} />
+		{#if saving.failure !== null}
+			<FormError message={saving.failure} />
 		{/if}
 
 		{#if stock.length > 0}
 			<div class="flex flex-col gap-2.5">
-				<Button type="submit" size="lg" loading={saving}>
+				<Button type="submit" size="lg" loading={saving.busy}>
 					<ArrowsLeftRightIcon aria-hidden="true" />Swap
 				</Button>
 				<p class="text-center text-small text-muted-foreground">

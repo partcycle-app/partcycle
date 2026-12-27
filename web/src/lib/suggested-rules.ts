@@ -1,5 +1,6 @@
-import { api, offline, problemOf } from './api/client.js';
-import type { Problem } from './api/problem.js';
+import { refreshAll } from '$app/navigation';
+import { ask, askToRemove } from './api/ask.js';
+import { api } from './api/client.js';
 import type { components } from './api/schema';
 import type { UnitSystem } from './format.js';
 import { ruleAction } from './garage.js';
@@ -42,30 +43,24 @@ export function suggestedRules(
 
 /**
  * Sets up rules, all or none: what was saved, with the way back, or the reason
- * why not. Throws without a connection, as long as nothing was saved.
+ * why not. The page then shows which are there now.
  */
 export async function setUpRules(wanted: CreateRule[], units: UnitSystem): Promise<Done | string> {
 	const made: ServiceRule[] = [];
 	for (const body of wanted) {
-		let problem: Problem;
-		try {
-			const result = await api.POST('/v1/service-rules', { body });
-			if (result.data !== undefined) {
-				made.push(result.data);
-				continue;
-			}
-			problem = problemOf(result);
-		} catch (error) {
-			if (made.length === 0) {
-				throw error;
-			}
-			problem = offline;
+		const answer = await ask(api.POST('/v1/service-rules', { body }));
+		if (answer.ok) {
+			made.push(answer.data);
+			continue;
 		}
 		const left = await removeRules(made);
-		const reason = problem.detail ?? problem.title;
+		// Without a connection there would be an error page instead.
+		if (answer.problem.status !== 0) {
+			await refreshAll();
+		}
 		return left === 0
-			? reason
-			: `Only ${String(left)} of ${String(wanted.length)} reminders set up. ${reason}`;
+			? answer.message
+			: `Only ${String(left)} of ${String(wanted.length)} reminders set up. ${answer.message}`;
 	}
 	const [first] = made;
 	return {
@@ -85,8 +80,8 @@ const isGone = ({ response }: { response: Response }): boolean =>
 
 /** Removes rules; says how many are still there. */
 async function removeRules(rules: ServiceRule[]): Promise<number> {
-	const results = await Promise.allSettled(rules.map(removeRule));
-	return results.filter((r) => r.status === 'rejected' || !isGone(r.value)).length;
+	const answers = await Promise.all(rules.map((rule) => askToRemove(removeRule(rule))));
+	return answers.filter((answer) => !answer.ok).length;
 }
 
 /** The answer that counts: the first that failed, else any. */
