@@ -21,8 +21,8 @@ export function partNote(
 	now: Date,
 	withDay = true
 ): string {
-	const mount = part.mount ?? null;
-	const retired = part.retired_at ?? null;
+	const mount = part.mount;
+	const retired = part.retired_at;
 	const since =
 		mount === null || !withDay ? '' : ` since ${formatShortDate(mountedSince(mount), now)}`;
 	return [
@@ -61,8 +61,8 @@ const warnShare = 0.8;
  * `null` when there is nothing to show yet.
  */
 export function wearRow(wear: Wear, now: Date): WearRow | null {
-	const limit = wear.limit ?? null;
-	const latest = wear.latest ?? null;
+	const limit = wear.limit;
+	const latest = wear.latest;
 	if (limit === null && latest === null) {
 		return null;
 	}

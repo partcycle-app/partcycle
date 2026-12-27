@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import { formatMeasurement } from '#lib/service/texts.js';
 import { buildHistory, byMonth, logEntry } from './history.js';
 
@@ -11,6 +12,7 @@ describe('buildHistory', () => {
 		const history = buildHistory(
 			[
 				{
+					...empty.service,
 					id: 's1',
 					component_id: 'c',
 					kind: 'wax',
@@ -19,6 +21,7 @@ describe('buildHistory', () => {
 					product_id: 'silca',
 					measurements: [
 						{
+							...empty.measurement,
 							id: 'm1',
 							component_id: 'c',
 							service_id: 's1',
@@ -33,6 +36,7 @@ describe('buildHistory', () => {
 			],
 			[
 				{
+					...empty.measurement,
 					id: 'm1',
 					component_id: 'c',
 					service_id: 's1',
@@ -43,6 +47,7 @@ describe('buildHistory', () => {
 					created_at: '2026-12-10T10:00:00Z'
 				},
 				{
+					...empty.measurement,
 					id: 'm2',
 					component_id: 'c',
 					kind: 'chain_elongation',
@@ -93,6 +98,7 @@ describe('buildHistory', () => {
 			[
 				{
 					...base,
+					...empty.measurement,
 					id: 'm2',
 					parent_id: 'wheel',
 					slot: 'cassette',
@@ -102,6 +108,7 @@ describe('buildHistory', () => {
 				},
 				{
 					...base,
+					...empty.measurement,
 					id: 'm1',
 					parent_id: 'bike',
 					slot: null,
@@ -129,6 +136,7 @@ describe('logEntry', () => {
 		const entry = logEntry(
 			{
 				kind: 'replaced',
+				...empty.measurement,
 				id: 'm2',
 				at: '2026-12-01T09:00:00Z',
 				component: { id: 'new', type: 'chain', name: 'Chain C' },
@@ -153,6 +161,7 @@ describe('logEntry', () => {
 	it('says where the part was when it was not on this bike', () => {
 		const base = {
 			kind: 'mounted' as const,
+			...empty.measurement,
 			id: 'm1',
 			at: '2026-05-01T09:00:00Z',
 			component: { id: 'c', type: 'chain' as const, name: 'Chain A' },

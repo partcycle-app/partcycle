@@ -12,7 +12,7 @@
 		onaction
 	}: { view: PartView; units: UnitSystem; now: Date; onaction: OnAction } = $props();
 
-	const serviceable = $derived(view.part.serviceable && (view.part.retired_at ?? null) === null);
+	const serviceable = $derived(view.part.serviceable && view.part.retired_at === null);
 </script>
 
 <PartPanelNow {view} {units} {now} {onaction}>

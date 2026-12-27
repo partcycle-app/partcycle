@@ -163,7 +163,7 @@ export class StravaExport {
 			const was = this.current?.status;
 			this.current = result.data;
 			if (result.data.status === 'ready' && was !== 'ready' && result.data.summary) {
-				const usual = this.#bikes().find((b) => b.is_default && (b.retired_at ?? null) === null);
+				const usual = this.#bikes().find((b) => b.is_default && b.retired_at === null);
 				this.choices = defaultChoices(result.data.summary, this.#bikes());
 				this.types = {};
 				this.withoutGear = usual === undefined ? 'unassigned' : `bike:${usual.id}`;

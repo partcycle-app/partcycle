@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import {
 	customAmount,
@@ -23,6 +24,7 @@ const now = new Date('2026-12-19T12:00:00Z');
 
 function rule(patch: Partial<ServiceRule>, status: Partial<RuleStatus> = {}): ServiceRule {
 	return {
+		...empty.rule,
 		id: 'r',
 		component_id: 'c',
 		kind: 'wax',
@@ -35,6 +37,7 @@ function rule(patch: Partial<ServiceRule>, status: Partial<RuleStatus> = {}): Se
 		created_at: '2026-01-01T00:00:00Z',
 		...patch,
 		status: {
+			...empty.status,
 			counted_from: '2026-01-01T00:00:00Z',
 			distance: 0,
 			moving_time: 0,
@@ -183,6 +186,7 @@ describe('ruleToPushBack', () => {
 
 describe('waxesOf', () => {
 	const item = (id: string, subtype: string, brand: string, model: string, generic = false) => ({
+		...empty.catalogItem,
 		id,
 		type: 'lubricant',
 		subtype,

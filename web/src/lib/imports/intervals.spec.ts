@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { formatAgo, gearChoices, gearMappings, linkError, statusLine } from './intervals.js';
 
@@ -7,6 +8,7 @@ type Connection = components['schemas']['Connection'];
 const now = new Date('2026-12-24T12:00:00Z');
 
 const connection = (change: Partial<Connection> = {}): Connection => ({
+	...empty.connection,
 	provider: 'intervals',
 	account_id: 'i1',
 	method: 'oauth',
@@ -21,7 +23,13 @@ const connection = (change: Partial<Connection> = {}): Connection => ({
 const gear = (
 	key: string,
 	change: Partial<Connection['gear'][number]> = {}
-): Connection['gear'][number] => ({ key, retired: false, unassigned_rides: 0, ...change });
+): Connection['gear'][number] => ({
+	...empty.gear,
+	key,
+	retired: false,
+	unassigned_rides: 0,
+	...change
+});
 
 describe('formatAgo', () => {
 	it.each([

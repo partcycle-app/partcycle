@@ -43,7 +43,7 @@
 		withoutGear: first
 			? bikes.find((bike) => bike.is_default)?.id
 			: connection.without_gear_bike_id,
-		from: connection.history_from ?? null
+		from: connection.history_from
 	}));
 	const choices = $state(start.choices);
 	const types = $state<Record<string, BikeType | undefined>>({});
@@ -81,9 +81,7 @@
 	function note(gear: Schemas['ProviderBike']): string {
 		return [
 			gear.retired ? 'Retired' : '',
-			gear.distance === null || gear.distance === undefined
-				? ''
-				: formatDistance(gear.distance, units),
+			gear.distance === null ? '' : formatDistance(gear.distance, units),
 			gear.unassigned_rides > 0
 				? `${formatCount(gear.unassigned_rides)} ${gear.unassigned_rides === 1 ? 'ride' : 'rides'} without a bike`
 				: ''

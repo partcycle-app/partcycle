@@ -96,8 +96,7 @@ function noteOf(
 export function wearCurve(view: PartView, life: PartLife, units: UnitSystem): WearCurve | null {
 	const { part } = view;
 	const usual = measuredOn[part.type];
-	const wear =
-		part.wear.find((w) => w.kind === usual) ?? part.wear.find((w) => (w.latest ?? null) !== null);
+	const wear = part.wear.find((w) => w.kind === usual) ?? part.wear.find((w) => w.latest !== null);
 	const kind = usual ?? wear?.kind;
 	if (kind === undefined) {
 		return null;
@@ -112,7 +111,7 @@ export function wearCurve(view: PartView, life: PartLife, units: UnitSystem): We
 		.map(({ distance, value }) => ({ distance, value }));
 	if (measured.length === 0) {
 		// Nothing will be measured any more on a part that is gone.
-		const can = part.serviceable && (part.retired_at ?? null) === null;
+		const can = part.serviceable && part.retired_at === null;
 		return can ? exampleCurve(kind) : null;
 	}
 
@@ -122,7 +121,7 @@ export function wearCurve(view: PartView, life: PartLife, units: UnitSystem): We
 	const limit = wear?.limit ?? null;
 	const now = part.usage.distance;
 	const worn = wear?.worn ?? false;
-	const retired = (part.retired_at ?? null) !== null;
+	const retired = part.retired_at !== null;
 	const line = start === null ? measured : [start, ...measured];
 	const forecast = worn || retired ? null : forecastOf(line, limit);
 	return {
@@ -162,7 +161,7 @@ function servicesOf(view: PartView, life: PartLife): WearCurve['services'] {
 		}
 	}
 	for (const rule of view.rules) {
-		const left = rule.status.remaining_distance ?? null;
+		const left = rule.status.remaining_distance;
 		if (left !== null && needsIt.includes(statusOf(rule))) {
 			row(ruleAction(rule.kind)).due = Math.max(view.part.usage.distance + left, 0);
 		}

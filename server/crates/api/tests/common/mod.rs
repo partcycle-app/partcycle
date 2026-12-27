@@ -8,6 +8,7 @@ pub mod intervals;
 #[cfg(unix)]
 pub mod process;
 pub mod s3;
+pub mod spec;
 
 use std::sync::{Arc, Mutex};
 
@@ -216,6 +217,7 @@ impl Client {
     }
 
     async fn send(&self, req: Request<Body>) -> Reply {
+        let (method, path) = (req.method().clone(), req.uri().path().to_owned());
         let res = self.app.clone().oneshot(req).await.unwrap();
         let status = res.status();
         let content_type = res
@@ -232,6 +234,7 @@ impl Client {
         } else {
             serde_json::from_slice(&bytes).unwrap()
         };
+        spec::assert_complete(&method, &path, status, &body);
         Reply {
             status,
             content_type,

@@ -14,5 +14,5 @@ export const load: PageLoad = async ({ fetch, params }) => {
 		wideLog.ready()
 	]);
 	const first = dataOrError(result);
-	return { entries: first.items, next: first.next_cursor ?? null, products };
+	return { entries: first.items, next: first.next_cursor, products };
 };

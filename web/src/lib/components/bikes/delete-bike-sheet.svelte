@@ -28,7 +28,7 @@
 		what="bike"
 		remove={() => api.DELETE('/v1/bikes/{id}', { params: { path: { id: bike.id } } })}
 		{ondone}
-		retire={ridden && (bike.retired_at ?? null) === null ? { onclick: onretire } : null}
+		retire={ridden && bike.retired_at === null ? { onclick: onretire } : null}
 	>
 		{#if ridden}
 			<li>Its rides stay, without a bike.</li>

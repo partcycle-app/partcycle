@@ -39,8 +39,8 @@
 
 	const names = $derived(new Map(bikes.map((bike) => [bike.id, bike.name])));
 
-	function goesTo(id: string | null | undefined): string {
-		return (id === null || id === undefined ? undefined : names.get(id)) ?? 'No bike';
+	function goesTo(id: string | null): string {
+		return (id === null ? undefined : names.get(id)) ?? 'No bike';
 	}
 
 	/** Midnight here, not in UTC, or the day before shows west of Greenwich. */
@@ -48,13 +48,13 @@
 
 	onMount(() => {
 		// The first sync still runs, e.g. after a reload.
-		if (connection?.status === 'active' && !revoked && (connection.synced_at ?? null) === null) {
+		if (connection?.status === 'active' && !revoked && connection.synced_at === null) {
 			void watchSync(null);
 		}
 	});
 
 	async function saved(): Promise<void> {
-		const before = connection?.synced_at;
+		const before = connection?.synced_at ?? null;
 		await refreshAll();
 		editing = false;
 		void watchSync(before);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import { historyRows, partFigures, partLife } from './part-life.js';
 import type { PartView } from './part-page.js';
 import type { HistoryEntry } from './history.js';
@@ -40,7 +41,11 @@ const entry = (id: string, at: string): HistoryEntry => ({
 
 function view(part: Partial<PartView['part']>): PartView {
 	return {
-		part: { usage: { distance: 1_240_000, moving_time: 187_200 }, ...part },
+		part: {
+			...empty.component,
+			usage: { distance: 1_240_000, moving_time: 187_200 },
+			...part
+		},
 		services: []
 	} as unknown as PartView;
 }

@@ -1330,10 +1330,10 @@ export interface components {
 			 * Format: uuid
 			 * @description The bike it was ridden on; `null` while unassigned.
 			 */
-			bike_id?: string | null;
+			bike_id: string | null;
 			type: components['schemas']['ActivityType'];
 			/** @example Feierabendrunde */
-			name?: string | null;
+			name: string | null;
 			started_at: components['schemas']['Timestamp'];
 			/**
 			 * Format: int64
@@ -1355,31 +1355,31 @@ export interface components {
 			 * Format: int64
 			 * @description Metres climbed.
 			 */
-			elevation_gain?: number | null;
+			elevation_gain: number | null;
 			/**
 			 * Format: int64
 			 * @description Metres descended.
 			 */
-			elevation_loss?: number | null;
-			start?: components['schemas']['Point'] | null;
+			elevation_loss: number | null;
+			start: components['schemas']['Point'] | null;
 			source: components['schemas']['Source'];
 			/**
 			 * @description Id of the activity at its source, e.g. the Strava activity id;
 			 *     `null` for manual entries.
 			 */
-			external_id?: string | null;
+			external_id: string | null;
 			/**
 			 * @description Where the source got it, for rides from Intervals.icu: e.g.
 			 *     `GARMIN_CONNECT`, `WAHOO`, `UPLOAD`. Show it as the ride's origin;
 			 *     Intervals' terms ask to keep this attribution (Garmin's in particular).
 			 * @example GARMIN_CONNECT
 			 */
-			origin?: string | null;
+			origin: string | null;
 			/**
 			 * @description Recording device as the source names it, e.g. `Edge 1050`.
 			 * @example Edge 1050
 			 */
-			device_name?: string | null;
+			device_name: string | null;
 			created_at: components['schemas']['Timestamp'];
 		};
 		/** @description An imported ride and the activities it overlaps. */
@@ -1457,11 +1457,11 @@ export interface components {
 			id: string;
 			/** @example Gravel */
 			name: string;
-			brand?: string | null;
-			model?: string | null;
-			purchased_at?: components['schemas']['Day'] | null;
+			brand: string | null;
+			model: string | null;
+			purchased_at: components['schemas']['Day'] | null;
 			/** @description Decimal string, e.g. `"2499.00"`. */
-			price?: string | null;
+			price: string | null;
 			/**
 			 * Format: int64
 			 * @description Metres ridden before the first recorded activity.
@@ -1472,10 +1472,10 @@ export interface components {
 			 * @description Seconds ridden before the first recorded activity.
 			 */
 			initial_moving_time: number;
-			retired_at?: components['schemas']['Timestamp'] | null;
-			notes?: string | null;
+			retired_at: components['schemas']['Timestamp'] | null;
+			notes: string | null;
 			created_at: components['schemas']['Timestamp'];
-			bike_type?: components['schemas']['BikeType'] | null;
+			bike_type: components['schemas']['BikeType'] | null;
 			/**
 			 * @description New activities go to the default bike unless the client picks a bike
 			 *     or leaves them unassigned.
@@ -1522,12 +1522,12 @@ export interface components {
 			path: string;
 			type: components['schemas']['ComponentType'];
 			/** @description e.g. `rigid` for the fork of a gravel bike. */
-			subtype?: string | null;
+			subtype: string | null;
 			/**
 			 * Format: uuid
 			 * @description The catalog entry the part is, if the build says.
 			 */
-			catalog_item_id?: string | null;
+			catalog_item_id: string | null;
 			/** @description Name of the new part, e.g. "Rear tire". */
 			name: string;
 			/**
@@ -1590,13 +1590,13 @@ export interface components {
 			 */
 			type: string;
 			/** @example cartridge */
-			subtype?: string | null;
+			subtype: string | null;
 			/** @example Generic */
 			brand: string;
 			/** @example 6902 cartridge bearing */
 			model: string;
 			/** @description Manufacturer part number. */
-			mpn?: string | null;
+			mpn: string | null;
 			/** @description A stand-in for any part of this kind rather than one maker's product. */
 			generic: boolean;
 			/** @description Checked by us; unverified entries are suggestions by users. */
@@ -1624,7 +1624,7 @@ export interface components {
 		CatalogType: {
 			/** @example bearing */
 			key: string;
-			component_type?: components['schemas']['ComponentType'] | null;
+			component_type: components['schemas']['ComponentType'] | null;
 			/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
 			subtypes: string[];
 		};
@@ -1669,31 +1669,31 @@ export interface components {
 			type: components['schemas']['ComponentType'];
 			/** @example Chain A */
 			name: string;
-			brand?: string | null;
-			model?: string | null;
+			brand: string | null;
+			model: string | null;
 			/**
 			 * Format: uuid
 			 * @description Model from the parts catalog.
 			 */
-			catalog_item_id?: string | null;
+			catalog_item_id: string | null;
 			/**
 			 * @description Finer kind within the type, from the catalog subtypes
 			 *     (`/v1/catalog/types`), e.g. `rigid` for a fork.
 			 * @example air
 			 */
-			subtype?: string | null;
+			subtype: string | null;
 			/**
 			 * @description Whether the part gets maintenance: service rules, templates,
 			 *     services other than `replace` and a marker on the bike drawing.
 			 *     Derived from type and subtype (a rigid fork is not serviceable).
 			 */
 			serviceable: boolean;
-			purchased_at?: components['schemas']['Day'] | null;
+			purchased_at: components['schemas']['Day'] | null;
 			/**
 			 * @description Decimal string, e.g. `"49.99"`.
 			 * @example 49.99
 			 */
-			price?: string | null;
+			price: string | null;
 			/**
 			 * Format: int64
 			 * @description Metres ridden before the first recorded activity.
@@ -1704,12 +1704,12 @@ export interface components {
 			 * @description Seconds ridden before the first recorded activity.
 			 */
 			initial_moving_time: number;
-			retired_at?: components['schemas']['Timestamp'] | null;
-			notes?: string | null;
+			retired_at: components['schemas']['Timestamp'] | null;
+			notes: string | null;
 			created_at: components['schemas']['Timestamp'];
 			/** @description Total usage including the initial values. */
 			usage: components['schemas']['Usage'];
-			mount?: components['schemas']['CurrentMount'] | null;
+			mount: components['schemas']['CurrentMount'] | null;
 		};
 		/** @description A component with how far it has worn. */
 		ComponentDetail: components['schemas']['Component'] & {
@@ -1766,7 +1766,7 @@ export interface components {
 			service_kinds: components['schemas']['ServiceKind'][];
 			/** @description The units a rule of each of `service_kinds` counts in. */
 			interval_units: components['schemas']['KindUnits'][];
-			measurement?: components['schemas']['MeasurementKind'] | null;
+			measurement: components['schemas']['MeasurementKind'] | null;
 			/**
 			 * @description Whether clients offer to record `measurement` on its own ("Measure"
 			 *     on the service sheet). Pad thickness is taken at a pad check instead.
@@ -1790,7 +1790,7 @@ export interface components {
 			 * @description The entry in `/v1/activity-conflicts`.
 			 */
 			conflict_id: string;
-			name?: string | null;
+			name: string | null;
 			started_at: components['schemas']['Timestamp'];
 			/**
 			 * Format: int64
@@ -1806,27 +1806,27 @@ export interface components {
 			 * @example i12345
 			 */
 			account_id: string;
-			account_name?: string | null;
+			account_name: string | null;
 			method: components['schemas']['Method'];
 			/**
 			 * @description Granted OAuth scopes; `null` for API keys.
 			 * @example ACTIVITY:READ
 			 */
-			scope?: string | null;
+			scope: string | null;
 			connected_at: components['schemas']['Timestamp'];
 			status: components['schemas']['ConnectionStatus'];
-			history_from?: components['schemas']['Day'] | null;
+			history_from: components['schemas']['Day'] | null;
 			/**
 			 * Format: uuid
 			 * @description Bike for rides without gear at the provider; `null`: unassigned.
 			 */
-			without_gear_bike_id?: string | null;
-			synced_at?: components['schemas']['Timestamp'] | null;
+			without_gear_bike_id: string | null;
+			synced_at: components['schemas']['Timestamp'] | null;
 			/**
 			 * @description Why syncing stopped: `unauthorized` (access revoked at the provider,
 			 *     link again). `null` while all is well.
 			 */
-			sync_error?: string | null;
+			sync_error: string | null;
 			/**
 			 * Format: int64
 			 * @description Rides the provider has but does not pass on. Intervals: those it got
@@ -2019,7 +2019,7 @@ export interface components {
 			/** @example bearing_left */
 			slot: string;
 			mounted_at: components['schemas']['Timestamp'];
-			on_bike_since?: components['schemas']['Timestamp'] | null;
+			on_bike_since: components['schemas']['Timestamp'] | null;
 		};
 		/**
 		 * Format: date
@@ -2044,26 +2044,26 @@ export interface components {
 			 *     the rule was overdue, this includes the overdue part, so the new due
 			 *     point lies ahead of the inspection.
 			 */
-			extend_distance?: number | null;
+			extend_distance: number | null;
 			/**
 			 * Format: int32
 			 * @description Seconds added to the moving time interval.
 			 */
-			extend_moving_time?: number | null;
+			extend_moving_time: number | null;
 			/**
 			 * Format: int32
 			 * @description Days added to the days interval.
 			 */
-			extend_days?: number | null;
+			extend_days: number | null;
 			/**
 			 * Format: int64
 			 * @description The rule's intervals at the inspection.
 			 */
-			interval_distance?: number | null;
+			interval_distance: number | null;
 			/** Format: int32 */
-			interval_moving_time?: number | null;
+			interval_moving_time: number | null;
 			/** Format: int32 */
-			interval_days?: number | null;
+			interval_days: number | null;
 			/**
 			 * Format: int64
 			 * @description Metres ridden in the cycle up to the inspection.
@@ -2074,7 +2074,7 @@ export interface components {
 			 * @description Seconds ridden in the cycle up to the inspection.
 			 */
 			used_moving_time: number;
-			notes?: string | null;
+			notes: string | null;
 			created_at: components['schemas']['Timestamp'];
 		};
 		/**
@@ -2126,7 +2126,7 @@ export interface components {
 			/** @description The component's name. */
 			component: string;
 			/** @description The name of the bike the component hangs on, if any. */
-			bike?: string | null;
+			bike: string | null;
 			kind: components['schemas']['ServiceKind'];
 			/** @description Since when the rule counts, like the rule's `status.counted_from`. */
 			counted_from: components['schemas']['Timestamp'];
@@ -2134,7 +2134,7 @@ export interface components {
 			 * @description No service of the kind yet: `distance` and `moving_time` are all the
 			 *     component has ridden, also before `counted_from`.
 			 */
-			never_serviced?: boolean;
+			never_serviced: boolean;
 			/**
 			 * Format: int64
 			 * @description Metres ridden since then.
@@ -2154,17 +2154,17 @@ export interface components {
 			 * Format: int64
 			 * @description Metres, with deferrals.
 			 */
-			interval_distance?: number | null;
+			interval_distance: number | null;
 			/**
 			 * Format: int64
 			 * @description Seconds, with deferrals.
 			 */
-			interval_moving_time?: number | null;
+			interval_moving_time: number | null;
 			/**
 			 * Format: int64
 			 * @description Days, with deferrals.
 			 */
-			interval_days?: number | null;
+			interval_days: number | null;
 		};
 		/** @description Merge patch of the shared fields: absent keeps, `null` clears. */
 		FieldsPatch: {
@@ -2203,13 +2203,13 @@ export interface components {
 			 * Format: uuid
 			 * @description The new activity (`created`) or the one it duplicates (`duplicate`).
 			 */
-			activity_id?: string | null;
+			activity_id: string | null;
 			/**
 			 * Format: uuid
 			 * @description The entry in the "to resolve" list (`conflict`).
 			 */
-			conflict_id?: string | null;
-			code?: components['schemas']['FileCode'] | null;
+			conflict_id: string | null;
+			code: components['schemas']['FileCode'] | null;
 		};
 		/** @description Create the bike from a build (`POST /v1/bikes`). */
 		FromBuild: components['schemas']['Selection'] & {
@@ -2294,9 +2294,9 @@ export interface components {
 		/** @description The ride waiting to be stored, as the import read it. */
 		IncomingActivity: {
 			/** Format: uuid */
-			bike_id?: string | null;
+			bike_id: string | null;
 			type: components['schemas']['ActivityType'];
-			name?: string | null;
+			name: string | null;
 			started_at: components['schemas']['Timestamp'];
 			/**
 			 * Format: int64
@@ -2317,13 +2317,13 @@ export interface components {
 			 * Format: int64
 			 * @description Metres climbed.
 			 */
-			elevation_gain?: number | null;
+			elevation_gain: number | null;
 			/**
 			 * Format: int64
 			 * @description Metres descended.
 			 */
-			elevation_loss?: number | null;
-			start?: components['schemas']['Point'] | null;
+			elevation_loss: number | null;
+			start: components['schemas']['Point'] | null;
 			source: components['schemas']['Source'];
 			external_id: string;
 		};
@@ -2343,14 +2343,14 @@ export interface components {
 			provider: components['schemas']['Provider'];
 			/** @description How users can link it on this server; empty: not offered here. */
 			methods: components['schemas']['Method'][];
-			connection?: components['schemas']['Connection'] | null;
+			connection: components['schemas']['Connection'] | null;
 		};
 		Interface: {
 			/**
 			 * @description `null` for the part itself, else a slot of its component type.
 			 * @example null
 			 */
-			slot?: string | null;
+			slot: string | null;
 			kind: components['schemas']['InterfaceKind'];
 			/** @example 6902 */
 			standard: string;
@@ -2395,45 +2395,45 @@ export interface components {
 			 * @description Whose guidance it is, only with source `manufacturer`.
 			 * @example Silca
 			 */
-			maker?: string | null;
+			maker: string | null;
 			/**
 			 * Format: int64
 			 * @description Metres.
 			 */
-			interval_distance?: number | null;
+			interval_distance: number | null;
 			/**
 			 * Format: int32
 			 * @description Seconds.
 			 */
-			interval_moving_time?: number | null;
+			interval_moving_time: number | null;
 			/** Format: int32 */
-			interval_days?: number | null;
+			interval_days: number | null;
 			/**
 			 * @description The maker's guidance, or what our recommendation is based on; `null`
 			 *     for the user's own.
 			 */
-			source_url?: string | null;
+			source_url: string | null;
 			/**
 			 * @description Whose tests or advice our recommendation is based on, only with source
 			 *     `partcycle`. Clients name it ("Based on ZFC") once the rule uses the
 			 *     interval, not while it is only on offer.
 			 * @example ZFC
 			 */
-			credit?: string | null;
+			credit: string | null;
 			/**
 			 * @description The form of the product the interval is for, a subtype of the catalog:
 			 *     a drip wax lasts far shorter than a hot wax. `null` if it does not
 			 *     depend on it, or no product was named at the latest service.
 			 * @example drip_wax
 			 */
-			product_subtype?: string | null;
+			product_subtype: string | null;
 			/**
 			 * Format: uuid
 			 * @description The catalog entry the interval belongs to: the product of the
 			 *     component's latest service of this kind (e.g. the drip wax used) or
 			 *     else its own model. `null` for general guidance.
 			 */
-			based_on?: string | null;
+			based_on: string | null;
 		};
 		/**
 		 * @description Where a rule's interval comes from.
@@ -2486,7 +2486,7 @@ export interface components {
 			 */
 			id: string;
 			at: components['schemas']['Timestamp'];
-			bike?: components['schemas']['LogPart'] | null;
+			bike: components['schemas']['LogPart'] | null;
 		};
 		/** @description What happened, by `kind`. */
 		LogEvent:
@@ -2511,7 +2511,7 @@ export interface components {
 					 * @description `null` if its place on the bike is unknown.
 					 * @example chain
 					 */
-					slot?: string | null;
+					slot: string | null;
 					/** @enum {string} */
 					kind: 'mounted';
 			  }
@@ -2523,7 +2523,7 @@ export interface components {
 					 * @description `null` if its place on the bike is unknown.
 					 * @example chain
 					 */
-					slot?: string | null;
+					slot: string | null;
 					/** @enum {string} */
 					kind: 'unmounted';
 			  }
@@ -2564,7 +2564,7 @@ export interface components {
 			 * Format: uuid
 			 * @description The app bike the rides went to, `null` if unassigned.
 			 */
-			bike_id?: string | null;
+			bike_id: string | null;
 			/** @description Whether the bike was created by this import. */
 			created: boolean;
 		};
@@ -2583,7 +2583,7 @@ export interface components {
 			 * Format: uuid
 			 * @description The service it was taken at, if any.
 			 */
-			service_id?: string | null;
+			service_id: string | null;
 			kind: components['schemas']['MeasurementKind'];
 			/**
 			 * Format: double
@@ -2597,8 +2597,8 @@ export interface components {
 			 * @description How it was measured, e.g. `checker_tool`, `reference_chain` or `caliper`.
 			 * @example reference_chain
 			 */
-			tool?: string | null;
-			notes?: string | null;
+			tool: string | null;
+			notes: string | null;
 			measured_at: components['schemas']['Timestamp'];
 			created_at: components['schemas']['Timestamp'];
 		};
@@ -2633,10 +2633,10 @@ export interface components {
 			 * @description `null` for an ended mount directly on a bike whose place is unknown.
 			 * @example bearing_left
 			 */
-			slot?: string | null;
+			slot: string | null;
 			mounted_at: components['schemas']['Timestamp'];
-			unmounted_at?: components['schemas']['Timestamp'] | null;
-			on_bike_since?: components['schemas']['Timestamp'] | null;
+			unmounted_at: components['schemas']['Timestamp'] | null;
+			on_bike_since: components['schemas']['Timestamp'] | null;
 		};
 		MountComponent: {
 			/**
@@ -2725,10 +2725,10 @@ export interface components {
 			created_at: components['schemas']['Timestamp'];
 			/** @description Whether it can be put off ("remind me later"). */
 			snoozable: boolean;
-			snoozed_until?: components['schemas']['Timestamp'] | null;
+			snoozed_until: components['schemas']['Timestamp'] | null;
 			/** @description Which items come again; `null`: all. */
-			snoozed_items?: string[] | null;
-			resurfaced_at?: components['schemas']['Timestamp'] | null;
+			snoozed_items: string[] | null;
+			resurfaced_at: components['schemas']['Timestamp'] | null;
 			/**
 			 * Format: int64
 			 * @description How many times this was snoozed before (it repeats a snoozed one,
@@ -2749,10 +2749,10 @@ export interface components {
 				 * Format: uuid
 				 * @description The bike it was ridden on; `null` while unassigned.
 				 */
-				bike_id?: string | null;
+				bike_id: string | null;
 				type: components['schemas']['ActivityType'];
 				/** @example Feierabendrunde */
-				name?: string | null;
+				name: string | null;
 				started_at: components['schemas']['Timestamp'];
 				/**
 				 * Format: int64
@@ -2774,35 +2774,35 @@ export interface components {
 				 * Format: int64
 				 * @description Metres climbed.
 				 */
-				elevation_gain?: number | null;
+				elevation_gain: number | null;
 				/**
 				 * Format: int64
 				 * @description Metres descended.
 				 */
-				elevation_loss?: number | null;
-				start?: components['schemas']['Point'] | null;
+				elevation_loss: number | null;
+				start: components['schemas']['Point'] | null;
 				source: components['schemas']['Source'];
 				/**
 				 * @description Id of the activity at its source, e.g. the Strava activity id;
 				 *     `null` for manual entries.
 				 */
-				external_id?: string | null;
+				external_id: string | null;
 				/**
 				 * @description Where the source got it, for rides from Intervals.icu: e.g.
 				 *     `GARMIN_CONNECT`, `WAHOO`, `UPLOAD`. Show it as the ride's origin;
 				 *     Intervals' terms ask to keep this attribution (Garmin's in particular).
 				 * @example GARMIN_CONNECT
 				 */
-				origin?: string | null;
+				origin: string | null;
 				/**
 				 * @description Recording device as the source names it, e.g. `Edge 1050`.
 				 * @example Edge 1050
 				 */
-				device_name?: string | null;
+				device_name: string | null;
 				created_at: components['schemas']['Timestamp'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_ActivityConflict: {
 			items: {
@@ -2814,7 +2814,7 @@ export interface components {
 				existing: components['schemas']['Activity'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_Bike: {
 			items: {
@@ -2822,11 +2822,11 @@ export interface components {
 				id: string;
 				/** @example Gravel */
 				name: string;
-				brand?: string | null;
-				model?: string | null;
-				purchased_at?: components['schemas']['Day'] | null;
+				brand: string | null;
+				model: string | null;
+				purchased_at: components['schemas']['Day'] | null;
 				/** @description Decimal string, e.g. `"2499.00"`. */
-				price?: string | null;
+				price: string | null;
 				/**
 				 * Format: int64
 				 * @description Metres ridden before the first recorded activity.
@@ -2837,10 +2837,10 @@ export interface components {
 				 * @description Seconds ridden before the first recorded activity.
 				 */
 				initial_moving_time: number;
-				retired_at?: components['schemas']['Timestamp'] | null;
-				notes?: string | null;
+				retired_at: components['schemas']['Timestamp'] | null;
+				notes: string | null;
 				created_at: components['schemas']['Timestamp'];
-				bike_type?: components['schemas']['BikeType'] | null;
+				bike_type: components['schemas']['BikeType'] | null;
 				/**
 				 * @description New activities go to the default bike unless the client picks a bike
 				 *     or leaves them unassigned.
@@ -2850,7 +2850,7 @@ export interface components {
 				usage: components['schemas']['Usage'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_CatalogBuild: {
 			items: {
@@ -2867,7 +2867,7 @@ export interface components {
 				parts: components['schemas']['BuildPart'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_CatalogItem: {
 			items: {
@@ -2879,13 +2879,13 @@ export interface components {
 				 */
 				type: string;
 				/** @example cartridge */
-				subtype?: string | null;
+				subtype: string | null;
 				/** @example Generic */
 				brand: string;
 				/** @example 6902 cartridge bearing */
 				model: string;
 				/** @description Manufacturer part number. */
-				mpn?: string | null;
+				mpn: string | null;
 				/** @description A stand-in for any part of this kind rather than one maker's product. */
 				generic: boolean;
 				/** @description Checked by us; unverified entries are suggestions by users. */
@@ -2910,18 +2910,18 @@ export interface components {
 				wear_limits: components['schemas']['WearLimit'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_CatalogType: {
 			items: {
 				/** @example bearing */
 				key: string;
-				component_type?: components['schemas']['ComponentType'] | null;
+				component_type: components['schemas']['ComponentType'] | null;
 				/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
 				subtypes: string[];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_Component: {
 			items: {
@@ -2931,31 +2931,31 @@ export interface components {
 				type: components['schemas']['ComponentType'];
 				/** @example Chain A */
 				name: string;
-				brand?: string | null;
-				model?: string | null;
+				brand: string | null;
+				model: string | null;
 				/**
 				 * Format: uuid
 				 * @description Model from the parts catalog.
 				 */
-				catalog_item_id?: string | null;
+				catalog_item_id: string | null;
 				/**
 				 * @description Finer kind within the type, from the catalog subtypes
 				 *     (`/v1/catalog/types`), e.g. `rigid` for a fork.
 				 * @example air
 				 */
-				subtype?: string | null;
+				subtype: string | null;
 				/**
 				 * @description Whether the part gets maintenance: service rules, templates,
 				 *     services other than `replace` and a marker on the bike drawing.
 				 *     Derived from type and subtype (a rigid fork is not serviceable).
 				 */
 				serviceable: boolean;
-				purchased_at?: components['schemas']['Day'] | null;
+				purchased_at: components['schemas']['Day'] | null;
 				/**
 				 * @description Decimal string, e.g. `"49.99"`.
 				 * @example 49.99
 				 */
-				price?: string | null;
+				price: string | null;
 				/**
 				 * Format: int64
 				 * @description Metres ridden before the first recorded activity.
@@ -2966,15 +2966,15 @@ export interface components {
 				 * @description Seconds ridden before the first recorded activity.
 				 */
 				initial_moving_time: number;
-				retired_at?: components['schemas']['Timestamp'] | null;
-				notes?: string | null;
+				retired_at: components['schemas']['Timestamp'] | null;
+				notes: string | null;
 				created_at: components['schemas']['Timestamp'];
 				/** @description Total usage including the initial values. */
 				usage: components['schemas']['Usage'];
-				mount?: components['schemas']['CurrentMount'] | null;
+				mount: components['schemas']['CurrentMount'] | null;
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_ComponentTypeEntry: {
 			items: {
@@ -2994,7 +2994,7 @@ export interface components {
 				service_kinds: components['schemas']['ServiceKind'][];
 				/** @description The units a rule of each of `service_kinds` counts in. */
 				interval_units: components['schemas']['KindUnits'][];
-				measurement?: components['schemas']['MeasurementKind'] | null;
+				measurement: components['schemas']['MeasurementKind'] | null;
 				/**
 				 * @description Whether clients offer to record `measurement` on its own ("Measure"
 				 *     on the service sheet). Pad thickness is taken at a pad check instead.
@@ -3012,7 +3012,7 @@ export interface components {
 				subtype_overrides: components['schemas']['SubtypeOverride'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_Deferral: {
 			items: {
@@ -3032,26 +3032,26 @@ export interface components {
 				 *     the rule was overdue, this includes the overdue part, so the new due
 				 *     point lies ahead of the inspection.
 				 */
-				extend_distance?: number | null;
+				extend_distance: number | null;
 				/**
 				 * Format: int32
 				 * @description Seconds added to the moving time interval.
 				 */
-				extend_moving_time?: number | null;
+				extend_moving_time: number | null;
 				/**
 				 * Format: int32
 				 * @description Days added to the days interval.
 				 */
-				extend_days?: number | null;
+				extend_days: number | null;
 				/**
 				 * Format: int64
 				 * @description The rule's intervals at the inspection.
 				 */
-				interval_distance?: number | null;
+				interval_distance: number | null;
 				/** Format: int32 */
-				interval_moving_time?: number | null;
+				interval_moving_time: number | null;
 				/** Format: int32 */
-				interval_days?: number | null;
+				interval_days: number | null;
 				/**
 				 * Format: int64
 				 * @description Metres ridden in the cycle up to the inspection.
@@ -3062,11 +3062,11 @@ export interface components {
 				 * @description Seconds ridden in the cycle up to the inspection.
 				 */
 				used_moving_time: number;
-				notes?: string | null;
+				notes: string | null;
 				created_at: components['schemas']['Timestamp'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_InterfaceKindEntry: {
 			items: {
@@ -3075,7 +3075,7 @@ export interface components {
 				standards: components['schemas']['InterfaceStandard'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_LogEntry: {
 			items: (components['schemas']['LogEvent'] & {
@@ -3086,10 +3086,10 @@ export interface components {
 				 */
 				id: string;
 				at: components['schemas']['Timestamp'];
-				bike?: components['schemas']['LogPart'] | null;
+				bike: components['schemas']['LogPart'] | null;
 			})[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_Measurement: {
 			items: {
@@ -3101,7 +3101,7 @@ export interface components {
 				 * Format: uuid
 				 * @description The service it was taken at, if any.
 				 */
-				service_id?: string | null;
+				service_id: string | null;
 				kind: components['schemas']['MeasurementKind'];
 				/**
 				 * Format: double
@@ -3115,13 +3115,13 @@ export interface components {
 				 * @description How it was measured, e.g. `checker_tool`, `reference_chain` or `caliper`.
 				 * @example reference_chain
 				 */
-				tool?: string | null;
-				notes?: string | null;
+				tool: string | null;
+				notes: string | null;
 				measured_at: components['schemas']['Timestamp'];
 				created_at: components['schemas']['Timestamp'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_Mount: {
 			items: {
@@ -3141,13 +3141,13 @@ export interface components {
 				 * @description `null` for an ended mount directly on a bike whose place is unknown.
 				 * @example bearing_left
 				 */
-				slot?: string | null;
+				slot: string | null;
 				mounted_at: components['schemas']['Timestamp'];
-				unmounted_at?: components['schemas']['Timestamp'] | null;
-				on_bike_since?: components['schemas']['Timestamp'] | null;
+				unmounted_at: components['schemas']['Timestamp'] | null;
+				on_bike_since: components['schemas']['Timestamp'] | null;
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_RuleTemplate: {
 			items: {
@@ -3164,27 +3164,27 @@ export interface components {
 				 * Format: int64
 				 * @description Metres.
 				 */
-				interval_distance?: number | null;
+				interval_distance: number | null;
 				/**
 				 * Format: int32
 				 * @description Seconds.
 				 */
-				interval_moving_time?: number | null;
+				interval_moving_time: number | null;
 				/** Format: int32 */
-				interval_days?: number | null;
+				interval_days: number | null;
 				/** @description The maker's guidance, or what our recommendation is based on. */
-				source_url?: string | null;
+				source_url: string | null;
 				/**
 				 * Format: uuid
 				 * @description The catalog entry the intervals belong to, only with `component_id`
 				 *     (see `based_on` of the options).
 				 */
-				based_on?: string | null;
+				based_on: string | null;
 				/** @description All intervals on offer, manufacturer first. */
 				options: components['schemas']['IntervalOption'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_Service: {
 			items: {
@@ -3199,14 +3199,14 @@ export interface components {
 				 * Format: uuid
 				 * @description The consumable used, e.g. the wax (a catalog entry).
 				 */
-				product_id?: string | null;
-				notes?: string | null;
+				product_id: string | null;
+				notes: string | null;
 				created_at: components['schemas']['Timestamp'];
 				/** @description Measurements taken at this service. */
 				measurements: components['schemas']['Measurement'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_ServiceRule: {
 			items: {
@@ -3226,14 +3226,14 @@ export interface components {
 				 * @description Metres.
 				 * @example 500000
 				 */
-				interval_distance?: number | null;
+				interval_distance: number | null;
 				/**
 				 * Format: int32
 				 * @description Seconds.
 				 */
-				interval_moving_time?: number | null;
+				interval_moving_time: number | null;
 				/** Format: int32 */
-				interval_days?: number | null;
+				interval_days: number | null;
 				/**
 				 * @description The intervals the rule can use: the manufacturer's, PartCycle's and
 				 *     the user's own, where there are any. Those of the first two are as of
@@ -3243,14 +3243,14 @@ export interface components {
 				options: components['schemas']['IntervalOption'][];
 				/** @description Send a reminder when it is due. */
 				notify: boolean;
-				starts_at?: components['schemas']['Timestamp'] | null;
+				starts_at: components['schemas']['Timestamp'] | null;
 				created_at: components['schemas']['Timestamp'];
 				/**
 				 * @description Whether the user may push the due point back after checking the part
 				 *     (`POST /v1/service-rules/{id}/deferrals`).
 				 */
 				deferral: components['schemas']['DeferralPolicy'];
-				measured_by?: components['schemas']['MeasurementKind'] | null;
+				measured_by: components['schemas']['MeasurementKind'] | null;
 				/**
 				 * @description The unit the rule is pushed back in: the first unit of its kind
 				 *     (see `push_back_units` of the service kinds) that the rule has an
@@ -3261,7 +3261,7 @@ export interface components {
 				status: components['schemas']['RuleStatus'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		Page_StravaImportEntry: {
 			items: {
@@ -3273,7 +3273,7 @@ export interface components {
 				expires_at: components['schemas']['Timestamp'];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
-			next_cursor?: string | null;
+			next_cursor: string | null;
 		};
 		/** @description What an activity did to one part. */
 		PartEffect: {
@@ -3285,13 +3285,13 @@ export interface components {
 			 * Format: uuid
 			 * @description What it was mounted on, `null` for the bike.
 			 */
-			parent_id?: string | null;
+			parent_id: string | null;
 			/**
 			 * @description The slot it was in; `null` for the bike, and for a part directly on it
 			 *     whose place then is unknown.
 			 */
-			slot?: string | null;
-			counted?: components['schemas']['Usage'] | null;
+			slot: string | null;
+			counted: components['schemas']['Usage'] | null;
 			/** @description Usage of the part up to and including the activity. */
 			usage_after: components['schemas']['Usage'];
 			/**
@@ -3392,23 +3392,23 @@ export interface components {
 			 * @example b12345
 			 */
 			key: string;
-			name?: string | null;
+			name: string | null;
 			retired: boolean;
 			/**
 			 * Format: int64
 			 * @description Metres, as the provider counts them.
 			 */
-			distance?: number | null;
+			distance: number | null;
 			/**
 			 * Format: uuid
 			 * @description The app bike its rides go to; `null`: not mapped (rides unassigned).
 			 */
-			bike_id?: string | null;
+			bike_id: string | null;
 			/**
 			 * Format: uuid
 			 * @description When not mapped: an app bike with the same name.
 			 */
-			suggested_bike_id?: string | null;
+			suggested_bike_id: string | null;
 			/**
 			 * Format: int64
 			 * @description Rides with this gear that have no bike, e.g. because the gear was
@@ -3466,17 +3466,17 @@ export interface components {
 			 * @description Metres, as set today.
 			 * @example 400000
 			 */
-			interval_distance?: number | null;
+			interval_distance: number | null;
 			/**
 			 * Format: int32
 			 * @description Seconds, as set today.
 			 */
-			interval_moving_time?: number | null;
+			interval_moving_time: number | null;
 			/**
 			 * Format: int32
 			 * @description Days, as set today.
 			 */
-			interval_days?: number | null;
+			interval_days: number | null;
 			/** @description The state without the activity. */
 			before: components['schemas']['RuleStatus'];
 			/**
@@ -3484,7 +3484,7 @@ export interface components {
 			 *     both, so they differ only by the activity.
 			 */
 			after: components['schemas']['RuleStatus'];
-			reset_by?: components['schemas']['ResetBy'] | null;
+			reset_by: components['schemas']['ResetBy'] | null;
 		};
 		/** @description What a new rule says, whatever component it is for. */
 		RuleFields: {
@@ -3525,7 +3525,7 @@ export interface components {
 			 * Format: uuid
 			 * @description That service, `null` before the first one.
 			 */
-			last_service_id?: string | null;
+			last_service_id: string | null;
 			/**
 			 * Format: int64
 			 * @description Metres ridden since `counted_from`. Without a service and `starts_at`
@@ -3544,14 +3544,14 @@ export interface components {
 			 * @description Metres left until due, negative when overdue; `null` without a
 			 *     distance interval.
 			 */
-			remaining_distance?: number | null;
+			remaining_distance: number | null;
 			/**
 			 * Format: int64
 			 * @description Seconds left until due, negative when overdue; `null` without a
 			 *     moving time interval.
 			 */
-			remaining_moving_time?: number | null;
-			due_by?: components['schemas']['Timestamp'] | null;
+			remaining_moving_time: number | null;
+			due_by: components['schemas']['Timestamp'] | null;
 			/**
 			 * @description The interval closest to due (largest share used up). Clients offer
 			 *     deferral presets in its unit: kilometres, hours or weeks.
@@ -3584,22 +3584,22 @@ export interface components {
 			 * Format: int64
 			 * @description Metres.
 			 */
-			interval_distance?: number | null;
+			interval_distance: number | null;
 			/**
 			 * Format: int32
 			 * @description Seconds.
 			 */
-			interval_moving_time?: number | null;
+			interval_moving_time: number | null;
 			/** Format: int32 */
-			interval_days?: number | null;
+			interval_days: number | null;
 			/** @description The maker's guidance, or what our recommendation is based on. */
-			source_url?: string | null;
+			source_url: string | null;
 			/**
 			 * Format: uuid
 			 * @description The catalog entry the intervals belong to, only with `component_id`
 			 *     (see `based_on` of the options).
 			 */
-			based_on?: string | null;
+			based_on: string | null;
 			/** @description All intervals on offer, manufacturer first. */
 			options: components['schemas']['IntervalOption'][];
 		};
@@ -3632,8 +3632,8 @@ export interface components {
 			 * Format: uuid
 			 * @description The consumable used, e.g. the wax (a catalog entry).
 			 */
-			product_id?: string | null;
-			notes?: string | null;
+			product_id: string | null;
+			notes: string | null;
 			created_at: components['schemas']['Timestamp'];
 			/** @description Measurements taken at this service. */
 			measurements: components['schemas']['Measurement'][];
@@ -3652,14 +3652,14 @@ export interface components {
 			 * Format: int64
 			 * @description Metres.
 			 */
-			interval_distance?: number | null;
+			interval_distance: number | null;
 			/**
 			 * Format: int32
 			 * @description Seconds.
 			 */
-			interval_moving_time?: number | null;
+			interval_moving_time: number | null;
 			/** Format: int32 */
-			interval_days?: number | null;
+			interval_days: number | null;
 			source_url: string;
 		};
 		/**
@@ -3714,14 +3714,14 @@ export interface components {
 			 * @description Metres.
 			 * @example 500000
 			 */
-			interval_distance?: number | null;
+			interval_distance: number | null;
 			/**
 			 * Format: int32
 			 * @description Seconds.
 			 */
-			interval_moving_time?: number | null;
+			interval_moving_time: number | null;
 			/** Format: int32 */
-			interval_days?: number | null;
+			interval_days: number | null;
 			/**
 			 * @description The intervals the rule can use: the manufacturer's, PartCycle's and
 			 *     the user's own, where there are any. Those of the first two are as of
@@ -3731,14 +3731,14 @@ export interface components {
 			options: components['schemas']['IntervalOption'][];
 			/** @description Send a reminder when it is due. */
 			notify: boolean;
-			starts_at?: components['schemas']['Timestamp'] | null;
+			starts_at: components['schemas']['Timestamp'] | null;
 			created_at: components['schemas']['Timestamp'];
 			/**
 			 * @description Whether the user may push the due point back after checking the part
 			 *     (`POST /v1/service-rules/{id}/deferrals`).
 			 */
 			deferral: components['schemas']['DeferralPolicy'];
-			measured_by?: components['schemas']['MeasurementKind'] | null;
+			measured_by: components['schemas']['MeasurementKind'] | null;
 			/**
 			 * @description The unit the rule is pushed back in: the first unit of its kind
 			 *     (see `push_back_units` of the service kinds) that the rule has an
@@ -3753,7 +3753,7 @@ export interface components {
 			id: string;
 			user: components['schemas']['User'];
 			/** @description `null` with `token_in: cookie`. */
-			token?: string | null;
+			token: string | null;
 			/** Format: date-time */
 			expires_at: string;
 		};
@@ -3787,10 +3787,10 @@ export interface components {
 			interface_kinds: components['schemas']['InterfaceKind'][];
 			/**
 			 * @description Bike slots only: the bike types that have this slot, e.g.
-			 *     `rear_shock` only on `full_suspension`. Absent = every bike type.
+			 *     `rear_shock` only on `full_suspension`. `null` = every bike type.
 			 *     A bike without a type has none of these slots.
 			 */
-			bike_types?: components['schemas']['BikeType'][] | null;
+			bike_types: components['schemas']['BikeType'][] | null;
 		};
 		SnoozeRequest: {
 			/**
@@ -3818,7 +3818,7 @@ export interface components {
 			/** @description When it comes again, if it still applies then. */
 			snoozed_until: components['schemas']['Timestamp'];
 			/** @description Which items come again; `null`: all. */
-			snoozed_items?: string[] | null;
+			snoozed_items: string[] | null;
 		};
 		/**
 		 * @description Where an activity came from.
@@ -3832,10 +3832,10 @@ export interface components {
 			 * @example 2021 Cannondale Synapse
 			 */
 			key: string;
-			brand?: string | null;
-			model?: string | null;
+			brand: string | null;
+			model: string | null;
 			/** @description Strava's gear id, if the export has it. */
-			strava_gear_id?: string | null;
+			strava_gear_id: string | null;
 			/** @description Rides with this bike in the export. */
 			rides: number;
 			/**
@@ -3843,14 +3843,14 @@ export interface components {
 			 * @description Metres.
 			 */
 			distance: number;
-			first_ride_at?: components['schemas']['Timestamp'] | null;
-			last_ride_at?: components['schemas']['Timestamp'] | null;
+			first_ride_at: components['schemas']['Timestamp'] | null;
+			last_ride_at: components['schemas']['Timestamp'] | null;
 			/**
 			 * Format: uuid
 			 * @description An existing bike that is likely the same: one mapped to this Strava
 			 *     gear before, or one with the same name.
 			 */
-			suggested_bike_id?: string | null;
+			suggested_bike_id: string | null;
 		};
 		StravaImport: {
 			/** Format: uuid */
@@ -3864,12 +3864,12 @@ export interface components {
 			 *     or `internal` (reading it crashed the server twice or took over 30
 			 *     minutes).
 			 */
-			error?: string | null;
-			progress?: components['schemas']['ImportProgress'] | null;
+			error: string | null;
+			progress: components['schemas']['ImportProgress'] | null;
 			created_at: components['schemas']['Timestamp'];
 			/** @description Unapplied imports are dropped after this. */
 			expires_at: components['schemas']['Timestamp'];
-			summary?: components['schemas']['StravaSummary'] | null;
+			summary: components['schemas']['StravaSummary'] | null;
 		};
 		/** @description An import as the list shows it, without what the export holds. */
 		StravaImportEntry: {
@@ -3942,8 +3942,8 @@ export interface components {
 		TimeOnBike: {
 			/** Format: uuid */
 			bike_id: string;
-			from?: components['schemas']['Timestamp'] | null;
-			until?: components['schemas']['Timestamp'] | null;
+			from: components['schemas']['Timestamp'] | null;
+			until: components['schemas']['Timestamp'] | null;
 		};
 		/**
 		 * Format: date-time
@@ -4134,15 +4134,15 @@ export interface components {
 			 * @description Value of a new part where it is fixed (`0` for chain elongation),
 			 *     else `null`: then `first` is the best start of the bar.
 			 */
-			new_value?: number | null;
+			new_value: number | null;
 			/**
 			 * Format: double
 			 * @description The part's own limit, else the maker's for its catalog model, else the
 			 *     general default; `null` if there is none (tyres without an own limit).
 			 */
-			limit?: number | null;
-			first?: components['schemas']['WearValue'] | null;
-			latest?: components['schemas']['WearValue'] | null;
+			limit: number | null;
+			first: components['schemas']['WearValue'] | null;
+			latest: components['schemas']['WearValue'] | null;
 			/** @description Whether the latest measurement is at or past the limit. */
 			worn: boolean;
 		};
@@ -4177,7 +4177,7 @@ export interface components {
 			component_id: string;
 			component: string;
 			/** @description The bike the part hangs on, if any. */
-			bike?: string | null;
+			bike: string | null;
 			/** @description What was measured. */
 			measurement: components['schemas']['MeasurementKind'];
 			/**

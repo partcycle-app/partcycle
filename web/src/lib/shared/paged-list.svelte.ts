@@ -12,7 +12,7 @@ export interface Page<T> {
 }
 
 interface Answer<T> {
-	data?: { items: T[]; next_cursor?: string | null };
+	data?: { items: T[]; next_cursor: string | null };
 	error?: unknown;
 	response: Response;
 }
@@ -178,7 +178,7 @@ export class PagedList<T extends Entry> {
 					return;
 				}
 				items = append(items, answer.data.items);
-				next = answer.data.next_cursor ?? null;
+				next = answer.data.next_cursor;
 				first = false;
 			}
 			this.#loaded = { about: aboutNow, source: sourceNow, items, next };

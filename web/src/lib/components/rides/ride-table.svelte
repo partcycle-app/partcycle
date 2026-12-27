@@ -17,7 +17,7 @@
 	}: {
 		periods: RidePeriod[];
 		/** Without it there is no column for the bike. */
-		bikeName?: ((id: string | null | undefined) => string | null) | undefined;
+		bikeName?: ((id: string | null) => string | null) | undefined;
 		units: UnitSystem;
 		selected: string | null;
 		onselect: (id: string) => void;
@@ -46,9 +46,7 @@
 			label: 'Climbed',
 			class: 'hidden rounded-r-md text-right @4xl:table-cell @5xl:rounded-none',
 			value: (ride) =>
-				ride.elevation_gain === null || ride.elevation_gain === undefined
-					? ''
-					: formatElevation(ride.elevation_gain, units)
+				ride.elevation_gain === null ? '' : formatElevation(ride.elevation_gain, units)
 		},
 		{
 			label: 'Source',

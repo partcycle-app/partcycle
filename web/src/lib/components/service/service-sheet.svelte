@@ -89,7 +89,7 @@
 		<LogServiceForm
 			{subject}
 			{kinds}
-			measurement={componentType.measurement ?? null}
+			measurement={componentType.measurement}
 			{rules}
 			{spare}
 			{waxes}

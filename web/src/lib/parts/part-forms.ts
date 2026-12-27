@@ -108,7 +108,7 @@ async function loadPart(fetch: Fetch, id: string): Promise<LoadedPart> {
 		throw new PartLoadError(problem.status, problem.detail ?? problem.title);
 	}
 	const part = answer.data;
-	const mount = part.mount ?? null;
+	const mount = part.mount;
 	const own = rules.filter((r) => r.component_id === id);
 	const holders = holdersOf(part, parts);
 	const top = holders.at(-1)?.mount ?? mount;
@@ -264,9 +264,9 @@ async function loadDeleteForm(fetch: Fetch, id: string, units: Units) {
 		used:
 			part.usage.distance > 0 ||
 			// Listed for its limit alone, too: only a measurement counts.
-			part.wear.some((wear) => (wear.latest ?? null) !== null) ||
-			base.rules.some((r) => (r.status.last_service_id ?? null) !== null),
-		retired: (part.retired_at ?? null) !== null
+			part.wear.some((wear) => wear.latest !== null) ||
+			base.rules.some((r) => r.status.last_service_id !== null),
+		retired: part.retired_at !== null
 	};
 }
 
@@ -285,8 +285,8 @@ async function loadEditForm(fetch: Fetch, id: string): Promise<FormBase & { edit
 	return {
 		...base,
 		edit: {
-			brand: part.brand ?? null,
-			model: part.model ?? null,
+			brand: part.brand,
+			model: part.model,
 			initial: { distance: part.initial_distance, movingTime: part.initial_moving_time },
 			catalog: catalog.filter((item) => item.type === part.type),
 			parent,
@@ -294,7 +294,7 @@ async function loadEditForm(fetch: Fetch, id: string): Promise<FormBase & { edit
 				({ mount }) =>
 					mount?.parent_id === part.id &&
 					mount.mounted_at === part.mount?.mounted_at &&
-					(mount.on_bike_since ?? null) === null
+					mount.on_bike_since === null
 			)
 		}
 	};

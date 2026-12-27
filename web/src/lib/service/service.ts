@@ -228,7 +228,7 @@ export function deferralBudget(rule: ServiceRule): number | null {
 			: limiting === 'moving_time'
 				? [rule.interval_moving_time, deferred.moving_time]
 				: [rule.interval_days, deferred.days];
-	if (interval === null || interval === undefined) {
+	if (interval === null) {
 		return null;
 	}
 	// The API allows at most half an interval per cycle.
@@ -303,8 +303,7 @@ export function nextDue(
 			return { value: `${String(Math.round(left / 3600))} h`, detail: 'left' };
 		}
 		case 'days': {
-			const dueBy =
-				status.due_by === null || status.due_by === undefined ? now : new Date(status.due_by);
+			const dueBy = status.due_by === null ? now : new Date(status.due_by);
 			const from = dueBy.getTime() < now.getTime() ? now : dueBy;
 			const at = new Date(from.getTime() + amount * 86_400_000);
 			const days = Math.round((at.getTime() - now.getTime()) / 86_400_000);

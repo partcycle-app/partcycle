@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import { buildEffects } from './ride-effects.js';
 
@@ -12,6 +13,7 @@ const now = new Date(2026, 11, 24, 9);
 /** A rule every `every` km with `ridden` km on it. */
 function status(ridden: number, every: number): RuleStatus {
 	return {
+		...empty.status,
 		counted_from: new Date(2026, 10, 2).toISOString(),
 		distance: ridden * 1000,
 		moving_time: ridden * 120,
@@ -31,6 +33,7 @@ function rule(
 	resetBy: Date | null = null
 ): Schemas['RuleEffect'] {
 	return {
+		...empty.intervals,
 		id: `${kind}-${String(every)}`,
 		kind,
 		interval_distance: every * 1000,

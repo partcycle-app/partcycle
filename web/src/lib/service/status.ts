@@ -93,11 +93,7 @@ export const logLabels: Record<Exclude<ServiceKind, 'replace'> | 'measure', stri
 export function taskAction(
 	rule: Pick<ServiceRule, 'kind' | 'deferral' | 'measured_by'>
 ): TaskAction {
-	if (
-		rule.deferral === 'measure_instead' &&
-		rule.measured_by !== null &&
-		rule.measured_by !== undefined
-	) {
+	if (rule.deferral === 'measure_instead' && rule.measured_by !== null) {
 		return { label: 'Measure', sheet: 'service', kind: 'measure' };
 	}
 	return rule.kind === 'replace'
@@ -134,13 +130,13 @@ export function ruleLeft(rule: WithStatus, units: UnitSystem, now: Date): RuleLe
 		const amount = format(Math.abs(left));
 		return { state: left > 0 ? 'left' : amount === format(0) ? 'now' : 'over', amount };
 	};
-	if (limiting === 'distance' && distance !== null && distance !== undefined) {
+	if (limiting === 'distance' && distance !== null) {
 		return count(distance, (metres) => formatDistance(metres, units));
 	}
-	if (limiting === 'moving_time' && time !== null && time !== undefined) {
+	if (limiting === 'moving_time' && time !== null) {
 		return count(time, formatHours);
 	}
-	if (limiting === 'days' && dueBy !== null && dueBy !== undefined) {
+	if (limiting === 'days' && dueBy !== null) {
 		const left = daysBetween(now, new Date(dueBy));
 		return left === 0 ? { state: 'today', amount: days(0) } : count(left, days);
 	}

@@ -38,8 +38,8 @@
 
 	const now = new Date();
 	const part = $derived(view.part);
-	const retired = $derived((part.retired_at ?? null) !== null);
-	const mounted = $derived((part.mount ?? null) !== null);
+	const retired = $derived(part.retired_at !== null);
+	const mounted = $derived(part.mount !== null);
 	const figures = $derived(partFigures(view, view.life, units, now));
 	const curve = $derived(wearCurve(view, view.life, units));
 	const rows = $derived(historyRows(view.history, view.life));

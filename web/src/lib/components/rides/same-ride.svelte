@@ -50,9 +50,7 @@
 		<span>
 			{[
 				formatDuration(ride.moving_time),
-				ride.elevation_gain === null || ride.elevation_gain === undefined
-					? ''
-					: formatElevation(ride.elevation_gain, units)
+				ride.elevation_gain === null ? '' : formatElevation(ride.elevation_gain, units)
 			]
 				.filter(Boolean)
 				.join(', ')}

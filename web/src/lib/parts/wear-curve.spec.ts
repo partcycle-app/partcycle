@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import type { PartLife } from './part-life.js';
 import type { PartView } from './part-page.js';
@@ -24,6 +25,7 @@ function setup(
 	const at = (i: number) => new Date(Date.UTC(2026, 5, i + 1));
 	const view = {
 		part: {
+			...empty.component,
 			type: 'chain',
 			serviceable: true,
 			usage: { distance: ridden * 1000, moving_time: 0 },

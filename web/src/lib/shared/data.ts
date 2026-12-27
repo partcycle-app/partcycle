@@ -84,8 +84,8 @@ export const loadParts = shared<Schemas['Component'][]>(userAge, (fetch) =>
 );
 
 /** The bikes or parts that are not retired. */
-export function active<T extends { retired_at?: string | null }>(items: T[]): T[] {
-	return items.filter((item) => (item.retired_at ?? null) === null);
+export function active<T extends { retired_at: string | null }>(items: T[]): T[] {
+	return items.filter((item) => item.retired_at === null);
 }
 
 /** All of the user's rules: a handful per part. */

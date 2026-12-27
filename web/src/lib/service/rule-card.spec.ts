@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import {
 	creditOf,
@@ -19,18 +20,20 @@ type IntervalOption = components['schemas']['IntervalOption'];
 
 const now = new Date('2026-12-25T12:00:00Z');
 const silca: IntervalOption = {
+	...empty.option,
 	source: 'manufacturer',
 	maker: 'Silca',
 	interval_distance: 400_000
 };
-const ours: IntervalOption = { source: 'partcycle', interval_distance: 350_000 };
-const own: IntervalOption = { source: 'own', interval_distance: 500_000 };
+const ours: IntervalOption = { ...empty.option, source: 'partcycle', interval_distance: 350_000 };
+const own: IntervalOption = { ...empty.option, source: 'own', interval_distance: 500_000 };
 
 function rule(
 	patch: Partial<ServiceRule>,
 	status: Partial<ServiceRule['status']> = {}
 ): ServiceRule {
 	return {
+		...empty.rule,
 		id: 'r',
 		component_id: 'c',
 		kind: 'wax',
@@ -44,6 +47,7 @@ function rule(
 		created_at: '2026-01-01T00:00:00Z',
 		...patch,
 		status: {
+			...empty.status,
 			counted_from: '2026-12-15T12:00:00Z',
 			distance: 320_000,
 			moving_time: 0,
@@ -137,11 +141,12 @@ describe('ruleScale', () => {
 
 	it('leaves out other units and icons without room', () => {
 		const yearly: IntervalOption = {
+			...empty.option,
 			source: 'manufacturer',
 			maker: 'DT Swiss',
 			interval_days: 365
 		};
-		const near: IntervalOption = { source: 'own', interval_distance: 410_000 };
+		const near: IntervalOption = { ...empty.option, source: 'own', interval_distance: 410_000 };
 		const marks = ruleScale(
 			rule({ interval_source: 'partcycle', options: [yearly, ours, near] }),
 			now

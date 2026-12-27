@@ -72,7 +72,7 @@
 	{:else}
 		<ul class="segments" aria-label="From the catalog">
 			{#each found as item (item.id)}
-				{const kind = $derived(findKind(item.type, item.subtype ?? null))}
+				{const kind = $derived(findKind(item.type, item.subtype))}
 				{#if kind !== null}
 					{@render line(kind, itemName(item), kind.label, itemName(item))}
 				{/if}

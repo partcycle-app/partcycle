@@ -25,7 +25,7 @@ test('retires a sold bike with its parts and brings it back', async ({ page, use
 	await main.getByRole('button', { name: 'Bring back' }).click();
 	await expect(page.getByText('Grinder is back')).toBeVisible();
 	const back = ok(await user.api.GET('/v1/bikes/{id}', { params: { path: { id: bike.id } } }));
-	expect(back.retired_at ?? null).toBeNull();
+	expect(back.retired_at).toBeNull();
 	expect(back.components.map((c) => c.name)).toEqual(['Chain A']);
 });
 
@@ -41,8 +41,8 @@ test('takes a bike apart, its parts go to stock', async ({ page, user }) => {
 	const part = ok(
 		await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } })
 	);
-	expect(part.retired_at ?? null).toBeNull();
-	expect(part.mount ?? null).toBeNull();
+	expect(part.retired_at).toBeNull();
+	expect(part.mount).toBeNull();
 
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(page.getByRole('main').getByText('Bring back')).toHaveCount(0);
@@ -67,7 +67,7 @@ test('deletes a bike, but offers to retire one that was ridden', async ({ page, 
 		ok(await user.api.GET('/v1/bikes', { params: { query: { status: 'all' } } })).items
 	).toEqual([]);
 	const rides = ok(await user.api.GET('/v1/activities', { params: { query: {} } })).items;
-	expect(rides.map((ride) => ride.bike_id ?? null)).toEqual([null]);
+	expect(rides.map((ride) => ride.bike_id)).toEqual([null]);
 });
 
 test('retires a spare part, takes it back and deletes it', async ({ page, user, isMobile }) => {
