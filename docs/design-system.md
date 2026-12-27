@@ -87,7 +87,9 @@ The words are `small` (14) on phones too, one step below the title of their row.
   them with an icon each, which also sits above the mark: factory for the
   manufacturer, light bulb for ours, person for the user's own. A tap switches at
   once, with Undo. An interval in another unit is only in the list. Newer guidance is
-  offered in a box with "Use" and "Keep", never applied by itself. "Push back" shows
+  offered in a box with "Use" and "Keep", never applied by itself. "Manufacturer"
+  is only listed where the part's own brand has a value. Ours says how far it reaches:
+  "For this model", "For this brand" or "General value". "Push back" shows
   once the rule is soon or due, before that there is nothing to push back.
   Closed, the active source is only its icon before the interval, with the name for
   screen readers and the mouse; the list has the names: "Manufacturer", "Our
@@ -98,8 +100,8 @@ The words are `small` (14) on phones too, one step below the title of their row.
 - **Wear card**: what is measured on a part (elongation, thickness, tread depth), built
   like the rule card. The bar fills with the wear since the part was new, or since the
   first measurement where new parts differ. The limits to choose from say when they are
-  reached if it goes on like this ("in 1,300 km") or that they are "reached". What a
-  source does not give is said, not hidden ("No limit given"). Once the active limit is
+  reached if it goes on like this ("in 1,300 km") or that they are "reached". That
+  we have no value is said, not hidden ("No value, go by eye"). Once the active limit is
   reached, the card is the due card ("Replace Chain B") and moves to the top, before
   any service, also when that comes from switching.
 - **Product of a service**: its name is a second, muted line below what was done

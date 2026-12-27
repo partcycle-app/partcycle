@@ -43,6 +43,7 @@ export const empty = {
 		source_url: null,
 		approved_tool: false,
 		speeds: null,
+		scope: null,
 		set_at: null
 	},
 	measurement: { service_id: null, tool: null, notes: null },
@@ -52,7 +53,8 @@ export const empty = {
 		source_url: null,
 		credit: null,
 		product_subtype: null,
-		based_on: null
+		based_on: null,
+		scope: null
 	},
 	rule: { ...intervals, starts_at: null, measured_by: null },
 	service: { product_id: null, notes: null },
@@ -70,7 +72,7 @@ export const empty = {
 		last_ride_at: null,
 		suggested_bike_id: null
 	},
-	template: { ...intervals, source_url: null, based_on: null }
+	template: { ...intervals, source_url: null, based_on: null, specific: [] }
 } satisfies {
 	activity: Partial<Schemas['Activity']>;
 	bike: Partial<Schemas['Bike']>;

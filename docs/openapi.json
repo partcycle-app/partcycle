@@ -4815,7 +4815,7 @@
           {
             "name": "component_id",
             "in": "query",
-            "description": "Only templates for this bike or component, with the intervals its\ncatalog entries give (see `based_on`).",
+            "description": "Only templates for this bike or component, with the intervals for its\nbrand and model.",
             "required": false,
             "schema": {
               "type": "string",
@@ -7356,7 +7356,7 @@
             "items": {
               "$ref": "#/components/schemas/ServiceInterval"
             },
-            "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
+            "description": "The maker's service intervals. In rules and templates they take the\nplace of what the brand says in general for a component of this\nmodel, or for one last serviced with this product."
           },
           "wear_limits": {
             "type": "array",
@@ -8778,6 +8778,15 @@
         ],
         "description": "Create the bike from a build (`POST /v1/bikes`)."
       },
+      "GuidanceScope": {
+        "type": "string",
+        "description": "What an interval or a wear limit holds for, the most specific first.",
+        "enum": [
+          "model",
+          "brand",
+          "general"
+        ]
+      },
       "ImportFiles": {
         "type": "object",
         "description": "Multipart form of an upload.",
@@ -9198,7 +9207,8 @@
           "source_url",
           "credit",
           "product_subtype",
-          "based_on"
+          "based_on",
+          "scope"
         ],
         "properties": {
           "source": {
@@ -9264,7 +9274,18 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The catalog entry the interval belongs to: the product of the\ncomponent's latest service of this kind (e.g. the drip wax used) or\nelse its own model. `null` for general guidance."
+            "description": "The catalog entry the interval belongs to: the product of the\ncomponent's latest service of this kind (e.g. the drip wax used) or\nelse its own model. `null` for guidance on a whole brand or on all\nparts."
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GuidanceScope",
+                "description": "What the interval holds for, `null` for the user's own. Clients say so\nat our recommendation: a general one is only a rough guide."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -9347,6 +9368,7 @@
           "source_url",
           "approved_tool",
           "speeds",
+          "scope",
           "set_at"
         ],
         "properties": {
@@ -9383,6 +9405,17 @@
               {
                 "$ref": "#/components/schemas/SpeedRange",
                 "description": "The chains our recommendation is for, by their speeds; `null` for\nother parts and while the speeds are not known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GuidanceScope",
+                "description": "What the limit holds for, `null` for the user's own."
               },
               {
                 "type": "null"
@@ -10625,7 +10658,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ServiceInterval"
                   },
-                  "description": "The maker's service intervals. In rules and templates they take the\nplace of the general manufacturer's guidance for a component of this\nmodel, or for one last serviced with this product."
+                  "description": "The maker's service intervals. In rules and templates they take the\nplace of what the brand says in general for a component of this\nmodel, or for one last serviced with this product."
                 },
                 "wear_limits": {
                   "type": "array",
@@ -11348,7 +11381,8 @@
                 "interval_days",
                 "source_url",
                 "based_on",
-                "options"
+                "options",
+                "specific"
               ],
               "properties": {
                 "key": {
@@ -11409,7 +11443,14 @@
                   "items": {
                     "$ref": "#/components/schemas/IntervalOption"
                   },
-                  "description": "All intervals on offer, manufacturer first."
+                  "description": "All intervals on offer, manufacturer first. Without `component_id`\nonly what holds for every brand."
+                },
+                "specific": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpecificOptions"
+                  },
+                  "description": "What a part of one of these models or brands is offered instead, for\na part still to be added. Empty with `component_id`, where `options`\nhas it."
                 }
               }
             }
@@ -11542,7 +11583,7 @@
                 },
                 "interval_source": {
                   "$ref": "#/components/schemas/IntervalSource",
-                  "description": "Where the active intervals below come from."
+                  "description": "Where the active intervals below come from. `manufacturer` only while\nthe maker of the part, or of the product used last, has an interval:\nafter that it is `partcycle`."
                 },
                 "interval_distance": {
                   "type": [
@@ -12283,7 +12324,8 @@
           "interval_days",
           "source_url",
           "based_on",
-          "options"
+          "options",
+          "specific"
         ],
         "properties": {
           "key": {
@@ -12344,7 +12386,14 @@
             "items": {
               "$ref": "#/components/schemas/IntervalOption"
             },
-            "description": "All intervals on offer, manufacturer first."
+            "description": "All intervals on offer, manufacturer first. Without `component_id`\nonly what holds for every brand."
+          },
+          "specific": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecificOptions"
+            },
+            "description": "What a part of one of these models or brands is offered instead, for\na part still to be added. Empty with `component_id`, where `options`\nhas it."
           }
         }
       },
@@ -12591,7 +12640,7 @@
           },
           "interval_source": {
             "$ref": "#/components/schemas/IntervalSource",
-            "description": "Where the active intervals below come from."
+            "description": "Where the active intervals below come from. `manufacturer` only while\nthe maker of the part, or of the product used last, has an interval:\nafter that it is `partcycle`."
           },
           "interval_distance": {
             "type": [
@@ -12842,6 +12891,42 @@
           "strava",
           "intervals"
         ]
+      },
+      "SpecificOptions": {
+        "type": "object",
+        "description": "The intervals of a template for the parts of one brand or model.",
+        "required": [
+          "brand",
+          "catalog_item_id",
+          "interval_source",
+          "options"
+        ],
+        "properties": {
+          "brand": {
+            "type": "string",
+            "description": "As the catalog spells it. A part without a catalog entry is of this\nbrand if its brand and model start with it, whatever the case, gaps\nand hyphens.",
+            "example": "RockShox"
+          },
+          "catalog_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Only for this catalog entry; `null` for all other parts of the brand."
+          },
+          "interval_source": {
+            "$ref": "#/components/schemas/IntervalSource",
+            "description": "The one of `options` that a new rule starts with."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntervalOption"
+            },
+            "description": "All intervals on offer, manufacturer first."
+          }
+        }
       },
       "SpeedRange": {
         "type": "string",

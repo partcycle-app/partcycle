@@ -25,6 +25,7 @@
 		type MountPlace,
 		type PartKind
 	} from '#lib/parts/mounting.js';
+	import { keepOffered, templatesFor } from '#lib/service/part-templates.js';
 	import {
 		reminderKinds,
 		reminderRule,
@@ -95,7 +96,7 @@
 	const fallback = $derived(model.trim() === '' ? kind.label : model.trim());
 	const newName = $derived(ownName.trim() === '' ? fallback : ownName.trim());
 	const subtype = $derived(kind.subtype ?? item?.subtype ?? null);
-	const templates = $derived(data.templates.filter((t) => t.component_type === kind.type));
+	const templates = $derived(templatesFor(data.templates, kind.type, item, model));
 	const kindsNextTo = (others: Reminder[]): ServiceKind[] =>
 		reminderKinds(
 			{ type: kind.type, subtype },
@@ -104,8 +105,12 @@
 		);
 
 	let picked = $state.raw<Reminder[]>([]);
-	/** The model decides on the subtype, and that on the services. */
-	const reminders = $derived(picked.filter((reminder) => kindsNextTo([]).includes(reminder.kind)));
+	/** The model decides on the subtype, and that on the services; also whose intervals there are. */
+	const reminders = $derived(
+		picked
+			.filter((reminder) => kindsNextTo([]).includes(reminder.kind))
+			.map((reminder) => keepOffered(reminder, templates))
+	);
 	/** The reminder being changed; `null` for a new one. */
 	let changing = $state.raw<Reminder | null>(null);
 	const others = $derived(reminders.filter((reminder) => reminder !== changing));

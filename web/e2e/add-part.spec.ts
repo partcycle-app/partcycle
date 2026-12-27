@@ -28,9 +28,14 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	await form.getByRole('button', { name: 'Add reminder' }).click();
 	await expect(form.getByRole('heading', { name: 'Add reminder' })).toBeVisible();
 	await expect(form.getByRole('radio', { name: 'Wax', exact: true })).toBeChecked();
-	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toBeChecked();
+	// The maker of the chain says nothing about waxing.
+	await expect(form.getByRole('radio', { name: /^Our recommendation/ })).toBeChecked();
+	await expect(form.getByText('General value')).toBeVisible();
+	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toHaveCount(0);
 	await form.getByRole('button', { name: 'Add reminder' }).click();
-	await expect(form.getByRole('button', { name: /^Wax Manufacturer Every 400 km/ })).toBeVisible();
+	await expect(
+		form.getByRole('button', { name: /^Wax Our recommendation Every 300 km/ })
+	).toBeVisible();
 	// The form is as it was, and Escape leads back to it, too.
 	await expect(form.getByLabel('Name', { exact: true })).toHaveValue('Chain C');
 	await form.getByRole('button', { name: 'Add another reminder' }).click();
@@ -63,7 +68,7 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 	expect(rules.every((rule) => rule.component_id === added?.id)).toBe(true);
 	expect(rules.map((rule) => [rule.kind, rule.interval_source, rule.interval_distance])).toEqual(
 		expect.arrayContaining([
-			['wax', 'manufacturer', 400_000],
+			['wax', 'partcycle', 300_000],
 			['replace', 'own', 4_000_000]
 		])
 	);
@@ -173,6 +178,13 @@ test('sets up a reminder with the interval of the maker or our own', async ({
 	const form = page.getByRole(isMobile ? 'main' : 'complementary');
 	await form.getByRole('button', { name: 'Add reminder' }).click();
 	await form.getByRole('radio', { name: 'Hub service' }).click();
+	// No brand, no maker to ask.
+	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	const model = form.getByLabel('Brand and model');
+	await model.fill('dt-swiss ARC 1400');
+	await form.getByRole('button', { name: 'Add reminder' }).click();
+	await form.getByRole('radio', { name: 'Hub service' }).click();
 	await expect(form.getByRole('radio', { name: /^Our recommendation/ })).toBeChecked();
 	await form.getByRole('radio', { name: /^Manufacturer/ }).check();
 	if (isMobile) {
@@ -188,8 +200,14 @@ test('sets up a reminder with the interval of the maker or our own', async ({
 	await form.getByRole('button', { name: /^Hub service Manufacturer Every 1 year/ }).click();
 	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toBeChecked();
 	await form.getByRole('button', { name: 'Change reminder' }).click();
+	// With another brand its interval is off the table.
+	await model.fill('Halo Vapour');
+	await expect(
+		form.getByRole('button', { name: /^Hub service Our recommendation Every 10,000 km/ })
+	).toBeVisible();
+	await model.fill('DT Swiss ARC 1400');
 	await form.getByRole('button', { name: 'Add to stock' }).click();
-	await expect(page.getByText('Rear wheel is in stock')).toBeVisible();
+	await expect(page.getByText('DT Swiss ARC 1400 is in stock')).toBeVisible();
 	expect(ok(await user.api.GET('/v1/service-rules')).items).toMatchObject([
 		{ kind: 'hub_service', interval_source: 'manufacturer', interval_days: 365 }
 	]);

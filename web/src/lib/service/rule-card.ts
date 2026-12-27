@@ -33,6 +33,9 @@ export const sourceLabels: Record<IntervalSource, string> = {
 	own: 'Your own'
 };
 
+/** A recommendation of ours that is not for one brand or model. */
+export const generalValue = 'General value';
+
 const fields = {
 	distance: 'interval_distance',
 	moving_time: 'interval_moving_time',
@@ -59,7 +62,7 @@ export function ruleEvery(rule: ServiceRule, units: UnitSystem): string {
 export interface Choice {
 	source: IntervalSource;
 	label: string;
-	/** "Silca", "Based on ZFC", "Set by you"; empty where the label says it all. */
+	/** "Silca", "General value", "Set by you"; empty where the label says it all. */
 	note: string;
 	/** "400 km"; `null` where the source has none. */
 	value: string | null;
@@ -68,8 +71,8 @@ export interface Choice {
 }
 
 /**
- * What the open card lists. The user's own is always there, to be set. That
- * a maker gives nothing is only said next to a recommendation of ours.
+ * What the open card lists. The user's own is always there, to be set. The
+ * manufacturer only shows where the part's brand has an interval.
  */
 export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 	const choices: Choice[] = [];
@@ -81,8 +84,6 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 		if (option === undefined && !active) {
 			if (source === 'own') {
 				choices.push({ source, label, note: 'Not set yet', value: null });
-			} else if (source === 'manufacturer' && optionOf(rule, 'partcycle') !== undefined) {
-				choices.push({ source, label, note: 'No interval given', value: null });
 			}
 			continue;
 		}
@@ -91,11 +92,7 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 				? 'Set by you'
 				: active && (outdated || option === undefined)
 					? 'Earlier value'
-					: source === 'partcycle'
-						? active && typeof option?.credit === 'string'
-							? `Based on ${option.credit}`
-							: ''
-						: optionNote(option);
+					: optionNote(option, active);
 		// The rule keeps the values it was given.
 		const intervals = active ? rule : option;
 		choices.push({ source, label, note, value: ruleInterval(intervals, units) });
@@ -103,9 +100,29 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 	return choices;
 }
 
-/** Whose interval it is and for what: "Silca, drip wax"; empty for ours. */
-export function optionNote(option: IntervalOption | undefined): string {
+/**
+ * Whose interval it is and for what: "Silca, drip wax". Ours says how far it
+ * reaches, "General value for drip wax", and once it is `active` whose work it
+ * is based on.
+ */
+export function optionNote(option: IntervalOption | undefined, active = false): string {
+	if (option?.source === 'partcycle') {
+		const credit = active && typeof option.credit === 'string' ? `based on ${option.credit}` : '';
+		return [reachOf(option), credit].filter(Boolean).join(', ');
+	}
 	return [option?.maker, formOf(option)].filter(Boolean).join(', ');
+}
+
+/** What an interval of ours is for. */
+function reachOf(option: IntervalOption): string {
+	const form = formOf(option);
+	if (option.scope === 'model') {
+		return form === '' ? 'For this model' : 'For this product';
+	}
+	if (option.scope === 'brand') {
+		return form === '' ? 'For this brand' : `For ${form} of this brand`;
+	}
+	return form === '' ? generalValue : `${generalValue} for ${form}`;
 }
 
 /** "drip wax" where an interval is only for that form of the product. */

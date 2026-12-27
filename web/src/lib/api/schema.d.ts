@@ -1631,7 +1631,7 @@ export interface components {
 			interfaces: components['schemas']['Interface'][];
 			/**
 			 * @description The maker's service intervals. In rules and templates they take the
-			 *     place of the general manufacturer's guidance for a component of this
+			 *     place of what the brand says in general for a component of this
 			 *     model, or for one last serviced with this product.
 			 */
 			service_intervals: components['schemas']['ServiceInterval'][];
@@ -2236,6 +2236,11 @@ export interface components {
 		FromBuild: components['schemas']['Selection'] & {
 			mounted_at?: components['schemas']['Timestamp'] | null;
 		};
+		/**
+		 * @description What an interval or a wear limit holds for, the most specific first.
+		 * @enum {string}
+		 */
+		GuidanceScope: 'model' | 'brand' | 'general';
 		/** @description Multipart form of an upload. */
 		ImportFiles: {
 			/**
@@ -2452,9 +2457,11 @@ export interface components {
 			 * Format: uuid
 			 * @description The catalog entry the interval belongs to: the product of the
 			 *     component's latest service of this kind (e.g. the drip wax used) or
-			 *     else its own model. `null` for general guidance.
+			 *     else its own model. `null` for guidance on a whole brand or on all
+			 *     parts.
 			 */
 			based_on: string | null;
+			scope: components['schemas']['GuidanceScope'] | null;
 		};
 		/**
 		 * @description Where a rule's interval comes from.
@@ -2510,6 +2517,7 @@ export interface components {
 			 */
 			approved_tool: boolean;
 			speeds: components['schemas']['SpeedRange'] | null;
+			scope: components['schemas']['GuidanceScope'] | null;
 			set_at: components['schemas']['Timestamp'] | null;
 		};
 		/**
@@ -2952,7 +2960,7 @@ export interface components {
 				interfaces: components['schemas']['Interface'][];
 				/**
 				 * @description The maker's service intervals. In rules and templates they take the
-				 *     place of the general manufacturer's guidance for a component of this
+				 *     place of what the brand says in general for a component of this
 				 *     model, or for one last serviced with this product.
 				 */
 				service_intervals: components['schemas']['ServiceInterval'][];
@@ -3233,8 +3241,17 @@ export interface components {
 				 *     (see `based_on` of the options).
 				 */
 				based_on: string | null;
-				/** @description All intervals on offer, manufacturer first. */
+				/**
+				 * @description All intervals on offer, manufacturer first. Without `component_id`
+				 *     only what holds for every brand.
+				 */
 				options: components['schemas']['IntervalOption'][];
+				/**
+				 * @description What a part of one of these models or brands is offered instead, for
+				 *     a part still to be added. Empty with `component_id`, where `options`
+				 *     has it.
+				 */
+				specific: components['schemas']['SpecificOptions'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor: string | null;
@@ -3272,7 +3289,11 @@ export interface components {
 				component_id: string;
 				/** @description The service kind that resets it. */
 				kind: components['schemas']['ServiceKind'];
-				/** @description Where the active intervals below come from. */
+				/**
+				 * @description Where the active intervals below come from. `manufacturer` only while
+				 *     the maker of the part, or of the product used last, has an interval:
+				 *     after that it is `partcycle`.
+				 */
 				interval_source: components['schemas']['IntervalSource'];
 				/**
 				 * Format: int64
@@ -3653,8 +3674,17 @@ export interface components {
 			 *     (see `based_on` of the options).
 			 */
 			based_on: string | null;
-			/** @description All intervals on offer, manufacturer first. */
+			/**
+			 * @description All intervals on offer, manufacturer first. Without `component_id`
+			 *     only what holds for every brand.
+			 */
 			options: components['schemas']['IntervalOption'][];
+			/**
+			 * @description What a part of one of these models or brands is offered instead, for
+			 *     a part still to be added. Empty with `component_id`, where `options`
+			 *     has it.
+			 */
+			specific: components['schemas']['SpecificOptions'][];
 		};
 		/** @description What to take from a build. */
 		Selection: {
@@ -3760,7 +3790,11 @@ export interface components {
 			component_id: string;
 			/** @description The service kind that resets it. */
 			kind: components['schemas']['ServiceKind'];
-			/** @description Where the active intervals below come from. */
+			/**
+			 * @description Where the active intervals below come from. `manufacturer` only while
+			 *     the maker of the part, or of the product used last, has an interval:
+			 *     after that it is `partcycle`.
+			 */
 			interval_source: components['schemas']['IntervalSource'];
 			/**
 			 * Format: int64
@@ -3878,6 +3912,25 @@ export interface components {
 		 * @enum {string}
 		 */
 		Source: 'manual' | 'fit' | 'gpx' | 'tcx' | 'strava' | 'intervals';
+		/** @description The intervals of a template for the parts of one brand or model. */
+		SpecificOptions: {
+			/**
+			 * @description As the catalog spells it. A part without a catalog entry is of this
+			 *     brand if its brand and model start with it, whatever the case, gaps
+			 *     and hyphens.
+			 * @example RockShox
+			 */
+			brand: string;
+			/**
+			 * Format: uuid
+			 * @description Only for this catalog entry; `null` for all other parts of the brand.
+			 */
+			catalog_item_id: string | null;
+			/** @description The one of `options` that a new rule starts with. */
+			interval_source: components['schemas']['IntervalSource'];
+			/** @description All intervals on offer, manufacturer first. */
+			options: components['schemas']['IntervalOption'][];
+		};
 		/**
 		 * @description Chains by their speeds, as far as it matters for the wear limit.
 		 * @enum {string}
@@ -8006,8 +8059,8 @@ export interface operations {
 				/** @description Only templates for this component type, e.g. `chain`. */
 				component_type?: components['schemas']['ComponentType'];
 				/**
-				 * @description Only templates for this bike or component, with the intervals its
-				 *     catalog entries give (see `based_on`).
+				 * @description Only templates for this bike or component, with the intervals for its
+				 *     brand and model.
 				 */
 				component_id?: string;
 			};

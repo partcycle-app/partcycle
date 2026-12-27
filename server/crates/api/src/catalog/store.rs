@@ -116,7 +116,7 @@ pub struct CatalogItem {
     /// offers to parts mounted in its slots. Several of one kind mean "any of".
     pub interfaces: Vec<Interface>,
     /// The maker's service intervals. In rules and templates they take the
-    /// place of the general manufacturer's guidance for a component of this
+    /// place of what the brand says in general for a component of this
     /// model, or for one last serviced with this product.
     pub service_intervals: Vec<ServiceInterval>,
     /// The maker's own wear limits. They take the place of the general limit
