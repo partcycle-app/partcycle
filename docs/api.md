@@ -291,8 +291,8 @@ activities and mount intervals.
   until set, e.g. on an imported bike) tells clients which outline to
   draw.
 - `GET /v1/bikes/{id}/log` is the history of the bike and of every part
-  mounted on it now, newest first and paged: services (with their
-  measurements), measurements taken on their own, and mount changes
+  mounted on it now, newest first and paged: services, measurements (also
+  those taken at a service, with its `service_id`), and mount changes
   (`mounted`, `unmounted`, and `replaced` where the part took another's slot
   at the same moment; it names the old part). Entries are told apart by
   `kind`. The history belongs to the parts and travels with them: a part

@@ -5,7 +5,7 @@ import type { components } from '#lib/api/schema.js';
 import type { UnitSystem } from '#lib/shared/format.js';
 import { ruleAction } from './status.js';
 import { ruleInterval, templateInterval } from './texts.js';
-import type { Done, Undo } from '#lib/shared/undo.js';
+import { type Done, removeAll } from '#lib/shared/undo.js';
 
 type ComponentDetail = components['schemas']['ComponentDetail'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
@@ -60,22 +60,9 @@ export async function setUpRules(wanted: CreateRule[], units: UnitSystem): Promi
 			made.length === 1 && first !== undefined
 				? `Reminder set up: ${ruleAction(first.kind).toLowerCase()} every ${ruleInterval(first, units)}`
 				: `${String(made.length)} reminders set up`,
-		undo: () => undoRules(made)
+		undo: () =>
+			removeAll(
+				made.map(({ id }) => api.DELETE('/v1/service-rules/{id}', { params: { path: { id } } }))
+			)
 	};
-}
-
-const removeRule = (rule: ServiceRule) =>
-	api.DELETE('/v1/service-rules/{id}', { params: { path: { id: rule.id } } });
-
-const isGone = ({ response }: { response: Response }): boolean =>
-	response.ok || response.status === 404;
-
-/** The answer that counts: the first that failed, else any. */
-async function undoRules(rules: ServiceRule[]): ReturnType<Undo> {
-	const results = await Promise.all(rules.map(removeRule));
-	const answer = results.find((result) => !isGone(result)) ?? results[0];
-	if (answer === undefined) {
-		throw new Error('No rules to remove');
-	}
-	return answer;
 }

@@ -3,7 +3,6 @@ import { formatDays, formatDistance, formatHours, type UnitSystem } from '#lib/s
 import type { ProductNames } from './products.js';
 import { ruleAction } from './status.js';
 
-type Measurement = components['schemas']['Measurement'];
 type MeasurementKind = components['schemas']['MeasurementKind'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
 type Service = components['schemas']['Service'];
@@ -80,25 +79,12 @@ export const pastTense: Record<ServiceKind, string> = {
 	damper_service: 'Full service done'
 };
 
-/** "Waxed", "Topped up sealant". */
-export function serviceText(
-	kind: ServiceKind,
-	measurements: Pick<Measurement, 'kind' | 'value'>[]
-): string {
-	const done = pastTense[kind];
-	if (measurements.length === 0) {
-		return done;
-	}
-	const measured = measurements.map((m) => formatMeasurement(m.kind, m.value)).join(', ');
-	return `${done}, measured ${measured}`;
-}
-
 /** A service as its form edits it. */
 export interface LoggedService {
 	id: string;
 	kind: ServiceKind;
 	at: Date;
-	/** "Waxed, measured 0.25 %" */
+	/** "Waxed", "Topped up sealant" */
 	text: string;
 	/** What it was done with, "Silca Secret Chain Blend"; `null` if not known. */
 	product: string | null;
@@ -113,7 +99,7 @@ export function loggedService(service: Service, products: ProductNames): LoggedS
 		id: service.id,
 		kind: service.kind,
 		at: new Date(service.performed_at),
-		text: serviceText(service.kind, service.measurements),
+		text: pastTense[service.kind],
 		product: products.get(service.product_id ?? '') ?? null,
 		productId: service.product_id ?? null,
 		note: service.notes ?? ''

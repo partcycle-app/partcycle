@@ -9263,7 +9263,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "Maintenance on the bike or a part, with the measurements taken at it.",
+            "description": "Maintenance on the bike or a part. The measurements taken at it are\nentries of their own, too.",
             "required": [
               "component",
               "service",
@@ -9287,7 +9287,7 @@
           },
           {
             "type": "object",
-            "description": "A measurement taken on its own, not at a service.",
+            "description": "A measurement, on its own or at the service `service_id`.",
             "required": [
               "component",
               "measurement",

@@ -24,7 +24,7 @@
 	import { formatMeasurement, ruleInterval } from '#lib/service/texts.js';
 	import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
-	import type { Done } from '#lib/shared/undo.js';
+	import { type Done, removeAll } from '#lib/shared/undo.js';
 	import DistanceRow from './distance-row.svelte';
 	import MeasurementField from './measurement-field.svelte';
 	import WaxField from './wax-field.svelte';
@@ -143,10 +143,17 @@
 		if (next !== undefined) {
 			return { message: `${message}, now on ${next.name}`, part: next.id };
 		}
-		const { id } = answer.data;
+		const { id, measurements } = answer.data;
 		return {
 			message,
-			undo: () => api.DELETE('/v1/services/{id}', { params: { path: { id } } })
+			// A deleted service would leave what was measured at it.
+			undo: () =>
+				removeAll([
+					api.DELETE('/v1/services/{id}', { params: { path: { id } } }),
+					...measurements.map((m) =>
+						api.DELETE('/v1/measurements/{id}', { params: { path: { id: m.id } } })
+					)
+				])
 		};
 	}
 </script>

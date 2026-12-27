@@ -7,7 +7,7 @@ const now = new Date('2026-12-19T12:00:00Z');
 const products = new Map([['silca', 'Silca Secret Chain Blend']]);
 
 describe('buildHistory', () => {
-	it('merges services, lone measurements and mounts, newest first', () => {
+	it('merges services, measurements and mounts, newest first', () => {
 		const history = buildHistory(
 			[
 				{
@@ -69,12 +69,19 @@ describe('buildHistory', () => {
 		);
 		expect(history.map((e) => [e.date, e.text])).toEqual([
 			['Dec 15', 'Measured elongation 0.30 %'],
-			['Dec 10', 'Waxed, measured 0.25 %'],
+			['Dec 10', 'Waxed'],
+			['Dec 10', 'Measured elongation 0.25 %'],
 			['Oct 1', 'Unmounted from Gravel'],
 			['Nov 2, 2025', 'Mounted on Gravel']
 		]);
 		// Only a service can be corrected from here.
-		expect(history.map((e) => e.service?.id)).toEqual([undefined, 's1', undefined, undefined]);
+		expect(history.map((e) => e.service?.id)).toEqual([
+			undefined,
+			's1',
+			undefined,
+			undefined,
+			undefined
+		]);
 		expect(history[1]?.service?.product).toBe('Silca Secret Chain Blend');
 	});
 
