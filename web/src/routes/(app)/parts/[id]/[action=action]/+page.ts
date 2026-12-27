@@ -4,14 +4,14 @@ import { PartLoadError } from '#lib/part-page.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent, url }) => {
-	const { user } = await parent();
+	const units = parent().then(({ user }) => user.unit_system);
 	try {
 		return await loadPartAction(
 			fetch,
 			params.id,
 			params.action,
 			url.searchParams.get('kind'),
-			user.unit_system,
+			units,
 			url.searchParams.has('push'),
 			url.searchParams.has('bike')
 		);

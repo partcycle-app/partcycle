@@ -107,7 +107,7 @@ export class PartLoadError extends Error {
 export async function loadPartView(
 	fetch: Fetch,
 	id: string,
-	units: UnitSystem,
+	units: UnitSystem | Promise<UnitSystem>,
 	lists: Promise<PartLists>,
 	now: Date
 ): Promise<PartView> {
@@ -118,7 +118,8 @@ export async function loadPartView(
 		measurements,
 		mounts,
 		own,
-		{ rules, bikes, parts, templates, types, products }
+		{ rules, bikes, parts, templates, types, products },
+		system
 	] = await Promise.all([
 		api.GET('/v1/components/{id}', { fetch, params: { path } }),
 		allPages((cursor) =>
@@ -143,7 +144,8 @@ export async function loadPartView(
 		allPages(() =>
 			api.GET('/v1/service-rule-templates', { fetch, params: { query: { component_id: id } } })
 		),
-		lists
+		lists,
+		units
 	]);
 	if (part.data === undefined) {
 		const problem = problemOf(part);
@@ -174,7 +176,7 @@ export async function loadPartView(
 	const ownRules = rules.filter((rule) => rule.component_id === id);
 	return {
 		part: part.data,
-		children: buildSubtree(part.data.id, parts, rules, units, now, templates),
+		children: buildSubtree(part.data.id, parts, rules, system, now, templates),
 		bike: bike === null ? null : { id: bike.id, name: bike.name, type: bike.bike_type },
 		drawn:
 			place === null
@@ -182,7 +184,7 @@ export async function loadPartView(
 				: [{ id, drawn: place, status: ownRules.map(statusOf).reduce<Status>(worst, 'ok') }],
 		// Nothing comes up on a retired part any more.
 		rules: (part.data.retired_at ?? null) === null ? ownRules : [],
-		suggested: suggestedRules(part.data, own, ownRules, units),
+		suggested: suggestedRules(part.data, own, ownRules, system),
 		ownKinds: ownKinds(part.data, types, ownRules),
 		services,
 		measurements,
@@ -199,7 +201,8 @@ export interface PartPage extends PartView {
 export async function loadPartPage(
 	fetch: Fetch,
 	id: string,
-	units: UnitSystem,
+	/** May still be loading: nothing waits for it. */
+	units: Promise<UnitSystem>,
 	now: Date
 ): Promise<PartPage> {
 	const lists = loadPartLists(fetch);
