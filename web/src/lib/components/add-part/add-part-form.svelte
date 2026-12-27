@@ -4,25 +4,41 @@
 	and spares from stock are offered first.
 -->
 <script lang="ts">
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { PlusIcon, TrashIcon } from 'phosphor-svelte';
+	import { tick, type Snippet } from 'svelte';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
+	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import ModelField from '#lib/components/sheet/model-field.svelte';
 	import PlaceFields from '#lib/components/sheet/place-fields.svelte';
 	import RadioRow from '#lib/components/sheet/radio-row.svelte';
+	import ReminderForm from '#lib/components/sheet/reminder-form.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import Switch from '#lib/components/ui/switch.svelte';
 	import { formatDistance, type UnitSystem } from '#lib/format.js';
 	import {
 		findItem,
 		mountAt,
 		mountPlaces,
-		remindersFor,
 		type AddPartData,
 		type MountPlace,
 		type PartKind
 	} from '#lib/mounting.js';
+	import {
+		reminderKinds,
+		reminderRule,
+		reminderText,
+		type Reminder,
+		type ReminderHeader
+	} from '#lib/reminder.js';
+	import { ruleAction } from '#lib/garage.js';
+	import { sourceLabels } from '#lib/rule-card.js';
+	import { Saving } from '#lib/saving.svelte.js';
+	import { sourceIcons } from '#lib/source-icons.js';
 	import { stockFor, type Done } from '#lib/service.js';
 	import { parseDistance } from '#lib/setup.js';
+
+	type ServiceKind = components['schemas']['ServiceKind'];
 
 	let {
 		data,
@@ -31,6 +47,8 @@
 		fresh = false,
 		model: suggested = '',
 		units,
+		reminding = $bindable(false),
+		subheader,
 		ondone
 	}: {
 		data: AddPartData;
@@ -42,6 +60,10 @@
 		/** Brand and model picked before. */
 		model?: string;
 		units: UnitSystem;
+		/** A reminder is being set up, on a page of its own in place of the form. */
+		reminding?: boolean;
+		/** Title of that page, with the way back. */
+		subheader: Snippet<[ReminderHeader]>;
 		ondone: (done: Done, bikeId: string | null) => void;
 	} = $props();
 
@@ -72,49 +94,88 @@
 
 	const item = $derived(findItem(data.catalog, kind.type, model));
 	const fallback = $derived(model.trim() === '' ? kind.label : model.trim());
-	const reminders = $derived(remindersFor(kind, data.templates, data.types, units));
-	/** Templates of the reminders that were switched on. */
-	let wanted = $state<string[]>([]);
+	const subtype = $derived(kind.subtype ?? item?.subtype ?? null);
+	const templates = $derived(data.templates.filter((t) => t.component_type === kind.type));
+	const kindsNextTo = (others: Reminder[]): ServiceKind[] =>
+		reminderKinds(
+			{ type: kind.type, subtype },
+			data.types,
+			others.map((reminder) => reminder.kind)
+		);
 
-	let saving = $state(false);
+	let picked = $state.raw<Reminder[]>([]);
+	/** The model decides on the subtype, and that on the services. */
+	const reminders = $derived(picked.filter((reminder) => kindsNextTo([]).includes(reminder.kind)));
+	/** The reminder being changed; `null` for a new one. */
+	let changing = $state.raw<Reminder | null>(null);
+	const others = $derived(reminders.filter((reminder) => reminder !== changing));
+
+	let subpage: HTMLElement | undefined = $state();
+	let section: HTMLElement | undefined = $state();
+
+	async function remind(reminder: Reminder | null): Promise<void> {
+		changing = reminder;
+		reminding = true;
+		await tick();
+		// The keyboard goes on there, and the page starts at its top.
+		subpage?.focus();
+		subpage?.scrollIntoView({ block: 'end' });
+	}
+
+	async function closeReminder(): Promise<void> {
+		reminding = false;
+		await tick();
+		section?.focus();
+	}
+
+	function setReminder(reminder: Reminder): null {
+		picked =
+			changing === null
+				? [...reminders, reminder]
+				: reminders.map((r) => (r === changing ? reminder : r));
+		void closeReminder();
+		return null;
+	}
+
+	const saving = new Saving();
 	let riddenError = $state<string | null>(null);
-	let failure = $state<string | null>(null);
 
 	// What an attempt got done before it failed, so trying again adds nothing twice.
 	let created: { id: string; name: string } | null = null;
-	const reminded: string[] = [];
+	const reminded: ServiceKind[] = [];
 
 	async function add(): Promise<{ id: string; name: string } | string> {
 		if (created === null) {
-			const result = await api.POST('/v1/components', {
-				body: {
-					type: kind.type,
-					subtype: kind.subtype ?? item?.subtype ?? null,
-					name: ownName.trim() === '' ? fallback : ownName.trim(),
-					brand: item === null || item.generic ? null : item.brand,
-					model: item?.model ?? (model.trim() === '' ? null : model.trim()),
-					catalog_item_id: item?.id ?? null,
-					initial_distance: parseDistance(ridden, units) ?? 0
-				}
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				return problem.detail ?? problem.title;
+			const answer = await ask(
+				api.POST('/v1/components', {
+					body: {
+						type: kind.type,
+						subtype,
+						name: ownName.trim() === '' ? fallback : ownName.trim(),
+						brand: item === null || item.generic ? null : item.brand,
+						model: item?.model ?? (model.trim() === '' ? null : model.trim()),
+						catalog_item_id: item?.id ?? null,
+						initial_distance: parseDistance(ridden, units) ?? 0
+					}
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
-			created = { id: result.data.id, name: result.data.name };
+			created = { id: answer.data.id, name: answer.data.name };
 		}
-		for (const { template } of reminders) {
-			if (!wanted.includes(template) || reminded.includes(template)) {
+		for (const reminder of reminders) {
+			const rule = reminderRule(reminder, templates, units);
+			if (rule === null || reminded.includes(reminder.kind)) {
 				continue;
 			}
-			const result = await api.POST('/v1/service-rules', {
-				body: { component_id: created.id, template }
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				return problem.detail ?? problem.title;
+			const answer = await ask(
+				api.POST('/v1/service-rules', { body: { component_id: created.id, ...rule } })
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
-			reminded.push(template);
+			reminded.push(reminder.kind);
 		}
 		return created;
 	}
@@ -128,36 +189,27 @@
 		if (riddenError !== null) {
 			return;
 		}
-		failure = null;
-		saving = true;
-		try {
-			const at = (place === null || when === null ? new Date() : new Date(when)).toISOString();
+		const to = place;
+		await saving.submit(async () => {
+			const at = (to === null || when === null ? new Date() : new Date(when)).toISOString();
 			const part = spare ?? (await add());
 			if (typeof part === 'string') {
-				failure = part;
-			} else {
-				if (place !== null) {
-					failure = await mountAt(part.id, place, at, goesTo === 'retired');
-				}
-				if (failure === null) {
-					// Stays locked while the form closes and the page behind it loads.
-					ondone(
-						{
-							part: part.id,
-							message:
-								place === null
-									? `${part.name} is in stock`
-									: `${part.name} mounted on ${place.bike.name}`
-						},
-						place?.bike.id ?? null
-					);
-					return;
-				}
+				return part;
 			}
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		saving = false;
+			const failure = to === null ? null : await mountAt(part.id, to, at, goesTo === 'retired');
+			if (failure !== null) {
+				return failure;
+			}
+			ondone(
+				{
+					part: part.id,
+					message:
+						to === null ? `${part.name} is in stock` : `${part.name} mounted on ${to.bike.name}`
+				},
+				to?.bike.id ?? null
+			);
+			return null;
+		});
 	}
 
 	const heading = 'mb-2 px-4 text-small font-medium text-muted-foreground';
@@ -167,7 +219,37 @@
 		'block w-full bg-transparent font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground';
 </script>
 
-<form onsubmit={save} class="flex flex-1 flex-col gap-5" novalidate>
+<svelte:window
+	onkeydowncapture={reminding
+		? (event: KeyboardEvent) => {
+				if (event.key === 'Escape') {
+					// Back to the form, which would close otherwise.
+					event.preventDefault();
+					void closeReminder();
+				}
+			}
+		: undefined}
+/>
+
+{#if reminding}
+	<div bind:this={subpage} tabindex="-1" class="flex flex-col gap-4 outline-none">
+		{@render subheader({
+			title: changing === null ? 'Add reminder' : 'Change reminder',
+			note: ownName.trim() === '' ? fallback : ownName.trim(),
+			back: () => void closeReminder()
+		})}
+		<ReminderForm
+			kinds={kindsNextTo(others)}
+			{templates}
+			{units}
+			start={changing}
+			label={changing === null ? 'Add reminder' : 'Change reminder'}
+			save={setReminder}
+		/>
+	</div>
+{/if}
+
+<form onsubmit={save} class="flex flex-1 flex-col gap-5" hidden={reminding} novalidate>
 	{#if spares.length > 0}
 		<fieldset>
 			<legend class={heading}>Which {name}?</legend>
@@ -253,39 +335,70 @@
 		<PlaceFields {place} bind:goesTo bind:when />
 	{/if}
 
-	{#if spare === null && reminders.length > 0}
-		<section aria-labelledby={`${uid}-remind`}>
+	{#if spare === null && kindsNextTo([]).length > 0}
+		<section
+			bind:this={section}
+			tabindex="-1"
+			aria-labelledby={`${uid}-remind`}
+			class="outline-none"
+		>
 			<h2 id={`${uid}-remind`} class={heading}>Remind me</h2>
 			<div class="segments">
-				{#each reminders as reminder (reminder.template)}
-					<label class="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-raised">
-						<span class="min-w-0 flex-1">
-							<span id={`${uid}-${reminder.template}`} class="block font-medium">
-								{reminder.action}
+				{#each reminders as reminder (reminder.kind)}
+					{const action = $derived(ruleAction(reminder.kind))}
+					{const SourceIcon = $derived(sourceIcons[reminder.source])}
+					{const whose = $derived(sourceLabels[reminder.source])}
+					<div class="flex items-center overflow-hidden pr-1">
+						<button
+							type="button"
+							class="min-w-0 flex-1 cursor-pointer px-4 py-2.5 text-left -outline-offset-2 hover:bg-raised"
+							onclick={() => void remind(reminder)}
+						>
+							<span class="block font-medium">{action}</span>
+							<span class="block text-small text-muted-foreground">
+								<span
+									role="img"
+									aria-label={whose}
+									title={whose}
+									class="mr-1 inline-block align-[-3px]"
+								>
+									<SourceIcon size={16} weight="bold" aria-hidden="true" />
+								</span>
+								{reminderText(reminder, templates, units)}
 							</span>
-							<span class="block text-small text-muted-foreground first-letter:uppercase">
-								{reminder.interval}
-							</span>
-						</span>
-						<Switch
-							aria-labelledby={`${uid}-${reminder.template}`}
-							checked={wanted.includes(reminder.template)}
-							onchange={(on: boolean) => {
-								wanted = on
-									? [...wanted, reminder.template]
-									: wanted.filter((key) => key !== reminder.template);
+						</button>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={`Remove reminder: ${action}`}
+							class="flex-none"
+							onclick={() => {
+								picked = reminders.filter((r) => r !== reminder);
+								section?.focus();
 							}}
-						/>
-					</label>
+						>
+							<TrashIcon class="size-5" aria-hidden="true" />
+						</Button>
+					</div>
 				{/each}
+				{#if kindsNextTo(reminders).length > 0}
+					<button
+						type="button"
+						class="flex min-h-touch cursor-pointer items-center gap-3 px-4 py-2.5 text-left font-medium -outline-offset-2 hover:bg-raised"
+						onclick={() => void remind(null)}
+					>
+						<PlusIcon size={20} weight="bold" aria-hidden="true" class="flex-none" />
+						{reminders.length === 0 ? 'Add reminder' : 'Add another reminder'}
+					</button>
+				{/if}
 			</div>
 		</section>
 	{/if}
 
-	{#if failure !== null}
-		<FormError message={failure} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
-	<Button type="submit" size="lg" loading={saving}>
+	<Button type="submit" size="lg" loading={saving.busy}>
 		{#if place === null}
 			Add to stock
 		{:else if spare === null}

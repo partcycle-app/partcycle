@@ -2,10 +2,10 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
 	import { PlusIcon } from 'phosphor-svelte';
-	import { offline } from '#lib/api/client.js';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import { setUpRules } from '#lib/suggested-rules.js';
 	import { showToast } from '#lib/toast.svelte.js';
 
@@ -25,33 +25,30 @@
 		class?: string;
 	} = $props();
 
-	let saving = $state(false);
+	const saving = new Saving();
 
 	async function setUp(): Promise<void> {
-		saving = true;
-		try {
+		await saving.run(async () => {
 			const done = await setUpRules(
 				templates.map((template) => ({ component_id: id, template })),
 				units
 			);
 			if (typeof done === 'string') {
+				// A toast says so: there is no room for it at the button.
 				showToast(done);
-			} else {
-				showDone(done);
+				return done;
 			}
+			showDone(done);
 			await refreshAll();
-		} catch {
-			showToast(offline.detail ?? offline.title);
-		} finally {
-			saving = false;
-		}
+			return null;
+		});
 	}
 </script>
 
 <Button
 	variant="ghost"
 	aria-label={label}
-	loading={saving}
+	loading={saving.busy}
 	class={className}
 	onclick={() => void setUp()}
 >

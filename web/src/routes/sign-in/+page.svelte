@@ -5,7 +5,6 @@
 	import { EnvelopeSimpleIcon } from 'phosphor-svelte';
 	import { ask, type Refused } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
-	import type { Problem } from '#lib/api/problem.js';
 	import { readPendingLogin, savePendingLogin } from '#lib/auth/pending.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';

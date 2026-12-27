@@ -10,16 +10,12 @@ import {
 } from './data.js';
 import type { components } from './api/schema';
 import { slotSuffix, typeLabel } from './bike.js';
-import type { UnitSystem } from './format.js';
-import { taskTitle } from './garage.js';
-import { fits, templateInterval } from './setup.js';
 
 type Bike = components['schemas']['Bike'];
 type CatalogItem = components['schemas']['CatalogItem'];
 type Component = components['schemas']['Component'];
 type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
-type RuleTemplate = components['schemas']['RuleTemplate'];
 
 /** What to add: a type, with the subtype where it changes the maintenance. */
 export interface PartKind {
@@ -147,32 +143,6 @@ export function mountPlaces(
 		walk(bike.id, 'bike', null, 0);
 	}
 	return places;
-}
-
-/** A service the new part is reminded of. */
-export interface Reminder {
-	template: string;
-	/** "Wax" */
-	action: string;
-	/** "every 400 km" */
-	interval: string;
-}
-
-/** The reminders makers suggest for a part of this kind. */
-export function remindersFor(
-	{ type, subtype }: Pick<PartKind, 'type' | 'subtype'>,
-	templates: RuleTemplate[],
-	types: ComponentTypeEntry[],
-	units: UnitSystem
-): Reminder[] {
-	const entry = types.find((candidate) => candidate.key === type);
-	return templates
-		.filter((template) => template.component_type === type && fits(entry, subtype, template.kind))
-		.map((template) => ({
-			template: template.key,
-			action: taskTitle(template.kind, null),
-			interval: templateInterval(template, units)
-		}));
 }
 
 /** "KMC X12", as it is typed and suggested. */

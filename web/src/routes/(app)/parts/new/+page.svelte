@@ -11,6 +11,7 @@
 	import PageHeader from '#lib/components/app/page-header.svelte';
 	import { showDone } from '#lib/components/sheet/done.js';
 	import { findKind, mountPlaces, placeKey } from '#lib/mounting.js';
+	import type { ReminderHeader } from '#lib/reminder.js';
 	import type { Done } from '#lib/service.js';
 	import type { PageProps } from './$types';
 
@@ -31,9 +32,27 @@
 	const title = $derived(kind === null ? 'Add part' : `Add ${kind.label.toLowerCase()}`);
 
 	let cameFromApp = $state(false);
-	afterNavigate(({ from }) => {
-		cameFromApp = from !== null;
+	afterNavigate(({ from, to }) => {
+		// Not when only the reminder opens or closes.
+		if (from !== null && from.url.href !== to?.url.href) {
+			cameFromApp = true;
+		}
 	});
+
+	/** Set here, as after a reload the form is empty and its reminder is gone. */
+	let opened = $state(false);
+	const reminding = $derived(opened && page.state.reminder === true);
+
+	/** An entry in the history of its own, so the browser's way back leads to the form. */
+	function showReminder(show: boolean): void {
+		if (show) {
+			opened = true;
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- stays on this page
+			void goto(page.url.href, { shallow: true, state: { reminder: true } });
+		} else {
+			history.back();
+		}
+	}
 
 	async function done(result: Done, bikeId: string | null): Promise<void> {
 		showDone(result);
@@ -54,15 +73,17 @@
 </svelte:head>
 
 <main class="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 lg:pt-5">
-	<PageHeader
-		{title}
-		note={place?.label ?? ''}
-		back={place !== null
-			? { href: resolve('/(app)/bikes/[id]', { id: place.bike.id }), label: place.bike.name }
-			: kind !== null
-				? { href: resolve('/(app)/parts/new'), label: 'the kinds' }
-				: { href: resolve('/(app)/parts'), label: 'Parts' }}
-	/>
+	{#if !reminding}
+		<PageHeader
+			{title}
+			note={place?.label ?? ''}
+			back={place !== null
+				? { href: resolve('/(app)/bikes/[id]', { id: place.bike.id }), label: place.bike.name }
+				: kind !== null
+					? { href: resolve('/(app)/parts/new'), label: 'the kinds' }
+					: { href: resolve('/(app)/parts'), label: 'Parts' }}
+		/>
+	{/if}
 	{#if kind === null}
 		<KindList catalog={data.add.catalog} />
 	{:else}
@@ -74,8 +95,13 @@
 				fresh={query.has('fresh')}
 				model={query.get('model') ?? ''}
 				units={data.user.unit_system}
+				bind:reminding={() => reminding, showReminder}
 				ondone={(result: Done, bikeId: string | null) => void done(result, bikeId)}
-			/>
+			>
+				{#snippet subheader({ title: heading, note, back }: ReminderHeader)}
+					<PageHeader title={heading} {note} back={{ label: title, onclick: back }} />
+				{/snippet}
+			</AddPartForm>
 		{/key}
 	{/if}
 </main>

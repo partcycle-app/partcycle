@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
 import { loadBikes } from '#lib/data.js';
 import type { PageLoad } from './$types';
 
@@ -10,10 +11,9 @@ export const load: PageLoad = async ({ fetch }) => {
 		loadBikes(fetch)
 	]);
 	// Intervals.icu is the only provider so far.
-	const integration = integrations.data?.[0];
+	const [integration] = dataOrError(integrations);
 	if (integration === undefined) {
-		const problem = problemOf(integrations);
-		error(integrations.response.ok ? 500 : integrations.response.status, problem.title);
+		error(500, 'No provider');
 	}
 	return { integration, bikes };
 };
