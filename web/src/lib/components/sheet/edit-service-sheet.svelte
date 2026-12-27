@@ -12,7 +12,7 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { LoggedService } from '#lib/part.js';
-	import { loadLubricants } from '#lib/products.js';
+	import { loadLubricants } from '#lib/data.js';
 	import { momentProblem, toLocalInput } from '#lib/service.js';
 	import { showDone } from './done.js';
 	import NoteField from './note-field.svelte';

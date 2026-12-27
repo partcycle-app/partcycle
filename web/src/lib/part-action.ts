@@ -1,5 +1,14 @@
 import { api, problemOf } from './api/client.js';
 import { allPages } from './api/pages.js';
+import {
+	active,
+	loadBikes,
+	loadCatalog,
+	loadComponentTypes,
+	loadLubricants,
+	loadParts,
+	loadRules
+} from './data.js';
 import type { components } from './api/schema';
 import { buildSubtree, partLabel, typeLabel } from './bike.js';
 import { findKind, mountPlaces, placeKey } from './mounting.js';
@@ -8,7 +17,6 @@ import { formatDistance, type UnitSystem } from './format.js';
 import { ruleAction, ruleDetail, statusOf } from './garage.js';
 import { PartLoadError } from './part-page.js';
 import { stockFor } from './service.js';
-import { loadLubricants } from './products.js';
 
 type ComponentType = components['schemas']['ComponentType'];
 
@@ -96,6 +104,21 @@ export interface PartEdit {
 	carries: boolean;
 }
 
+/** Which services fit a part, and what is measured on it. */
+function servicesOf(
+	types: components['schemas']['ComponentTypeEntry'][],
+	part: { type: ComponentType; subtype?: string | null }
+) {
+	const type = types.find((t) => t.key === part.type);
+	// A subtype may differ from its type (a rigid fork: replace only).
+	const override = type?.subtype_overrides.find((o) => o.subtype === part.subtype);
+	return {
+		service_kinds: override?.service_kinds ?? type?.service_kinds ?? [],
+		measurement: type?.measurement ?? null,
+		measure_alone: type?.measure_alone ?? false
+	};
+}
+
 /** What a form for `action` needs to know. Throws `PartLoadError`. */
 export async function loadPartAction(
 	fetch: typeof globalThis.fetch,
@@ -103,36 +126,33 @@ export async function loadPartAction(
 	action: PartAction,
 	/** The service to preselect. */
 	kind: string | null,
-	units: UnitSystem,
+	/** May still be loading: nothing waits for it. */
+	units: UnitSystem | Promise<UnitSystem>,
 	/** Opens the service form on its "Push back" tab. */
 	pushBack = false,
 	/** `id` is a bike, which the API does not serve as a component. */
 	isBike = false
 ) {
 	const path = { id };
-	const [component, rules, bikes, parts, types] = await Promise.all([
-		isBike ? null : api.GET('/v1/components/{id}', { fetch, params: { path } }),
-		allPages(() => api.GET('/v1/service-rules', { fetch })),
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { limit: 200, cursor } } })
-		),
-		allPages((cursor) =>
-			api.GET('/v1/components', { fetch, params: { query: { limit: 200, cursor } } })
-		),
-		// Which service kinds fit which part, and what is measured on it.
-		allPages(() => api.GET('/v1/component-types', { fetch }))
-	]);
-	const typeOf = (key: ComponentType, subtype: string | null = null) => {
-		const type = types.find((t) => t.key === key);
-		// A subtype may differ from its type (a rigid fork: replace only).
-		const override = type?.subtype_overrides.find((o) => o.subtype === subtype);
-		return {
-			service_kinds: override?.service_kinds ?? type?.service_kinds ?? [],
-			measurement: type?.measurement ?? null,
-			measure_alone: type?.measure_alone ?? false
-		};
+	// The lists say what kind of part it is, mostly before the part itself is here.
+	const waxesOf = async (): Promise<Waxes | null> => {
+		const [listed, known] = await Promise.all([loadParts(fetch), loadComponentTypes(fetch)]);
+		const part = listed.find((p) => p.id === id);
+		return part !== undefined && servicesOf(known, part).service_kinds.includes('wax')
+			? loadWaxes(fetch, id)
+			: null;
 	};
-
+	const [component, rules, bikes, parts, types, waxes, catalog, system] = await Promise.all([
+		isBike ? null : api.GET('/v1/components/{id}', { fetch, params: { path } }),
+		loadRules(fetch),
+		loadBikes(fetch).then(active),
+		loadParts(fetch).then(active),
+		// Which service kinds fit which part, and what is measured on it.
+		loadComponentTypes(fetch),
+		action === 'service' && !isBike ? waxesOf() : null,
+		action === 'edit' ? loadCatalog(fetch) : [],
+		units
+	]);
 	const own = rules.filter((r) => r.component_id === id);
 
 	if (component?.data === undefined) {
@@ -153,7 +173,7 @@ export async function loadPartAction(
 				},
 				bike: { id: bike.id, name: bike.name, type: bike.bike_type ?? 'gravel' },
 				drawn: [],
-				componentType: typeOf('bike'),
+				componentType: servicesOf(types, { type: 'bike' }),
 				rules: own,
 				stock: [],
 				children: [],
@@ -206,20 +226,7 @@ export async function loadPartAction(
 		}
 		current = mount?.parent_id;
 	}
-	const componentType = typeOf(part.type, part.subtype ?? null);
-	const waxes =
-		action === 'service' && componentType.service_kinds.includes('wax')
-			? await loadWaxes(fetch, part.id)
-			: null;
-	const catalog =
-		action === 'edit'
-			? await allPages((cursor) =>
-					api.GET('/v1/catalog/items', {
-						fetch,
-						params: { query: { type: part.type, limit: 200, cursor } }
-					})
-				)
-			: [];
+	const componentType = servicesOf(types, part);
 	const place = drawnAs(part.type, part.mount?.slot ?? null, side);
 
 	return {
@@ -243,7 +250,7 @@ export async function loadPartAction(
 		waxes,
 		rules: own,
 		stock: stockFor(part, parts),
-		children: buildSubtree(part.id, parts, rules, units, new Date()),
+		children: buildSubtree(part.id, parts, rules, system, new Date()),
 		// Something would be lost with it.
 		used:
 			part.usage.distance > 0 ||
@@ -257,7 +264,7 @@ export async function loadPartAction(
 						brand: part.brand ?? null,
 						model: part.model ?? null,
 						initial: { distance: part.initial_distance, movingTime: part.initial_moving_time },
-						catalog,
+						catalog: catalog.filter((item) => item.type === part.type),
 						parent: latest,
 						carries: parts.some(
 							({ mount }) =>

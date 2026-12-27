@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { api, problemOf } from '#lib/api/client.js';
-import { allPages } from '#lib/api/pages.js';
+import { loadBikes } from '#lib/data.js';
 import { isWide } from '#lib/wide.js';
 import type { PageLoad } from './$types';
 
@@ -15,9 +15,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		api.GET('/v1/activities', { fetch, params: { query: { limit: 50 } } }),
 		// Oldest first. Any beyond these move up as they get resolved.
 		api.GET('/v1/activity-conflicts', { fetch, params: { query: { limit: 50 } } }),
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
-		)
+		loadBikes(fetch)
 	]);
 	if (rides.data === undefined) {
 		const problem = problemOf(rides);

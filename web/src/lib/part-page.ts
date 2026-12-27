@@ -1,5 +1,6 @@
 import { api, problemOf } from './api/client.js';
 import { allPages } from './api/pages.js';
+import { loadBikes, loadComponentTypes, loadParts, loadRuleTemplates, loadRules } from './data.js';
 import type { components } from './api/schema';
 import { buildSubtree, type SubtreeRow } from './bike.js';
 import { drawnAs, type PartOnBike, type WheelSide } from './drawn.js';
@@ -57,18 +58,14 @@ export interface PartView {
 export async function loadPartLists(fetch: Fetch): Promise<PartLists> {
 	const [rules, bikes, parts, templates, types, products] = await Promise.all([
 		// All rules: the part's own and those of the parts mounted on it.
-		allPages(() => api.GET('/v1/service-rules', { fetch })),
+		loadRules(fetch),
 		// Names for the mount history, which also has retired ones, and the bike the part sits on.
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
-		),
-		allPages((cursor) =>
-			api.GET('/v1/components', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
-		),
+		loadBikes(fetch),
+		loadParts(fetch),
 		// To say which of the parts mounted on it could have a rule.
-		allPages(() => api.GET('/v1/service-rule-templates', { fetch })),
+		loadRuleTemplates(fetch),
 		// Which services fit which part.
-		allPages(() => api.GET('/v1/component-types', { fetch })),
+		loadComponentTypes(fetch),
 		// To name the wax of a service.
 		loadProductNames(fetch)
 	]);
@@ -110,7 +107,8 @@ export class PartLoadError extends Error {
 export async function loadPartView(
 	fetch: Fetch,
 	id: string,
-	units: UnitSystem,
+	/** May still be loading: nothing waits for it. */
+	unitSystem: UnitSystem | Promise<UnitSystem>,
 	lists: Promise<PartLists>,
 	now: Date
 ): Promise<PartView> {
@@ -121,7 +119,8 @@ export async function loadPartView(
 		measurements,
 		mounts,
 		own,
-		{ rules, bikes, parts, templates, types, products }
+		{ rules, bikes, parts, templates, types, products },
+		units
 	] = await Promise.all([
 		api.GET('/v1/components/{id}', { fetch, params: { path } }),
 		allPages((cursor) =>
@@ -146,7 +145,8 @@ export async function loadPartView(
 		allPages(() =>
 			api.GET('/v1/service-rule-templates', { fetch, params: { query: { component_id: id } } })
 		),
-		lists
+		lists,
+		unitSystem
 	]);
 	if (part.data === undefined) {
 		const problem = problemOf(part);
@@ -202,7 +202,8 @@ export interface PartPage extends PartView {
 export async function loadPartPage(
 	fetch: Fetch,
 	id: string,
-	units: UnitSystem,
+	/** May still be loading: nothing waits for it. */
+	units: Promise<UnitSystem>,
 	now: Date
 ): Promise<PartPage> {
 	const lists = loadPartLists(fetch);

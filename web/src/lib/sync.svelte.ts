@@ -2,6 +2,7 @@ import { goto, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api, offline, problemOf } from './api/client.js';
 import type { components } from './api/schema';
+import { forgetLists } from './data.js';
 import { isRevoked } from './intervals.js';
 import { dismissToast, showToast, toasts } from './toast.svelte.js';
 
@@ -58,6 +59,7 @@ export async function watchSync(before: Connection['synced_at']): Promise<void> 
 				continue;
 			}
 			if (isRevoked(connection)) {
+				forgetLists();
 				await refreshAll();
 				showToast('Intervals.icu ended our access', {
 					label: 'Connect again',
@@ -66,6 +68,8 @@ export async function watchSync(before: Connection['synced_at']): Promise<void> 
 				return;
 			}
 			if ((connection.synced_at ?? null) !== (before ?? null)) {
+				// The rides came in without the app.
+				forgetLists();
 				await refreshAll();
 				showToast('Your rides are up to date');
 				return;

@@ -1,7 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { api } from '#lib/api/client.js';
-import { allPages } from '#lib/api/pages.js';
+import { loadBikes } from '#lib/data.js';
 import { loadRideView, RideLoadError } from '#lib/ride-page.js';
 import { isWide } from '#lib/wide.js';
 import type { PageLoad } from './$types';
@@ -18,9 +17,7 @@ export const load: PageLoad = async ({ fetch, params }) => {
 			}
 			throw failure;
 		}),
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
-		)
+		loadBikes(fetch)
 	]);
 	return { ...view, bikes };
 };
