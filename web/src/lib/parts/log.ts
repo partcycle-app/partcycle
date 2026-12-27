@@ -1,6 +1,6 @@
 import type { components } from '#lib/api/schema.js';
 import { typeLabel } from './labels.js';
-import { formatShortDate } from '#lib/shared/format.js';
+import { formatClock, formatWeekdayDate } from '#lib/shared/format.js';
 import { logEntry, type BikeLogEntry } from './history.js';
 import type { ProductNames } from '#lib/service/products.js';
 
@@ -112,10 +112,7 @@ export function logFigures(
 	];
 }
 
-const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
-const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
-
 /** "Fri, Nov 20, 18:20" */
 export function logWhen(at: Date, now: Date): string {
-	return `${weekday.format(at)}, ${formatShortDate(at, now)}, ${clock.format(at)}`;
+	return `${formatWeekdayDate(at, now)}, ${formatClock(at)}`;
 }

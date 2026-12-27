@@ -61,6 +61,8 @@ export interface PartView {
 	suggested: SuggestedRule[];
 	/** Services it can get a reminder for. */
 	reminderKinds: ServiceKind[];
+	/** Every component type, for the units of its service kinds. */
+	types: ComponentTypeEntry[];
 	/** Suggested intervals for this very part. */
 	templates: RuleTemplate[];
 	history: HistoryEntry[];
@@ -208,6 +210,7 @@ export async function loadPartView(
 						ownRules.map((rule) => rule.kind)
 					)
 				: [],
+		types,
 		templates: own,
 		services,
 		measurements,

@@ -5,9 +5,12 @@
 import type { components } from '#lib/api/schema.js';
 import { ruleAction } from './status.js';
 import {
+	formatClock,
 	formatDistance,
 	formatHours,
 	formatShortDate,
+	formatWeekday,
+	formatWeekdayDate,
 	type UnitSystem
 } from '#lib/shared/format.js';
 import { formatMeasurement, measurementLabels } from './texts.js';
@@ -120,23 +123,11 @@ export function validUntil(until: Date, now: Date): boolean {
 	return ahead >= minAhead && ahead <= maxAhead;
 }
 
-const time = new Intl.DateTimeFormat('en-US', {
-	hour: '2-digit',
-	minute: '2-digit',
-	hourCycle: 'h23'
-});
-const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
-const weekdayDate = new Intl.DateTimeFormat('en-US', {
-	weekday: 'short',
-	month: 'short',
-	day: 'numeric'
-});
-
 /** "Sat 08:00" within the next six days, "Sat, Jan 3 08:00" later, local time. */
 export function formatWhen(until: Date, now: Date): string {
 	const days = (morning(until, 0).getTime() - morning(now, 0).getTime()) / 86_400_000;
-	const day = Math.round(days) < 7 ? weekday.format(until) : weekdayDate.format(until);
-	return `${day} ${time.format(until)}`;
+	const day = Math.round(days) < 7 ? formatWeekday(until) : formatWeekdayDate(until, now);
+	return `${day} ${formatClock(until)}`;
 }
 
 /** Only the ticked items, or all (`undefined`) when every one is ticked. */

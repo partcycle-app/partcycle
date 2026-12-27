@@ -2,16 +2,16 @@ import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { loadBikes, loadParts, loadRuleTemplates, loadRules } from '#lib/shared/data.js';
 import { buildStock } from '#lib/parts/stock.js';
-import { isWide } from '#lib/shared/wide.js';
+import { wide } from '#lib/shared/wide.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, parent, url }) => {
 	const part = url.searchParams.get('part');
-	if (part !== null && part !== '' && !isWide()) {
+	if (part !== null && part !== '' && !wide.current) {
 		// An address from a wide screen: without the pane, the part has a page of its own.
 		redirect(307, resolve('/(app)/parts/[id]', { id: part }));
 	}
-	if (url.searchParams.has('add') && !isWide()) {
+	if (url.searchParams.has('add') && !wide.current) {
 		const search = new URLSearchParams(url.searchParams);
 		search.delete('add');
 		redirect(307, `${resolve('/(app)/parts/new')}?${search.toString()}`);

@@ -21,34 +21,40 @@ export interface TaskAction {
 	kind: ServiceKind | 'measure' | null;
 }
 
-/**
- * Task titles per service kind. `{part}` is the component's name; rules on a
- * bike itself have no part (the bike's name is in the detail line).
- */
-const titles: Record<ServiceKind, string> = {
-	wax: 'Wax {part}',
-	lube: 'Lube {part}',
-	clean: 'Clean {part}',
-	sealant_refresh: 'Top up sealant in {part}',
-	brake_bleed: 'Bleed {part}',
-	pad_check: 'Pad check {part}',
-	check: 'Check {part}',
-	replace: 'Replace {part}',
-	truing: 'Truing {part}',
-	hub_service: 'Hub service {part}',
-	freehub_service: 'Freehub service {part}',
-	overhaul: 'Overhaul {part}',
-	lower_leg_service: 'Service lower legs of {part}',
-	air_can_service: 'Service air can of {part}',
-	damper_service: 'Full service {part}'
+/** What a rule asks for, short. */
+const actions: Record<ServiceKind, string> = {
+	wax: 'Wax',
+	lube: 'Lube',
+	clean: 'Clean',
+	sealant_refresh: 'Top up sealant',
+	brake_bleed: 'Bleed',
+	pad_check: 'Pad check',
+	check: 'Check',
+	replace: 'Replace',
+	truing: 'Truing',
+	hub_service: 'Hub service',
+	freehub_service: 'Freehub service',
+	overhaul: 'Overhaul',
+	lower_leg_service: 'Service lower legs',
+	air_can_service: 'Service air can',
+	damper_service: 'Full service'
 };
 
+/** The word between action and part, where one is needed. */
+const joints: Partial<Record<ServiceKind, string>> = {
+	sealant_refresh: 'in',
+	lower_leg_service: 'of',
+	air_can_service: 'of'
+};
+
+/** "Wax", "Top up sealant", "Bleed" */
+export function ruleAction(kind: ServiceKind): string {
+	return actions[kind];
+}
+
+/** "Wax Chain B", "Top up sealant in Race King"; a rule on the bike itself has no part. */
 export function taskTitle(kind: ServiceKind, part: string | null): string {
-	const template = titles[kind];
-	if (part === null) {
-		return template.replace(/\s*((in|of) )?\{part\}/, '');
-	}
-	return template.replace('{part}', part);
+	return [actions[kind], part === null ? undefined : joints[kind], part].filter(Boolean).join(' ');
 }
 
 export function statusOf(rule: WithStatus): Status {
@@ -62,11 +68,6 @@ export const rank: Record<Status, number> = { ok: 0, soon: 1, due: 2 };
 
 export function worst(a: Status, b: Status): Status {
 	return rank[a] >= rank[b] ? a : b;
-}
-
-/** What a rule asks for, short: "Wax", "Top up sealant", "Bleed". */
-export function ruleAction(kind: ServiceKind): string {
-	return taskTitle(kind, null);
 }
 
 /** Buttons say what they record. */
@@ -113,27 +114,54 @@ function days(count: number): string {
 	return `${String(count)} ${count === 1 ? 'day' : 'days'}`;
 }
 
-/** What is left or over on the interval that comes due first. */
-export function ruleDetail(rule: WithStatus, units: UnitSystem, now: Date): string {
+/** Where a rule stands on the interval that comes due first. */
+export interface RuleLeft {
+	/** `now` and `today`: reached, but not over by an amount to speak of. */
+	state: 'left' | 'over' | 'now' | 'today';
+	/** "300 km", "12 h", "3 days" */
+	amount: string;
+}
+
+/** `null` where nothing is known about the interval. */
+export function ruleLeft(rule: WithStatus, units: UnitSystem, now: Date): RuleLeft | null {
 	const {
 		remaining_distance: distance,
 		remaining_moving_time: time,
 		due_by: dueBy,
 		limiting
 	} = rule.status;
-	const say = (left: number, text: string): string =>
-		left > 0 ? `${text} left` : text.startsWith('0 ') ? 'due now' : `${text} over`;
+	const count = (left: number, format: (amount: number) => string): RuleLeft => {
+		const amount = format(Math.abs(left));
+		return { state: left > 0 ? 'left' : amount === format(0) ? 'now' : 'over', amount };
+	};
 	if (limiting === 'distance' && distance !== null && distance !== undefined) {
-		return say(distance, formatDistance(Math.abs(distance), units));
+		return count(distance, (metres) => formatDistance(metres, units));
 	}
 	if (limiting === 'moving_time' && time !== null && time !== undefined) {
-		return say(time, formatHours(Math.abs(time)));
+		return count(time, formatHours);
 	}
 	if (limiting === 'days' && dueBy !== null && dueBy !== undefined) {
 		const left = daysBetween(now, new Date(dueBy));
-		return left === 0 ? 'due today' : say(left, days(Math.abs(left)));
+		return left === 0 ? { state: 'today', amount: days(0) } : count(left, days);
 	}
-	return '';
+	return null;
+}
+
+/** "300 km left", "10 km over", "due now"; empty where nothing is known. */
+export function ruleDetail(rule: WithStatus, units: UnitSystem, now: Date): string {
+	const left = ruleLeft(rule, units, now);
+	switch (left?.state) {
+		case undefined:
+			return '';
+		case 'left':
+			return `${left.amount} left`;
+		case 'over':
+			return `${left.amount} over`;
+		case 'now':
+			return 'due now';
+		case 'today':
+			return 'due today';
+	}
 }
 
 /** Orders rules: due, soon, the rest, and the most used up first within each. */

@@ -1,5 +1,13 @@
 import type { components } from '#lib/api/schema.js';
-import { formatDistance, formatShortDate, type UnitSystem } from '#lib/shared/format.js';
+import {
+	formatClock,
+	formatCount,
+	formatDistance,
+	formatLongMonthYear,
+	formatShortDate,
+	formatWeekdayDate,
+	type UnitSystem
+} from '#lib/shared/format.js';
 
 type Activity = components['schemas']['Activity'];
 type Source = components['schemas']['Source'];
@@ -34,7 +42,6 @@ export function sourceLabel(source: Source, origin?: string | null): string {
 	return `${label}, from ${origins[origin] ?? origin}`;
 }
 
-const monthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
 const month = new Intl.DateTimeFormat('en-US', { month: 'long' });
 
 export interface RidePeriod {
@@ -65,7 +72,7 @@ export function byPeriod(rides: Activity[], now: Date = new Date()): RidePeriod[
 		}
 		const key = `${String(at.getFullYear())}-${String(at.getMonth() + 1).padStart(2, '0')}`;
 		if (at.getFullYear() !== now.getFullYear()) {
-			return { key, label: monthYear.format(at) };
+			return { key, label: formatLongMonthYear(at) };
 		}
 		const name = month.format(at);
 		return { key, label: newer && at.getMonth() === now.getMonth() ? `Earlier in ${name}` : name };
@@ -84,31 +91,16 @@ export function byPeriod(rides: Activity[], now: Date = new Date()): RidePeriod[
 	return periods;
 }
 
-const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
-
 /** "07:58–10:41": start to end, pauses included. */
 export function timeRange(startedAt: string, elapsed: number): string {
 	const start = new Date(startedAt);
 	const end = new Date(start.getTime() + elapsed * 1000);
-	return `${clock.format(start)}–${clock.format(end)}`;
+	return `${formatClock(start)}–${formatClock(end)}`;
 }
-
-const dayLong = new Intl.DateTimeFormat('en-US', {
-	weekday: 'short',
-	month: 'short',
-	day: 'numeric'
-});
-const dayLongYear = new Intl.DateTimeFormat('en-US', {
-	weekday: 'short',
-	month: 'short',
-	day: 'numeric',
-	year: 'numeric'
-});
 
 /** "Sun, Dec 14", with the year for past years */
 export function rideDay(ride: Pick<Activity, 'started_at'>, now = new Date()): string {
-	const start = new Date(ride.started_at);
-	return (start.getFullYear() === now.getFullYear() ? dayLong : dayLongYear).format(start);
+	return formatWeekdayDate(new Date(ride.started_at), now);
 }
 
 /** "Sun, Dec 14, 07:12–10:48" */
@@ -125,7 +117,7 @@ export function formatElevation(
 	units: components['schemas']['UnitSystem']
 ): string {
 	const value = units === 'imperial' ? metres * 3.28084 : metres;
-	return `${Math.round(value).toLocaleString('en-US')} ${units === 'imperial' ? 'ft' : 'm'}`;
+	return `${formatCount(value)} ${units === 'imperial' ? 'ft' : 'm'}`;
 }
 
 /** The first moment of last month: where the rides for `rideFigures` start. */

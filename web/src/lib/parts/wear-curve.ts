@@ -1,5 +1,5 @@
 import type { components } from '#lib/api/schema.js';
-import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
+import { formatDistance, metresPer, type UnitSystem } from '#lib/shared/format.js';
 import { ruleAction, statusOf, type Status } from '#lib/service/status.js';
 import { riddenAt, type PartLife } from './part-life.js';
 import type { PartView } from './part-page.js';
@@ -60,8 +60,6 @@ function forecastOf(line: CurvePoint[], limit: number | null): number | null {
 	// Not wearing (or measured at the same distance), or there already.
 	return Number.isFinite(left) && left > 0 ? last.distance + left : null;
 }
-
-const metresPer: Record<UnitSystem, number> = { metric: 1000, imperial: 1609.344 };
 
 /** A guess, so no more digits than it is worth. */
 function roundTo(step: number, metres: number, units: UnitSystem): number {

@@ -486,7 +486,9 @@ Each component type allows only the kinds that fit it, fixed in code
 `GET /v1/component-types`; services and rules of other kinds are
 `422 kind_not_allowed` (no wax on a rotor). The same entry names the
 type's `measurement` and whether clients offer to record it on its own
-(`measure_alone`; pad thickness is taken at a `pad_check` instead).
+(`measure_alone`; pad thickness is taken at a `pad_check` instead), and
+per service kind the units its rules may count in, the main one first
+(`interval_units`).
 
 | Component type                         | Service kinds                                             |
 | -------------------------------------- | --------------------------------------------------------- |

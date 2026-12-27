@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide } from '#lib/shared/wide.js';
 	import { refreshAll } from '$app/navigation';
 	import { api } from '#lib/api/client.js';
 	import ListEnd from '#lib/components/ui/list-end.svelte';
@@ -19,9 +19,6 @@
 		get: (query) =>
 			api.GET('/v1/activities', { params: { query: { ...query, bike_id: data.bike.id } } })
 	});
-
-	// Wide screens: a table of the rides and a pane with the selected one.
-	const wide = new MediaQuery('min-width: 80rem');
 
 	const rides = $derived(list.items.filter((r) => !hiddenRides.ids.includes(r.id)));
 	const units = $derived(data.user.unit_system);

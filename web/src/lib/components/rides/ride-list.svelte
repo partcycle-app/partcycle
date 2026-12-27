@@ -2,7 +2,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { components } from '#lib/api/schema.js';
-	import { formatRideDistance, formatShortDate, type UnitSystem } from '#lib/shared/format.js';
+	import {
+		formatRideDistance,
+		formatShortDate,
+		formatWeekday,
+		type UnitSystem
+	} from '#lib/shared/format.js';
 
 	type Activity = components['schemas']['Activity'];
 
@@ -20,11 +25,9 @@
 		weekdays?: boolean;
 	} = $props();
 
-	const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
-
 	function day(ride: Activity): string {
 		const at = new Date(ride.started_at);
-		return weekdays ? weekday.format(at) : formatShortDate(at);
+		return weekdays ? formatWeekday(at) : formatShortDate(at);
 	}
 </script>
 

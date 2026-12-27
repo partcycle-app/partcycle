@@ -3,12 +3,12 @@ import { resolve } from '$app/paths';
 import { dataOrError } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
 import { loadBikes } from '#lib/shared/data.js';
-import { isWide } from '#lib/shared/wide.js';
+import { wide } from '#lib/shared/wide.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, url }) => {
 	const ride = url.searchParams.get('ride');
-	if (ride !== null && ride !== '' && !isWide()) {
+	if (ride !== null && ride !== '' && !wide.current) {
 		// An address from a wide screen: without the pane, the ride has a page of its own.
 		redirect(307, resolve('/(app)/rides/[id]', { id: ride }));
 	}

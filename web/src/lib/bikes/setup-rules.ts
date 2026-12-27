@@ -7,7 +7,7 @@ import {
 	newReminder,
 	reminderKinds,
 	reminderRule,
-	reminderText,
+	reminderInterval,
 	type Reminder
 } from '#lib/service/reminder.js';
 import { isAdded, type SetupPart } from './setup.js';
@@ -73,7 +73,7 @@ export function setupRules(
 		const kinds = reminderKinds(target, types, []);
 		return usual
 			.filter(({ kind }) => kinds.includes(kind))
-			.map(({ kind }) => setupRule(part, newReminder(kind, usual, units)));
+			.map(({ kind }) => setupRule(part, newReminder(kind, usual, types, units)));
 	};
 	return [
 		...suggest({ type: 'bike', subtype: null }, null),
@@ -121,8 +121,7 @@ export function ruleTitle(
 	templates: RuleTemplate[],
 	units: UnitSystem
 ): string {
-	const every = reminderText(reminder, templates, units);
-	return `${ruleAction(reminder.kind)} ${every.charAt(0).toLowerCase()}${every.slice(1)}`;
+	return `${ruleAction(reminder.kind)} every ${reminderInterval(reminder, templates, units)}`;
 }
 
 /** Why the day of the last service cannot be right, `null` if it can. */

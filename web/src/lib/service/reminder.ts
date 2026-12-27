@@ -3,6 +3,7 @@ import type { UnitSystem } from '#lib/shared/format.js';
 import { ruleInterval } from './texts.js';
 import {
 	fieldTexts,
+	kindUnits,
 	optionNote,
 	ownIntervals,
 	readOwn,
@@ -23,7 +24,7 @@ type ServiceKind = components['schemas']['ServiceKind'];
 export interface Reminder {
 	kind: ServiceKind;
 	source: IntervalSource;
-	/** What the fields for the user's own interval say. */
+	/** The fields for the user's own interval, one per unit `kind` counts in. */
 	texts: OwnTexts;
 }
 
@@ -61,13 +62,14 @@ const templateFor = (kind: ServiceKind, templates: RuleTemplate[]): RuleTemplate
 export function newReminder(
 	kind: ServiceKind,
 	templates: RuleTemplate[],
+	types: ComponentTypeEntry[],
 	units: UnitSystem
 ): Reminder {
 	const template = templateFor(kind, templates);
 	return {
 		kind,
 		source: template?.interval_source ?? 'own',
-		texts: template === undefined ? {} : fieldTexts(kind, template, units)
+		texts: fieldTexts(kindUnits(kind, types), template ?? {}, units)
 	};
 }
 
@@ -99,8 +101,22 @@ export function reminderRule(
 	if (source !== 'own' && template !== undefined) {
 		return { template: template.key, interval_source: source };
 	}
-	const amounts = readOwn(kind, texts, units);
+	const amounts = readOwn(texts, units);
 	return amounts === null ? null : { kind, ...ownIntervals(amounts) };
+}
+
+/** "400 km"; empty when the user's own interval is none. */
+export function reminderInterval(
+	reminder: Reminder,
+	templates: RuleTemplate[],
+	units: UnitSystem
+): string {
+	const { kind, source, texts } = reminder;
+	const intervals =
+		source === 'own'
+			? ownIntervals(readOwn(texts, units) ?? {})
+			: templateFor(kind, templates)?.options.find((option) => option.source === source);
+	return ruleInterval(intervals ?? {}, units);
 }
 
 /** "Every 400 km"; an icon next to it says whose interval it is. */
@@ -109,10 +125,5 @@ export function reminderText(
 	templates: RuleTemplate[],
 	units: UnitSystem
 ): string {
-	const { kind, source, texts } = reminder;
-	const intervals =
-		source === 'own'
-			? ownIntervals(readOwn(kind, texts, units) ?? {})
-			: templateFor(kind, templates)?.options.find((option) => option.source === source);
-	return `Every ${ruleInterval(intervals ?? {}, units)}`;
+	return `Every ${reminderInterval(reminder, templates, units)}`;
 }

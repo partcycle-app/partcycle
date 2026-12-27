@@ -4,8 +4,8 @@
   the pane beside the settings on wide screens.
 -->
 <script lang="ts">
+	import { wide } from '#lib/shared/wide.js';
 	import { onMount } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
@@ -22,7 +22,7 @@
 	import SidePane from '#lib/components/ui/side-pane.svelte';
 	import { ConnectForm, SetupForm } from '#lib/components/imports/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatShortDate } from '#lib/shared/format.js';
+	import { formatCount, formatShortDate } from '#lib/shared/format.js';
 	import { hasModifier, isTaken } from '#lib/shared/keys.js';
 	import { isRevoked, statusLine } from '#lib/imports/intervals.js';
 	import { connectionOf, disconnect, link, syncNow, watchSync } from '#lib/imports/sync.svelte.js';
@@ -34,9 +34,6 @@
 	const connection = $derived(connectionOf(data.integration));
 	const revoked = $derived(connection !== null && isRevoked(connection));
 	let editing = $state(false);
-
-	// Wide screens show it in the pane beside the settings (see the layout).
-	const wide = new MediaQuery('min-width: 80rem');
 
 	function onkeydown(event: KeyboardEvent): void {
 		if (!wide.current || event.key !== 'Escape' || isTaken(event) || hasModifier(event)) {
@@ -191,7 +188,7 @@
 						<span class="block font-medium">
 							{connection.withheld_rides === 1
 								? '1 ride could not be read'
-								: `${connection.withheld_rides.toLocaleString('en-US')} rides could not be read`}
+								: `${formatCount(connection.withheld_rides)} rides could not be read`}
 						</span>
 						<span class="block text-small text-muted-foreground">
 							Strava does not let Intervals.icu pass rides on. Connect your device to Intervals.icu
@@ -215,7 +212,7 @@
 								<p class="text-small text-muted-foreground">
 									{gear.unassigned_rides === 1
 										? '1 ride without a bike'
-										: `${gear.unassigned_rides.toLocaleString('en-US')} rides without a bike`}
+										: `${formatCount(gear.unassigned_rides)} rides without a bike`}
 								</p>
 							{/if}
 						</div>

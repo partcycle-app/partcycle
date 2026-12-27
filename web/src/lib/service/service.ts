@@ -1,8 +1,10 @@
 import type { components } from '#lib/api/schema.js';
 import {
+	distanceUnit,
 	formatDays,
 	formatDistance,
 	formatShortDate,
+	metresPer,
 	type UnitSystem
 } from '#lib/shared/format.js';
 import { productName } from './products.js';
@@ -189,13 +191,11 @@ export interface Preset {
 	disabled: boolean;
 }
 
-const metresPerMile = 1609.344;
-
 /** The unit a custom push-back is typed in, for a rule's push-back unit. */
 export function customUnit(interval: Interval, units: UnitSystem): string {
 	switch (interval) {
 		case 'distance':
-			return units === 'imperial' ? 'mi' : 'km';
+			return distanceUnit(units);
 		case 'moving_time':
 			return 'h';
 		case 'days':
@@ -207,7 +207,7 @@ export function customUnit(interval: Interval, units: UnitSystem): string {
 export function customAmount(interval: Interval, value: number, units: UnitSystem): number {
 	switch (interval) {
 		case 'distance':
-			return Math.round(value * (units === 'imperial' ? metresPerMile : 1000));
+			return Math.round(value * metresPer[units]);
 		case 'moving_time':
 			return Math.round(value * 3600);
 		case 'days':
@@ -245,8 +245,8 @@ export function deferralPresets(rule: ServiceRule, units: UnitSystem): Preset[] 
 	const presets: Omit<Preset, 'disabled'>[] = [];
 	switch (rule.push_back_unit) {
 		case 'distance': {
-			const unit = units === 'imperial' ? 'mi' : 'km';
-			const factor = units === 'imperial' ? metresPerMile : 1000;
+			const unit = distanceUnit(units);
+			const factor = metresPer[units];
 			for (const n of [100, 250, 500]) {
 				presets.push({ label: `${String(n)} ${unit}`, amount: Math.round(n * factor) });
 			}

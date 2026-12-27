@@ -7,7 +7,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
-	import { amountText, kindUnits, shortcuts, type OwnTexts } from '#lib/service/rule-card.js';
+	import { amountText, shortcuts, unitsIn, type OwnTexts } from '#lib/service/rule-card.js';
 	import { customUnit } from '#lib/service/service.js';
 	import Chips from '#lib/components/ui/chips.svelte';
 
@@ -21,13 +21,13 @@
 		/** Fixed: another kind needs new fields (`{#key}`). */
 		kind: components['schemas']['ServiceKind'];
 		units: UnitSystem;
-		/** What the fields say; read it with `readOwn`. */
+		/** One field per entry; read them with `readOwn`. */
 		texts: OwnTexts;
 	} = $props();
 
 	const id = $props.id();
 	const fields = untrack(() =>
-		kindUnits(kind).map((unit) => ({ unit, options: shortcuts(texts[unit] ?? '', unit, kind) }))
+		unitsIn(texts).map((unit) => ({ unit, options: shortcuts(texts[unit] ?? '', unit, kind) }))
 	);
 	const names: Record<Interval, string> = {
 		distance: 'Distance',

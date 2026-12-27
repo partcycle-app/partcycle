@@ -1,6 +1,6 @@
 <!-- All rides, newest first; above them the ones that were recorded twice. -->
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide } from '#lib/shared/wide.js';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { UploadSimpleIcon } from 'phosphor-svelte';
@@ -22,9 +22,6 @@
 	type Activity = components['schemas']['Activity'];
 
 	let { data }: PageProps = $props();
-
-	// Wide screens: a table of the rides and a pane with the selected one.
-	const wide = new MediaQuery('min-width: 80rem');
 
 	const units = $derived(data.user.unit_system);
 	const bikeNames = $derived(new Map(data.bikes.map((b) => [b.id, b.name])));

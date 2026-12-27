@@ -240,6 +240,7 @@
 		<ReminderForm
 			kinds={kindsNextTo(others)}
 			{templates}
+			types={data.types}
 			{units}
 			start={changing}
 			label={changing === null ? 'Add reminder' : 'Change reminder'}

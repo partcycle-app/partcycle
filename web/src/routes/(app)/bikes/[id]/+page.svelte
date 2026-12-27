@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { wide, besideMenu } from '#lib/shared/wide.js';
 	import { untrack } from 'svelte';
-	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
 	import DueCard from '#lib/components/bikes/due-card.svelte';
@@ -22,11 +23,6 @@
 		open: untrack(() => new SvelteSet(overview.groups.filter((g) => g.open).map((g) => g.key)))
 	});
 	const open = $derived(start.open);
-
-	// With the side menu there is room for the drawing next to the parts.
-	const menu = new MediaQuery('min-width: 64rem');
-	// Wide screens: a table of all parts and a pane with the selected one.
-	const wide = new MediaQuery('min-width: 80rem');
 </script>
 
 <svelte:head>
@@ -58,7 +54,7 @@
 	{/key}
 {:else}
 	<div class="lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
-		{#if menu.current}
+		{#if besideMenu.current}
 			<div class="flex flex-col gap-6 lg:sticky lg:top-6">
 				<BikeDrawing drawing={data.bike.bike_type ?? 'gravel'} parts={overview.drawn} />
 

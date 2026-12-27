@@ -64,6 +64,11 @@ export class BikeSetup {
 	}
 
 	/** The build of the chosen kind of bike. */
+	/** Every component type, for what fits and the units of its services. */
+	get types(): Schemas['ComponentTypeEntry'][] {
+		return this.#catalog.types;
+	}
+
 	get build(): Schemas['CatalogBuild'] | undefined {
 		return this.#catalog.builds.find((build) => build.id === this.buildId);
 	}

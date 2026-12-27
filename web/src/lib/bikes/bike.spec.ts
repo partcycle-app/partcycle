@@ -217,6 +217,7 @@ describe('buildOverview', () => {
 			slots,
 			counted_activity_types: [],
 			service_kinds: [],
+			interval_units: [],
 			measure_alone: false,
 			serviceable: true,
 			subtype_overrides: []

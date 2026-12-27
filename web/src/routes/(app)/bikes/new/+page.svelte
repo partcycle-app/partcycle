@@ -5,8 +5,8 @@
   behind.
 -->
 <script lang="ts">
+	import { wide } from '#lib/shared/wide.js';
 	import { untrack } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { CheckIcon, PlusCircleIcon } from 'phosphor-svelte';
@@ -54,7 +54,6 @@
 	};
 
 	const reminding = new SetupReminding();
-	const wide = new MediaQuery('min-width: 80rem');
 
 	const saving = new Saving();
 

@@ -2,11 +2,11 @@ import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { loadBikes } from '#lib/shared/data.js';
 import { loadRideView, RideLoadError } from '#lib/rides/ride-page.js';
-import { isWide } from '#lib/shared/wide.js';
+import { wide } from '#lib/shared/wide.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {
-	if (isWide()) {
+	if (wide.current) {
 		// Beside the table of all rides, as if it was picked there.
 		redirect(307, `${resolve('/(app)/rides')}?ride=${encodeURIComponent(params.id)}`);
 	}

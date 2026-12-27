@@ -3,12 +3,12 @@ import { resolve } from '$app/paths';
 import { api } from '#lib/api/client.js';
 import { logEntry } from '#lib/parts/history.js';
 import { loadProductNames, type ProductNames } from '#lib/service/products.js';
-import { isWide } from '#lib/shared/wide.js';
+import { wide } from '#lib/shared/wide.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, url }) => {
 	const part = url.searchParams.get('part');
-	if (part !== null && part !== '' && !isWide()) {
+	if (part !== null && part !== '' && !wide.current) {
 		// An address from a wide screen: without the pane, the part has a page of its own.
 		redirect(307, resolve('/(app)/parts/[id]', { id: part }));
 	}

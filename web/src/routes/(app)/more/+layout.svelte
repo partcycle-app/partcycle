@@ -1,12 +1,10 @@
 <!-- On wide screens the settings stay, and the pages below them open in the pane. -->
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide } from '#lib/shared/wide.js';
 	import Settings from '#lib/components/settings/settings.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
-
-	const wide = new MediaQuery('min-width: 80rem');
 </script>
 
 {#if wide.current}

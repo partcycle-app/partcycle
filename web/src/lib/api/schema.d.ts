@@ -1739,6 +1739,8 @@ export interface components {
 			 *     service rules of other kinds are refused (`422 kind_not_allowed`).
 			 */
 			service_kinds: components['schemas']['ServiceKind'][];
+			/** @description The units a rule of each of `service_kinds` counts in. */
+			interval_units: components['schemas']['KindUnits'][];
 			measurement?: components['schemas']['MeasurementKind'] | null;
 			/**
 			 * @description Whether clients offer to record `measurement` on its own ("Measure"
@@ -2427,6 +2429,12 @@ export interface components {
 		KindChannels: {
 			email: boolean;
 		};
+		/** @description The units that intervals of a service kind may have. */
+		KindUnits: {
+			service_kind: components['schemas']['ServiceKind'];
+			/** @description The main one first. A rule needs an interval in one of them. */
+			units: components['schemas']['Interval'][];
+		};
 		/** @description One entry per kind of notification. */
 		Kinds: {
 			/** @description Service rules that became due. Default: on. */
@@ -2969,6 +2977,8 @@ export interface components {
 				 *     service rules of other kinds are refused (`422 kind_not_allowed`).
 				 */
 				service_kinds: components['schemas']['ServiceKind'][];
+				/** @description The units a rule of each of `service_kinds` counts in. */
+				interval_units: components['schemas']['KindUnits'][];
 				measurement?: components['schemas']['MeasurementKind'] | null;
 				/**
 				 * @description Whether clients offer to record `measurement` on its own ("Measure"

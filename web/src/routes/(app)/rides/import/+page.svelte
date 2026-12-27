@@ -5,6 +5,7 @@
   dropped anywhere on the page.
 -->
 <script lang="ts">
+	import { wide } from '#lib/shared/wide.js';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
@@ -18,7 +19,6 @@
 		WarningIcon
 	} from 'phosphor-svelte';
 	import { onMount } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { ask, askToRemove } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
@@ -30,7 +30,7 @@
 	import BikeMatch from '#lib/components/imports/bike-match.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Select from '#lib/components/ui/select.svelte';
-	import { formatBytes, formatDistance, formatShortDate } from '#lib/shared/format.js';
+	import { formatBytes, formatCount, formatDistance, formatShortDate } from '#lib/shared/format.js';
 	import {
 		defaultChoices,
 		mapping,
@@ -55,9 +55,6 @@
 		data.bikes.filter((b) => b.retired_at === null || b.retired_at === undefined)
 	);
 	const defaultBike = $derived(bikes.find((b) => b.is_default));
-
-	// Wide screens with a mouse: the ways in are a pane with a field to drop files on.
-	const wide = new MediaQuery('min-width: 80rem');
 
 	// ---- Files (FIT, GPX, TCX) ----
 
@@ -406,8 +403,8 @@
 			{#if stravaShare !== null}
 				Keep this page open until the upload is done.
 			{:else if (strava?.progress?.files_total ?? 0) > 0}
-				{strava?.progress?.files_done.toLocaleString('en-US')} of {strava?.progress?.files_total.toLocaleString(
-					'en-US'
+				{formatCount(strava?.progress?.files_done ?? 0)} of {formatCount(
+					strava?.progress?.files_total ?? 0
 				)} files. You can leave and come back.
 			{:else}
 				Unpacking. You can leave and come back.
@@ -482,7 +479,7 @@
 		<section class="flex flex-col gap-3" aria-labelledby="strava-ready">
 			<div class="px-4">
 				<h2 id="strava-ready" class="text-lead font-semibold">
-					Strava export: {summary.rides.toLocaleString('en-US')}
+					Strava export: {formatCount(summary.rides)}
 					{summary.rides === 1 ? 'ride' : 'rides'}
 				</h2>
 				<p class="text-small text-muted-foreground">
@@ -505,7 +502,7 @@
 						id={`map-${bike.key}`}
 						name={bike.key}
 						note={[
-							bike.rides === 1 ? '1 ride' : `${bike.rides.toLocaleString('en-US')} rides`,
+							bike.rides === 1 ? '1 ride' : `${formatCount(bike.rides)} rides`,
 							formatDistance(bike.distance, units),
 							bike.last_ride_at ? `last ${formatShortDate(new Date(bike.last_ride_at))}` : ''
 						]
@@ -523,7 +520,7 @@
 						name="Rides without a bike"
 						note={summary.without_gear === 1
 							? '1 ride had no bike in Strava'
-							: `${summary.without_gear.toLocaleString('en-US')} rides had no bike in Strava`}
+							: `${formatCount(summary.without_gear)} rides had no bike in Strava`}
 						{bikes}
 						perRide
 						bind:value={withoutGear}

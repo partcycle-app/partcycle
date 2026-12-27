@@ -7466,6 +7466,7 @@
           "counted_activity_types",
           "slots",
           "service_kinds",
+          "interval_units",
           "measure_alone",
           "serviceable",
           "subtype_overrides"
@@ -7495,6 +7496,13 @@
               "$ref": "#/components/schemas/ServiceKind"
             },
             "description": "Service kinds that fit this type, most common first. Services and\nservice rules of other kinds are refused (`422 kind_not_allowed`)."
+          },
+          "interval_units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindUnits"
+            },
+            "description": "The units a rule of each of `service_kinds` counts in."
           },
           "measurement": {
             "oneOf": [
@@ -9063,6 +9071,26 @@
           }
         }
       },
+      "KindUnits": {
+        "type": "object",
+        "description": "The units that intervals of a service kind may have.",
+        "required": [
+          "service_kind",
+          "units"
+        ],
+        "properties": {
+          "service_kind": {
+            "$ref": "#/components/schemas/ServiceKind"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Interval"
+            },
+            "description": "The main one first. A rule needs an interval in one of them."
+          }
+        }
+      },
       "Kinds": {
         "type": "object",
         "description": "One entry per kind of notification.",
@@ -10497,6 +10525,7 @@
                 "counted_activity_types",
                 "slots",
                 "service_kinds",
+                "interval_units",
                 "measure_alone",
                 "serviceable",
                 "subtype_overrides"
@@ -10526,6 +10555,13 @@
                     "$ref": "#/components/schemas/ServiceKind"
                   },
                   "description": "Service kinds that fit this type, most common first. Services and\nservice rules of other kinds are refused (`422 kind_not_allowed`)."
+                },
+                "interval_units": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KindUnits"
+                  },
+                  "description": "The units a rule of each of `service_kinds` counts in."
                 },
                 "measurement": {
                   "oneOf": [

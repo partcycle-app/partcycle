@@ -11,7 +11,7 @@
 	import DayField from '#lib/components/day/day-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { toDayInput } from '#lib/shared/day.js';
-	import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
+	import { formatCount, formatDistance, type UnitSystem } from '#lib/shared/format.js';
 	import type { BikeType } from '#lib/bikes/bike-type.js';
 	import { mapping, type Choice } from '#lib/imports/import.js';
 	import { gearChoices, gearMappings } from '#lib/imports/intervals.js';
@@ -85,7 +85,7 @@
 				? ''
 				: formatDistance(gear.distance, units),
 			gear.unassigned_rides > 0
-				? `${gear.unassigned_rides.toLocaleString('en-US')} ${gear.unassigned_rides === 1 ? 'ride' : 'rides'} without a bike`
+				? `${formatCount(gear.unassigned_rides)} ${gear.unassigned_rides === 1 ? 'ride' : 'rides'} without a bike`
 				: ''
 		]
 			.filter(Boolean)

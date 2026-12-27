@@ -1,17 +1,19 @@
 import type { components } from '#lib/api/schema.js';
 import {
 	daysBetween,
+	formatDays,
 	formatDistance,
 	formatHours,
-	type UnitSystem,
-	formatDays,
-	parseNumber
+	metresPer,
+	parseNumber,
+	type UnitSystem
 } from '#lib/shared/format.js';
 import { ruleAction } from './status.js';
 import { ruleInterval } from './texts.js';
 import { customAmount } from './service.js';
 
 type Interval = components['schemas']['Interval'];
+type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 type IntervalOption = components['schemas']['IntervalOption'];
 type ServiceKind = components['schemas']['ServiceKind'];
 type ServiceRule = components['schemas']['ServiceRule'];
@@ -238,43 +240,28 @@ export function ownIntervals(values: Partial<Record<Interval, number | null>>): 
 	};
 }
 
-/** The units a kind of service counts in, the main one first (as the API checks them). */
-export function kindUnits(kind: ServiceKind): Interval[] {
-	switch (kind) {
-		case 'sealant_refresh':
-		case 'brake_bleed':
-			return ['days'];
-		case 'truing':
-		case 'hub_service':
-		case 'freehub_service':
-			return ['distance', 'days'];
-		case 'lower_leg_service':
-		case 'air_can_service':
-		case 'damper_service':
-			return ['moving_time', 'days'];
-		case 'wax':
-		case 'lube':
-		case 'clean':
-		case 'pad_check':
-		case 'check':
-		case 'replace':
-		case 'overhaul':
-			return ['distance'];
-	}
+/** The units a kind of service counts in, the main one first, from `/v1/component-types`. */
+export function kindUnits(
+	kind: ServiceKind,
+	types: Pick<ComponentTypeEntry, 'interval_units'>[]
+): Interval[] {
+	const known = types.flatMap((type) => type.interval_units);
+	return known.find((entry) => entry.service_kind === kind)?.units ?? [];
 }
-
-const metresPerMile = 1609.344;
 
 /** What the field for the user's own interval starts with: theirs, or the active one. */
 export function ownText(rule: ServiceRule, unit: Interval, units: UnitSystem): string {
 	return fieldText(optionOf(rule, 'own') ?? rule, unit, units);
 }
 
-/** What the fields for an interval of `kind` start with when these are suggested. */
-export function fieldTexts(kind: ServiceKind, intervals: Intervals, units: UnitSystem): OwnTexts {
-	return Object.fromEntries(
-		kindUnits(kind).map((unit) => [unit, fieldText(intervals, unit, units)])
-	);
+/** The fields for an interval in the units `inUnits`, with suggested ones if there are any. */
+export function fieldTexts(inUnits: Interval[], suggested: Intervals, units: UnitSystem): OwnTexts {
+	return Object.fromEntries(inUnits.map((unit) => [unit, fieldText(suggested, unit, units)]));
+}
+
+/** The units there are fields for, in their order. */
+export function unitsIn(texts: OwnTexts): Interval[] {
+	return Object.keys(texts) as Interval[];
 }
 
 function fieldText(intervals: Intervals, unit: Interval, units: UnitSystem): string {
@@ -284,7 +271,7 @@ function fieldText(intervals: Intervals, unit: Interval, units: UnitSystem): str
 	}
 	switch (unit) {
 		case 'distance':
-			return String(Math.round(value / (units === 'imperial' ? metresPerMile : 1000)));
+			return String(Math.round(value / metresPer[units]));
 		case 'moving_time':
 			return String(Math.round(value / 3600));
 		case 'days':
@@ -301,19 +288,18 @@ export function parseOwn(text: string, unit: Interval, units: UnitSystem): numbe
 	return amount > 0 ? amount : Number.NaN;
 }
 
-/** What the fields for the user's own interval say, one per unit. */
+/** What the fields for the user's own interval say, one per unit the service counts in. */
 export type OwnTexts = Partial<Record<Interval, string>>;
 
 export const intervalProblem = 'Enter a number above zero.';
 
-/** Reads the fields of `kind`; `null` when all are empty or one is not above zero. */
+/** Reads the fields; `null` when all are empty or one is not above zero. */
 export function readOwn(
-	kind: ServiceKind,
 	texts: OwnTexts,
 	units: UnitSystem
 ): Partial<Record<Interval, number>> | null {
 	const amounts: Partial<Record<Interval, number>> = {};
-	for (const unit of kindUnits(kind)) {
+	for (const unit of unitsIn(texts)) {
 		const amount = parseOwn(texts[unit] ?? '', unit, units);
 		if (Number.isNaN(amount)) {
 			return null;
