@@ -14,8 +14,7 @@
 		waxFormOf,
 		type PushBackDraft,
 		type ServiceDraft,
-		type SheetKind,
-		type SwapStep
+		type SheetKind
 	} from '#lib/service/service.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import type { Done } from '#lib/shared/undo.js';
@@ -62,7 +61,6 @@
 
 	// Chain rotation: swap to the spare chain while logging the wax.
 	const spare = $derived(subject.type === 'chain' && subject.mounted ? stock[0] : undefined);
-	let logged = $state.raw<SwapStep | null>(null);
 
 	const lastWax = untrack(() => waxes?.catalog.find((item) => item.id === waxes.last));
 	const usualWax = waxFormOf(lastWax) === null ? undefined : lastWax?.id;
@@ -74,7 +72,7 @@
 </script>
 
 <div class="flex flex-col gap-5">
-	{#if pushed !== undefined && logged === null}
+	{#if pushed !== undefined}
 		<Segmented
 			label="What you did"
 			options={[
@@ -101,7 +99,6 @@
 			bind:kind
 			bind:note
 			bind:draft={service}
-			bind:logged
 			{ondone}
 		/>
 	{/if}

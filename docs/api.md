@@ -507,6 +507,9 @@ per service kind the units its rules may count in, the main one first
 
 - `POST /v1/services` records one. `measurements` in the same body are
   taken at the service, e.g. chain elongation when waxing, and get its time.
+  `replacement_id` names a part of the same type from stock that takes the
+  place of the serviced one at that moment, like
+  [`replace`](#mounts): both are recorded, or neither.
 - `GET /v1/components/{id}/services` lists the history, newest first
   (filter `kind`). Works for bikes too.
 - `GET`, `PATCH`, `DELETE /v1/services/{id}`. Deleting a service keeps the

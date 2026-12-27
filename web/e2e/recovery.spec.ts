@@ -21,22 +21,42 @@ async function lose(page: Page, url: string, method: string, times: number): Pro
 const morning = { name: 'Morning loop', start: hoursAgo(9), minutes: 60, kmh: 24 };
 const lunch = { name: 'Lunch lap', start: hoursAgo(6), minutes: 30, kmh: 24 };
 
-test('logs a service once when the swap after it fails', async ({ page, user }) => {
+test('logs a service and its swap together, or neither', async ({ page, user }) => {
 	const { chain } = await bikeWithChain(user.api);
-	ok(await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } }));
-	await lose(page, '**/v1/components/*/replace', 'POST', 1);
+	const other = ok(await user.api.POST('/v1/bikes', { body: { name: 'Commuter' } }));
+	const spare = ok(
+		await user.api.POST('/v1/components', { body: { name: 'Chain B', type: 'chain' } })
+	);
+	const logged = async (): Promise<number> =>
+		ok(await user.api.GET('/v1/components/{id}/services', { params: { path: { id: chain.id } } }))
+			.items.length;
 	await page.goto(`/parts/${chain.id}/service`);
 	await page.getByRole('radio', { name: 'Lube' }).click();
 	await page.getByRole('checkbox', { name: /Swap to Chain B/ }).check();
-	await page.getByRole('button', { name: 'Log lube' }).click();
-	await expect(page.getByRole('alert')).toContainText('Logged lube, but the swap failed.');
+	const log = page.getByRole('button', { name: 'Log lube' });
 
-	await page.getByRole('button', { name: 'Swap to Chain B' }).click();
-	await expect(page.getByText('Logged lube, now on Chain B')).toBeVisible();
-	const services = ok(
-		await user.api.GET('/v1/components/{id}/services', { params: { path: { id: chain.id } } })
+	await lose(page, '**/v1/services', 'POST', 1);
+	await log.click();
+	await expect(page.getByRole('alert')).toContainText('Check your connection');
+
+	// Meanwhile another device puts the spare on another bike.
+	const path = { id: spare.id };
+	const at = hoursAgo(1).toISOString();
+	const body = { parent_id: other.id, slot: 'chain', at };
+	ok(await user.api.POST('/v1/components/{id}/mount', { params: { path }, body }));
+	await log.click();
+	await expect(page.getByRole('alert')).toContainText('mounted already');
+	expect(await logged()).toBe(0);
+
+	ok(
+		await user.api.POST('/v1/components/{id}/unmount', {
+			params: { path },
+			body: { at: new Date().toISOString() }
+		})
 	);
-	expect(services.items).toHaveLength(1);
+	await log.click();
+	await expect(page.getByText('Logged lube, now on Chain B')).toBeVisible();
+	expect(await logged()).toBe(1);
 });
 
 test('says when Undo did not work, and tries again', async ({ page, user }) => {

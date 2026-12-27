@@ -743,9 +743,10 @@ export interface paths {
 		get?: never;
 		put?: never;
 		/**
-		 * Record a service, optionally with measurements.
+		 * Record a service, optionally with measurements and a swap.
 		 * @description Service rules of the same kind on the component count from the latest
-		 *     service, so recording one resets them.
+		 *     service, so recording one resets them. If the swap is refused, the service
+		 *     is not recorded either.
 		 */
 		post: operations['create_service'];
 		delete?: never;
@@ -1982,6 +1983,12 @@ export interface components {
 			notes?: string | null;
 			/** @description Measurements taken at the same time, e.g. chain elongation. */
 			measurements?: components['schemas']['ServiceMeasurement'][];
+			/**
+			 * Format: uuid
+			 * @description A component of the same type from stock that takes the serviced one's
+			 *     place at `performed_at`, e.g. the other chain after waxing this one.
+			 */
+			replacement_id?: string | null;
 		};
 		CreateSession: {
 			/** Format: uuid */
@@ -6920,7 +6927,16 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value` */
+			/** @description Swap rejected: `not_mounted`, `already_mounted` (replacement), `mount_overlap`, `mount_cycle` or `component_retired` */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval` */
 			422: {
 				headers: {
 					[name: string]: unknown;

@@ -1,4 +1,3 @@
-import type { Done } from '#lib/shared/undo.js';
 import type { components } from '#lib/api/schema.js';
 import {
 	distanceUnit,
@@ -369,13 +368,6 @@ export interface ServiceDraft {
 export interface PushBackDraft {
 	picked: { rule: string; preset: number | 'custom' } | null;
 	custom: string;
-}
-
-/** The swap that goes with a service, once that is saved. */
-export interface SwapStep {
-	done: Done;
-	at: string;
-	spare: components['schemas']['Component'];
 }
 
 /** A note as the API takes it: `null` for an empty one. */

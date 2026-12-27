@@ -3538,8 +3538,8 @@
         "tags": [
           "services"
         ],
-        "summary": "Record a service, optionally with measurements.",
-        "description": "Service rules of the same kind on the component count from the latest\nservice, so recording one resets them.",
+        "summary": "Record a service, optionally with measurements and a swap.",
+        "description": "Service rules of the same kind on the component count from the latest\nservice, so recording one resets them. If the swap is refused, the service\nis not recorded either.",
         "operationId": "create_service",
         "requestBody": {
           "content": {
@@ -3572,8 +3572,18 @@
               }
             }
           },
+          "409": {
+            "description": "Swap rejected: `not_mounted`, `already_mounted` (replacement), `mount_overlap`, `mount_cycle` or `component_retired`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`",
+            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8088,6 +8098,14 @@
               "$ref": "#/components/schemas/ServiceMeasurement"
             },
             "description": "Measurements taken at the same time, e.g. chain elongation."
+          },
+          "replacement_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A component of the same type from stock that takes the serviced one's\nplace at `performed_at`, e.g. the other chain after waxing this one."
           }
         }
       },
