@@ -164,3 +164,78 @@ test('says which wax is on the chain until it is lubed', async ({ page, user }) 
 	await expect(history.getByText(wax)).toBeVisible();
 	await expect(main.getByText('On the chain:')).toHaveCount(0);
 });
+
+test('removes a reminder, with Undo, and keeps the history', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	const rule = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, kind: 'wax', interval_distance: 550_000, starts_at: builtAt }
+		})
+	);
+	ok(
+		await user.api.POST('/v1/services', {
+			body: { component_id: chain.id, kind: 'wax', performed_at: hoursAgo(3).toISOString() }
+		})
+	);
+	const rules = async () => ok(await user.api.GET('/v1/service-rules')).items;
+	const before = await rules();
+
+	await page.goto(`/parts/${chain.id}`);
+	const main = page.getByRole('main');
+	const card = page.getByRole('button', { name: /^Wax Your own Every 550 km/ });
+	const setUp = page.getByLabel('Set up reminder: Wax, Chain A');
+	const remove = page.getByRole('button', { name: 'Remove reminder: Wax Chain A' });
+	await expect(remove).toHaveCount(0);
+	await card.click();
+	await remove.click();
+	await expect(page.getByText('Reminder removed: wax')).toBeVisible();
+	await expect(card).toHaveCount(0);
+	await expect(setUp).toBeVisible();
+
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(card).toBeVisible();
+	await expect(setUp).toHaveCount(0);
+	expect(await rules()).toEqual(before);
+
+	// Leaving the page does not bring it back.
+	await card.click();
+	await remove.click();
+	await expect(card).toHaveCount(0);
+	await page.reload();
+	await expect(setUp).toBeVisible();
+	await expect(card).toHaveCount(0);
+	await expect(main.getByRole('region', { name: 'History' }).getByText('Waxed')).toBeVisible();
+
+	// A new one counts from the last wax.
+	const again = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, kind: 'wax', interval_distance: 300_000 }
+		})
+	);
+	expect(again.id).not.toBe(rule.id);
+	expect(again.status.last_service_id).toBe(before[0]?.status.last_service_id);
+});
+
+test('sets a reminder up again while the removed one still has its Undo', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	const { chain } = await bikeWithChain(user.api);
+	const old = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: chain.id, kind: 'wax', interval_distance: 550_000 }
+		})
+	);
+
+	await page.goto(`/parts/${chain.id}`);
+	await page.getByRole('button', { name: /^Wax Your own Every 550 km/ }).click();
+	await page.getByRole('button', { name: 'Remove reminder: Wax Chain A' }).click();
+	await page.getByLabel('Set up reminder: Wax, Chain A').click();
+	const form = partForm(page, isMobile, 'Set up reminder for Chain A');
+	await form.getByRole('button', { name: 'Set up reminder' }).click();
+	await expect(page.getByText(/^Reminder set up: wax/)).toBeVisible();
+	const now = ok(await user.api.GET('/v1/service-rules')).items;
+	expect(now).toHaveLength(1);
+	expect(now[0]?.id).not.toBe(old.id);
+});

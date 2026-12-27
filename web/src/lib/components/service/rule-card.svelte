@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import { BellIcon } from 'phosphor-svelte';
+	import { BellIcon, TrashIcon } from 'phosphor-svelte';
 	import { untrack } from 'svelte';
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
@@ -35,6 +35,7 @@
 		type IntervalSource
 	} from '#lib/service/rule-card.js';
 	import type { WaxOnChain } from '#lib/service/products.js';
+	import { removeRule } from '#lib/service/remove-rule.js';
 	import { canPushBack } from '#lib/service/service.js';
 	import { cn, type InPlace } from '#lib/utils.js';
 	import CardHead from './card-head.svelte';
@@ -226,5 +227,19 @@
 			{/if}
 		</div>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/if}
+	{#if open}
+		<Button
+			variant="ghost"
+			class={cn(
+				'mt-1 w-full',
+				filled ? 'text-status-due hover:bg-status-due/12' : 'text-muted-foreground'
+			)}
+			aria-label={`Remove reminder: ${taskTitle(rule.kind, partName)}`}
+			disabled={chosen !== null}
+			onclick={() => void removeRule(rule)}
+		>
+			<TrashIcon aria-hidden="true" />Remove reminder
+		</Button>
 	{/if}
 </div>

@@ -559,6 +559,9 @@ largest share of an interval used up, `1.0` = due) and `due`.
 - `POST /v1/service-rules/batch {rules}` creates up to 50, all or none.
 - `POST /v1/service-rules`, `GET`/`PATCH`/`DELETE /v1/service-rules/{id}`.
   `notify` (default `true`) sends a reminder when the rule becomes due.
+  Deleting a rule keeps the services and deferrals of its kind, and a new rule
+  counts from them. A new rule is not the old one, though (guidance as of now,
+  no intervals to switch back to): to offer an undo, delete only once it is over.
 
 **Interval sources.** A rule has up to three intervals to choose from, listed
 in `options`, each with its `source`:

@@ -375,6 +375,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 - **Delete** is for entries made by mistake. Where it changes other numbers (a bike,
   a part) there is no Undo: a sheet says what is lost, and for something that was
   ridden the main action is "Retire instead".
+- **Remove reminder**: at the bottom of the opened rule card, at once and with Undo,
+  which brings it back as it was. The history of the part stays, and a reminder set
+  up again later counts from the last service in it.
 - **Push back**: presets in the unit of the rule, with the new due point. In the
   service sheet its tab stays whatever service is chosen: it is about the chosen one
   if that can be pushed back, else about the most urgent one, and names it.

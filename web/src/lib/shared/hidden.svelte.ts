@@ -12,6 +12,8 @@ export const hiddenRides = $state<{ ids: string[] }>({ ids: [] });
 export const hiddenConflicts = $state<{ ids: string[] }>({ ids: [] });
 /** Log entries hidden while their delete waits, by the id of the service or measurement. */
 export const hiddenEntries = $state<{ ids: string[] }>({ ids: [] });
+/** Service rules hidden while their delete waits; `loadRules` leaves them out. */
+export const hiddenRules = $state<{ ids: string[] }>({ ids: [] });
 
 export function hide(list: { ids: string[] }, id: string): void {
 	list.ids = [...list.ids, id];
