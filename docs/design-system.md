@@ -70,6 +70,8 @@ Status is never told by colour alone. It always has its own shape and its own wo
 | Soon   | amber text, bold clock icon, no fill            | "60 km left"    |
 | Fine   | plain text                                      | "1,170 km left" |
 
+The words are `small` (14) on phones too, one step below the title of their row.
+
 - **Bars show what is left**, never what is used up. A bar is amber when the part
   is soon or due, otherwise `gauge`. It is decoration (`aria-hidden`); the value
   next to it says the same. The exceptions are the rule card and the parts of a
@@ -129,7 +131,7 @@ whatever is selected. Nothing heavier.
 | --------- | --- | --------------------------------------------------------- |
 | `label`   | 12  | Navigation bar, badges, key caps                          |
 | `caption` | 13  | Table headers, counts in the side menu                    |
-| `small`   | 14  | Secondary lines, section labels; **body text on desktop** |
+| `small`   | 14  | Secondary lines, status, labels; **body text on desktop** |
 | `body`    | 16  | Body text on phones, titles of cards and rows there       |
 | `lead`    | 18  | Bike names, headings in the main column on desktop        |
 | `title`   | 22  | Sheet and pane titles, values in desktop tiles            |
