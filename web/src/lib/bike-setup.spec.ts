@@ -87,8 +87,8 @@ describe('BikeSetup', () => {
 	it('never ticks both wax and lube', () => {
 		const { setup, part, ticked } = gravel();
 		setup.remind(part('chain'), { kind: 'lube', source: 'own', texts: { distance: '150' } }, null);
-		setup.tickAll(true);
-		expect(setup.allTicked).toBe(true);
+		setup.tickUsual();
+		expect(setup.usualTicked).toBe(true);
 		expect(ticked()).toContain('chain:lube');
 		expect(ticked()).not.toContain('chain:wax');
 		const wax = setup.rules.find((r) => r.key === 'chain:wax');
@@ -97,7 +97,24 @@ describe('BikeSetup', () => {
 		}
 		expect(ticked()).toContain('chain:wax');
 		expect(ticked()).not.toContain('chain:lube');
-		setup.tickAll(false);
+		setup.untickAll();
 		expect(setup.ticked).toBe(0);
+	});
+
+	it('lists all services of a part, the usual ones first', () => {
+		const { setup, part, ticked } = gravel();
+		const services = () =>
+			setup.servicesOf(part('chain')).map(({ kind, usual, rule }) => [kind, usual, rule !== null]);
+		expect(services()[0]).toEqual(['wax', true, true]);
+		expect(services()).toContainEqual(['lube', false, false]);
+		setup.remind(part('chain'), { kind: 'lube', source: 'own', texts: { distance: '150' } }, null);
+		expect(services()[0]).toEqual(['wax', true, true]);
+		expect(services()).toContainEqual(['lube', false, true]);
+		expect(setup.servicesOf(part('bottom_bracket')).some((s) => s.usual)).toBe(false);
+		// Those of the rider's own are not among the usual ones.
+		setup.untickAll();
+		setup.tickUsual();
+		expect(ticked()).toContain('chain:wax');
+		expect(ticked()).not.toContain('chain:lube');
 	});
 });

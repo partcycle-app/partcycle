@@ -8,14 +8,12 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
-	import { newReminder, reminderChoices, reminderRule, type Reminder } from '#lib/reminder.js';
-	import { intervalProblem, kindUnits } from '#lib/rule-card.js';
+	import { newReminder, reminderRule, type Reminder } from '#lib/reminder.js';
+	import { intervalProblem } from '#lib/rule-card.js';
 	import { Saving } from '#lib/saving.svelte.js';
 	import { kindLabel } from '#lib/service.js';
-	import { sourceIcons } from '#lib/source-icons.js';
 	import Chips from './chips.svelte';
-	import IntervalFields from './interval-fields.svelte';
-	import RadioRow from './radio-row.svelte';
+	import IntervalChoice from './interval-choice.svelte';
 
 	type RuleTemplate = components['schemas']['RuleTemplate'];
 	type ServiceKind = components['schemas']['ServiceKind'];
@@ -41,11 +39,9 @@
 		save: (reminder: Reminder) => string | null | Promise<string | null>;
 	} = $props();
 
-	const id = $props.id();
 	let reminder = $state<Reminder>(
 		untrack(() => start ?? newReminder(kinds[0] ?? 'check', templates, units))
 	);
-	const choices = $derived(reminderChoices(reminder.kind, templates, units));
 
 	const saving = new Saving();
 
@@ -57,13 +53,11 @@
 				: save($state.snapshot(reminder))
 		);
 	}
-
-	const heading = 'px-4 text-small font-medium text-muted-foreground';
 </script>
 
 <form onsubmit={submit} class="flex flex-col gap-5" novalidate>
 	<div class="flex flex-col gap-2">
-		<p class={heading}>What should we remind you of?</p>
+		<p class="px-4 text-small font-medium text-muted-foreground">What should we remind you of?</p>
 		<Chips
 			label="Service"
 			options={kinds.map((value) => ({ value, label: kindLabel(value) }))}
@@ -76,35 +70,7 @@
 			}
 		/>
 	</div>
-	{#if choices.length > 1}
-		<div class="flex flex-col gap-2">
-			<p class={heading}>How often?</p>
-			<div role="radiogroup" aria-label="Interval" class="segments">
-				{#each choices as { source, label: title, note, value } (source)}
-					<RadioRow
-						name={`${id}-source`}
-						value={source}
-						bind:group={reminder.source}
-						icon={sourceIcons[source]}
-						{title}
-						{note}
-						figure={value ?? undefined}
-					/>
-				{/each}
-			</div>
-		</div>
-	{/if}
-	{#if reminder.source === 'own'}
-		{#key reminder.kind}
-			<IntervalFields kind={reminder.kind} {units} bind:texts={reminder.texts} />
-		{/key}
-	{/if}
-	<p class="px-4 text-small text-muted-foreground">
-		{#if reminder.source === 'own' && kindUnits(reminder.kind).length > 1}
-			Whichever is reached first counts.
-		{/if}
-		Counts everything the part has ridden, or from the last service you log.
-	</p>
+	<IntervalChoice bind:reminder {templates} {units} heading="How often?" />
 	{#if saving.failure !== null}
 		<FormError message={saving.failure} />
 	{/if}

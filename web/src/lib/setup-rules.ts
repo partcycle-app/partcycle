@@ -16,6 +16,7 @@ type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 type CreateBike = components['schemas']['CreateBike'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
+type ServiceKind = components['schemas']['ServiceKind'];
 
 /** A reminder on offer for an added part or the bike, ticked or not. */
 export interface SetupRule {
@@ -30,6 +31,15 @@ export interface SetupRule {
 	selected: boolean;
 	/** The day it was last done, from a date input; empty: never, all the part has ridden counts. */
 	lastService: string;
+}
+
+/** A service that a part, or the bike itself, can get a reminder for. */
+export interface SetupService {
+	kind: ServiceKind;
+	/** There is a usual interval for it. */
+	usual: boolean;
+	/** Its reminder, ticked or not; `null` as long as it has no interval. */
+	rule: SetupRule | null;
 }
 
 type Target = Pick<SetupPart, 'type' | 'subtype'>;

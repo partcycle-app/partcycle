@@ -183,6 +183,12 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   kind of bike, then a line per part with the day it was mounted and its reminders. The
   pane has the bike with the part under the pointer lit, name, distance, what is added
   and the button (`Ctrl ↵`). A reminder is there only as long as its part is ticked.
+- **Picking reminders** while setting up a bike: on wide screens each part has one line. Closed
+  it shows the reminder, with several the first one and "+N", and lists all of them under the
+  mouse. Open (`setup/remind-field.svelte`) it is inverse, and a small window (480 px) lists all
+  services of the part to tick: "Usual" first, then "More". A ticked one has the day of the last
+  service and a pencil that leads to its interval in the same window; one without an interval asks
+  for it first. `Esc` leads back one step. Phones have a list and a page for the interval.
 - **Picking a day** uses our own calendar (`ui/calendar.svelte`), not the browser's. It
   opens in a small window (320 px) right at the day, so the list stays put, and in a sheet
   on phones. A tap on the month leads to the months of a year. Days to come cannot be

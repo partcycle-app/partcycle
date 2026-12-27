@@ -213,7 +213,6 @@
 {#if wide.current}
 	<WideSetup
 		{setup}
-		{reminding}
 		builds={data.builds}
 		title="Add bike"
 		back={{ href: resolve('/(app)'), label: 'Garage' }}

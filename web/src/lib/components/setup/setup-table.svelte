@@ -1,36 +1,25 @@
 <!--
   Parts and reminders of a new bike on a wide screen: a line for each part with
-  the day it was mounted and what to be reminded of. Days open in a small window.
+  the day it was mounted and what to be reminded of. Both open in a small window.
 -->
 <script lang="ts">
-	import { PencilSimpleIcon, PlusIcon } from 'phosphor-svelte';
 	import type { BikeSetup } from '#lib/bike-setup.svelte.js';
-	import SourceMark from '#lib/components/bike/source-mark.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { UnitSystem } from '#lib/format.js';
-	import { groupParts, isAdded, type SetupPart, type UsualStart } from '#lib/setup.js';
-	import type { SetupRule } from '#lib/setup-rules.js';
-	import {
-		addReminderId,
-		changeReminderId,
-		type SetupReminding
-	} from '#lib/setup-reminding.svelte.js';
+	import { groupParts, isAdded, type UsualStart } from '#lib/setup.js';
 	import { cn } from '#lib/utils.js';
-	import LastServiceButton from './last-service-button.svelte';
+	import RemindField from './remind-field.svelte';
 	import StartButton from './start-button.svelte';
 
 	let {
 		setup,
-		reminding,
 		usual,
 		bike,
 		units,
 		onhover
 	}: {
 		setup: BikeSetup;
-		/** Opens the page for one reminder. */
-		reminding: SetupReminding;
 		usual: UsualStart;
 		/** The bike's name, for reminders of its own. */
 		bike: string;
@@ -44,60 +33,11 @@
 	const ofBike = $derived(setup.rulesOf(null));
 
 	const columns =
-		'grid grid-cols-[minmax(11rem,2fr)_7rem_minmax(0,3fr)_2rem] items-start gap-x-3 px-2.5';
+		'grid grid-cols-[minmax(11rem,2fr)_7rem_minmax(0,3fr)] items-start gap-x-3 px-2.5';
 	const check = 'size-5 flex-none accent-foreground';
 	const line = 'flex min-h-touch items-center gap-3 desktop:min-h-table-row';
-	const iconButton = 'flex-none text-muted-foreground desktop:size-8 desktop:min-h-0';
 	const dayButton = '-ml-2 px-2 desktop:h-8 desktop:min-h-0 desktop:px-2';
 </script>
-
-{#snippet reminder(rule: SetupRule, part: SetupPart | null)}
-	{const subject = $derived(part?.name ?? bike)}
-	{const title = $derived(setup.titleOf(rule))}
-	<div class={line}>
-		<label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch">
-			<input
-				type="checkbox"
-				aria-label={`${title} ${subject}`}
-				bind:checked={
-					() => rule.selected,
-					(selected) => {
-						setup.tick(rule, selected);
-					}
-				}
-				class={check}
-			/>
-			<span
-				class={cn('flex min-w-0 items-center gap-1', !rule.selected && 'text-muted-foreground')}
-			>
-				<SourceMark source={rule.reminder.source} />
-				<span class="min-w-0">{title}</span>
-			</span>
-		</label>
-		{#if rule.selected}
-			{#if part !== null}
-				<Button
-					id={changeReminderId(rule)}
-					variant="ghost"
-					size="icon"
-					aria-label={`Change reminder: ${title}, ${subject}`}
-					class={iconButton}
-					onclick={() => {
-						reminding.open(part, rule);
-					}}
-				>
-					<PencilSimpleIcon class="size-4" aria-hidden="true" />
-				</Button>
-			{/if}
-			<LastServiceButton
-				bind:rule={() => rule, () => undefined}
-				{title}
-				{subject}
-				class={cn(dayButton, '-mr-2')}
-			/>
-		{/if}
-	</div>
-{/snippet}
 
 <section aria-labelledby={`${uid}-parts`} class="flex flex-col gap-2">
 	<div class="flex items-center gap-3 pl-2.5">
@@ -105,15 +45,19 @@
 		<p class="min-w-0 flex-1 text-muted-foreground">
 			Untick what your bike doesn’t have; parts on an unticked wheel go with it.
 		</p>
-		{#if setup.rules.length > 0}
+		{#if setup.usual.length > 0}
 			<Button
 				variant="tonal"
 				class="flex-none"
 				onclick={() => {
-					setup.tickAll(!setup.allTicked);
+					if (setup.usualTicked) {
+						setup.untickAll();
+					} else {
+						setup.tickUsual();
+					}
 				}}
 			>
-				{setup.allTicked ? 'Clear all reminders' : 'Select all reminders'}
+				{setup.usualTicked ? 'Clear all reminders' : 'Select the usual reminders'}
 			</Button>
 		{/if}
 	</div>
@@ -121,7 +65,7 @@
 	<div aria-hidden="true" class={cn(columns, 'text-muted-foreground')}>
 		<span>Part</span>
 		<span>Mounted</span>
-		<span class="flex justify-between"><span>Remind me</span><span>Last service</span></span>
+		<span class="pl-3">Remind me</span>
 	</div>
 
 	{#each groups as group (group.key)}
@@ -169,26 +113,9 @@
 								/>
 							{/if}
 						</div>
-						<div class="min-w-0">
-							{#each setup.rulesOf(part) as rule (rule.key)}
-								{@render reminder(rule, part)}
-							{/each}
-						</div>
 						<div class={line}>
-							{#if added && setup.kindsFor(part).length > 0}
-								<Button
-									id={addReminderId(part)}
-									variant="ghost"
-									size="icon"
-									aria-label={`Add reminder, ${part.name}`}
-									title="Add reminder"
-									class={iconButton}
-									onclick={() => {
-										reminding.open(part, null);
-									}}
-								>
-									<PlusIcon class="size-4" aria-hidden="true" />
-								</Button>
+							{#if added && setup.servicesOf(part).length > 0}
+								<RemindField {setup} {part} subject={part.name} />
 							{/if}
 						</div>
 					</li>
@@ -201,10 +128,8 @@
 		<section aria-labelledby={`${uid}-bike`} class="pt-2">
 			<h3 id={`${uid}-bike`} class="px-2.5 pb-1 font-semibold">Whole bike</h3>
 			<div class={columns}>
-				<div class="col-start-3 min-w-0">
-					{#each ofBike as rule (rule.key)}
-						{@render reminder(rule, null)}
-					{/each}
+				<div class={cn(line, 'col-start-3')}>
+					<RemindField {setup} part={null} subject={bike === '' ? 'Whole bike' : bike} />
 				</div>
 			</div>
 		</section>

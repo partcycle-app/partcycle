@@ -1,4 +1,4 @@
-<!-- The page for one reminder in the setup of a bike, in place of what it was opened from. -->
+<!-- The page for one reminder in the setup of a bike on a phone, in place of what it was opened from. -->
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import type { BikeSetup } from '#lib/bike-setup.svelte.js';
@@ -28,7 +28,7 @@
 	onMount(() => {
 		// The keyboard goes on here, and the page starts at its top.
 		element?.focus({ preventScroll: true });
-		(element?.closest('[data-pane]') ?? window).scrollTo({ top: 0 });
+		window.scrollTo({ top: 0 });
 	});
 
 	function save(reminder: Reminder): null {

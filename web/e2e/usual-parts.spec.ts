@@ -1,5 +1,6 @@
 import { expect, ok, test } from './support/fixtures.ts';
 import { pickDay } from './support/pick-day.ts';
+import { pick } from './support/remind-me.ts';
 import { dayInput, hoursAgo, importRides } from './support/seed.ts';
 
 test('adds the usual parts to a bike from an import', async ({ page, user, isMobile }) => {
@@ -23,8 +24,12 @@ test('adds the usual parts to a bike from an import', async ({ page, user, isMob
 	await expect(page.getByRole('radio', { name: /The first ride/ })).toBeChecked();
 	await page.getByRole('checkbox', { name: /^Headset/ }).uncheck();
 	await step('Reminders');
-	await page.getByRole('checkbox', { name: /^Service lower legs every 50 h\s*Fork/ }).check();
-	await page.getByRole('checkbox', { name: /^Wax every 400 km\s*Chain/ }).check();
+	await pick(page, isMobile, 'Service lower legs every 50 h', 'Fork');
+	await pick(page, isMobile, 'Wax every 400 km', 'Chain');
+	if (!isMobile) {
+		// Under the pointer, the way back loads the bike as it still is.
+		await page.getByRole('link', { name: 'Cancel' }).hover();
+	}
 	await page.getByRole('button', { name: isMobile ? /^Add \d+ parts$/ : 'Add parts' }).click();
 
 	await expect(page.getByText(/^\d+ parts added$/)).toBeVisible();
@@ -95,12 +100,14 @@ test('gives parts a day of their own', async ({ page, user, isMobile }) => {
 		await next.click();
 	}
 	// Waxed before last week's ride, which counts for the reminder then.
-	await page.getByRole('checkbox', { name: /^Wax every 400 km\s*Chain/ }).check();
-	await page.getByRole('checkbox', { name: /^Bleed every 1 year\s*Front brake/ }).check();
-	await page.getByRole('checkbox', { name: /^Bleed every 1 year\s*Rear brake/ }).check();
-	await page.getByRole('button', { name: /^Wax every 400 km, Chain, last service: Never/ }).click();
-	await pickDay(page, dayInput(hoursAgo(24 * 14)));
-	await done.click();
+	await pick(page, isMobile, 'Wax every 400 km', 'Chain', async () => {
+		await page.getByRole('button', { name: /^Wax .*, Chain, last service: Never/ }).click();
+		const last = page.getByRole('dialog', { name: /^Last service/ });
+		await pickDay(page, dayInput(hoursAgo(24 * 14)));
+		await last.getByRole('button', { name: 'Done' }).click();
+	});
+	await pick(page, isMobile, 'Bleed every 1 year', 'Front brake');
+	await pick(page, isMobile, 'Bleed every 1 year', 'Rear brake');
 	await page.getByRole('button', { name: isMobile ? /^Add \d+ parts$/ : 'Add parts' }).click();
 	await expect(page.getByText(/^\d+ parts added$/)).toBeVisible();
 
