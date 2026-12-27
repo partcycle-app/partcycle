@@ -44,8 +44,9 @@ Changes to the API follow [docs/api.md](docs/api.md).
 - Branch from `main`; `main` only changes through pull requests.
 - Keep a pull request to one topic. Several small pull requests beat one big one.
 - Write the title in the imperative, like a commit subject: "Add GPX import",
-  not "Added GPX import" or "GPX import". Pull requests are squash-merged, so
-  the title becomes the commit message on `main`.
+  not "Added GPX import", "GPX import" or "feat: add GPX import". Bug fixes
+  start with "Fix". Keep it under 72 characters, without a full stop. Pull
+  requests are squash-merged, so the title becomes the commit message on `main`.
 - Describe what changes and why. Link the issue it closes (`Closes #12`).
 - CI must be green. These commands cover most of it locally; the server tests
   need a database, see [Server tests](#server-tests):
