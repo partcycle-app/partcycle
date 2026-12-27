@@ -8,17 +8,24 @@ test('turns emails off and changes the units', async ({ page, user }) => {
 	await expect(page.getByText(/^Version (v\S+ \()?[0-9a-f]{7}\)?$/)).toBeVisible();
 
 	const settings = async () => ok(await user.api.GET('/v1/users/me/notification-settings'));
-	const service = page.getByRole('switch', { name: 'Service due' });
+	const email = page.getByRole('group', { name: 'Email' });
+	const service = email.getByRole('switch', { name: 'Service due' });
 	await expect(service).toBeChecked();
 	// The whole row is the target.
 	await page.getByText('Service due').click();
 	await expect(service).not.toBeChecked();
 	await expect.poll(async () => (await settings()).kinds.service_due.email).toBe(false);
 
+	// News is off until it is wanted.
+	const imports = email.getByRole('switch', { name: 'Import finished' });
+	await expect(imports).not.toBeChecked();
+	await imports.click();
+	await expect.poll(async () => (await settings()).kinds.import_finished.email).toBe(true);
+
 	// Without email, no kind can be on.
-	await page.getByRole('switch', { name: 'Email' }).click();
-	await expect(page.getByRole('switch', { name: 'Part worn' })).not.toBeChecked();
-	await expect(page.getByRole('switch', { name: 'Part worn' })).toBeDisabled();
+	await email.getByRole('switch', { name: 'Email' }).click();
+	await expect(email.getByRole('switch', { name: 'Part worn' })).not.toBeChecked();
+	await expect(email.getByRole('switch', { name: 'Part worn' })).toBeDisabled();
 	await expect.poll(async () => (await settings()).channels.email.enabled).toBe(false);
 	expect((await settings()).kinds.part_worn.email).toBe(true);
 
