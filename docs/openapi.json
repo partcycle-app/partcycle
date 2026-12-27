@@ -551,7 +551,7 @@
         "tags": [
           "components"
         ],
-        "summary": "Create a component, optionally mounted right away.",
+        "summary": "Create a component, optionally with its service rules and mounted right\naway, all or nothing.",
         "operationId": "create_component",
         "requestBody": {
           "content": {
@@ -585,7 +585,7 @@
             }
           },
           "409": {
-            "description": "Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`",
+            "description": "Mount rejected: `slot_occupied`, `mount_cycle` or `component_retired`; with `replaces` also `not_mounted` and `mount_overlap`. `rule_exists` for two rules of a kind",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -595,7 +595,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`",
+            "description": "Validation failed, e.g. `unknown_type`, `catalog_item_mismatch`, `unknown_subtype`, `invalid_slot`; with `replaces` `unknown_component`, `type_mismatch`, `invalid_interval`, `mount_and_replaces`; with `rules` `invalid_rules` (more than 50) or as for `POST /v1/service-rules`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7908,6 +7908,25 @@
                     "type": "null"
                   }
                 ]
+              },
+              "replaces": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Replaces",
+                    "description": "Put the new component in the place of another one in the same step.\nNot together with `mount` (`mount_and_replaces`)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RuleFields"
+                },
+                "description": "Service rules for the new component, like those of\n`POST /v1/service-rules`.",
+                "maxItems": 50
               }
             }
           }
@@ -11633,6 +11652,29 @@
           "replacement": {
             "$ref": "#/components/schemas/Component",
             "description": "The component now in its place."
+          }
+        }
+      },
+      "Replaces": {
+        "type": "object",
+        "description": "The component whose place a new one takes.",
+        "required": [
+          "component_id",
+          "at"
+        ],
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A mounted component of the same type."
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the swap happened."
+          },
+          "retire": {
+            "type": "boolean",
+            "description": "Also retire the replaced component at `at`, e.g. a worn-out chain."
           }
         }
       },
