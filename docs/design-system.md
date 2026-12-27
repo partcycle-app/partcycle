@@ -375,6 +375,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   amber) and a bar per time on a bike. Until something is measured, an example is
   drawn in its place under a half-transparent layer, labelled "Example". "Measure to
   show the diagram" and the button stand right on the layer, without a box of their own.
+  A mouse, a tap or the arrow keys read it: a line jumps to the closest thing drawn
+  and a box says what happened there, when, and on which bike. Only what is known or
+  marked as a guess is read, never a value between two measurements.
 - **Not available yet**: a function that is designed but does not work yet stays in
   its place, in `muted` with a neutral "Coming soon" badge. A button without room for
   the badge is dimmed; pressing it says so in a toast, and a mouse gets a tooltip.

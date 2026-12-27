@@ -2,7 +2,8 @@
   Wear of a part over the distance ridden: what was measured, the limit, where
   it is reached if it goes on like this, and below on the same axis its
   services and bikes. Without a measurement an example shows under a
-  half-transparent layer, with the way to get a real one on it.
+  half-transparent layer, with the way to get a real one on it. A pointer or
+  the arrow keys read what is drawn, see `CurveReader`.
 -->
 <script lang="ts">
 	import { RulerIcon } from 'phosphor-svelte';
@@ -10,7 +11,14 @@
 	import { formatDistance, metresPer, type UnitSystem } from '#lib/shared/format.js';
 	import { formatMeasurement } from '#lib/service/texts.js';
 	import { inPlace } from '#lib/utils.js';
-	import { curveRange, ticks, type CurvePoint, type WearCurve } from '#lib/parts/wear-curve.js';
+	import {
+		curveRange,
+		curveStops,
+		ticks,
+		type CurvePoint,
+		type WearCurve
+	} from '#lib/parts/wear-curve.js';
+	import CurveReader from './curve-reader.svelte';
 
 	let {
 		curve,
@@ -37,6 +45,7 @@
 	const rowHeight = 25;
 
 	const range = $derived(curveRange(curve));
+	const stops = $derived(curveStops(curve, units));
 	const inner = $derived(Math.max(width - left - right, 100));
 	const end = $derived(left + inner);
 	const bottom = top + plot;
@@ -213,11 +222,7 @@
 				r="5"
 				stroke-width="2"
 				class="fill-foreground stroke-card"
-			>
-				<title>
-					{formatMeasurement(curve.kind, point.value)} at {formatDistance(point.distance, units)}
-				</title>
-			</circle>
+			/>
 		{/each}
 		<!-- Under the text on an example they would only be in the way. -->
 		{#each curve.example ? [] : labelled as point (point.distance)}
@@ -245,17 +250,13 @@
 			<text x={left - 10} y={rowY + 4} text-anchor="end" class="fill-muted-foreground">
 				{service.label}
 			</text>
-			{#each service.at as at, n (n)}
-				<circle cx={x(at)} cy={rowY} r="5" class="fill-muted-foreground">
-					<title>{service.label} at {formatDistance(at, units)}</title>
-				</circle>
+			{#each service.at as { distance }, n (n)}
+				<circle cx={x(distance)} cy={rowY} r="5" class="fill-muted-foreground" />
 			{/each}
 			{#if service.due !== null}
 				{const dueX = $derived(x(service.due))}
 				{const room = $derived(end - dueX - 12)}
-				<circle cx={dueX} cy={rowY} r="6" stroke-width="2" class="fill-primary stroke-card">
-					<title>{service.label} due at {formatDistance(service.due, units)}</title>
-				</circle>
+				<circle cx={dueX} cy={rowY} r="6" stroke-width="2" class="fill-primary stroke-card" />
 				{#if room > 30}
 					<text x={dueX + 12} y={rowY + 4} class="fill-status-soon font-medium">
 						{room > 120 ? `due at ${formatDistance(service.due, units)}` : 'due'}
@@ -270,10 +271,8 @@
 			{#each curve.bikes as bike, i (i)}
 				{const from = $derived(x(bike.from) + 1)}
 				{const room = $derived(Math.max(x(bike.to) - x(bike.from) - 2, 1))}
-				<rect x={from} y={rowY} width={room} height="20" rx="4" class="fill-raised">
-					<title>{bike.name}</title>
-				</rect>
-				<text x={from + 8} y={rowY + 14} class="pointer-events-none fill-foreground">
+				<rect x={from} y={rowY} width={room} height="20" rx="4" class="fill-raised" />
+				<text x={from + 8} y={rowY + 14} class="fill-foreground">
 					{fitting(bike.name, room)}
 				</text>
 			{/each}
@@ -307,6 +306,17 @@
 			</div>
 		{:else}
 			{@render chart()}
+			<CurveReader
+				{stops}
+				{width}
+				{height}
+				{left}
+				{end}
+				bottom={axis - 16}
+				metres={range.distance}
+				{x}
+				{y}
+			/>
 		{/if}
 	</div>
 </section>
