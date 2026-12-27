@@ -563,19 +563,30 @@ largest share of an interval used up, `1.0` = due) and `due`.
 **Interval sources.** A rule has up to three intervals to choose from, listed
 in `options`, each with its `source`:
 
-- `manufacturer`: a maker's guidance, with `maker`, `source_url` and, where it
-  is the maker of the very product, `based_on` (a [catalog](#catalog) entry:
-  the product of the latest service of the kind, e.g. the drip wax used last,
-  wins over the component's own model, which wins over general guidance).
-  `product_subtype` says for which form of the product it is, e.g. `drip_wax`:
-  who does not name the wax can log the generic hot or drip wax. A named wax
-  whose maker gives no interval has no `manufacturer` option; a new rule from
-  the template then starts with ours or else another maker's for that form.
+- `manufacturer`: a maker's guidance, with `maker` and `source_url`. It is only
+  offered for the maker's own parts, and only where it gives an interval: a
+  Halo interval has no place on a DT Swiss wheel. For waxing and sealant the
+  brand of the product used last counts, not that of the chain or tire.
 - `partcycle`: our recommendation, `source_url` says what it is based on.
-  `credit` names whose work that is, to be shown ("Based on ZFC") once the
-  rule uses the interval, not while it is only on offer.
-  Like the maker's it can belong to the very product (`based_on`).
+  There is always one for the kinds that have a template. `credit` names whose
+  work it is, to be shown ("Based on ZFC") once the rule uses the interval,
+  not while it is only on offer.
 - `own`: set by the user.
+
+`scope` says what a value of the first two holds for. The most specific wins:
+
+- `model`: for one [catalog](#catalog) entry, `based_on`: the product of the
+  latest service of the kind, else the component's own model
+  (`catalog_item_id`).
+- `brand`: for all of a brand. The brands are a fixed list in the catalog. A
+  component without a catalog entry is of the brand that its `brand` and
+  `model` start with, whatever the case, gaps and hyphens ("DTSwiss",
+  "dt-swiss ARC 1400"). In words of the user's own it gets the brand's value at
+  most, never that of a model.
+- `general`: for every part, only ours. Clients say that it is a rough guide.
+
+`product_subtype` says for which form of the product it is, e.g. `drip_wax`:
+who does not name the wax can log the generic hot or drip wax.
 
 Not every rule has all three. Exactly one is active, `interval_source`, and
 only it makes the rule due. `PATCH` with `{"interval_source": "partcycle"}`
@@ -589,32 +600,37 @@ alone makes the intervals the user's own too.
 A rule keeps the values it was given: guidance that changes later, or a new
 product, never moves it. Its `interval_*` then differ from the active
 source's option, which clients offer as an update; sending the same
-`interval_source` again takes it.
+`interval_source` again takes it. The same goes for a brand or model set later:
+its values are offered, the interval stays. A rule with a maker's interval that
+is not offered any more (another brand, another wax) shows as `partcycle`.
 
 **Templates.** `GET /v1/service-rule-templates` (filter `component_type`)
-lists suggested rules with their `options`. The template's own `interval_*`
-and `interval_source` are what a new rule starts with: the manufacturer's,
-unless only ours counts in the kind's main unit (hubs wear by riding, but
-makers give months).
+lists suggested rules with their `options`, those that hold for every brand.
+`specific` has what a brand or a model (`catalog_item_id`) is offered instead,
+for a part still to be added. The template's own `interval_*` and
+`interval_source` are what a new rule starts with: the manufacturer's, unless
+only ours counts in the kind's main unit (hubs wear by riding, but makers give
+months).
 
-| Template                                               | Manufacturer                                                                           | PartCycle                                                     |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `chain_wax`                                            | 480 km after a hot wax, 160 km after a drip wax, 400 km while neither is known (Silca) | 300 km after a hot wax, based on ZFC                          |
-| `tire_sealant`                                         | 90 days (Stan's)                                                                       |                                                               |
-| `brake_bleed`                                          | 365 days (SRAM)                                                                        |                                                               |
-| `pads_check`                                           |                                                                                        | 500 km: pads wear with braking, not time                      |
-| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                                        |                                                               |
-| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                                    | 10,000 km                                                     |
-| `freehub_service`                                      | 180 days (DT Swiss)                                                                    | 5,000 km, half the hub's like the maker's time                |
-| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                                               |                                                               |
-| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX; RockShox says 100 or 200 by model year)                           |                                                               |
+| Template                                               | Manufacturer                                                          | PartCycle, general                                         |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, based on ZFC; 160 km after a drip wax, after Silca |
+| `tire_sealant`                                         | 90 days (Stan's)                                                      | 90 days, after Stan's                                      |
+| `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid               |
+| `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                   |
+| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                       | 3,200 km, after Halo                                       |
+| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                   | 10,000 km                                                  |
+| `freehub_service`                                      | 180 days (DT Swiss)                                                   | 5,000 km, half the hub's like the maker's time             |
+| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                              | 50 ride hours, after RockShox                              |
+| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX), 200 (RockShox Deluxe and Super Deluxe)          | 125 ride hours, after FOX                                  |
 
 The waxing intervals of ours rest on the published advice and tests of
 [Zero Friction Cycling](https://zerofrictioncycling.com.au) (ZFC) for dry
 roads. Some waxes have their own value: 650 km for the long-lasting ones
 (CeramicSpeed Ultra Endurance, Rex Black Diamond, Cyclowax Race Wax), 300 km
 for the others. ZFC gives no distance for drip waxes in general, so among
-them only CeramicSpeed UFO Drip has one.
+them only CeramicSpeed UFO Drip has one from ZFC. While the wax is not known, the
+value for hot waxes holds.
 
 Bottom brackets have no template: how long they last and whether they can be
 opened differs too much between models. As for any part, the user can set a
@@ -627,7 +643,7 @@ rule; nothing is created automatically. `POST /v1/service-rules` with `"template
 intervals in the request replace the template's as the user's own
 (`unknown_template`, `template_mismatch` for another component type). With
 `component_id` the list holds the templates for that component, with the
-intervals its catalog entries give.
+intervals for its brand and model.
 
 **Checked, still fine (deferrals).** When the user inspects a part and it
 is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's
@@ -710,8 +726,8 @@ clients can ask for as two values and subtract.
 one of three sources, listed in the `limits` of a component's `wear`:
 
 - `manufacturer`: the maker's for the catalog entry (`wear_limits`, SRAM Eagle
-  and Flattop chains 0.8 %), else the one the brand gives for all its parts of
-  the kind (Shimano: `pad_thickness` 0.5 mm, `rotor_thickness` 1.5 mm). With
+  and Flattop chains 0.8 %), else the one its brand gives for all its parts of
+  the kind, as for service intervals (Shimano: `pad_thickness` 0.5 mm, `rotor_thickness` 1.5 mm). With
   `approved_tool` it only holds when measured with a tool the maker approves,
   listed at `source_url`.
 - `partcycle`: our recommendation, for any maker's part. `chain_elongation`
@@ -719,6 +735,8 @@ one of three sources, listed in the `limits` of a component's `wear`:
   come from the chain's catalog entry, 0.5 % without one), `pad_thickness`
   0.5 mm and `rotor_thickness` 1.5 mm (after Shimano). `tread_depth` has none.
 - `own`: set by the user.
+
+`scope` is that of the service intervals.
 
 Exactly one is active, `limit_source`, and only it makes the part worn: the
 one the user chose, else the manufacturer's, else ours.

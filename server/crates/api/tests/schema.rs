@@ -112,6 +112,10 @@ async fn catalog_type_must_exist_and_specs_be_an_object(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn user_suggestion_survives_user_deletion(db: PgPool) {
     let u = user(&db, "rider@example.com").await;
+    sqlx::query("INSERT INTO catalog_brand (name) VALUES ('Homebrew')")
+        .execute(&db)
+        .await
+        .unwrap();
     let item: Uuid = sqlx::query_scalar(
         "INSERT INTO catalog_item (type, brand, model, suggested_by)
          VALUES ('lubricant', 'Homebrew', 'Paraffin + PTFE', $1) RETURNING id",

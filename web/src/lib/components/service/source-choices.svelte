@@ -1,6 +1,7 @@
 <!--
 	What the manufacturer, we and the user say, one of them active. A tap
-	switches at once; what a source does not have is said, not hidden.
+	switches at once; a source that has no value is said, unless the caller
+	leaves it out.
 -->
 <script lang="ts">
 	import { PencilSimpleIcon } from 'phosphor-svelte';

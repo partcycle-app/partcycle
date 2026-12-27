@@ -189,6 +189,10 @@ async fn pages_through_entries_in_order(db: PgPool) {
 async fn hides_other_users_suggestions(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
     let other = client.other_user("other@example.com").await;
+    sqlx::query("INSERT INTO catalog_brand (name) VALUES ('Homebrew')")
+        .execute(&db)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO catalog_item (type, brand, model, suggested_by)
          SELECT 'lubricant', 'Homebrew', 'Paraffin', id FROM app_user WHERE email = 'rider@example.com'",

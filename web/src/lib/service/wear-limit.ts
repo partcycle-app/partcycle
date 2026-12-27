@@ -1,6 +1,6 @@
 import type { components } from '#lib/api/schema.js';
 import { formatDistance, formatShortDate, metresPer, type UnitSystem } from '#lib/shared/format.js';
-import { scaleOf, sourceLabels, type Choice, type Scale } from './rule-card.js';
+import { generalValue, scaleOf, sourceLabels, type Choice, type Scale } from './rule-card.js';
 import { parseMeasurement } from './service.js';
 import { formatLimit } from './texts.js';
 
@@ -94,7 +94,10 @@ export function wornText(wear: Wear, limit: number, ridden: number, units: UnitS
 	}
 }
 
-/** What the open card lists: the limit of each source, or why there is none. */
+/**
+ * What the open card lists: the limit of each source, or why there is none.
+ * The manufacturer only shows where the part's brand has a limit.
+ */
 export function limitChoices(
 	wear: Wear,
 	{
@@ -111,16 +114,15 @@ export function limitChoices(
 		dense?: boolean;
 	}
 ): Choice[] {
-	return (['manufacturer', 'partcycle', 'own'] as const).map((source) => {
+	return (['manufacturer', 'partcycle', 'own'] as const).flatMap((source) => {
 		const option = optionOf(wear, source);
 		const label = sourceLabels[source];
 		if (option === undefined) {
-			const missing = {
-				manufacturer: 'No limit given',
-				partcycle: 'No value, go by eye',
-				own: 'Not set yet'
-			};
-			return { source, label, note: missing[source], value: null };
+			if (source === 'manufacturer') {
+				return [];
+			}
+			const note = source === 'own' ? 'Not set yet' : 'No value, go by eye';
+			return { source, label, note, value: null };
 		}
 		return {
 			source,
@@ -141,11 +143,11 @@ function noteOf(wear: Wear, option: LimitOption, now: Date, dense: boolean): str
 			return option.maker ?? '';
 		case 'partcycle':
 			if (option.speeds !== null) {
-				return option.speeds === 'from_11' ? '11-speed and up' : 'Up to 10-speed';
+				return `${generalValue}, ${option.speeds === 'from_11' ? '11-speed and up' : 'up to 10-speed'}`;
 			}
 			return optionOf(wear, 'manufacturer')?.threshold === option.threshold
-				? 'Same as the manufacturer'
-				: '';
+				? `${generalValue}, same as the manufacturer`
+				: generalValue;
 		case 'own':
 			return option.set_at === null
 				? 'Set by you'

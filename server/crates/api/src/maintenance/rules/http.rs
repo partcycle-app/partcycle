@@ -339,8 +339,8 @@ async fn delete_rule(
 struct TemplateFilter {
     /// Only templates for this component type, e.g. `chain`.
     component_type: Option<ComponentType>,
-    /// Only templates for this bike or component, with the intervals its
-    /// catalog entries give (see `based_on`).
+    /// Only templates for this bike or component, with the intervals for its
+    /// brand and model.
     component_id: Option<Uuid>,
 }
 

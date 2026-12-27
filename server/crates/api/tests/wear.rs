@@ -305,7 +305,7 @@ async fn component_shows_its_wear(db: PgPool) {
             "limits": [{
                 "source": "partcycle", "maker": null, "threshold": 0.5,
                 "source_url": "https://www.parktool.com/en-int/blog/repair-help/when-to-replace-a-chain-on-a-bicycle",
-                "approved_tool": false, "speeds": null, "set_at": null
+                "approved_tool": false, "speeds": null, "scope": "general", "set_at": null
             }],
             "first": null, "latest": null, "worn": false
         }])
@@ -485,20 +485,22 @@ async fn one_of_three_limits_is_active(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn a_brand_has_limits_for_all_its_parts(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
-    for (brand, source) in [
-        (json!("shimano"), "manufacturer"),
-        (json!("SRAM"), "partcycle"),
-        (Value::Null, "partcycle"),
+    for (brand, model, source) in [
+        (json!("shimano"), Value::Null, "manufacturer"),
+        // The app has one field for both.
+        (Value::Null, json!("Shimano RT-MT800"), "manufacturer"),
+        (json!("SRAM"), Value::Null, "partcycle"),
+        (Value::Null, Value::Null, "partcycle"),
     ] {
         let rotor = client
             .create(
                 "/v1/components",
-                json!({"type": "rotor", "name": "Rotor", "brand": brand}),
+                json!({"type": "rotor", "name": "Rotor", "brand": brand, "model": model}),
             )
             .await;
         let detail = client.get(&format!("/v1/components/{}", id(&rotor))).await;
         let wear = &detail.body["wear"][0];
-        assert_eq!(wear["limit_source"], source, "{brand}");
+        assert_eq!(wear["limit_source"], source, "{brand} {model}");
         assert_eq!(wear["limit"], 1.5);
     }
 }

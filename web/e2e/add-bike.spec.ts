@@ -83,21 +83,21 @@ test('keeps what was picked on the one page of wide screens', async ({ page, use
 	const reminders = (count: number) =>
 		expect(pane.getByRole('definition').nth(1)).toHaveText(String(count));
 
-	await pick(page, isMobile, 'Wax every 400 km', 'Chain');
+	await pick(page, isMobile, 'Wax every 300 km', 'Chain');
 	await reminders(1);
 	// A part that is not there has no reminder; with the part it is back.
 	await chain.uncheck();
 	await expect(wax).toHaveCount(0);
 	await reminders(0);
 	await chain.check();
-	await expect(wax).toContainText('Wax every 400 km');
+	await expect(wax).toContainText('Wax every 300 km');
 	// So it is after a look at another kind of bike.
 	await page.getByRole('checkbox', { name: 'Headset' }).uncheck();
 	await page.getByText('MTB hardtail').click();
 	await expect(page.getByRole('checkbox', { name: 'Headset' })).toBeChecked();
 	await page.getByText('Gravel').first().click();
 	await expect(page.getByRole('checkbox', { name: 'Headset' })).not.toBeChecked();
-	await expect(wax).toContainText('Wax every 400 km');
+	await expect(wax).toContainText('Wax every 300 km');
 
 	await page.getByRole('button', { name: 'Select the usual reminders' }).click();
 	await page.getByRole('button', { name: 'Clear all reminders' }).click();
@@ -112,7 +112,7 @@ test('keeps what was picked on the one page of wide screens', async ({ page, use
 	expect(ok(await user.api.GET('/v1/service-rules')).items).toHaveLength(0);
 });
 
-test('sets up reminders with the interval of the maker or our own', async ({
+test('sets up reminders with our interval or one of their own', async ({
 	page,
 	user,
 	isMobile
@@ -125,7 +125,7 @@ test('sets up reminders with the interval of the maker or our own', async ({
 	await next.click();
 	const heading = (name: string) => page.getByRole('heading', { name });
 
-	// The usual one uses our interval; the maker has one, too.
+	// The usual one uses our interval; no maker has one while the brand is not known.
 	await page.getByRole('checkbox', { name: 'Hub service every 10,000 km Front wheel' }).check();
 	const change = page.getByRole('button', {
 		name: 'Change reminder: Hub service every 10,000 km, Front wheel'
@@ -137,10 +137,12 @@ test('sets up reminders with the interval of the maker or our own', async ({
 	await expect(heading('Change reminder')).toHaveCount(0);
 	await expect(change).toBeFocused();
 	await change.click();
-	await page.getByRole('radio', { name: /^Manufacturer/ }).check();
+	await expect(page.getByRole('radio', { name: /^Manufacturer/ })).toHaveCount(0);
+	await page.getByRole('radio', { name: /^Your own/ }).check();
+	await page.getByRole('textbox', { name: /Distance/ }).fill('8000');
 	await page.getByRole('button', { name: 'Change reminder', exact: true }).click();
 	await expect(
-		page.getByRole('checkbox', { name: 'Hub service every 1 year Front wheel' })
+		page.getByRole('checkbox', { name: 'Hub service every 8,000 km Front wheel' })
 	).toBeChecked();
 
 	// Nothing is suggested for the bottom bracket.
@@ -157,9 +159,9 @@ test('sets up reminders with the interval of the maker or our own', async ({
 	).toBeChecked();
 
 	// Lube instead of the usual wax.
-	const wax = page.getByRole('checkbox', { name: 'Wax every 400 km Chain' });
+	const wax = page.getByRole('checkbox', { name: 'Wax every 300 km Chain' });
 	await wax.check();
-	await page.getByRole('button', { name: 'Change reminder: Wax every 400 km, Chain' }).click();
+	await page.getByRole('button', { name: 'Change reminder: Wax every 300 km, Chain' }).click();
 	await page.getByRole('radio', { name: 'Lube' }).click();
 	await page.getByRole('textbox', { name: /Distance/ }).fill('150');
 	await page.getByRole('button', { name: 'Change reminder', exact: true }).click();
@@ -174,7 +176,7 @@ test('sets up reminders with the interval of the maker or our own', async ({
 			.map((r) => [r.kind, r.interval_source, r.interval_distance ?? r.interval_days])
 			.sort((a, b) => String(a[0]).localeCompare(String(b[0])))
 	).toEqual([
-		['hub_service', 'manufacturer', 365],
+		['hub_service', 'own', 8_000_000],
 		['lube', 'own', 150_000],
 		['replace', 'own', 9_000_000]
 	]);
@@ -196,17 +198,18 @@ test('picks reminders from a list at the part on wide screens', async ({
 	await wheel.list.getByRole('checkbox', { name: /^Hub service every 10,000 km/ }).check();
 	await expect(wheel.button).toHaveText('Truing every 3,200 km +1');
 
-	// The maker has an interval for the hub, too. Esc leads back to the list first.
+	// The hub gets an interval of its own. Esc leads back to the list first.
 	const change = wheel.list.getByRole('button', { name: /^Change interval: Hub service/ });
 	await change.click();
 	await expect(wheel.list.getByRole('radio', { name: /^Our recommendation/ })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(wheel.list.getByRole('checkbox', { name: /^Hub service/ })).toBeFocused();
 	await change.click();
-	await wheel.list.getByRole('radio', { name: /^Manufacturer/ }).check();
+	await wheel.list.getByRole('radio', { name: /^Your own/ }).check();
+	await wheel.list.getByRole('textbox', { name: /Distance/ }).fill('8000');
 	await wheel.list.getByRole('button', { name: 'Done' }).click();
 	await expect(
-		wheel.list.getByRole('checkbox', { name: 'Hub service every 1 year Front wheel' })
+		wheel.list.getByRole('checkbox', { name: 'Hub service every 8,000 km Front wheel' })
 	).toBeChecked();
 
 	// The day of the last service opens on top of the list and leaves it open.
@@ -239,7 +242,7 @@ test('picks reminders from a list at the part on wide screens', async ({
 
 	// Lube takes the place of wax.
 	const chain = remindMe(page, 'Chain');
-	await pick(page, isMobile, 'Wax every 400 km', 'Chain');
+	await pick(page, isMobile, 'Wax every 300 km', 'Chain');
 	await chain.button.click();
 	await chain.list.getByRole('checkbox', { name: /^Lube/ }).click();
 	await chain.list.getByRole('textbox', { name: /Distance/ }).fill('150');
@@ -252,9 +255,9 @@ test('picks reminders from a list at the part on wide screens', async ({
 	await expect(page.getByText('Grinder added')).toBeVisible();
 	const rules = ok(await user.api.GET('/v1/service-rules')).items;
 	expect(rules.map((r) => [r.kind, r.interval_source]).sort()).toEqual([
-		['hub_service', 'manufacturer'],
+		['hub_service', 'own'],
 		['lube', 'own'],
 		['replace', 'own'],
-		['truing', 'manufacturer']
+		['truing', 'partcycle']
 	]);
 });

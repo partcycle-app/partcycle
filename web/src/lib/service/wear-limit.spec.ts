@@ -73,7 +73,7 @@ describe('limitChoices', () => {
 			{
 				source: 'partcycle',
 				label: 'Our recommendation',
-				note: '11-speed and up',
+				note: 'General value, 11-speed and up',
 				value: '0.50 %',
 				away: 'reached'
 			},
@@ -90,7 +90,6 @@ describe('limitChoices', () => {
 
 	it('says what is missing', () => {
 		expect(limitChoices(tire, today).map(({ note, value }) => [note, value])).toEqual([
-			['No limit given', null],
 			['No value, go by eye', null],
 			['Not set yet', null]
 		]);
@@ -98,7 +97,7 @@ describe('limitChoices', () => {
 
 	it('knows when ours is the one of the maker', () => {
 		const same = { ...chain, limits: [maker, { ...ours, threshold: 0.8, speeds: null }] };
-		expect(limitChoices(same, today)[1]?.note).toBe('Same as the manufacturer');
+		expect(limitChoices(same, today)[1]?.note).toBe('General value, same as the manufacturer');
 	});
 });
 

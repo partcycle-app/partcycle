@@ -47,7 +47,7 @@ describe('setupRules', () => {
 
 	it('names the service and its interval', () => {
 		const titles = suggested(partsOf('hardtail')).map((r) => ruleTitle(r, templates, 'metric'));
-		expect(titles).toContain('Wax every 400 km');
+		expect(titles).toContain('Wax every 300 km');
 		expect(titles).toContain('Bleed every 1 year');
 		// An air fork is serviced by moving time.
 		expect(titles).toContain('Service lower legs every 50 h');

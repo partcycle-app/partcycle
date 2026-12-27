@@ -7,6 +7,7 @@
 //! value, is in `component_wear_limit`.
 
 use domain::{
+    guidance::GuidanceScope,
     measurement::{LimitSource, MeasurementKind, SpeedRange},
     timestamp::Timestamp,
 };
@@ -38,6 +39,8 @@ pub struct LimitOption {
     /// The chains our recommendation is for, by their speeds; `null` for
     /// other parts and while the speeds are not known.
     pub speeds: Option<SpeedRange>,
+    /// What the limit holds for, `null` for the user's own.
+    pub scope: Option<GuidanceScope>,
     /// When the user set it, only with source `own`.
     pub set_at: Option<Timestamp>,
 }
@@ -74,6 +77,7 @@ struct LimitRow {
     maker_threshold: Option<f64>,
     maker_url: Option<String>,
     approved_tool: Option<bool>,
+    maker_scope: Option<GuidanceScope>,
     speeds: Option<i32>,
 }
 
@@ -87,6 +91,7 @@ pub(crate) async fn load(
         "SELECT chosen.source AS chosen, chosen.threshold::float8 AS own, chosen.set_at,
                 maker.brand AS maker, maker.threshold::float8 AS maker_threshold,
                 maker.source_url AS maker_url, maker.approved_tool,
+                maker.scope AS maker_scope,
                 (SELECT max(s.standard::int) FROM catalog_item_interface s
                  WHERE s.catalog_item_id = c.catalog_item_id
                    AND s.slot IS NULL AND s.kind = 'chain_speed') AS speeds
@@ -94,13 +99,15 @@ pub(crate) async fn load(
          LEFT JOIN component_wear_limit chosen ON chosen.component_id = c.id AND chosen.kind = $2
          LEFT JOIN catalog_item i ON i.id = c.catalog_item_id
          LEFT JOIN LATERAL (
-             SELECT 1 AS rank, i.brand, l.threshold, l.source_url, l.approved_tool
+             SELECT 1 AS rank, 'model' AS scope, i.brand, l.threshold, l.source_url,
+                    l.approved_tool
              FROM catalog_item_wear_limit l
              WHERE l.catalog_item_id = i.id AND l.kind = $2
            UNION ALL
-             SELECT 2, b.brand, b.threshold, b.source_url, false
+             SELECT 2, 'brand', b.brand, b.threshold, b.source_url, false
              FROM brand_wear_limit b
-             WHERE b.kind = $2 AND lower(b.brand) = lower(trim(coalesce(c.brand, i.brand)))
+             WHERE b.kind = $2
+               AND b.brand = component_brand(c.catalog_item_id, c.brand, c.model)
              ORDER BY rank LIMIT 1
          ) maker ON true
          WHERE c.id = $1",
@@ -117,6 +124,7 @@ pub(crate) async fn load(
         source_url: row.maker_url,
         approved_tool: row.approved_tool.unwrap_or(false),
         speeds: None,
+        scope: row.maker_scope,
         set_at: None,
     });
     let ours = kind.recommended_limit(row.speeds).map(|limit| LimitOption {
@@ -126,6 +134,7 @@ pub(crate) async fn load(
         source_url: Some(limit.source_url.to_owned()),
         approved_tool: false,
         speeds: limit.speeds,
+        scope: Some(GuidanceScope::General),
         set_at: None,
     });
     let own = row.own.map(|threshold| LimitOption {
@@ -135,6 +144,7 @@ pub(crate) async fn load(
         source_url: None,
         approved_tool: false,
         speeds: None,
+        scope: None,
         set_at: row.set_at.map(Timestamp),
     });
     let mut limits = Limits {
