@@ -99,6 +99,7 @@ impl ApiError {
             Violation::DeferralLimit => Self::conflict(v.code()),
             Violation::KindNotAllowed
             | Violation::InvalidValue
+            | Violation::InvalidLimit
             | Violation::NoInterval
             | Violation::InvalidInterval
             | Violation::UnitIntervalMissing

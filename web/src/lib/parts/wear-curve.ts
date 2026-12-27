@@ -1,22 +1,31 @@
 import type { components } from '#lib/api/schema.js';
-import { formatDistance, metresPer, type UnitSystem } from '#lib/shared/format.js';
+import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
+import { sourceLabels } from '#lib/service/rule-card.js';
 import { ruleAction, statusOf, type Status } from '#lib/service/status.js';
 import { riddenAt, type PartLife } from './part-life.js';
 import type { PartView } from './part-page.js';
-import { formatMeasurement, measurementLabels, pastTense } from '#lib/service/texts.js';
+import {
+	formatLimit,
+	formatMeasurement,
+	measurementLabels,
+	pastTense
+} from '#lib/service/texts.js';
+import { forecastOf, guessedLeft, guessedLimit, type CurvePoint } from '#lib/service/wear-limit.js';
 
 type ComponentType = components['schemas']['ComponentType'];
 type MeasurementKind = components['schemas']['MeasurementKind'];
 type ServiceKind = components['schemas']['ServiceKind'];
-
-/** Metres ridden and what was measured (or a new part has) then. */
-export interface CurvePoint {
-	distance: number;
-	value: number;
-}
+type Wear = components['schemas']['Wear'];
 
 export interface MeasuredPoint extends CurvePoint {
 	at: Date;
+}
+
+/** A limit the part could use instead. */
+export interface OtherLimit {
+	value: number;
+	/** "Our recommendation, reached at about 2,500 km" */
+	label: string;
 }
 
 /** One row below the curve: a kind of service. */
@@ -39,7 +48,12 @@ export interface WearCurve {
 	start: CurvePoint | null;
 	/** By distance. */
 	measured: MeasuredPoint[];
+	/** The active limit. */
 	limit: number | null;
+	/** "Limit, manufacturer" */
+	limitLabel: string;
+	/** The limits that are not active. */
+	otherLimits: OtherLimit[];
 	/** Metres ridden today, or when it was retired. */
 	now: number;
 	retired: boolean;
@@ -63,30 +77,6 @@ const measuredOn: Partial<Record<ComponentType, MeasurementKind>> = {
 /** More rows would push the history off the screen. */
 const serviceRows = 2;
 
-/** Where a straight line from the first to the latest value meets the limit. */
-function forecastOf(line: CurvePoint[], limit: number | null): number | null {
-	const first = line[0];
-	const last = line.at(-1);
-	if (first === undefined || last === undefined || limit === null) {
-		return null;
-	}
-	const perMetre = (last.value - first.value) / (last.distance - first.distance);
-	const left = (limit - last.value) / perMetre;
-	// Not wearing (or measured at the same distance), or there already.
-	return Number.isFinite(left) && left > 0 ? last.distance + left : null;
-}
-
-/** Rounded to a step in the user's unit: a guess gets no more digits than it is worth. */
-function roundTo(step: number, metres: number, units: UnitSystem): number {
-	const value = metres / metresPer[units];
-	return Math.round(value / step) * step * metresPer[units];
-}
-
-/** Where the limit is probably reached, rounded for people. */
-function guessedLimit(forecast: number, units: UnitSystem): number {
-	return roundTo(forecast < 1000 * metresPer[units] ? 10 : 100, forecast, units);
-}
-
 function noteOf(
 	curve: Pick<WearCurve, 'measured' | 'limit' | 'now' | 'forecast'>,
 	worn: boolean,
@@ -102,10 +92,48 @@ function noteOf(
 			: '';
 	}
 	const guess = guessedLimit(curve.forecast, units);
-	const left = roundTo(10, guess - curve.now, units);
+	const left = guessedLeft(curve.forecast, curve.now, units);
 	return left <= 0
 		? 'Probably worn by now'
 		: `Worn at about ${formatDistance(guess, units)}, ${formatDistance(left, units)} from now`;
+}
+
+/** Where the line first meets a limit, on what was measured or straight on from it. */
+function meets(line: CurvePoint[], limit: number): number | null {
+	for (const [i, to] of line.entries()) {
+		const from = line[i - 1];
+		if (from !== undefined && from.value !== to.value) {
+			const share = (limit - from.value) / (to.value - from.value);
+			if (share >= 0 && share <= 1) {
+				return from.distance + (to.distance - from.distance) * share;
+			}
+		}
+	}
+	return forecastOf(line, limit);
+}
+
+/** The limits next to the active one; one line for those of the same value. */
+function otherLimits(
+	wear: Wear | undefined,
+	line: CurvePoint[],
+	retired: boolean,
+	units: UnitSystem
+): OtherLimit[] {
+	const others: OtherLimit[] = [];
+	for (const { source, threshold } of wear?.limits ?? []) {
+		if (threshold === wear?.limit || others.some((other) => other.value === threshold)) {
+			continue;
+		}
+		const at = retired ? null : meets(line, threshold);
+		others.push({
+			value: threshold,
+			label:
+				at === null
+					? sourceLabels[source]
+					: `${sourceLabels[source]}, reached at about ${formatDistance(guessedLimit(at, units), units)}`
+		});
+	}
+	return others;
 }
 
 /**
@@ -150,6 +178,11 @@ export function wearCurve(view: PartView, life: PartLife, units: UnitSystem): We
 		start,
 		measured,
 		limit,
+		limitLabel:
+			wear === undefined || wear.limit_source === null
+				? 'Limit'
+				: `Limit, ${sourceLabels[wear.limit_source].toLowerCase()}`,
+		otherLimits: otherLimits(wear, line, retired, units),
 		now,
 		retired,
 		forecast,
@@ -219,6 +252,8 @@ export function exampleCurve(kind: MeasurementKind): WearCurve {
 		start,
 		measured,
 		limit,
+		limitLabel: 'Limit',
+		otherLimits: [],
 		now: 1_300_000,
 		retired: false,
 		forecast: forecastOf([start, ...measured], limit),
@@ -250,7 +285,11 @@ export function curveRange(curve: WearCurve): { distance: number; low: number; h
 	const reached = Math.max(curve.now, ...line.map((p) => p.distance), 1000);
 	// A limit far away would squeeze what was measured into a corner.
 	const distance = 1.08 * Math.max(reached * 1.05, Math.min(curve.forecast ?? 0, reached * 3));
-	const values = [...line.map((p) => p.value), ...(curve.limit === null ? [] : [curve.limit])];
+	const values = [
+		...line.map((p) => p.value),
+		...(curve.limit === null ? [] : [curve.limit]),
+		...curve.otherLimits.map((other) => other.value)
+	];
 	const low = Math.min(...values);
 	const high = Math.max(...values);
 	const room = (high - low || Math.abs(high) || 1) * 0.12;
@@ -338,7 +377,7 @@ export function curveStops(curve: WearCurve, units: UnitSystem): CurveStop[] {
 			title: `About ${formatDistance(guessedLimit(forecast, units), units)}`,
 			bike: '',
 			values: [],
-			lines: [{ text: `Limit of ${formatMeasurement(kind, limit)} reached`, at: null }]
+			lines: [{ text: `Limit of ${formatLimit(kind, limit)} reached`, at: null }]
 		});
 	}
 	return all.sort((a, b) => a.distance - b.distance);

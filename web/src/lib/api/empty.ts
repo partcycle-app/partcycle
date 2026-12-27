@@ -38,6 +38,13 @@ export const empty = {
 	},
 	gear: { name: null, distance: null, bike_id: null, suggested_bike_id: null },
 	intervals,
+	limit: {
+		maker: null,
+		source_url: null,
+		approved_tool: false,
+		speeds: null,
+		set_at: null
+	},
 	measurement: { service_id: null, tool: null, notes: null },
 	option: {
 		...intervals,
@@ -73,6 +80,7 @@ export const empty = {
 	connection: Partial<Schemas['Connection']>;
 	gear: Partial<Schemas['ProviderBike']>;
 	intervals: Partial<Schemas['ServiceRule']>;
+	limit: Partial<Schemas['LimitOption']>;
 	measurement: Partial<Schemas['Measurement']>;
 	option: Partial<Schemas['IntervalOption']>;
 	rule: Partial<Schemas['ServiceRule']>;

@@ -428,7 +428,7 @@ services point to (`catalog_item_id`, `product_id`).
   `GET /v1/catalog/types` the catalog types and their subtypes.
 - **Service intervals** are the maker's guidance for an entry, each refining
   a service rule template (see [Templates](#service-rules)).
-- **Wear limits** (`kind`, `threshold`, `source_url`) are the maker's own,
+- **Wear limits** (`kind`, `threshold`, `source_url`, `approved_tool`) are the maker's own,
   where they differ from the general ones, e.g. 0.8 % for SRAM Eagle and
   Flattop chains (see [Measurements](#measurements)).
 - **Builds** (`GET /v1/catalog/builds`, filter `bike_type`) are bikes as
@@ -706,13 +706,30 @@ material only, without the backing plate, since plates differ between
 pads: measured with a caliper as pad with plate minus plate alone, which
 clients can ask for as two values and subtract.
 
-**Worn out.** Each kind has a wear limit: the component's own (table
-`component_wear_limit`, one per component and kind, no API yet), else the
-maker's for its catalog entry (`wear_limits`, SRAM Eagle and Flattop chains
-0.8 %), else the general one: `chain_elongation` 0.5 % for 11-speed and more, 0.75 % up
-to 10 speeds (Park Tool; the speeds come from the chain's catalog entry,
-0.5 % without one), `pad_thickness` 0.5 mm (Shimano),
-`rotor_thickness` 1.5 mm (Shimano); `tread_depth` has none. When a new
+**Worn out.** Like the interval of a service rule, a wear limit comes from
+one of three sources, listed in the `limits` of a component's `wear`:
+
+- `manufacturer`: the maker's for the catalog entry (`wear_limits`, SRAM Eagle
+  and Flattop chains 0.8 %), else the one the brand gives for all its parts of
+  the kind (Shimano: `pad_thickness` 0.5 mm, `rotor_thickness` 1.5 mm). With
+  `approved_tool` it only holds when measured with a tool the maker approves,
+  listed at `source_url`.
+- `partcycle`: our recommendation, for any maker's part. `chain_elongation`
+  0.5 % for 11-speed and more, 0.75 % up to 10 speeds (Park Tool; the speeds
+  come from the chain's catalog entry, 0.5 % without one), `pad_thickness`
+  0.5 mm and `rotor_thickness` 1.5 mm (after Shimano). `tread_depth` has none.
+- `own`: set by the user.
+
+Exactly one is active, `limit_source`, and only it makes the part worn: the
+one the user chose, else the manufacturer's, else ours.
+`PATCH /v1/components/{id}/wear-limits/{kind}` with `{"source": "partcycle"}`
+switches (`422 source_without_limit` if there is none) and
+`{"threshold": 0.65}` sets the user's own, which becomes active. It is kept to
+switch back to with `own`; `"threshold": null` removes it. A value together
+with another source is `422 limit_not_own`. The answer is the `wear` as it is
+now. Switching can make a part worn at once, without a notification.
+
+When a new
 measurement (alone or with a service) is the latest of its kind and
 reaches the limit for the first time on that part, the user gets a
 `part_worn` notification (on by default, can be snoozed per part). Later
@@ -726,8 +743,9 @@ notify.
   `kind`), each with the `service_id` it was taken at, if any.
 - `PATCH`, `DELETE /v1/measurements/{id}`; the kind cannot change.
 - `GET /v1/components/{id}` carries `wear`: per measurement kind of the
-  part's type that has a measurement or a limit, the `limit`, the `first`
-  and `latest` measurement, `worn`, the `direction` the value moves
+  part's type that has a measurement or a limit, the active `limit`, its
+  `limit_source`, the `limits` to choose from, the `first` and `latest`
+  measurement (each with the `distance` ridden by then), `worn`, the `direction` the value moves
   (`grows` for chain elongation, `shrinks` for thicknesses) and
   `new_value` where a new part's value is fixed (`0` for chain
   elongation). Clients draw a bar from `new_value` (else `first`) to

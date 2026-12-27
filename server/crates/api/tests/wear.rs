@@ -8,6 +8,7 @@
 mod common;
 
 use api::{notifications::snooze::Resurface, resurface::resurface};
+use axum::http::StatusCode;
 use common::Client;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -54,6 +55,17 @@ async fn measure(client: &Client, part: &Value, kind: &str, value: f64, at: &str
         .await;
 }
 
+async fn choose(client: &Client, part: &Value, kind: &str, body: Value) -> Value {
+    let reply = client
+        .patch(
+            &format!("/v1/components/{}/wear-limits/{kind}", id(part)),
+            body,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    reply.body
+}
+
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn first_measurement_at_the_limit_notifies_once(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
@@ -95,14 +107,7 @@ async fn own_limits_and_kinds_without_a_default(db: PgPool) {
     assert_eq!(notifications(&db).await, Vec::<Value>::new());
 
     let other = part(&client, "tire", "Rear tyre").await;
-    sqlx::query(
-        "INSERT INTO component_wear_limit (component_id, kind, threshold)
-         VALUES ($1::uuid, 'tread_depth', 1.0)",
-    )
-    .bind(id(&other))
-    .execute(&db)
-    .await
-    .unwrap();
+    choose(&client, &other, "tread_depth", json!({"threshold": 1.0})).await;
     measure(&client, &other, "tread_depth", 1.4, "2025-07-01T00:00:00Z").await;
     assert_eq!(notifications(&db).await, Vec::<Value>::new());
     measure(&client, &other, "tread_depth", 0.9, "2025-08-01T00:00:00Z").await;
@@ -207,14 +212,13 @@ async fn the_makers_limit_beats_the_general_one(db: PgPool) {
     assert_eq!(sent[0]["items"][0]["limit"], 0.8);
 
     // The rider's own still comes first.
-    sqlx::query(
-        "INSERT INTO component_wear_limit (component_id, kind, threshold)
-         VALUES ($1::uuid, 'chain_elongation', 0.5)",
+    choose(
+        &client,
+        &chain,
+        "chain_elongation",
+        json!({"threshold": 0.5}),
     )
-    .bind(id(&chain))
-    .execute(&db)
-    .await
-    .unwrap();
+    .await;
     let wear = &client.get(&path).await.body["wear"][0];
     assert_eq!(wear["limit"], 0.5);
 }
@@ -239,7 +243,7 @@ async fn snoozed_comes_back_only_while_still_worn(db: PgPool) {
                    "items": [pads["id"]]}),
         )
         .await;
-    assert_eq!(reply.status, axum::http::StatusCode::OK, "{:?}", reply.body);
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
     let args = Resurface {
         notification_id: notification,
         until,
@@ -284,17 +288,26 @@ async fn component_shows_its_wear(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
     client.migrate_jobs().await;
     let chain = client
-        .create("/v1/components", json!({"type": "chain", "name": "Chain"}))
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "Chain", "initial_distance": 5000}),
+        )
         .await;
     let path = format!("/v1/components/{}", id(&chain));
 
-    // A chain has a maker limit, so it shows before the first measurement.
+    // There is a general limit for chains, so it shows before the first measurement.
     let fresh = client.get(&path).await.body;
     assert_eq!(
         fresh["wear"],
         json!([{
             "kind": "chain_elongation", "unit": "percent", "direction": "grows",
-            "new_value": 0.0, "limit": 0.5, "first": null, "latest": null, "worn": false
+            "new_value": 0.0, "limit": 0.5, "limit_source": "partcycle",
+            "limits": [{
+                "source": "partcycle", "maker": null, "threshold": 0.5,
+                "source_url": "https://www.parktool.com/en-int/blog/repair-help/when-to-replace-a-chain-on-a-bicycle",
+                "approved_tool": false, "speeds": null, "set_at": null
+            }],
+            "first": null, "latest": null, "worn": false
         }])
     );
 
@@ -324,6 +337,7 @@ async fn component_shows_its_wear(db: PgPool) {
     .await;
     let wear = &client.get(&path).await.body["wear"][0];
     assert_eq!(wear["first"]["value"], 0.1);
+    assert_eq!(wear["first"]["distance"], 5000);
     assert_eq!(wear["latest"]["value"], 0.55);
     assert_eq!(wear["latest"]["measured_at"], "2025-09-01T00:00:00Z");
     assert_eq!(wear["worn"], true);
@@ -351,4 +365,140 @@ async fn component_shows_its_wear(db: PgPool) {
         .get(&format!("/v1/components/{}", id(&cassette)))
         .await;
     assert_eq!(reply.body["wear"], json!([]));
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn one_of_three_limits_is_active(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    client.migrate_jobs().await;
+    let model: Uuid = sqlx::query_scalar(
+        "SELECT id FROM catalog_item WHERE brand = 'SRAM' AND model = 'GX Eagle'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "Chain", "catalog_item_id": model}),
+        )
+        .await;
+    let kind = "chain_elongation";
+    let state = |wear: &Value| {
+        let limits = wear["limits"].as_array().unwrap();
+        let options: Vec<Value> = limits
+            .iter()
+            .map(|o| json!([o["source"], o["threshold"]]))
+            .collect();
+        (wear["limit_source"].clone(), json!(options))
+    };
+    let (maker, ours) = (json!(["manufacturer", 0.8]), json!(["partcycle", 0.5]));
+    measure(&client, &chain, kind, 0.6, "2025-07-01T00:00:00Z").await;
+
+    let path = format!("/v1/components/{}", id(&chain));
+    let wear = client.get(&path).await.body["wear"][0].clone();
+    assert_eq!(state(&wear), (json!("manufacturer"), json!([maker, ours])));
+    assert_eq!(wear["limits"][0]["maker"], "SRAM");
+    assert_eq!(wear["limits"][0]["approved_tool"], true);
+    assert_eq!(wear["limits"][1]["speeds"], "from_11");
+
+    // Past our limit: worn at once, but nobody has to be told.
+    let wear = choose(&client, &chain, kind, json!({"source": "partcycle"})).await;
+    assert_eq!(state(&wear), (json!("partcycle"), json!([maker, ours])));
+    assert_eq!((&wear["limit"], &wear["worn"]), (&json!(0.5), &json!(true)));
+    assert_eq!(notifications(&db).await, Vec::<Value>::new());
+
+    // The user's own is kept to switch back to.
+    let own = json!(["own", 0.65]);
+    let wear = choose(&client, &chain, kind, json!({"threshold": 0.65})).await;
+    assert_eq!(state(&wear), (json!("own"), json!([maker, ours, own])));
+    assert_eq!(wear["worn"], false);
+    assert!(wear["limits"][2]["set_at"].is_string());
+    let wear = choose(&client, &chain, kind, json!({"source": "manufacturer"})).await;
+    assert_eq!(
+        state(&wear),
+        (json!("manufacturer"), json!([maker, ours, own]))
+    );
+    let wear = choose(&client, &chain, kind, json!({"source": "own"})).await;
+    assert_eq!(wear["limit"], 0.65);
+
+    // Taken away, with or without saying what comes instead.
+    let wear = choose(
+        &client,
+        &chain,
+        kind,
+        json!({"source": "partcycle", "threshold": null}),
+    )
+    .await;
+    assert_eq!(state(&wear), (json!("partcycle"), json!([maker, ours])));
+    choose(&client, &chain, kind, json!({"threshold": 0.7})).await;
+    let wear = choose(&client, &chain, kind, json!({"threshold": null})).await;
+    assert_eq!(state(&wear), (json!("manufacturer"), json!([maker, ours])));
+    assert_eq!(client.get(&path).await.body["wear"][0], wear);
+
+    let refused = |body: Value, kind: &'static str| {
+        let (client, path) = (&client, format!("{path}/wear-limits/{kind}"));
+        async move {
+            let reply = client.patch(&path, body).await;
+            (reply.status.as_u16(), reply.body["code"].clone())
+        }
+    };
+    for (body, kind, expected) in [
+        (
+            json!({"source": "own"}),
+            kind,
+            (422, "source_without_limit"),
+        ),
+        (
+            json!({"source": "own", "threshold": null}),
+            kind,
+            (422, "source_without_limit"),
+        ),
+        (
+            json!({"source": "partcycle", "threshold": 0.6}),
+            kind,
+            (422, "limit_not_own"),
+        ),
+        (json!({"threshold": 0}), kind, (422, "invalid_limit")),
+        (json!({"threshold": 50}), kind, (422, "invalid_limit")),
+        (
+            json!({"threshold": 1}),
+            "tread_depth",
+            (422, "measurement_kind_mismatch"),
+        ),
+        (json!({"threshold": 1}), "colour", (404, "not_found")),
+    ] {
+        assert_eq!(refused(body, kind).await, (expected.0, json!(expected.1)));
+    }
+    let other = Client::logged_in(db.clone(), "other@example.com").await;
+    let reply = other
+        .patch(
+            &format!("{path}/wear-limits/{kind}"),
+            json!({"threshold": 0.6}),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+}
+
+/// Shimano gives its limits for all its rotors; for others they are only
+/// what we recommend.
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn a_brand_has_limits_for_all_its_parts(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    for (brand, source) in [
+        (json!("shimano"), "manufacturer"),
+        (json!("SRAM"), "partcycle"),
+        (Value::Null, "partcycle"),
+    ] {
+        let rotor = client
+            .create(
+                "/v1/components",
+                json!({"type": "rotor", "name": "Rotor", "brand": brand}),
+            )
+            .await;
+        let detail = client.get(&format!("/v1/components/{}", id(&rotor))).await;
+        let wear = &detail.body["wear"][0];
+        assert_eq!(wear["limit_source"], source, "{brand}");
+        assert_eq!(wear["limit"], 1.5);
+    }
 }
