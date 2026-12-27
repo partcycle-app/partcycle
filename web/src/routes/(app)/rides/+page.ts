@@ -1,6 +1,7 @@
-import { error, redirect } from '@sveltejs/kit';
+import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { api, problemOf } from '#lib/api/client.js';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
 import { loadBikes } from '#lib/data.js';
 import { isWide } from '#lib/wide.js';
 import type { PageLoad } from './$types';
@@ -17,18 +18,11 @@ export const load: PageLoad = async ({ fetch, url }) => {
 		api.GET('/v1/activity-conflicts', { fetch, params: { query: { limit: 50 } } }),
 		loadBikes(fetch)
 	]);
-	if (rides.data === undefined) {
-		const problem = problemOf(rides);
-		error(500, problem.detail ?? problem.title);
-	}
-	if (conflicts.data === undefined) {
-		const problem = problemOf(conflicts);
-		error(500, problem.detail ?? problem.title);
-	}
+	const first = dataOrError(rides);
 	return {
-		rides: rides.data.items,
-		next: rides.data.next_cursor ?? null,
-		conflicts: conflicts.data.items,
+		rides: first.items,
+		next: first.next_cursor ?? null,
+		conflicts: dataOrError(conflicts).items,
 		bikes
 	};
 };

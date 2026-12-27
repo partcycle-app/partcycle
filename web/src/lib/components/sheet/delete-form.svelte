@@ -6,9 +6,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { ArchiveIcon, TrashIcon } from 'phosphor-svelte';
-	import { offline, problemOf } from '#lib/api/client.js';
+	import { askToRemove, type Result } from '#lib/api/ask.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Saving } from '#lib/saving.svelte.js';
 
 	let {
 		what,
@@ -21,7 +22,7 @@
 	}: {
 		/** "part", "bike", "account" */
 		what: string;
-		remove: () => Promise<Parameters<typeof problemOf>[0]>;
+		remove: () => Promise<Result>;
 		/** It is gone. Stays locked until the screen has moved on. */
 		ondone: () => void;
 		/** The way to retire it instead, if it was ridden and is still in use. */
@@ -34,29 +35,22 @@
 		children: Snippet;
 	} = $props();
 
-	let saving = $state(false);
-	let failure: string | null = $state(null);
+	const saving = new Saving();
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		failure = check?.() ?? null;
-		if (failure !== null) {
-			return;
-		}
-		saving = true;
-		try {
-			const result = await remove();
-			// Gone already, e.g. deleted on another device: just as good.
-			if (result.response.ok || result.response.status === 404) {
-				ondone();
-				return;
+		await saving.submit(async () => {
+			const wrong = check?.() ?? null;
+			if (wrong !== null) {
+				return wrong;
 			}
-			const problem = problemOf(result);
-			failure = problem.detail ?? problem.title;
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		saving = false;
+			const answer = await askToRemove(remove());
+			if (!answer.ok) {
+				return answer.message;
+			}
+			ondone();
+			return null;
+		});
 	}
 </script>
 
@@ -71,8 +65,8 @@
 		</p>
 	{/if}
 	{@render confirm?.()}
-	{#if failure !== null}
-		<FormError message={failure} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
 	<div class="flex flex-col gap-1">
 		{#if retire !== null}
@@ -85,7 +79,7 @@
 			type="submit"
 			size="lg"
 			variant={retire === null ? 'default' : 'ghost'}
-			loading={saving}
+			loading={saving.busy}
 		>
 			<TrashIcon aria-hidden="true" />Delete {what}
 		</Button>

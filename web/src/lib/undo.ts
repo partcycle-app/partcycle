@@ -1,5 +1,5 @@
 import { refreshAll } from '$app/navigation';
-import { offline, problemOf } from './api/client.js';
+import { askToRemove } from './api/ask.js';
 import type { Undo } from './service.js';
 import { showToast, type Toast } from './toast.svelte.js';
 
@@ -10,22 +10,15 @@ export function undoAction(undo: Undo): NonNullable<Toast['action']> {
 
 async function takeBack(undo: Undo): Promise<void> {
 	const again = { label: 'Try again', run: () => takeBack(undo) };
-	let result;
-	try {
-		result = await undo();
-	} catch {
-		showToast(`Could not undo. ${offline.detail ?? offline.title}`, again);
-		return;
-	}
-	const { ok, status } = result.response;
-	// 404: gone already, e.g. taken back on another device.
-	if (!ok && status !== 404) {
-		const problem = problemOf(result);
-		showToast(
-			`Could not undo. ${problem.detail ?? problem.title}`,
-			// What the server refuses, it refuses again.
-			status >= 500 || status === 429 ? again : undefined
-		);
+	const answer = await askToRemove(undo());
+	if (!answer.ok) {
+		const { status } = answer.problem;
+		// What the server refuses, it refuses again.
+		const worthIt = status === 0 || status >= 500 || status === 429;
+		showToast(`Could not undo. ${answer.message}`, worthIt ? again : undefined);
+		if (status === 0) {
+			return;
+		}
 	}
 	await refreshAll();
 }

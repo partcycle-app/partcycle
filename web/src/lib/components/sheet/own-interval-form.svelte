@@ -5,7 +5,8 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -23,6 +24,7 @@
 		undoChange,
 		type OwnTexts
 	} from '#lib/rule-card.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import IntervalFields from './interval-fields.svelte';
 
@@ -58,44 +60,31 @@
 		return set.length === 1 ? set[0] : undefined;
 	});
 
-	let saving = $state(false);
-	let failure = $state<string | null>(null);
+	const saving = new Saving();
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		if (saving) {
-			return;
-		}
-		if (amounts === null) {
-			failure = intervalProblem;
-			return;
-		}
-		failure = null;
-		saving = true;
-		const path = { id: rule.id };
-		const undo = undoChange(rule);
-		try {
-			const result = await api.PATCH('/v1/service-rules/{id}', {
-				params: { path },
-				body: ownIntervals(amounts)
-			});
-			if (result.data !== undefined) {
-				// Stays locked while the form closes.
-				ondone({
-					message: switchedText(result.data, units),
-					undo:
-						undo === null
-							? undefined
-							: () => api.PATCH('/v1/service-rules/{id}', { params: { path }, body: undo })
-				});
-				return;
+		await saving.submit(async () => {
+			if (amounts === null) {
+				return intervalProblem;
 			}
-			const problem = problemOf(result);
-			failure = problem.detail ?? problem.title;
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		saving = false;
+			const path = { id: rule.id };
+			const undo = undoChange(rule);
+			const answer = await ask(
+				api.PATCH('/v1/service-rules/{id}', { params: { path }, body: ownIntervals(amounts) })
+			);
+			if (!answer.ok) {
+				return answer.message;
+			}
+			ondone({
+				message: switchedText(answer.data, units),
+				undo:
+					undo === null
+						? undefined
+						: () => api.PATCH('/v1/service-rules/{id}', { params: { path }, body: undo })
+			});
+			return null;
+		});
 	}
 </script>
 
@@ -105,11 +94,11 @@
 		{#if fields.length > 1}Whichever is reached first counts.{/if}
 		{others}
 	</p>
-	{#if failure !== null}
-		<FormError message={failure} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
 	<div class="flex flex-col gap-2.5">
-		<Button type="submit" size="lg" loading={saving}>
+		<Button type="submit" size="lg" loading={saving.busy}>
 			{only === undefined
 				? 'Use this interval'
 				: `Use ${amountText(only.amount, only.unit, units)}`}

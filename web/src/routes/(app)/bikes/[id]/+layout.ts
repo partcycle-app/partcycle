@@ -1,5 +1,5 @@
-import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
 import { loadComponentTypes, loadRuleTemplates, loadRules } from '#lib/data.js';
 import { buildOverview } from '#lib/bike.js';
 import type { LayoutLoad } from './$types';
@@ -16,22 +16,18 @@ export const load: LayoutLoad = async ({ fetch, params, parent }) => {
 		// To offer a rule for the parts without one.
 		loadRuleTemplates(fetch)
 	]);
-	if (result.data !== undefined) {
-		const bike = result.data;
-		// Nothing comes up on a retired bike, and nothing can be mounted on it.
-		const retired = (bike.retired_at ?? null) !== null;
-		return {
+	const bike = dataOrError(result);
+	// Nothing comes up on a retired bike, and nothing can be mounted on it.
+	const retired = (bike.retired_at ?? null) !== null;
+	return {
+		bike,
+		overview: buildOverview(
 			bike,
-			overview: buildOverview(
-				bike,
-				retired ? [] : rules,
-				user.unit_system,
-				new Date(),
-				retired ? [] : types,
-				retired ? [] : templates
-			)
-		};
-	}
-	const problem = problemOf(result);
-	error(problem.status === 404 ? 404 : 500, problem.detail ?? problem.title);
+			retired ? [] : rules,
+			user.unit_system,
+			new Date(),
+			retired ? [] : types,
+			retired ? [] : templates
+		)
+	};
 };

@@ -1,5 +1,5 @@
-import { error } from '@sveltejs/kit';
-import { api, problemOf } from './api/client.js';
+import { dataOrError } from './api/ask.js';
+import { api } from './api/client.js';
 import { allPages } from './api/pages.js';
 import type { components } from './api/schema';
 
@@ -96,11 +96,7 @@ export const loadRules = shared<Schemas['ServiceRule'][]>(userAge, (fetch) =>
 /** How many rides were recorded twice and wait for a decision. */
 export const countConflicts = shared<number>(userAge, async (fetch) => {
 	const result = await api.GET('/v1/activity-conflicts/count', { fetch });
-	if (result.data === undefined) {
-		const problem = problemOf(result);
-		error(result.response.status, problem.detail ?? problem.title);
-	}
-	return result.data.count;
+	return dataOrError(result).count;
 });
 
 /** Which slots, subtypes and services there are. */

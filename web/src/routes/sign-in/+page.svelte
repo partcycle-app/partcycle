@@ -3,44 +3,40 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { EnvelopeSimpleIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask, type Refused } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { Problem } from '#lib/api/problem.js';
 	import { readPendingLogin, savePendingLogin } from '#lib/auth/pending.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { Saving } from '#lib/saving.svelte.js';
 
 	// "Change email" comes back here with the last address filled in.
 	let email = $state(readPendingLogin(sessionStorage)?.email ?? '');
-	let sending = $state(false);
-	let error = $state<string | null>(null);
+	const sending = new Saving();
 
 	async function sendCode(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		sending = true;
-		error = null;
-		try {
-			const result = await api.POST('/v1/login-codes', { body: { email: email.trim() } });
-			if (result.data !== undefined) {
-				savePendingLogin(sessionStorage, {
-					loginCodeId: result.data.id,
-					email: email.trim(),
-					expiresAt: result.data.expires_at,
-					sentAt: Date.now()
-				});
-				await goto(resolve('/sign-in/code'));
-				return;
+		await sending.run(async () => {
+			const address = email.trim();
+			const answer = await ask(api.POST('/v1/login-codes', { body: { email: address } }));
+			if (!answer.ok) {
+				return messageFor(answer);
 			}
-			error = messageFor(problemOf(result));
-		} catch {
-			error = offline.detail ?? offline.title;
-		} finally {
-			sending = false;
-		}
+			savePendingLogin(sessionStorage, {
+				loginCodeId: answer.data.id,
+				email: address,
+				expiresAt: answer.data.expires_at,
+				sentAt: Date.now()
+			});
+			await goto(resolve('/sign-in/code'));
+			return null;
+		});
 	}
 
-	function messageFor(problem: Problem): string {
+	function messageFor({ problem, message }: Refused): string {
 		switch (problem.status) {
 			case 403:
 				return 'PartCycle is in a closed test. This address is not on the list yet.';
@@ -49,7 +45,7 @@
 			case 429:
 				return 'Too many codes requested. Try again in an hour.';
 			default:
-				return problem.detail ?? problem.title;
+				return message;
 		}
 	}
 </script>
@@ -84,14 +80,14 @@
 			placeholder="you@example.com"
 			class="pl-12"
 			bind:value={email}
-			aria-invalid={error === null ? undefined : true}
-			aria-describedby={error === null ? undefined : 'email-error'}
+			aria-invalid={sending.failure === null ? undefined : true}
+			aria-describedby={sending.failure === null ? undefined : 'email-error'}
 		/>
 	</div>
-	{#if error !== null}
-		<FormError id="email-error" message={error} />
+	{#if sending.failure !== null}
+		<FormError id="email-error" message={sending.failure} />
 	{/if}
-	<Button type="submit" size="lg" loading={sending}>Send code</Button>
+	<Button type="submit" size="lg" loading={sending.busy}>Send code</Button>
 </form>
 
 <p class="mt-auto text-center text-small text-muted-foreground lg:mt-6 lg:text-left">

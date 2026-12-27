@@ -4,7 +4,8 @@
 -->
 <script lang="ts">
 	import { BicycleIcon, TrashIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -13,6 +14,7 @@
 	import { hiddenRides, hide, settle, unhide } from '#lib/hidden.svelte.js';
 	import type { RideView } from '#lib/ride-page.js';
 	import { formatElevation, sourceLabel } from '#lib/rides.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { undoAction } from '#lib/undo.js';
 	import { cn } from '#lib/utils.js';
@@ -58,8 +60,7 @@
 			: [{ label: 'descended', value: formatElevation(ride.elevation_loss, units) }])
 	]);
 
-	let saving = $state(false);
-	let error = $state<string | null>(null);
+	const saving = new Saving();
 
 	// The pane may show another ride by the time of an Undo, so it gets the id.
 	const patchBike = (rideId: string, bikeId: string | null) =>
@@ -69,23 +70,14 @@
 		});
 
 	async function moveTo(rideId: string, bikeId: string | null): Promise<boolean> {
-		saving = true;
-		error = null;
-		try {
-			const result = await patchBike(rideId, bikeId);
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				error = problem.detail ?? problem.title;
-				return false;
+		return saving.run(async () => {
+			const answer = await ask(patchBike(rideId, bikeId));
+			if (!answer.ok) {
+				return answer.message;
 			}
-			await onchanged(result.data);
-			return true;
-		} catch {
-			error = offline.detail ?? offline.title;
-			return false;
-		} finally {
-			saving = false;
-		}
+			await onchanged(answer.data);
+			return null;
+		});
 	}
 
 	async function change(select: HTMLSelectElement): Promise<void> {
@@ -161,7 +153,7 @@
 				id={`${id}-bike`}
 				class="ml-auto min-w-0 flex-1 sm:max-w-64"
 				value={ride.bike_id ?? ''}
-				disabled={saving}
+				disabled={saving.busy}
 				onchange={(e: Event & { currentTarget: HTMLSelectElement }) => void change(e.currentTarget)}
 			>
 				{#each choices as option (option.id)}
@@ -176,8 +168,8 @@
 			Choose a bike and the ride counts for its parts.
 		</p>
 	{/if}
-	{#if error !== null}
-		<div class="px-4 pt-2"><FormError message={error} /></div>
+	{#if saving.failure !== null}
+		<div class="px-4 pt-2"><FormError message={saving.failure} /></div>
 	{/if}
 </section>
 

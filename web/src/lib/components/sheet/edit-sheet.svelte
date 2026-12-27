@@ -7,7 +7,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { CheckIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import DayField from '#lib/components/day/day-field.svelte';
@@ -18,6 +19,7 @@
 	import { findItem } from '#lib/mounting.js';
 	import type { PartEdit } from '#lib/part-action.js';
 	import { mountedSince } from '#lib/part.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import type { Done } from '#lib/service.js';
 	import { parseDistance } from '#lib/setup.js';
 	import ModelField from './model-field.svelte';
@@ -50,6 +52,7 @@
 
 	// What the form shows at first; only what differs from it is saved.
 	const before = untrack(() => ({
+		name: subject.name,
 		model: [edit.brand, edit.model].filter(Boolean).join(' '),
 		day: subject.mount === null ? '' : toDayInput(mountedSince(subject.mount)),
 		wasOnBike: (subject.mount?.on_bike_since ?? null) !== null,
@@ -58,7 +61,7 @@
 				? ''
 				: String(Math.round(edit.initial.distance / (units === 'imperial' ? 1609.344 : 1000)))
 	}));
-	let name = $state(untrack(() => subject.name));
+	let name = $state(before.name);
 	let model = $state(before.model);
 	let day = $state(before.day);
 	let ridden = $state(before.ridden);
@@ -109,8 +112,7 @@
 
 	type Field = 'name' | 'day' | 'ridden' | 'last';
 	let wrong = $state<{ field: Field; message: string; index?: number } | null>(null);
-	let saving = $state(false);
-	let failure = $state<string | null>(null);
+	const saving = new Saving();
 
 	function check(): typeof wrong {
 		if (name.trim() === '') {
@@ -141,28 +143,33 @@
 				continue;
 			}
 			const performed_at = startOfDay(value).toISOString();
-			const result =
-				entry.service === null
-					? await api.POST('/v1/services', {
+			const answer = await (entry.service === null
+				? ask(
+						api.POST('/v1/services', {
 							body: { component_id: subject.id, kind: entry.kind, performed_at }
 						})
-					: await api.PATCH('/v1/services/{id}', {
+					)
+				: ask(
+						api.PATCH('/v1/services/{id}', {
 							params: { path: { id: entry.service } },
 							body: { performed_at }
-						});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				return problem.detail ?? problem.title;
+						})
+					));
+			if (!answer.ok) {
+				return answer.message;
 			}
 			// So that trying again adds nothing twice.
-			entry.service = result.data.id;
+			entry.service = answer.data.id;
 			entry.before = value;
 		}
 		return null;
 	}
 
 	function changes(): components['schemas']['UpdateComponent'] {
-		const body: components['schemas']['UpdateComponent'] = { name: name.trim() };
+		const body: components['schemas']['UpdateComponent'] = {};
+		if (name.trim() !== before.name) {
+			body.name = name.trim();
+		}
 		if (model.trim() !== before.model) {
 			const item = findItem(edit.catalog, subject.type, model);
 			body.brand = item === null || item.generic ? null : item.brand;
@@ -181,50 +188,38 @@
 
 	async function save(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		failure = null;
 		wrong = check();
 		if (wrong !== null) {
 			return;
 		}
-		saving = true;
-		try {
+		await saving.submit(async () => {
 			// First, as only this can be refused for what else hung there.
 			const body = moved();
 			if (subject.mount !== null && body !== null) {
-				const result = await api.PATCH('/v1/mounts/{id}', {
-					params: { path: { id: subject.mount.id } },
-					body
-				});
-				if (result.data === undefined) {
-					const problem = problemOf(result);
-					failure =
-						problem.code === 'invalid_interval'
-							? 'The part it replaced was mounted after that day. Pick a later one.'
-							: (problem.detail ?? problem.title);
-					saving = false;
-					return;
+				const mount = await ask(
+					api.PATCH('/v1/mounts/{id}', { params: { path: { id: subject.mount.id } }, body }),
+					{ invalid_interval: 'The part it replaced was mounted after that day. Pick a later one.' }
+				);
+				if (!mount.ok) {
+					return mount.message;
 				}
 			}
-			failure = await saveServices();
+			const failure = await saveServices();
 			if (failure !== null) {
-				saving = false;
-				return;
+				return failure;
 			}
-			const result = await api.PATCH('/v1/components/{id}', {
-				params: { path: { id: subject.id } },
-				body: changes()
-			});
-			if (result.data !== undefined) {
-				// Stays locked while the form closes and the page behind it loads.
-				ondone({ message: `${result.data.name} saved` });
-				return;
+			const answer = await ask(
+				api.PATCH('/v1/components/{id}', {
+					params: { path: { id: subject.id } },
+					body: changes()
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
-			const problem = problemOf(result);
-			failure = problem.detail ?? problem.title;
-		} catch {
-			failure = offline.detail ?? offline.title;
-		}
-		saving = false;
+			ondone({ message: `${answer.data.name} saved` });
+			return null;
+		});
 	}
 
 	const row = 'flex items-center gap-4 px-4 -outline-offset-2 outline-ring focus-within:outline-2';
@@ -334,10 +329,10 @@
 		</fieldset>
 	{/if}
 
-	{#if failure !== null}
-		<FormError message={failure} />
+	{#if saving.failure !== null}
+		<FormError message={saving.failure} />
 	{/if}
-	<Button type="submit" size="lg" loading={saving}>
+	<Button type="submit" size="lg" loading={saving.busy}>
 		<CheckIcon aria-hidden="true" />Save
 	</Button>
 </form>

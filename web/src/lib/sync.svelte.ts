@@ -1,6 +1,7 @@
 import { goto, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { api, offline, problemOf } from './api/client.js';
+import { ask, askToRemove } from './api/ask.js';
+import { api } from './api/client.js';
 import type { components } from './api/schema';
 import { forgetLists } from './data.js';
 import { isRevoked } from './intervals.js';
@@ -86,21 +87,11 @@ export async function syncNow(connection: Connection): Promise<void> {
 	if (link.syncing) {
 		return;
 	}
-	let failure: string | null = null;
 	link.syncing = true;
-	try {
-		const result = await api.POST('/v1/integrations/{provider}/sync', { params });
-		if (!result.response.ok) {
-			const problem = problemOf(result);
-			failure = problem.detail ?? problem.title;
-		}
-	} catch {
-		failure = offline.detail ?? offline.title;
-	} finally {
-		link.syncing = false;
-	}
-	if (failure !== null) {
-		showToast(`Could not sync. ${failure}`);
+	const answer = await ask(api.POST('/v1/integrations/{provider}/sync', { params }));
+	link.syncing = false;
+	if (!answer.ok) {
+		showToast(`Could not sync. ${answer.message}`);
 		return;
 	}
 	await watchSync(connection.synced_at);
@@ -109,18 +100,10 @@ export async function syncNow(connection: Connection): Promise<void> {
 let pending: Promise<void> | null = null;
 
 async function unlink(): Promise<void> {
-	let done = false;
-	try {
-		const { response } = await api.DELETE('/v1/integrations/{provider}', {
-			params,
-			keepalive: true
-		});
-		// 404: disconnected already, e.g. on another device.
-		done = response.ok || response.status === 404;
-	} catch {
-		// No connection.
-	}
-	if (!done) {
+	const answer = await askToRemove(
+		api.DELETE('/v1/integrations/{provider}', { params, keepalive: true })
+	);
+	if (!answer.ok) {
 		showToast('Intervals.icu could not be disconnected. It is still connected.');
 	}
 	await refreshAll();

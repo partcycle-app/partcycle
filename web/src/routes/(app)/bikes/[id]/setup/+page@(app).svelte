@@ -10,7 +10,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { CheckIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import { BikeSetup } from '#lib/bike-setup.svelte.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import PageHeader from '#lib/components/app/page-header.svelte';
@@ -22,6 +23,7 @@
 	import RadioRow from '#lib/components/sheet/radio-row.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance } from '#lib/format.js';
+	import { Saving } from '#lib/saving.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -66,26 +68,25 @@
 				}
 	);
 
-	let saving = $state(false);
-	let error = $state<string | null>(null);
+	const saving = new Saving();
 
 	function go(to: (typeof steps)[number]): void {
-		error = null;
+		saving.failure = null;
 		step = to;
 		window.scrollTo({ top: 0 });
 	}
 
 	function next(event: SubmitEvent): void {
 		event.preventDefault();
-		error = null;
+		saving.failure = null;
 		if (setup.build === undefined) {
 			return;
 		}
 		if (step === 'type') {
 			go('parts');
 		} else if (step === 'parts') {
-			error = setup.partsProblem(new Date());
-			if (error === null) {
+			saving.failure = setup.partsProblem(new Date());
+			if (saving.failure === null) {
 				go('reminders');
 			}
 		} else {
@@ -95,35 +96,27 @@
 
 	function submit(): void {
 		const now = new Date();
-		error = setup.partsProblem(now) ?? setup.rulesProblem(now);
-		if (error === null) {
+		saving.failure = setup.partsProblem(now) ?? setup.rulesProblem(now);
+		if (saving.failure === null) {
 			void add();
 		}
 	}
 
 	async function add(): Promise<void> {
-		saving = true;
-		error = null;
-		try {
-			const result = await api.POST('/v1/bikes/{id}/build', {
-				params: { path: { id: bike.id } },
-				body: {
-					...setup.request(),
-					since: since === 'now' ? 'now' : 'first_ride'
-				}
-			});
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				error = problem.detail ?? problem.title;
-				return;
+		await saving.run(async () => {
+			const answer = await ask(
+				api.POST('/v1/bikes/{id}/build', {
+					params: { path: { id: bike.id } },
+					body: { ...setup.request(), since: since === 'now' ? 'now' : 'first_ride' }
+				})
+			);
+			if (!answer.ok) {
+				return answer.message;
 			}
 			showToast(`${String(setup.added.length)} parts added`);
 			await goto(bikePage, { replace: true });
-		} catch {
-			error = offline.detail ?? offline.title;
-		} finally {
-			saving = false;
-		}
+			return null;
+		});
 	}
 </script>
 
@@ -169,8 +162,8 @@
 		{usual}
 		{units}
 		submit="Add parts"
-		{saving}
-		{error}
+		saving={saving.busy}
+		error={saving.failure}
 		onsubmit={submit}
 		fields={start}
 	/>
@@ -219,14 +212,14 @@
 				</p>
 				<RulePicker bind:rules={() => setup.rules, () => undefined} bike={bike.name} />
 			{/if}
-			{#if error !== null}
-				<FormError message={error} />
+			{#if saving.failure !== null}
+				<FormError message={saving.failure} />
 			{/if}
 
 			<div
 				class="sticky bottom-[calc(var(--token-size-nav-bar)+env(safe-area-inset-bottom))] -mx-4 bg-background px-4 py-3 lg:bottom-0"
 			>
-				<Button type="submit" size="lg" class="w-full lg:w-auto lg:min-w-64" loading={saving}>
+				<Button type="submit" size="lg" class="w-full lg:w-auto lg:min-w-64" loading={saving.busy}>
 					{#if step === 'reminders'}
 						<CheckIcon aria-hidden="true" />{`Add ${String(setup.added.length)} parts`}
 					{:else}

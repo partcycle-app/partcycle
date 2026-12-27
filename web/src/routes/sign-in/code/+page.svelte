@@ -4,7 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { REGEXP_ONLY_DIGITS } from 'bits-ui';
 	import { EnvelopeSimpleIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import { webInbox } from '#lib/auth/mail.js';
 	import {
 		clearPendingLogin,
@@ -60,29 +61,30 @@
 		}
 		checking = true;
 		error = null;
-		try {
-			const result = await api.POST('/v1/sessions', {
+		const answer = await ask(
+			api.POST('/v1/sessions', {
 				body: { login_code_id: pending.loginCodeId, code: value, token_in: 'cookie' }
-			});
-			if (result.data !== undefined) {
-				clearPendingLogin(sessionStorage);
-				await refreshAll();
-				await goto(resolve('/(app)'), { replace: true });
-				return;
-			}
-			const problem = problemOf(result);
-			error =
-				result.response.status === 401
-					? problem.code === 'code_expired'
-						? 'This code has expired. Send a new one.'
-						: 'That code doesn’t match. Check the email and try again.'
-					: (problem.detail ?? problem.title);
-			code = '';
-		} catch {
-			error = offline.detail ?? offline.title;
-		} finally {
+			})
+		);
+		if (answer.ok) {
+			clearPendingLogin(sessionStorage);
+			await refreshAll();
+			await goto(resolve('/(app)'), { replace: true });
 			checking = false;
+			return;
 		}
+		const { problem, message } = answer;
+		error =
+			problem.status === 401
+				? problem.code === 'code_expired'
+					? 'This code has expired. Send a new one.'
+					: 'That code doesn’t match. Check the email and try again.'
+				: message;
+		// Without an answer the code may still be right.
+		if (problem.status !== 0) {
+			code = '';
+		}
+		checking = false;
 		// The field was disabled while checking; put the cursor back for the retry.
 		await tick();
 		codeInput?.focus();
@@ -94,29 +96,24 @@
 		}
 		sending = true;
 		error = null;
-		try {
-			const result = await api.POST('/v1/login-codes', { body: { email: pending.email } });
-			if (result.data !== undefined) {
-				pending = {
-					loginCodeId: result.data.id,
-					email: pending.email,
-					expiresAt: result.data.expires_at,
-					sentAt: Date.now()
-				};
-				savePendingLogin(sessionStorage, pending);
-				code = '';
-				return;
-			}
-			const problem = problemOf(result);
+		const { email } = pending;
+		const answer = await ask(api.POST('/v1/login-codes', { body: { email } }));
+		if (answer.ok) {
+			pending = {
+				loginCodeId: answer.data.id,
+				email,
+				expiresAt: answer.data.expires_at,
+				sentAt: Date.now()
+			};
+			savePendingLogin(sessionStorage, pending);
+			code = '';
+		} else {
 			error =
-				result.response.status === 429
+				answer.problem.status === 429
 					? 'Too many codes requested. The last one still works for 10 minutes, otherwise try again in an hour.'
-					: (problem.detail ?? problem.title);
-		} catch {
-			error = offline.detail ?? offline.title;
-		} finally {
-			sending = false;
+					: answer.message;
 		}
+		sending = false;
 	}
 
 	function formatCountdown(seconds: number): string {

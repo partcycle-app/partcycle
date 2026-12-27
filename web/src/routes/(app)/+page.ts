@@ -1,5 +1,5 @@
-import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
 import { active, countConflicts, loadBikes, loadParts, loadRules } from '#lib/data.js';
 import { buildNextUp } from '#lib/bike.js';
 import { buildGarage } from '#lib/garage.js';
@@ -17,10 +17,6 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		// A bonus on wide screens: without them the page still works.
 		api.GET('/v1/activities', { fetch, params: { query: { limit: 5 } } })
 	]);
-	if (conflicts.data === undefined) {
-		const problem = problemOf(conflicts);
-		error(conflicts.response.status, problem.detail ?? problem.title);
-	}
 	const now = new Date();
 	const bikes = allBikes.filter((bike) => (bike.retired_at ?? null) === null);
 	return {
@@ -30,7 +26,7 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		distance: bikes.reduce((sum, bike) => sum + bike.usage.distance, 0),
 		rides: rides.data?.items ?? [],
 		conflicts: {
-			items: conflicts.data.items,
+			items: dataOrError(conflicts).items,
 			count: toResolve
 		}
 	};

@@ -1,7 +1,8 @@
 <!-- Links the account: at Intervals.icu (OAuth), or with an API key where the server takes one. -->
 <script lang="ts">
 	import { PlugsIcon } from 'phosphor-svelte';
-	import { api, offline, problemOf } from '#lib/api/client.js';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -28,18 +29,14 @@
 	async function connect(): Promise<void> {
 		busy = 'oauth';
 		error = null;
-		try {
-			await settleDisconnect();
-			const result = await api.POST('/v1/integrations/{provider}/authorizations', { params });
-			if (result.data !== undefined) {
-				// Stays busy: the browser is leaving for Intervals.icu.
-				location.assign(result.data.authorize_url);
-				return;
-			}
-			error = linkError(problemOf(result), 'oauth');
-		} catch {
-			error = offline.detail ?? offline.title;
+		await settleDisconnect();
+		const answer = await ask(api.POST('/v1/integrations/{provider}/authorizations', { params }));
+		if (answer.ok) {
+			// Stays busy: the browser is leaving for Intervals.icu.
+			location.assign(answer.data.authorize_url);
+			return;
 		}
+		error = linkError(answer.problem, 'oauth');
 		busy = null;
 	}
 
@@ -50,23 +47,20 @@
 		}
 		busy = 'api_key';
 		error = null;
-		try {
-			await settleDisconnect();
-			const result = await api.PUT('/v1/integrations/{provider}', {
+		await settleDisconnect();
+		const answer = await ask(
+			api.PUT('/v1/integrations/{provider}', {
 				params,
 				body: { method: 'api_key', api_key: apiKey }
-			});
-			if (result.data === undefined) {
-				error = linkError(problemOf(result), 'api_key');
-				return;
-			}
+			})
+		);
+		if (answer.ok) {
 			apiKey = '';
 			await onlinked();
-		} catch {
-			error = offline.detail ?? offline.title;
-		} finally {
-			busy = null;
+		} else {
+			error = linkError(answer.problem, 'api_key');
 		}
+		busy = null;
 	}
 </script>
 
