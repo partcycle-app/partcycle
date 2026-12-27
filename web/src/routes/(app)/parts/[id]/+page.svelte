@@ -18,8 +18,8 @@
 	const now = new Date();
 	const back = $derived(
 		data.bike === null
-			? { href: resolve('/(app)/parts'), label: 'Parts' }
-			: { href: resolve('/(app)/bikes/[id]', { id: data.bike.id }), label: data.bike.name }
+			? { href: resolve('/(app)/parts') }
+			: { href: resolve('/(app)/bikes/[id]', { id: data.bike.id }) }
 	);
 </script>
 

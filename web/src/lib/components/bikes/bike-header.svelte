@@ -26,7 +26,11 @@
 
 <PageHeader
 	title={bike.name}
-	back={{ href: resolve('/(app)'), label: 'Garage', phone: true }}
+	back={{
+		href: resolve('/(app)'),
+		leaving: resolve('/(app)/bikes/[id]', { id: bike.id }),
+		phone: true
+	}}
 	{note}
 >
 	{#snippet actions()}<BikeMenu {bike} {onopen} />{/snippet}
