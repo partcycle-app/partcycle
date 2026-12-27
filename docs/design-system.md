@@ -218,6 +218,9 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   the table stays visible; no dialogs.
 - **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps
   its address. Its row is marked `selected`; `Esc` and the close button lead back.
+- **Notification settings**: one list per channel (Email, later Push): the channel with its
+  switch on top, the kinds of notification nested below it. Kinds of a channel that is off
+  show as off and can't be switched.
 - **Address of one thing** (`/rides/…`, `/parts/new`): wide screens open it in the pane beside
   its table, phones as a page. A part has a page of its own on both.
 - **The arrow at the top of a page** leads to the page that was open before, like the

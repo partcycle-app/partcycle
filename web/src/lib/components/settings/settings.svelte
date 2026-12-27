@@ -36,6 +36,7 @@
 	import { settleToasts } from '#lib/shared/toast.svelte.js';
 	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/shared/theme.js';
 
+	type Channel = keyof components['schemas']['Channels'];
 	type Kind = keyof components['schemas']['Kinds'];
 
 	let {
@@ -62,6 +63,11 @@
 		{ kind: 'import_finished', label: 'Import finished', icon: UploadSimpleIcon }
 	];
 
+	/** Each channel with the kinds that go out on it. A new channel is a new entry here. */
+	const channels = $derived<
+		{ channel: Channel; label: string; note: string; icon: typeof WrenchIcon }[]
+	>([{ channel: 'email', label: 'Email', note: data.user.email, icon: EnvelopeSimpleIcon }]);
+
 	/** Runs a save and says why it failed, if it did. */
 	async function save(request: Promise<Result>): Promise<boolean> {
 		saveError = null;
@@ -83,17 +89,29 @@
 		}
 	}
 
-	function setEmail(enabled: boolean): void {
+	function setChannel(channel: Channel, enabled: boolean): void {
 		void notify(
-			{ channels: { email: { enabled } } },
-			{ ...notifications, channels: { email: { ...notifications.channels.email, enabled } } }
+			{ channels: { [channel]: { enabled } } },
+			{
+				...notifications,
+				channels: {
+					...notifications.channels,
+					[channel]: { ...notifications.channels[channel], enabled }
+				}
+			}
 		);
 	}
 
-	function setKind(kind: Kind, email: boolean): void {
+	function setKind(channel: Channel, kind: Kind, on: boolean): void {
 		void notify(
-			{ kinds: { [kind]: { email } } },
-			{ ...notifications, kinds: { ...notifications.kinds, [kind]: { email } } }
+			{ kinds: { [kind]: { [channel]: on } } },
+			{
+				...notifications,
+				kinds: {
+					...notifications.kinds,
+					[kind]: { ...notifications.kinds[kind], [channel]: on }
+				}
+			}
 		);
 	}
 
@@ -152,34 +170,43 @@
 		<div class="flex flex-col gap-4.5">
 			<section aria-labelledby="notifications">
 				<h2 id="notifications" class={heading}>Notifications</h2>
-				<div class="segments">
-					<label class={[row, 'cursor-pointer']}>
-						<EnvelopeSimpleIcon size={24} class="flex-none" aria-hidden="true" />
-						<span class="min-w-0 flex-1">
-							<span id="notify-email" class="block font-medium">Email</span>
-							<span class="block truncate text-small text-muted-foreground">{data.user.email}</span>
-						</span>
-						<Switch
-							aria-labelledby="notify-email"
-							checked={notifications.channels.email.enabled}
-							onchange={setEmail}
-						/>
-					</label>
-					{#each kinds as { kind, label, icon: KindIcon } (kind)}
-						<label class={[row, 'cursor-pointer']}>
-							<KindIcon size={24} class="flex-none" aria-hidden="true" />
-							<span id={`notify-${kind}`} class="min-w-0 flex-1 font-medium">{label}</span>
-							<Switch
-								aria-labelledby={`notify-${kind}`}
-								checked={notifications.channels.email.enabled && notifications.kinds[kind].email}
-								disabled={!notifications.channels.email.enabled}
-								onchange={(on: boolean) => {
-									setKind(kind, on);
-								}}
-							/>
-						</label>
+				<div class="flex flex-col gap-3">
+					{#each channels as { channel, label, note, icon: ChannelIcon } (channel)}
+						{const enabled = $derived(notifications.channels[channel].enabled)}
+						<div class="segments" role="group" aria-labelledby={`notify-${channel}`}>
+							<label class={[row, 'cursor-pointer']}>
+								<ChannelIcon size={24} class="flex-none" aria-hidden="true" />
+								<span class="min-w-0 flex-1">
+									<span id={`notify-${channel}`} class="block font-medium">{label}</span>
+									<span class="block truncate text-small text-muted-foreground">{note}</span>
+								</span>
+								<Switch
+									aria-labelledby={`notify-${channel}`}
+									checked={enabled}
+									onchange={(on: boolean) => {
+										setChannel(channel, on);
+									}}
+								/>
+							</label>
+							{#each kinds as { kind, label: kindLabel, icon: KindIcon } (kind)}
+								<label class={[row, 'bg-panel! pl-13.5', enabled && 'cursor-pointer']}>
+									<KindIcon size={20} class="flex-none" aria-hidden="true" />
+									<span id={`notify-${channel}-${kind}`} class="min-w-0 flex-1">{kindLabel}</span>
+									<Switch
+										aria-labelledby={`notify-${channel}-${kind}`}
+										checked={enabled && notifications.kinds[kind][channel]}
+										disabled={!enabled}
+										onchange={(on: boolean) => {
+											setKind(channel, kind, on);
+										}}
+									/>
+								</label>
+							{/each}
+						</div>
 					{/each}
-					<ComingSoonRow icon={DeviceMobileIcon} title="Push" note="On your phone" />
+					<div class="segments">
+						<ComingSoonRow icon={DeviceMobileIcon} title="Push" note="On your phone" />
+					</div>
 				</div>
 			</section>
 
