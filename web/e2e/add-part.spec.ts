@@ -118,7 +118,7 @@ test('fills a free spot and swaps in a new part without asking for the bike', as
 	// Nothing in stock for the chain: the swap leads to a new one in its place.
 	if (isMobile) {
 		await main.getByRole('button', { name: /Drivetrain/ }).click();
-		await main.getByRole('link', { name: /Chain A/ }).click();
+		await main.getByRole('link', { name: /^Chain A/ }).click();
 		await main.getByRole('link', { name: 'Swap' }).click();
 		await page.getByRole('dialog').getByRole('link', { name: 'Add a new chain' }).click();
 	} else {
