@@ -3,7 +3,6 @@
   leads to the part on phones, the table with the pane on wide screens.
 -->
 <script lang="ts">
-	import { wide } from '#lib/shared/wide.js';
 	import { afterNavigate, goto, snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -11,7 +10,7 @@
 	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import PartSearch from '#lib/components/parts/part-search.svelte';
 	import SetUpButton from '#lib/components/service/set-up-button.svelte';
-	import PartsWithPane from '#lib/components/parts/parts-with-pane.svelte';
+	import { partsWithPane } from '#lib/components/parts/lazy.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
@@ -23,6 +22,9 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	partsWithPane.follow();
+	const PartsWithPane = $derived(partsWithPane.current);
 
 	const units = $derived(data.user.unit_system);
 
@@ -92,7 +94,7 @@
 	<Segmented label="Parts" {options} bind:value={() => place, (value) => (chosen = value)} />
 {/snippet}
 
-{#if wide.current}
+{#if PartsWithPane !== null}
 	<main
 		class="flex flex-col gap-5 px-7 pt-5 pb-6 has-data-pane:pr-93 2xl:has-data-pane:pr-105 desktop:text-small"
 	>

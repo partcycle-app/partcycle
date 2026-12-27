@@ -43,3 +43,28 @@ test('a part and its forms do not wait for the profile', async ({ page, user }) 
 		await page.unroute('**/v1/users/me');
 	}
 });
+
+test('a link that opens a form in the pane does not load its page ahead', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	test.skip(isMobile, 'The pane is for wide screens.');
+	const { bike, chain } = await bikeWithChain(user.api);
+	await page.goto(`/bikes/${bike.id}`);
+	const pane = page.getByRole('complementary');
+	const link = pane.getByRole('link', { name: 'Delete part' });
+	await expect(link).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	let asked = 0;
+	page.on('request', (request) => {
+		if (new URL(request.url()).pathname === `/v1/components/${chain.id}`) {
+			asked += 1;
+		}
+	});
+	await link.hover();
+	await link.click();
+	await expect(pane.getByRole('button', { name: 'Delete part' })).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	expect(asked).toBe(1);
+});

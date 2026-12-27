@@ -1,13 +1,12 @@
 import { resolve } from '$app/paths';
 import type { PartAction } from '#lib/parts/part-action.js';
-import { onPlainClick } from '#lib/utils.js';
+import { inPlace, type InPlace } from '#lib/utils.js';
 
 /** Opens a form in place instead of its sheet. */
 export type OnAction = (action: PartAction, kind: string | null, pushBack?: boolean) => void;
 
-export interface ActionLink {
+export interface ActionLink extends InPlace {
 	href: string;
-	onclick: ((event: MouseEvent) => void) | undefined;
 }
 
 /** Links to the forms of a part: to their sheets, or with `onaction` in place. */
@@ -20,11 +19,12 @@ export function actionLinks(id: string, onaction: OnAction | undefined) {
 		const path = resolve('/(app)/parts/[id]/[action=action]', { id, action });
 		return {
 			href: query === '' ? path : `${path}?${query}`,
-			onclick:
+			...inPlace(
 				onaction &&
-				onPlainClick(() => {
-					onaction(action, kind, pushBack);
-				})
+					(() => {
+						onaction(action, kind, pushBack);
+					})
+			)
 		};
 	};
 }

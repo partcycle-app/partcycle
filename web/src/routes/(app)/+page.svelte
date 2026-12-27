@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { wide } from '#lib/shared/wide.js';
 	import { resolve } from '$app/paths';
 	import { CaretRightIcon, PathIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
-	import WideGarage from '#lib/components/garage/wide-garage.svelte';
+	import { wideGarage } from '#lib/components/garage/lazy.js';
 	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import RetiredBikes from '#lib/components/garage/retired-bikes.svelte';
 	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
@@ -16,6 +15,9 @@
 
 	let { data }: PageProps = $props();
 
+	wideGarage.follow();
+	const WideGarage = $derived(wideGarage.current);
+
 	const bikes = $derived(data.garage.bikes);
 	const conflicts = $derived(data.conflicts);
 	// Only one job stands out; without anything due they are all plain rows.
@@ -27,7 +29,7 @@
 	<title>Garage</title>
 </svelte:head>
 
-{#if wide.current && bikes.length > 0}
+{#if WideGarage !== null && bikes.length > 0}
 	<WideGarage {...data} units={data.user.unit_system} />
 {:else}
 	<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6">

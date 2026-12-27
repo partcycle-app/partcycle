@@ -45,7 +45,7 @@
 	import type { WaxOnChain } from '#lib/service/products.js';
 	import { canPushBack } from '#lib/service/service.js';
 	import { sourceIcons } from '#lib/service/source-icons.js';
-	import { cn } from '#lib/utils.js';
+	import { cn, type InPlace } from '#lib/utils.js';
 	import RuleScale from './rule-scale.svelte';
 	import SourceMark from './source-mark.svelte';
 
@@ -57,10 +57,8 @@
 		units,
 		now,
 		filled = false,
-		logHref,
-		pushBackHref,
-		onlog,
-		onpushback,
+		log,
+		pushBack,
 		onown
 	}: {
 		rule: components['schemas']['ServiceRule'];
@@ -72,11 +70,9 @@
 		units: UnitSystem;
 		now: Date;
 		filled?: boolean;
-		logHref: string;
-		pushBackHref: string;
-		/** Opens the form in place instead of its sheet. */
-		onlog?: (event: MouseEvent) => void;
-		onpushback?: (event: MouseEvent) => void;
+		/** Links to the forms, which may open in place. */
+		log: { href: string } & InPlace;
+		pushBack: { href: string } & InPlace;
 		/** Sets or changes the user's own interval. */
 		onown: () => void;
 	} = $props();
@@ -350,8 +346,7 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved by the caller -->
 		<div class="mt-3.5 flex gap-2">
 			<Button
-				href={logHref}
-				onclick={onlog}
+				{...log}
 				variant={filled ? 'due' : 'tonal'}
 				class="flex-1"
 				aria-label={`${action.label}: ${taskTitle(rule.kind, partName)}`}
@@ -360,8 +355,7 @@
 			</Button>
 			{#if canPushBack(rule)}
 				<Button
-					href={pushBackHref}
-					onclick={onpushback}
+					{...pushBack}
 					variant="tonal"
 					class={cn(filled && 'bg-status-due/12 text-status-due hover:bg-status-due/20')}
 				>

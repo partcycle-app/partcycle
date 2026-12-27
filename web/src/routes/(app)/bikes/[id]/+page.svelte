@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { wide, besideMenu } from '#lib/shared/wide.js';
+	import { besideMenu } from '#lib/shared/wide.js';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
@@ -8,10 +8,13 @@
 	import LogList from '#lib/components/bikes/log-list.svelte';
 	import NoParts from '#lib/components/bikes/no-parts.svelte';
 	import PartTree from '#lib/components/bikes/part-tree.svelte';
-	import WideParts from '#lib/components/bikes/wide-parts.svelte';
+	import { wideParts } from '#lib/components/bikes/lazy.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	wideParts.follow();
+	const WideParts = $derived(wideParts.current);
 
 	const overview = $derived(data.overview);
 
@@ -41,7 +44,7 @@
 	{/if}
 {/snippet}
 
-{#if wide.current}
+{#if WideParts !== null}
 	<!-- Another bike starts over: its own sorting, selection and form. -->
 	{#key data.bike.id}
 		<WideParts

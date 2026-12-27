@@ -3,6 +3,7 @@ import { api } from '#lib/api/client.js';
 import { active, countConflicts, loadBikes, loadParts, loadRules } from '#lib/shared/data.js';
 import { buildNextUp } from '#lib/bikes/bike.js';
 import { buildGarage } from '#lib/bikes/garage.js';
+import { wideGarage } from '#lib/components/garage/lazy.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, parent }) => {
@@ -15,7 +16,8 @@ export const load: PageLoad = async ({ fetch, parent }) => {
 		api.GET('/v1/activity-conflicts', { fetch, params: { query: { limit: 5 } } }),
 		countConflicts(fetch),
 		// A bonus on wide screens: without them the page still works.
-		api.GET('/v1/activities', { fetch, params: { query: { limit: 5 } } })
+		api.GET('/v1/activities', { fetch, params: { query: { limit: 5 } } }),
+		wideGarage.ready()
 	]);
 	const now = new Date();
 	const bikes = allBikes.filter((bike) => (bike.retired_at ?? null) === null);

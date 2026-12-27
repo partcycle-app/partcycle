@@ -7,6 +7,7 @@
 	import type { Snippet } from 'svelte';
 	import { ArchiveIcon, TrashIcon } from 'phosphor-svelte';
 	import { askToRemove, type Result } from '#lib/api/ask.js';
+	import type { InPlace } from '#lib/utils.js';
 	import FormError from './form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
@@ -26,7 +27,7 @@
 		/** It is gone. Stays locked until the screen has moved on. */
 		ondone: () => void;
 		/** The way to retire it instead, if it was ridden and is still in use. */
-		retire?: { href?: string; onclick?: (event: MouseEvent) => void } | null;
+		retire?: ({ href?: string } & InPlace) | null;
 		/** Says what is missing before it may be deleted; `null`: nothing. */
 		check?: () => string | null;
 		/** Fields for that, above the button. */
@@ -71,7 +72,7 @@
 	<div class="flex flex-col gap-1">
 		{#if retire !== null}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve()d by the caller -->
-			<Button size="lg" href={retire.href} onclick={retire.onclick} data-sveltekit-replacestate>
+			<Button size="lg" {...retire} data-sveltekit-replacestate>
 				<ArchiveIcon aria-hidden="true" />Retire instead
 			</Button>
 		{/if}

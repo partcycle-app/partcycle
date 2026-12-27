@@ -9,7 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, metresPer, type UnitSystem } from '#lib/shared/format.js';
 	import { formatMeasurement } from '#lib/service/texts.js';
-	import { onPlainClick } from '#lib/utils.js';
+	import { inPlace } from '#lib/utils.js';
 	import { curveRange, ticks, type CurvePoint, type WearCurve } from '#lib/parts/wear-curve.js';
 
 	let {
@@ -133,7 +133,7 @@
 {#snippet measure()}
 	{#if href !== null}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- the page resolve()s it -->
-		<Button {href} onclick={onPlainClick(onmeasure)} variant="tonal">
+		<Button {href} {...inPlace(onmeasure)} variant="tonal">
 			<RulerIcon aria-hidden="true" />Measure
 		</Button>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->

@@ -58,10 +58,8 @@
 				partName={part.name}
 				wax={rule.kind === 'wax' ? view.wax : null}
 				filled={index === 0 && status === 'due'}
-				logHref={log.href}
-				pushBackHref={pushBack.href}
-				onlog={log.onclick}
-				onpushback={pushBack.onclick}
+				{log}
+				{pushBack}
 				onown={() => {
 					reminding.setInterval(rule.id);
 				}}
