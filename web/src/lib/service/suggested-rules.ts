@@ -5,6 +5,7 @@ import type { components } from '#lib/api/schema.js';
 import type { UnitSystem } from '#lib/shared/format.js';
 import { ruleAction } from './status.js';
 import { ruleInterval, templateInterval } from './texts.js';
+import { settleToasts } from '#lib/shared/toast.svelte.js';
 import { type Done, removeAll } from '#lib/shared/undo.js';
 
 type RuleTemplate = components['schemas']['RuleTemplate'];
@@ -41,6 +42,8 @@ export function suggestedRules(
  * why not. The page then shows which are there now.
  */
 export async function setUpRules(wanted: CreateRule[], units: UnitSystem): Promise<Done | string> {
+	// A rule being removed still takes the place of a new one for the same service.
+	await settleToasts();
 	const answer = await ask(api.POST('/v1/service-rules/batch', { body: { rules: wanted } }));
 	if (!answer.ok) {
 		// Without a connection there would be an error page instead.

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.js';
+import { hiddenRules } from './hidden.svelte.js';
 import { forgetLists, forgetOnWrite, loadComponentTypes, loadRules } from './data.js';
 
 const answer = (ids: string[]): never =>
@@ -25,7 +26,16 @@ describe('shared lists', () => {
 
 	it('asks once for all who need a list at the same time', async () => {
 		const [first, second] = await Promise.all([loadRules(fetch), loadRules(fetch)]);
-		expect(second).toBe(first);
+		expect(second).toEqual(first);
+		expect(get).toHaveBeenCalledOnce();
+	});
+
+	it('leaves out a rule that is being removed, until it is undone', async () => {
+		get.mockImplementation(() => Promise.resolve(answer(['a', 'b'])));
+		hiddenRules.ids = ['a'];
+		expect(await loadRules(fetch)).toEqual([{ id: 'b' }]);
+		hiddenRules.ids = [];
+		expect(await loadRules(fetch)).toHaveLength(2);
 		expect(get).toHaveBeenCalledOnce();
 	});
 
