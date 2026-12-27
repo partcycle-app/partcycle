@@ -17,7 +17,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { AddForm } from '#lib/parts/part-action.js';
 	import { placeKey } from '#lib/parts/mounting.js';
-	import { onPlainClick } from '#lib/utils.js';
+	import { inPlace } from '#lib/utils.js';
 	import RadioRow from '#lib/components/ui/radio-row.svelte';
 	import Segmented from '#lib/components/ui/segmented.svelte';
 	import DistanceRow from '#lib/components/service/distance-row.svelte';
@@ -137,7 +137,7 @@
 				<a
 					href={`${resolve('/(app)/parts/new')}?${adding}`}
 					data-sveltekit-replacestate
-					onclick={onadd && onPlainClick(add)}
+					{...inPlace(onadd && add)}
 					class="flex items-center gap-3.5 px-4 py-2.5 font-medium -outline-offset-2 hover:bg-raised"
 				>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->

@@ -23,7 +23,7 @@
 	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/shared/format.js';
 	import type { PartAction } from '#lib/parts/part-action.js';
 	import { nextSort, type Sort, type SortKey } from '#lib/parts/table.js';
-	import { cn, onPlainClick } from '#lib/utils.js';
+	import { cn, inPlace } from '#lib/utils.js';
 	import SetUpButton from '#lib/components/service/set-up-button.svelte';
 
 	let {
@@ -98,15 +98,13 @@
 		}}
 	>
 		<td class={cn(cell, 'w-full max-w-0 min-w-40 rounded-l-md')}>
-			<!-- The link covers the row, so all of it can be clicked. A click opens the pane, so
-			     the page behind the link is not loaded ahead. -->
+			<!-- The link covers the row, so all of it can be clicked. -->
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- both paths are resolve()d -->
 			<a
 				href={row.isBike ? sheet(row, 'service') : resolve('/(app)/parts/[id]', { id: row.id })}
-				data-sveltekit-preload-data="off"
 				aria-current={current ? 'true' : undefined}
 				title={row.name}
-				onclick={onPlainClick(() => {
+				{...inPlace(() => {
 					if (row.isBike) {
 						// The bike itself has no details, only services.
 						onaction(row.id, 'service');

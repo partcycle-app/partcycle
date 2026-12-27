@@ -15,7 +15,7 @@
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
 	import type { Done } from '#lib/shared/undo.js';
-	import { onPlainClick } from '#lib/utils.js';
+	import { inPlace } from '#lib/utils.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Segmented from '#lib/components/ui/segmented.svelte';
 	import WhenField from '#lib/components/day/when-field.svelte';
@@ -129,7 +129,7 @@
 				class="text-body font-semibold"
 				href={resolve('/(app)/parts/[id]/[action=action]', { id: subject.id, action: 'swap' })}
 				data-sveltekit-replacestate
-				onclick={onswap && onPlainClick(onswap)}
+				{...inPlace(onswap)}
 			>
 				Swap instead
 			</Button>

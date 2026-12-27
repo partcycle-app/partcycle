@@ -4,7 +4,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import { formatDuration, formatRideDistance, type UnitSystem } from '#lib/shared/format.js';
 	import { formatElevation, rideDay, sourceLabel, type RidePeriod } from '#lib/rides/rides.js';
-	import { cn, onPlainClick } from '#lib/utils.js';
+	import { cn, inPlace } from '#lib/utils.js';
 
 	type Activity = components['schemas']['Activity'];
 
@@ -105,7 +105,7 @@
 								href={resolve('/(app)/rides/[id]', { id: ride.id })}
 								aria-current={current ? 'true' : undefined}
 								title={ride.name}
-								onclick={onPlainClick(() => {
+								{...inPlace(() => {
 									onselect(ride.id);
 								})}
 								class="block truncate font-medium outline-none after:absolute after:inset-0 after:rounded-md after:-outline-offset-2 after:outline-ring focus-visible:after:outline-2"

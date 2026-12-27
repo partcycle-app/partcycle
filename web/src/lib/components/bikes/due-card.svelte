@@ -5,7 +5,7 @@
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { TaskAction } from '#lib/service/status.js';
-	import { onPlainClick } from '#lib/utils.js';
+	import { inPlace } from '#lib/utils.js';
 
 	let {
 		id,
@@ -49,12 +49,7 @@
 		</p>
 		<p class="text-small text-status-due-muted">{why}</p>
 	</div>
-	<Button
-		{href}
-		onclick={onopen && onPlainClick(onopen)}
-		variant="due"
-		aria-label={`${action.label}: ${title}`}
-	>
+	<Button {href} {...inPlace(onopen)} variant="due" aria-label={`${action.label}: ${title}`}>
 		{action.label}
 	</Button>
 </div>

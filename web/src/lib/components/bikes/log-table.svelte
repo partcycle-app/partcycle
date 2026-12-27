@@ -3,7 +3,7 @@
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import type { LogLine } from '#lib/parts/log.js';
 	import { byMonth } from '#lib/parts/history.js';
-	import { cn, onPlainClick } from '#lib/utils.js';
+	import { cn, inPlace } from '#lib/utils.js';
 
 	let {
 		lines,
@@ -75,7 +75,7 @@
 								href={`${href}?entry=${line.id}`}
 								aria-current={current ? 'true' : undefined}
 								title={line.text}
-								onclick={onPlainClick(() => {
+								{...inPlace(() => {
 									onselect(line.id);
 								})}
 								class="block truncate font-medium outline-none after:absolute after:inset-0 after:rounded-md after:-outline-offset-2 after:outline-ring focus-visible:after:outline-2"

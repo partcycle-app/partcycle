@@ -4,7 +4,7 @@
 	import { api } from '#lib/api/client.js';
 	import type { SubtreeRow } from '#lib/parts/rows.js';
 	import type { Done } from '#lib/shared/undo.js';
-	import { onPlainClick } from '#lib/utils.js';
+	import { inPlace } from '#lib/utils.js';
 	import DeleteForm from '#lib/components/ui/delete-form.svelte';
 	import ToStock from './to-stock.svelte';
 
@@ -37,7 +37,7 @@
 	retire={used && !retired
 		? {
 				href: resolve('/(app)/parts/[id]/[action=action]', { id: subject.id, action: 'retire' }),
-				onclick: onretire && onPlainClick(onretire)
+				...inPlace(onretire)
 			}
 		: null}
 >
