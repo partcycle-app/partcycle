@@ -7,7 +7,7 @@
 <script lang="ts">
 	import { RulerIcon } from 'phosphor-svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
+	import { formatDistance, metresPer, type UnitSystem } from '#lib/shared/format.js';
 	import { formatMeasurement } from '#lib/service/texts.js';
 	import { onPlainClick } from '#lib/utils.js';
 	import { curveRange, ticks, type CurvePoint, type WearCurve } from '#lib/parts/wear-curve.js';
@@ -80,7 +80,7 @@
 		ticks(range.low, range.high, 3).filter((v) => limitY === null || Math.abs(y(v) - limitY) > 15)
 	);
 
-	const perUnit = $derived(units === 'imperial' ? 1609.344 : 1000);
+	const perUnit = $derived(metresPer[units]);
 	const distances = $derived(
 		ticks(0, range.distance / perUnit, Math.min(Math.max(Math.floor(inner / 120), 2), 6)).map(
 			(n) => n * perUnit

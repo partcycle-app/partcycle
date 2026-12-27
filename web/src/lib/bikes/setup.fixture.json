@@ -694,7 +694,21 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "overhaul",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "bike",
@@ -768,7 +782,21 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "clean",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "overhaul",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "brake",
@@ -778,7 +806,25 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "brake_bleed",
+					"units": ["days"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "overhaul",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "bottom_bracket",
@@ -795,7 +841,21 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "overhaul",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "cassette",
@@ -812,7 +872,21 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "clean",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "chain",
@@ -829,7 +903,25 @@
 			"measurement": "chain_elongation",
 			"measure_alone": true,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "wax",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "lube",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "clean",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "fork",
@@ -845,6 +937,24 @@
 					"serviceable": false,
 					"service_kinds": ["replace"]
 				}
+			],
+			"interval_units": [
+				{
+					"service_kind": "lower_leg_service",
+					"units": ["moving_time", "days"]
+				},
+				{
+					"service_kind": "damper_service",
+					"units": ["moving_time", "days"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
 			]
 		},
 		{
@@ -855,7 +965,21 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "freehub_service",
+					"units": ["distance", "days"]
+				},
+				{
+					"service_kind": "clean",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "front_wheel",
@@ -886,7 +1010,25 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "truing",
+					"units": ["distance", "days"]
+				},
+				{
+					"service_kind": "hub_service",
+					"units": ["distance", "days"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "headset",
@@ -896,7 +1038,21 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "overhaul",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "pads",
@@ -906,7 +1062,17 @@
 			"measurement": "pad_thickness",
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "pad_check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "rear_shock",
@@ -916,7 +1082,25 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "air_can_service",
+					"units": ["moving_time", "days"]
+				},
+				{
+					"service_kind": "damper_service",
+					"units": ["moving_time", "days"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "rear_wheel",
@@ -957,7 +1141,25 @@
 			"measurement": null,
 			"measure_alone": false,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "truing",
+					"units": ["distance", "days"]
+				},
+				{
+					"service_kind": "hub_service",
+					"units": ["distance", "days"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "rotor",
@@ -967,7 +1169,21 @@
 			"measurement": "rotor_thickness",
 			"measure_alone": true,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "clean",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		},
 		{
 			"key": "tire",
@@ -977,7 +1193,21 @@
 			"measurement": "tread_depth",
 			"measure_alone": true,
 			"serviceable": true,
-			"subtype_overrides": []
+			"subtype_overrides": [],
+			"interval_units": [
+				{
+					"service_kind": "sealant_refresh",
+					"units": ["days"]
+				},
+				{
+					"service_kind": "check",
+					"units": ["distance"]
+				},
+				{
+					"service_kind": "replace",
+					"units": ["distance"]
+				}
+			]
 		}
 	],
 	"templates": [

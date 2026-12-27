@@ -3,7 +3,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import { reminderChoices, type Reminder } from '#lib/service/reminder.js';
-	import { kindUnits } from '#lib/service/rule-card.js';
+	import { unitsIn } from '#lib/service/rule-card.js';
 	import { sourceIcons } from '#lib/service/source-icons.js';
 	import IntervalFields from './interval-fields.svelte';
 	import RadioRow from '#lib/components/ui/radio-row.svelte';
@@ -52,7 +52,7 @@
 	{/key}
 {/if}
 <p class="px-4 text-small text-muted-foreground">
-	{#if reminder.source === 'own' && kindUnits(reminder.kind).length > 1}
+	{#if reminder.source === 'own' && unitsIn(reminder.texts).length > 1}
 		Whichever is reached first counts.
 	{/if}
 	Counts everything the part has ridden, or from the last service you log.

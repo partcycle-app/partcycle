@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.js';
 import {
 	creditOf,
-	kindUnits,
 	guidanceText,
 	newerGuidance,
 	nextText,
@@ -182,7 +181,6 @@ describe('the own interval', () => {
 		expect(ownText(rule({}), 'distance', 'metric')).toBe('500');
 		expect(ownText(rule({ options: [silca] }), 'distance', 'metric')).toBe('400');
 		expect(ownText(rule({}), 'days', 'metric')).toBe('');
-		expect(kindUnits('hub_service')).toEqual(['distance', 'days']);
 	});
 
 	it('reads what was typed', () => {

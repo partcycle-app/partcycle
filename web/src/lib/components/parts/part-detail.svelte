@@ -210,11 +210,18 @@
 
 {#snippet ownForm()}
 	{#if editing !== null}
-		<OwnIntervalForm rule={editing} {units} {now} ondone={(done: Done) => void saved(done)} />
+		<OwnIntervalForm
+			rule={editing}
+			types={view.types}
+			{units}
+			{now}
+			ondone={(done: Done) => void saved(done)}
+		/>
 	{:else}
 		<ReminderForm
 			kinds={view.reminderKinds}
 			templates={view.templates}
+			types={view.types}
 			{units}
 			label="Set up reminder"
 			save={remind}

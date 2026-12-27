@@ -30,21 +30,24 @@
 
 	let {
 		rule,
+		types,
 		units,
 		now,
 		ondone
 	}: {
 		rule: components['schemas']['ServiceRule'];
+		/** For the units the rule may count in. */
+		types: components['schemas']['ComponentTypeEntry'][];
 		units: UnitSystem;
 		now: Date;
 		ondone: (done: Done) => void;
 	} = $props();
 
-	const fields = untrack(() => kindUnits(rule.kind));
+	const fields = untrack(() => kindUnits(rule.kind, types));
 	let texts = $state<OwnTexts>(
 		untrack(() => Object.fromEntries(fields.map((unit) => [unit, ownText(rule, unit, units)])))
 	);
-	const amounts = $derived(readOwn(rule.kind, texts, units));
+	const amounts = $derived(readOwn(texts, units));
 	const others = $derived(
 		ruleChoices(rule, units)
 			.filter((choice) => choice.source !== 'own' && choice.value !== null)

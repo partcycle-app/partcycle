@@ -52,6 +52,7 @@
 	<ReminderForm
 		kinds={setup.kindsFor(part, changing)}
 		templates={setup.templatesFor(part)}
+		types={setup.types}
 		units={setup.units}
 		start={changing === null ? null : $state.snapshot(changing.reminder)}
 		{label}

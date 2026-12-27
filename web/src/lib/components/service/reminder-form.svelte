@@ -21,6 +21,7 @@
 	let {
 		kinds,
 		templates,
+		types,
 		units,
 		start = null,
 		label,
@@ -30,6 +31,7 @@
 		kinds: ServiceKind[];
 		/** Those for the part, for their intervals. */
 		templates: RuleTemplate[];
+		types: components['schemas']['ComponentTypeEntry'][];
 		units: UnitSystem;
 		/** A reminder to change. */
 		start?: Reminder | null;
@@ -40,7 +42,7 @@
 	} = $props();
 
 	let reminder = $state<Reminder>(
-		untrack(() => start ?? newReminder(kinds[0] ?? 'check', templates, units))
+		untrack(() => start ?? newReminder(kinds[0] ?? 'check', templates, types, units))
 	);
 
 	const saving = new Saving();
@@ -64,7 +66,7 @@
 			bind:value={
 				() => reminder.kind,
 				(kind) => {
-					reminder = newReminder(kind, templates, units);
+					reminder = newReminder(kind, templates, types, units);
 					saving.failure = null;
 				}
 			}

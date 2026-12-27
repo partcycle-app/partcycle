@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide, besideMenu } from '#lib/shared/wide.js';
 	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -52,10 +52,6 @@
 			.join(', ')
 	);
 
-	// Below the menu's width the drawing stays above all three tabs.
-	const menu = new MediaQuery('min-width: 64rem');
-	// Wide screens have it all in one row, and a table of parts to search.
-	const wide = new MediaQuery('min-width: 80rem');
 	const current = $derived(
 		page.route.id === '/(app)/bikes/[id]/log'
 			? 'log'
@@ -192,7 +188,7 @@
 		</PageHeader>
 	{/if}
 
-	{#if !menu.current}
+	{#if !besideMenu.current}
 		<div class="mx-auto w-full max-w-67.5">
 			<!-- Bikes without a type yet get the gravel outline. -->
 			<BikeDrawing drawing={bike.bike_type ?? 'gravel'} parts={data.overview.drawn} />

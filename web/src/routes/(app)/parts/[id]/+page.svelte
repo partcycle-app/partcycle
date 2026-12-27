@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide } from '#lib/shared/wide.js';
 	import { resolve } from '$app/paths';
 	import { BellIcon } from 'phosphor-svelte';
 	import PageHeader from '#lib/components/ui/page-header.svelte';
@@ -14,7 +14,6 @@
 	const part = $derived(data.part);
 	const units = $derived(data.user.unit_system);
 	const now = new Date();
-	const wide = new MediaQuery('min-width: 80rem');
 	const back = $derived(
 		data.bike === null
 			? { href: resolve('/(app)/parts'), label: 'Parts' }

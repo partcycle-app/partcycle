@@ -7,6 +7,7 @@ use domain::{
     activity::ActivityType,
     measurement::MeasurementKind,
     part::{BikeType, ComponentType, InterfaceKind, serviceable},
+    rule::Interval,
     service::ServiceKind,
 };
 use serde::Serialize;
@@ -26,6 +27,8 @@ pub struct ComponentTypeEntry {
     /// Service kinds that fit this type, most common first. Services and
     /// service rules of other kinds are refused (`422 kind_not_allowed`).
     pub service_kinds: Vec<ServiceKind>,
+    /// The units a rule of each of `service_kinds` counts in.
+    pub interval_units: Vec<KindUnits>,
     /// The wear measurement of this type, `null` if it has none.
     pub measurement: Option<MeasurementKind>,
     /// Whether clients offer to record `measurement` on its own ("Measure"
@@ -37,6 +40,14 @@ pub struct ComponentTypeEntry {
     /// Subtypes that differ from the type, e.g. a rigid fork: not
     /// serviceable, only `replace`.
     pub subtype_overrides: Vec<SubtypeOverride>,
+}
+
+/// The units that intervals of a service kind may have.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct KindUnits {
+    pub service_kind: ServiceKind,
+    /// The main one first. A rule needs an interval in one of them.
+    pub units: Vec<Interval>,
 }
 
 /// A subtype whose maintenance differs from its type's.
@@ -125,6 +136,13 @@ pub async fn load_all(db: &mut PgConnection) -> sqlx::Result<Vec<ComponentTypeEn
                 subtype_overrides,
                 slots: by_parent.remove(&key).unwrap_or_default(),
                 service_kinds: ServiceKind::allowed_on(key).to_vec(),
+                interval_units: ServiceKind::allowed_on(key)
+                    .iter()
+                    .map(|&service_kind| KindUnits {
+                        service_kind,
+                        units: service_kind.push_back_units().to_vec(),
+                    })
+                    .collect(),
                 measure_alone: measurement.is_some_and(MeasurementKind::measured_alone),
                 measurement,
                 key,

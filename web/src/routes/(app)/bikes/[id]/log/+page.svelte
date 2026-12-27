@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide } from '#lib/shared/wide.js';
 	import { api } from '#lib/api/client.js';
 	import LogList from '#lib/components/bikes/log-list.svelte';
 	import ListEnd from '#lib/components/ui/list-end.svelte';
@@ -17,9 +17,6 @@
 		source: () => data.entries,
 		get: (query) => api.GET('/v1/bikes/{id}/log', { params: { path: { id: data.bike.id }, query } })
 	});
-
-	// Wide screens: a table of the entries and a pane with the selected one.
-	const wide = new MediaQuery('min-width: 80rem');
 
 	const now = new Date();
 	const months = $derived(

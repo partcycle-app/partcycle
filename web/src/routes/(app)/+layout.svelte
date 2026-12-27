@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { besideMenu } from '#lib/shared/wide.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { isActive, navItems } from '#lib/components/app/nav.js';
@@ -11,13 +11,11 @@
 
 	let { children }: LayoutProps = $props();
 
-	const wide = new MediaQuery('min-width: 64rem');
-
 	// Rides that need a decision, on the tab bar. Like the side menu it loads on
 	// its own, and again with every change of page data.
 	let toResolve = $state(0);
 	$effect(() => {
-		if (wide.current || !('user' in page.data)) {
+		if (besideMenu.current || !('user' in page.data)) {
 			return;
 		}
 		let current = true;
@@ -39,7 +37,7 @@
 
 <div class="min-h-dvh lg:flex">
 	<!-- Wide screens: the menu on the left, open or closed. -->
-	{#if wide.current}
+	{#if besideMenu.current}
 		<Sidebar />
 	{/if}
 

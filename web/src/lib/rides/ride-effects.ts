@@ -3,8 +3,10 @@ import {
 	byUrgency,
 	ruleAction,
 	ruleDetail,
+	ruleLeft,
 	shareLeft,
 	statusOf,
+	type RuleLeft,
 	type Status
 } from '#lib/service/status.js';
 import { partLabel } from '#lib/parts/labels.js';
@@ -57,14 +59,21 @@ export interface RideEffects {
 const atLeast = 3;
 
 /** "was 28 km", "was 5 km over", "was due"; empty if the ride made no visible difference. */
-function was(before: string, after: string): string {
-	if (before === after || before === '') {
+function was(before: RuleLeft | null, after: RuleLeft | null): string {
+	if (before === null || (before.state === after?.state && before.amount === after.amount)) {
 		return '';
 	}
 	// The number stays with its unit where the line wraps.
-	return before.startsWith('due')
-		? 'was due'
-		: `was ${before.replace(/ left$/, '').replace(' ', '\u00a0')}`;
+	const amount = before.amount.replace(' ', '\u00a0');
+	switch (before.state) {
+		case 'left':
+			return `was ${amount}`;
+		case 'over':
+			return `was ${amount} over`;
+		case 'now':
+		case 'today':
+			return 'was due';
+	}
 }
 
 /** Counted in the unit that comes due first after the ride, push-backs included. */
@@ -95,7 +104,8 @@ function ruleRow(
 	const after = { status: rule.after };
 	const status = statusOf(after);
 	const value = ruleDetail(after, units, at);
-	const note = [ruleAction(rule.kind), was(ruleDetail({ status: rule.before }, units, at), value)]
+	const before = ruleLeft({ status: rule.before }, units, at);
+	const note = [ruleAction(rule.kind), was(before, ruleLeft(after, units, at))]
 		.filter(Boolean)
 		.join(', ');
 	// An old ride may show something due that has long been done.

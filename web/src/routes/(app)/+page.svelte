@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide } from '#lib/shared/wide.js';
 	import { resolve } from '$app/paths';
 	import { CaretRightIcon, PathIcon, PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
 	import WideGarage from '#lib/components/garage/wide-garage.svelte';
@@ -16,8 +16,6 @@
 
 	let { data }: PageProps = $props();
 
-	// Wide screens: the bikes side by side, all parts in one table, a pane.
-	const wide = new MediaQuery('min-width: 80rem');
 	const bikes = $derived(data.garage.bikes);
 	const conflicts = $derived(data.conflicts);
 	// Only one job stands out; without anything due they are all plain rows.

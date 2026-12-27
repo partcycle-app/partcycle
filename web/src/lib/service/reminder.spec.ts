@@ -16,6 +16,10 @@ const types: Schemas['ComponentTypeEntry'][] = [
 		slots: [],
 		counted_activity_types: [],
 		service_kinds: ['wax', 'lube', 'clean', 'replace'],
+		interval_units: [
+			{ service_kind: 'wax', units: ['distance'] },
+			{ service_kind: 'lube', units: ['distance'] }
+		],
 		measure_alone: true,
 		serviceable: true,
 		subtype_overrides: []
@@ -25,6 +29,7 @@ const types: Schemas['ComponentTypeEntry'][] = [
 		slots: [],
 		counted_activity_types: [],
 		service_kinds: ['lower_leg_service', 'replace'],
+		interval_units: [{ service_kind: 'lower_leg_service', units: ['moving_time', 'days'] }],
 		measure_alone: false,
 		serviceable: true,
 		subtype_overrides: [{ subtype: 'rigid', serviceable: false, service_kinds: ['replace'] }]
@@ -59,7 +64,7 @@ describe('reminderKinds', () => {
 
 describe('a reminder', () => {
 	it('starts with the usual interval and can use another', () => {
-		const wax = newReminder('wax', templates, 'metric');
+		const wax = newReminder('wax', templates, types, 'metric');
 		expect(reminderText(wax, templates, 'metric')).toBe('Every 400 km');
 		expect(reminderRule(wax, templates, 'metric')).toEqual({
 			template: 'chain_wax',
@@ -79,8 +84,19 @@ describe('a reminder', () => {
 	});
 
 	it('needs an interval where nothing is suggested', () => {
-		const lube = newReminder('lube', templates, 'metric');
+		const lube = newReminder('lube', templates, types, 'metric');
 		expect(lube.source).toBe('own');
+		expect(lube.texts).toEqual({ distance: '' });
 		expect(reminderRule(lube, templates, 'metric')).toBeNull();
+	});
+
+	it('has a field per unit that the service counts in, as the API lists them', () => {
+		const legs = newReminder('lower_leg_service', templates, types, 'metric');
+		expect(Object.keys(legs.texts)).toEqual(['moving_time', 'days']);
+		legs.texts.days = '365';
+		expect(reminderRule(legs, templates, 'metric')).toMatchObject({
+			interval_moving_time: null,
+			interval_days: 365
+		});
 	});
 });

@@ -8,7 +8,7 @@
 	import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from 'phosphor-svelte';
 	import { addDays, addMonths, firstWeekday, weekday, weeksOf } from '#lib/shared/calendar.js';
 	import { startOfDay, toDayInput } from '#lib/shared/day.js';
-	import { formatLongMonthYear } from '#lib/shared/format.js';
+	import { formatLongMonthYear, formatWeekday } from '#lib/shared/format.js';
 	import { cn } from '#lib/utils.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 
@@ -40,7 +40,6 @@
 	const year = $derived(at.slice(0, 4));
 	const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
 
-	const shortDay = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 	const longDay = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' });
 	const shortMonth = new Intl.DateTimeFormat('en-US', { month: 'short' });
 
@@ -155,7 +154,7 @@
 				<tr>
 					{#each weeksOf('2026-11-01', start)[1] ?? [] as day (day)}
 						<th scope="col" class="h-7 p-0 text-caption font-normal text-muted-foreground">
-							{shortDay.format(startOfDay(day ?? '')).slice(0, 2)}
+							{formatWeekday(startOfDay(day ?? '')).slice(0, 2)}
 						</th>
 					{/each}
 				</tr>

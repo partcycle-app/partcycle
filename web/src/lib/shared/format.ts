@@ -2,15 +2,24 @@ import type { components } from '#lib/api/schema.js';
 
 export type UnitSystem = components['schemas']['UnitSystem'];
 
-const metresPerMile = 1609.344;
+/** Metres in a kilometre or a mile. */
+export const metresPer: Record<UnitSystem, number> = { metric: 1000, imperial: 1609.344 };
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
+/** "1,240": a number of things, rounded to a whole one. */
+export function formatCount(count: number): string {
+	return whole.format(Math.round(count));
+}
+
+/** "km" or "mi" */
+export function distanceUnit(units: UnitSystem): string {
+	return units === 'imperial' ? 'mi' : 'km';
+}
+
 /** Distance in the user's unit, e.g. "12,480 km" or "7,755 mi". The API is always metres. */
 export function formatDistance(metres: number, units: UnitSystem): string {
-	const [value, unit] =
-		units === 'imperial' ? [metres / metresPerMile, 'mi'] : [metres / 1000, 'km'];
-	return `${whole.format(Math.round(value))} ${unit}`;
+	return `${formatCount(metres / metresPer[units])} ${distanceUnit(units)}`;
 }
 
 /** Size of a file, e.g. "1 GB" or "1.5 GB", rounded down so that it is safe as a limit. */
@@ -26,14 +35,12 @@ const tenths = new Intl.NumberFormat('en-US', {
 
 /** Distance of one ride, e.g. "64.2 km": two recordings often differ only in the decimals. */
 export function formatRideDistance(metres: number, units: UnitSystem): string {
-	return units === 'imperial'
-		? `${tenths.format(metres / metresPerMile)} mi`
-		: `${tenths.format(metres / 1000)} km`;
+	return `${tenths.format(metres / metresPer[units])} ${distanceUnit(units)}`;
 }
 
 /** Moving time in whole hours, e.g. "12 h". */
 export function formatHours(seconds: number): string {
-	return `${whole.format(Math.round(seconds / 3600))} h`;
+	return `${formatCount(seconds / 3600)} h`;
 }
 
 /** Whole days between two instants, rounded towards zero. */
@@ -71,6 +78,28 @@ export function formatMonthYear(date: Date): string {
 	return monthYear.format(date);
 }
 
+const clock = new Intl.DateTimeFormat('en-US', {
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23'
+});
+const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+
+/** "14:30" in the device's time zone. */
+export function formatClock(date: Date): string {
+	return clock.format(date);
+}
+
+/** "Sat" */
+export function formatWeekday(date: Date): string {
+	return weekday.format(date);
+}
+
+/** "Sat, Dec 20", with the year if it is another one. */
+export function formatWeekdayDate(date: Date, now: Date = new Date()): string {
+	return `${formatWeekday(date)}, ${formatShortDate(date, now)}`;
+}
+
 const longMonthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
 
 /** "December 2026", e.g. for a heading over a month of log entries. */
@@ -99,7 +128,7 @@ export function formatDays(days: number): string {
 /** Metres from what the rider typed in their unit, see `parseNumber`. */
 export function parseDistance(value: string, units: UnitSystem): number | null {
 	const number = parseNumber(value);
-	return number === null ? null : Math.round(number * (units === 'imperial' ? 1609.344 : 1000));
+	return number === null ? null : Math.round(number * metresPer[units]);
 }
 
 /**

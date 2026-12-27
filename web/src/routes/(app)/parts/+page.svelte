@@ -3,7 +3,7 @@
   leads to the part on phones, the table with the pane on wide screens.
 -->
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide } from '#lib/shared/wide.js';
 	import { afterNavigate, goto, snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -24,7 +24,6 @@
 
 	let { data }: PageProps = $props();
 
-	const wide = new MediaQuery('min-width: 80rem');
 	const units = $derived(data.user.unit_system);
 
 	const holds = (place: Place, id: string): boolean =>

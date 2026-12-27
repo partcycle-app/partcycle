@@ -1,3 +1,4 @@
+import { wide } from '#lib/shared/wide.js';
 import { tick } from 'svelte';
 import type { onNavigate } from '$app/navigation';
 
@@ -39,7 +40,7 @@ function movesPane({ from, to }: Navigation): boolean {
 	return (
 		from?.route.id?.startsWith(settings) === true &&
 		to?.route.id?.startsWith(settings) === true &&
-		matchMedia('(min-width: 80rem)').matches
+		wide.current
 	);
 }
 

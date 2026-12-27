@@ -5,8 +5,8 @@
   on one page.
 -->
 <script lang="ts">
+	import { wide } from '#lib/shared/wide.js';
 	import { untrack } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { CheckIcon } from 'phosphor-svelte';
@@ -55,7 +55,6 @@
 			)
 	);
 	const reminding = new SetupReminding();
-	const wide = new MediaQuery('min-width: 80rem');
 	const ridden = $derived(bike.usage.distance);
 	let since = $state<string | null>('first_ride');
 	const usual = $derived(

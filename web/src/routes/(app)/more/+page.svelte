@@ -1,12 +1,9 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { wide } from '#lib/shared/wide.js';
 	import Settings from '#lib/components/settings/settings.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-
-	// There, the layout shows them.
-	const wide = new MediaQuery('min-width: 80rem');
 </script>
 
 <svelte:head>

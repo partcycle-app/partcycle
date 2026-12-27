@@ -2,6 +2,7 @@ import type { components } from '#lib/api/schema.js';
 import { groupBySlot, type GroupKey, groupLabels, groupOrder } from '#lib/parts/labels.js';
 import { dayProblem, startOfDay } from '#lib/shared/day.js';
 import {
+	distanceUnit,
 	formatDistance,
 	formatShortDate,
 	parseDistance,
@@ -97,13 +98,13 @@ export function startNote(
 	now: Date
 ): string {
 	const day = mountedDay(part, parts);
-	const rides =
-		day === '' ? usual.rides : `all rides since ${formatShortDate(startOfDay(day), now)}`;
+	const since = day === '' ? null : formatShortDate(startOfDay(day), now);
 	const before = parseDistance(part.riddenBefore, units);
 	if (part.riddenBefore.trim() !== '' && before !== null) {
+		const rides = since === null ? usual.rides : `all rides since ${since}`;
 		return `${formatDistance(before, units)} plus ${rides}.`;
 	}
-	return day === '' ? usual.note : `${rides.replace('all', 'All')} count.`;
+	return since === null ? usual.note : `All rides since ${since} count.`;
 }
 
 /** What is wrong with a part's own start. */
@@ -119,7 +120,7 @@ export function startProblem(
 	return parseDistance(part.riddenBefore, units) === null
 		? {
 				field: 'ridden',
-				message: `Enter a distance in ${units === 'imperial' ? 'mi' : 'km'}, or leave it empty.`
+				message: `Enter a distance in ${distanceUnit(units)}, or leave it empty.`
 			}
 		: null;
 }

@@ -35,7 +35,7 @@
 	let reminder = $state<Reminder>(
 		untrack(() =>
 			service.rule === null
-				? newReminder(service.kind, templates, setup.units)
+				? newReminder(service.kind, templates, setup.types, setup.units)
 				: $state.snapshot(service.rule.reminder)
 		)
 	);

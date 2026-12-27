@@ -14,7 +14,12 @@
 	import DayField from '#lib/components/day/day-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { dayProblem, startOfDay, toDayInput } from '#lib/shared/day.js';
-	import { formatShortDate, type UnitSystem, parseDistance } from '#lib/shared/format.js';
+	import {
+		formatShortDate,
+		metresPer,
+		parseDistance,
+		type UnitSystem
+	} from '#lib/shared/format.js';
 	import { ruleAction } from '#lib/service/status.js';
 	import { findItem } from '#lib/parts/mounting.js';
 	import type { PartEdit } from '#lib/parts/part-action.js';
@@ -58,7 +63,7 @@
 		ridden:
 			edit.initial.distance === 0
 				? ''
-				: String(Math.round(edit.initial.distance / (units === 'imperial' ? 1609.344 : 1000)))
+				: String(Math.round(edit.initial.distance / metresPer[units]))
 	}));
 	let name = $state(before.name);
 	let model = $state(before.model);
