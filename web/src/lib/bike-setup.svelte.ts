@@ -11,7 +11,8 @@ import {
 	setupRule,
 	setupRules,
 	templatesOf,
-	type SetupRule
+	type SetupRule,
+	type SetupService
 } from './setup-rules';
 
 type Schemas = components['schemas'];
@@ -41,9 +42,11 @@ export class BikeSetup {
 	);
 	readonly ticked = $derived(this.rules.filter((rule) => rule.selected).length);
 
-	/** Whether no more reminders can be ticked. */
-	readonly allTicked = $derived(
-		this.rules.length > 0 && this.rules.every((rule) => rule.selected || this.#isOut(rule))
+	/** The reminders with a usual interval. */
+	readonly usual = $derived(this.rules.filter((rule) => this.#isUsual(rule)));
+	/** Whether no more of the usual reminders can be ticked. */
+	readonly usualTicked = $derived(
+		this.usual.length > 0 && this.usual.every((rule) => rule.selected || this.#isOut(rule))
 	);
 
 	readonly #catalog: SetupCatalog;
@@ -108,6 +111,22 @@ export class BikeSetup {
 		);
 	}
 
+	/** All services that a part can get a reminder for, the usual ones first. */
+	servicesOf(part: SetupPart | null): SetupService[] {
+		const rules = this.rulesOf(part);
+		const kinds =
+			part === null
+				? rules.map((rule) => rule.reminder.kind)
+				: reminderKinds(part, this.#catalog.types, []);
+		const templates = this.templatesFor(part);
+		const services = kinds.map((kind) => ({
+			kind,
+			usual: templates.some((template) => template.kind === kind),
+			rule: rules.find((rule) => rule.reminder.kind === kind) ?? null
+		}));
+		return [...services.filter((s) => s.usual), ...services.filter((s) => !s.usual)];
+	}
+
 	/** Ticks a reminder, or not. What cannot go with it is unticked. */
 	tick(rule: SetupRule, selected: boolean): void {
 		rule.selected = selected;
@@ -118,12 +137,23 @@ export class BikeSetup {
 		}
 	}
 
-	tickAll(selected: boolean): void {
-		for (const rule of this.rules) {
-			if (!selected || !this.#isOut(rule)) {
-				this.tick(rule, selected);
+	tickUsual(): void {
+		for (const rule of this.usual) {
+			if (!this.#isOut(rule)) {
+				this.tick(rule, true);
 			}
 		}
+	}
+
+	untickAll(): void {
+		for (const rule of this.rules) {
+			this.tick(rule, false);
+		}
+	}
+
+	#isUsual({ part: path, reminder }: SetupRule): boolean {
+		const part = this.parts.find((p) => p.path === path) ?? null;
+		return this.templatesFor(part).some((template) => template.kind === reminder.kind);
 	}
 
 	/** Another reminder is ticked that this one cannot go with. */
@@ -131,8 +161,8 @@ export class BikeSetup {
 		return this.rules.some((other) => other.selected && excludes(rule, other));
 	}
 
-	/** Sets up a reminder for a part, in place of `changing` if there is one. */
-	remind(part: SetupPart, reminder: Reminder, changing: SetupRule | null): void {
+	/** Sets up a reminder for a part, or the bike itself (`null`), in place of `changing` if there is one. */
+	remind(part: SetupPart | null, reminder: Reminder, changing: SetupRule | null): void {
 		const fresh = setupRule(part, reminder);
 		if (changing !== null && changing.key !== fresh.key) {
 			changing.selected = false;

@@ -118,7 +118,8 @@
 				return answer.message;
 			}
 			showToast(`${String(setup.added.length)} parts added`);
-			await goto(bikePage, { replace: true });
+			// Anew: the way back may have loaded it already, without the parts.
+			await goto(bikePage, { replace: true, refreshAll: true });
 			return null;
 		});
 	}
@@ -159,7 +160,6 @@
 {#if wide.current}
 	<WideSetup
 		{setup}
-		{reminding}
 		builds={data.builds}
 		title="Add the usual parts"
 		back={{ href: bikePage, label: bike.name }}
