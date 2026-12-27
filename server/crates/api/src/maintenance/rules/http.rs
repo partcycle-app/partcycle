@@ -208,7 +208,7 @@ async fn create_rules(
         return Err(ApiError::invalid("invalid_rules"));
     }
     let mut tx = state.db.begin().await?;
-    let mut created = Vec::with_capacity(req.rules.len());
+    let mut created = Vec::new();
     for rule in req.rules {
         let new = rule.fields.on(rule.component_id);
         let id = store::create(&mut tx, auth.user_id, &new).await?;
