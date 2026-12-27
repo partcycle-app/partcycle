@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { expectSaved } from './support/part-form.ts';
 import { bikeWithChain } from './support/seed.ts';
 
 test('renames a bike and sets its type', async ({ page, user }) => {
@@ -55,7 +56,7 @@ test('keeps a name that was changed on another device meanwhile', async ({ page,
 	ok(await user.api.PATCH('/v1/bikes/{id}', { params, body: { name: 'Renamed' } }));
 	await page.getByRole('dialog').getByText('Full suspension').click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-	await expect(page.getByText('Renamed saved')).toBeVisible();
+	await expectSaved(page, 'Renamed saved', `/bikes/${bike.id}`);
 	expect(ok(await user.api.GET('/v1/bikes/{id}', { params }))).toMatchObject({
 		name: 'Renamed',
 		bike_type: 'full_suspension'

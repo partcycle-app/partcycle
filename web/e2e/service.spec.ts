@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { expectSaved } from './support/part-form.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('a due service shows up in the garage and is logged from the sheet', async ({
@@ -138,7 +139,7 @@ test('what was measured at a service is an entry of its own', async ({ page, use
 		await page.getByRole('radio', { name: 'Lube' }).click();
 		await page.getByLabel(/elongation/i).fill('0.25');
 		await page.getByRole('button', { name: 'Log lube' }).click();
-		await expect(page.getByText('Logged lube')).toBeVisible();
+		await expectSaved(page, 'Logged lube', `/parts/${chain.id}`);
 	};
 	const main = page.getByRole('main');
 	await log();
