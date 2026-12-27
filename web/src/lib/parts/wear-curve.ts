@@ -3,15 +3,30 @@ import { formatDistance, metresPer, type UnitSystem } from '#lib/shared/format.j
 import { ruleAction, statusOf, type Status } from '#lib/service/status.js';
 import { riddenAt, type PartLife } from './part-life.js';
 import type { PartView } from './part-page.js';
-import { measurementLabels } from '#lib/service/texts.js';
+import { formatMeasurement, measurementLabels, pastTense } from '#lib/service/texts.js';
 
 type ComponentType = components['schemas']['ComponentType'];
 type MeasurementKind = components['schemas']['MeasurementKind'];
+type ServiceKind = components['schemas']['ServiceKind'];
 
 /** Metres ridden and what was measured (or a new part has) then. */
 export interface CurvePoint {
 	distance: number;
 	value: number;
+}
+
+export interface MeasuredPoint extends CurvePoint {
+	at: Date;
+}
+
+/** One row below the curve: a kind of service. */
+interface ServiceRow {
+	/** "Wax" */
+	label: string;
+	/** "Waxed" */
+	done: string;
+	at: { distance: number; at: Date }[];
+	due: number | null;
 }
 
 export interface WearCurve {
@@ -23,7 +38,7 @@ export interface WearCurve {
 	/** The value a new part starts with, where that is fixed. */
 	start: CurvePoint | null;
 	/** By distance. */
-	measured: CurvePoint[];
+	measured: MeasuredPoint[];
 	limit: number | null;
 	/** Metres ridden today, or when it was retired. */
 	now: number;
@@ -31,9 +46,9 @@ export interface WearCurve {
 	/** Where the limit is reached if it goes on like this, in metres. */
 	forecast: number | null;
 	/** One row per kind of service, the most frequent first. */
-	services: { label: string; at: number[]; due: number | null }[];
-	/** From where to where it was ridden on which bike. */
-	bikes: { name: string; from: number; to: number }[];
+	services: ServiceRow[];
+	/** From where to where it was ridden on which bike, and since when if that is known. */
+	bikes: { name: string; from: number; to: number; since: Date | null }[];
 	/** Example data, shown until something is measured. */
 	example: boolean;
 }
@@ -61,10 +76,15 @@ function forecastOf(line: CurvePoint[], limit: number | null): number | null {
 	return Number.isFinite(left) && left > 0 ? last.distance + left : null;
 }
 
-/** A guess, so no more digits than it is worth. */
+/** Rounded to a step in the user's unit: a guess gets no more digits than it is worth. */
 function roundTo(step: number, metres: number, units: UnitSystem): number {
 	const value = metres / metresPer[units];
 	return Math.round(value / step) * step * metresPer[units];
+}
+
+/** Where the limit is probably reached, rounded for people. */
+function guessedLimit(forecast: number, units: UnitSystem): number {
+	return roundTo(forecast < 1000 * metresPer[units] ? 10 : 100, forecast, units);
 }
 
 function noteOf(
@@ -81,7 +101,7 @@ function noteOf(
 			? 'Measure again later to see when it is worn'
 			: '';
 	}
-	const guess = roundTo(curve.forecast < 1000 * metresPer[units] ? 10 : 100, curve.forecast, units);
+	const guess = guessedLimit(curve.forecast, units);
 	const left = roundTo(10, guess - curve.now, units);
 	return left <= 0
 		? 'Probably worn by now'
@@ -106,10 +126,9 @@ export function wearCurve(view: PartView, life: PartLife, units: UnitSystem): We
 		.filter((m) => m.kind === kind)
 		.flatMap((m) => {
 			const distance = riddenAt(life, new Date(m.measured_at));
-			return distance === null ? [] : [{ distance, value: m.value, at: Date.parse(m.measured_at) }];
+			return distance === null ? [] : [{ distance, value: m.value, at: new Date(m.measured_at) }];
 		})
-		.sort((a, b) => a.distance - b.distance || a.at - b.at)
-		.map(({ distance, value }) => ({ distance, value }));
+		.sort((a, b) => a.distance - b.distance || a.at.getTime() - b.at.getTime());
 	if (measured.length === 0) {
 		// Nothing will be measured any more on a part that is gone.
 		const can = part.serviceable && (part.retired_at ?? null) === null;
@@ -141,7 +160,7 @@ export function wearCurve(view: PartView, life: PartLife, units: UnitSystem): We
 			const end = until === null ? now : riddenAt(life, until);
 			return begin === null || end === null || end <= begin
 				? []
-				: [{ name: bike, from: begin, to: end }];
+				: [{ name: bike, from: begin, to: end, since: from }];
 		}),
 		example: false
 	};
@@ -149,22 +168,28 @@ export function wearCurve(view: PartView, life: PartLife, units: UnitSystem): We
 
 function servicesOf(view: PartView, life: PartLife): WearCurve['services'] {
 	const needsIt: Status[] = ['due', 'soon'];
-	const rows = new Map<string, { label: string; at: number[]; due: number | null }>();
-	const row = (label: string) => {
-		const known = rows.get(label) ?? { label, at: [], due: null };
-		rows.set(label, known);
+	const rows = new Map<ServiceKind, ServiceRow>();
+	const row = (kind: ServiceKind): ServiceRow => {
+		const known = rows.get(kind) ?? {
+			label: ruleAction(kind),
+			done: pastTense[kind],
+			at: [],
+			due: null
+		};
+		rows.set(kind, known);
 		return known;
 	};
 	for (const service of view.services) {
-		const at = riddenAt(life, new Date(service.performed_at));
-		if (at !== null) {
-			row(ruleAction(service.kind)).at.push(at);
+		const at = new Date(service.performed_at);
+		const distance = riddenAt(life, at);
+		if (distance !== null) {
+			row(service.kind).at.push({ distance, at });
 		}
 	}
 	for (const rule of view.rules) {
 		const left = rule.status.remaining_distance ?? null;
 		if (left !== null && needsIt.includes(statusOf(rule))) {
-			row(ruleAction(rule.kind)).due = Math.max(view.part.usage.distance + left, 0);
+			row(rule.kind).due = Math.max(view.part.usage.distance + left, 0);
 		}
 	}
 	return [...rows.values()]
@@ -183,7 +208,11 @@ const examples: Record<MeasurementKind, { values: number[]; limit: number; fresh
 export function exampleCurve(kind: MeasurementKind): WearCurve {
 	const { values, limit, fresh } = examples[kind];
 	const start = { distance: 0, value: fresh };
-	const measured = values.map((value, i) => ({ distance: (i + 1) * 400_000, value }));
+	const measured = values.map((value, i) => ({
+		distance: (i + 1) * 400_000,
+		value,
+		at: new Date(0)
+	}));
 	return {
 		kind,
 		label: measurementLabels[kind],
@@ -227,4 +256,106 @@ export function curveRange(curve: WearCurve): { distance: number; low: number; h
 	const high = Math.max(...values);
 	const room = (high - low || Math.abs(high) || 1) * 0.12;
 	return { distance, low: low === 0 ? 0 : Math.max(low - room, 0), high: high + room };
+}
+
+/** A place on the curve where something can be read. */
+export interface CurveStop {
+	/** Metres, where it is drawn. */
+	distance: number;
+	/** "1,110 km", or "About 2,200 km" for a guess. */
+	title: string;
+	/** The bike it was on, empty when that is not clear. */
+	bike: string;
+	/** What was measured there; several values if measured again without a ride between. */
+	values: number[];
+	/** What happened there. */
+	lines: { text: string; at: Date | null }[];
+}
+
+/**
+ * Everything on the curve that can be read, by distance. What happened at the
+ * same distance is one stop, such as a chain measured while it was waxed.
+ */
+export function curveStops(curve: WearCurve, units: UnitSystem): CurveStop[] {
+	const { kind, label, start, measured, limit, now, forecast } = curve;
+	const stops = new Map<number, CurveStop>();
+	const stop = (distance: number): CurveStop => {
+		const known = stops.get(distance) ?? {
+			distance,
+			title: formatDistance(distance, units),
+			bike: bikeOf(curve, distance),
+			values: [],
+			lines: []
+		};
+		stops.set(distance, known);
+		return known;
+	};
+	const value = (n: number): string => `${label} ${formatMeasurement(kind, n)}`;
+
+	if (start !== null) {
+		stop(start.distance).lines.push({ text: `New, ${value(start.value).toLowerCase()}`, at: null });
+	}
+	for (const point of measured) {
+		const { values, lines } = stop(point.distance);
+		values.push(point.value);
+		lines.push({ text: value(point.value), at: point.at });
+	}
+	for (const { done, at } of curve.services) {
+		for (const service of at) {
+			stop(service.distance).lines.push({ text: done, at: service.at });
+		}
+	}
+	for (const bike of curve.bikes) {
+		if (bike.since !== null) {
+			stop(bike.from).lines.push({ text: `Mounted on ${bike.name}`, at: bike.since });
+		}
+	}
+	for (const service of curve.services) {
+		if (service.due !== null) {
+			stop(service.due).lines.push({ text: `${service.label} due`, at: null });
+		}
+	}
+
+	const last = measured.at(-1);
+	// Between the last value and the limit, on the dashed line.
+	const guess =
+		last !== undefined &&
+		limit !== null &&
+		forecast !== null &&
+		last.distance < now &&
+		now < forecast
+			? last.value + ((limit - last.value) * (now - last.distance)) / (forecast - last.distance)
+			: null;
+	const today = curve.retired ? 'Retired' : 'Now';
+	stop(now).lines.push({
+		text: guess === null ? today : `${today}, probably ${formatMeasurement(kind, guess)}`,
+		at: null
+	});
+
+	const all = [...stops.values()];
+	if (forecast !== null && limit !== null && forecast <= curveRange(curve).distance) {
+		all.push({
+			distance: forecast,
+			title: `About ${formatDistance(guessedLimit(forecast, units), units)}`,
+			bike: '',
+			values: [],
+			lines: [{ text: `Limit of ${formatMeasurement(kind, limit)} reached`, at: null }]
+		});
+	}
+	return all.sort((a, b) => a.distance - b.distance);
+}
+
+/** Where one bike follows another, "Mounted on" says it instead. */
+function bikeOf(curve: WearCurve, distance: number): string {
+	const names = new Set(
+		curve.bikes.filter((b) => b.from <= distance && distance <= b.to).map((b) => b.name)
+	);
+	const starts = curve.bikes.some((b) => b.since !== null && b.from === distance);
+	return names.size === 1 && !starts ? ([...names][0] ?? '') : '';
+}
+
+/** The index of the stop closest to a distance, -1 without stops. */
+export function nearestStop(stops: CurveStop[], distance: number): number {
+	const away = (i: number): number => Math.abs((stops[i]?.distance ?? Infinity) - distance);
+	return stops.reduce((best, _, i) => (best < 0 || away(i) < away(best) ? i : best), -1);
 }

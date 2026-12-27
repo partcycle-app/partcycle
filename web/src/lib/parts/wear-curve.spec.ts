@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.js';
 import type { PartLife } from './part-life.js';
 import type { PartView } from './part-page.js';
-import { curveRange, ticks, wearCurve } from './wear-curve.js';
+import { curveRange, curveStops, nearestStop, ticks, wearCurve } from './wear-curve.js';
 
 type Schemas = components['schemas'];
 
@@ -108,6 +108,56 @@ describe('wearCurve', () => {
 		const gone = setup([], { part: { retired_at: '2026-07-01T00:00:00Z' } });
 		expect(wearCurve(...gone, 'metric')).toBeNull();
 		expect(wearCurve(...setup([], { part: { type: 'cassette', wear: [] } }), 'metric')).toBeNull();
+	});
+});
+
+describe('curveStops', () => {
+	const [view, life] = setup([
+		[360, 0.1],
+		[1110, 0.25]
+	]);
+	const day = (n: number) => new Date(Date.UTC(2026, 5, n));
+	view.services = [
+		{ kind: 'wax', performed_at: day(1).toISOString() }
+	] as unknown as PartView['services'];
+	life.bikes = [{ bike: 'Grinder', from: day(1), until: null }];
+	const curve = wearCurve(view, life, 'metric');
+	const stops = curve === null ? [] : curveStops(curve, 'metric');
+
+	it('has one stop for all that happened at the same distance', () => {
+		expect(stops[1]).toEqual({
+			distance: 360_000,
+			title: '360 km',
+			bike: '',
+			values: [0.1],
+			lines: [
+				{ text: 'Elongation 0.10 %', at: day(1) },
+				{ text: 'Waxed', at: day(1) },
+				{ text: 'Mounted on Grinder', at: day(1) }
+			]
+		});
+	});
+
+	it('goes from a new part over today to the limit', () => {
+		expect(stops.map((s) => [s.title, s.bike, s.lines[0]?.text])).toEqual([
+			['0 km', '', 'New, elongation 0.00 %'],
+			['360 km', '', 'Elongation 0.10 %'],
+			['1,110 km', 'Grinder', 'Elongation 0.25 %'],
+			['1,240 km', 'Grinder', 'Now, probably 0.28 %'],
+			['About 2,200 km', '', 'Limit of 0.50 % reached']
+		]);
+	});
+
+	it('guesses no value of today for a worn part', () => {
+		const worn = wearCurve(...setup([[1000, 0.5]], { wear: { worn: true } }), 'metric');
+		const last = worn === null ? undefined : curveStops(worn, 'metric').at(-1);
+		expect(last?.lines).toEqual([{ text: 'Now', at: null }]);
+	});
+
+	it('finds the closest one', () => {
+		expect(nearestStop(stops, 700_000)).toBe(1);
+		expect(nearestStop(stops, 9_000_000)).toBe(4);
+		expect(nearestStop([], 0)).toBe(-1);
 	});
 });
 
