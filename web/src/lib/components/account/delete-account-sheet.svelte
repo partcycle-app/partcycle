@@ -3,8 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.js';
-	import DeleteForm from '#lib/components/sheet/delete-form.svelte';
-	import Sheet from '#lib/components/sheet/sheet.svelte';
+	import DeleteForm from '#lib/components/ui/delete-form.svelte';
+	import Sheet from '#lib/components/ui/sheet.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import ExportRow from './export-row.svelte';

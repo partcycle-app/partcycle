@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ask, askToRemove, dataOrError } from './ask';
+import { ask, askToRemove, dataOrError } from './ask.js';
 
 const answer = (status: number, body?: unknown) => ({
 	response: new Response(null, { status }),

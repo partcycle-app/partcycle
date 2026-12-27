@@ -1,9 +1,9 @@
 import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { api } from '#lib/api/client.js';
-import { logEntry } from '#lib/part.js';
-import { loadProductNames, type ProductNames } from '#lib/products.js';
-import { isWide } from '#lib/wide.js';
+import { logEntry } from '#lib/parts/history.js';
+import { loadProductNames, type ProductNames } from '#lib/service/products.js';
+import { isWide } from '#lib/shared/wide.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, url }) => {

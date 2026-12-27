@@ -1,0 +1,369 @@
+<!--
+  Right side of the wide bike page and part page: the selected part, or in its place the
+  form for logging a service, swapping, mounting or adding. Only the pane loads; the
+  table and the drawing stay as they are.
+-->
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { ArrowSquareOutIcon, PencilSimpleIcon, TrashIcon, XIcon } from 'phosphor-svelte';
+	import BackHeader from '#lib/components/ui/back-header.svelte';
+	import SidePane from '#lib/components/ui/side-pane.svelte';
+	import AddPartForm from './add-part-form.svelte';
+	import PartDetail from './part-detail.svelte';
+	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
+	import ActionForm from './action-form.svelte';
+	import EditServiceSheet from '#lib/components/service/edit-service-sheet.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import Kbd from '#lib/components/ui/kbd.svelte';
+	import Select from '#lib/components/ui/select.svelte';
+	import type { UnitSystem } from '#lib/shared/format.js';
+	import {
+		actionHeading,
+		loadPartAction,
+		type AddForm,
+		type PartAction,
+		type PartActionData,
+		type PaneForm
+	} from '#lib/parts/part-action.js';
+	import {
+		findKind,
+		kindGroups,
+		loadAddPart,
+		mountPlaces,
+		type AddPartData
+	} from '#lib/parts/mounting.js';
+	import {
+		loadPartView,
+		type PartLists,
+		type PartPage,
+		type PartView
+	} from '#lib/parts/part-page.js';
+	import type { LogLine } from '#lib/parts/log.js';
+	import { partFacts } from '#lib/parts/part-life.js';
+	import type { ReminderHeader } from '#lib/service/reminder.js';
+	import type { Done } from '#lib/shared/undo.js';
+	import LogEntryDetail from './log-entry-detail.svelte';
+	import PartFacts from './part-facts.svelte';
+
+	let {
+		selected,
+		entry = null,
+		own,
+		form,
+		lists,
+		units,
+		onselect,
+		onaction,
+		onadd,
+		oncancel,
+		onclose,
+		ondone,
+		ondelete
+	}: {
+		selected: string | null;
+		/** An entry of the log to show above its part; the bike's own have no part. */
+		entry?: LogLine | null;
+		/** The part of the page itself, already loaded; the pane leaves out what the page shows. */
+		own?: PartPage;
+		/** Shown instead of the part. */
+		form: PaneForm | AddForm | null;
+		/** The same for every part, so they load once; new after a change. */
+		lists: () => Promise<PartLists>;
+		units: UnitSystem;
+		/** A part mounted on this one; without it, its page opens. */
+		onselect?: (id: string) => void;
+		onaction: (form: PaneForm) => void;
+		onadd: (form: AddForm) => void;
+		/** Back from the form to the part. */
+		oncancel: () => void;
+		onclose: () => void;
+		ondone: (done: Done) => void;
+		ondelete?: (entry: LogLine) => void;
+	} = $props();
+
+	/** The entry whose service is being corrected. */
+	let correcting = $state.raw<LogLine | null>(null);
+
+	let pane: HTMLElement | undefined = $state();
+
+	let other = $state.raw<PartView | null>(null);
+	const view = $derived(own ?? other);
+	let filled = $state.raw<{ form: PaneForm; data: PartActionData } | null>(null);
+	let adding = $state.raw<{ form: AddForm; data: AddPartData } | null>(null);
+	/** Label of the kind to add, where the form does not come with one. */
+	let kindLabel = $state('Chain');
+	/** "Add part" shows the page for a reminder, with a title of its own. */
+	let reminding = $state(false);
+	let failed = $state(false);
+	/** Counts "Try again". */
+	let tries = $state(0);
+
+	/** Runs `load` for what is shown now; a later choice wins over a slow answer. */
+	function latest<T>(load: Promise<T>, show: (loaded: T) => void): () => void {
+		let current = true;
+		const mine = tries;
+		failed = false;
+		load.then(
+			(loaded) => {
+				if (current && mine === tries) {
+					show(loaded);
+				}
+			},
+			() => {
+				if (current && mine === tries) {
+					failed = true;
+				}
+			}
+		);
+		return () => {
+			current = false;
+		};
+	}
+
+	$effect(() => {
+		if (form !== null || selected === null || own !== undefined) {
+			return;
+		}
+		return latest(loadPartView(fetch, selected, units, lists(), new Date()), (part) => {
+			other = part;
+		});
+	});
+
+	$effect(() => {
+		const wanted = form;
+		if (wanted === null) {
+			return;
+		}
+		// The keyboard goes on in the form, not in the row that opened it.
+		pane?.focus();
+		if (wanted.action === 'add') {
+			reminding = false;
+			return latest(loadAddPart(fetch), (data) => {
+				adding = { form: wanted, data };
+			});
+		}
+		const { id, action, kind, pushBack, isBike } = wanted;
+		return latest(loadPartAction(fetch, id, action, kind, units, pushBack, isBike), (data) => {
+			filled = { form: wanted, data };
+		});
+	});
+
+	const ready = $derived(form !== null && filled?.form === form ? filled.data : null);
+	const add = $derived.by(() => {
+		if (form?.action !== 'add' || adding?.form !== form) {
+			return null;
+		}
+		const { data } = adding;
+		const { type, subtype = null, model = '', place, fresh = false } = form;
+		const kind =
+			type === null
+				? kindGroups.flatMap((group) => group.kinds).find((k) => k.label === kindLabel)
+				: findKind(type, subtype);
+		if (kind === undefined || kind === null) {
+			return null;
+		}
+		const spot = mountPlaces(kind.type, data.bikes, data.parts, data.types).find(
+			(p) => p.key === place
+		);
+		return { data, kind, model, fresh, choose: type === null, place: spot ?? null };
+	});
+	const loading = $derived(
+		!failed &&
+			(form === null
+				? selected !== null && view?.part.id !== selected
+				: ready === null && add === null)
+	);
+	// An entry and its part change together, not one after the other.
+	let last: LogLine | null = null;
+	const line = $derived.by(() => {
+		if (!loading || last === null) {
+			last = entry;
+		}
+		return last;
+	});
+	/** Whether the pane ends with "Edit entry" and "Delete entry"; those of the part would look the same. */
+	const entryActions = $derived(line !== null && line.kind !== 'parts' && ondelete !== undefined);
+	const slow = delayed(() => loading);
+	const heading = $derived(ready === null ? null : actionHeading(ready, units, new Date()));
+
+	function submit(event: KeyboardEvent): void {
+		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+			event.preventDefault();
+			pane?.querySelector<HTMLButtonElement>('form [type=submit]')?.click();
+		}
+	}
+</script>
+
+<svelte:window onkeydown={form === null ? undefined : submit} />
+
+{#snippet backHeader(title: string, note: string, back: () => void)}
+	<BackHeader id="detail-title" {title} {note} {back} class="pr-12" />
+{/snippet}
+
+<SidePane
+	bind:element={pane}
+	tabindex={-1}
+	aria-labelledby="detail-title"
+	aria-busy={loading}
+	class="outline-none"
+>
+	{#if slow.current}
+		<LoadingBar class="absolute inset-x-0 top-0" />
+	{/if}
+	{#if own === undefined}
+		<Button
+			variant="ghost"
+			size="icon"
+			aria-label="Close"
+			class="absolute top-4 right-4"
+			onclick={form?.action === 'add' ? oncancel : onclose}
+		>
+			<XIcon class="size-5" aria-hidden="true" />
+		</Button>
+	{/if}
+
+	<div class="flex flex-1 flex-col gap-4 p-6 pt-5">
+		{#if failed}
+			<p id="detail-title" class="pr-12 text-destructive">
+				Couldn't load this part. Check your connection and try again.
+			</p>
+			<div class="flex gap-2">
+				<Button onclick={() => (tries += 1)}>Try again</Button>
+				{#if form !== null}
+					<Button variant="tonal" onclick={oncancel}>Back</Button>
+				{/if}
+			</div>
+		{:else if form !== null}
+			{#if add !== null}
+				{#if !reminding}
+					<header class="pr-12">
+						<h2 id="detail-title" class="text-title leading-tight font-semibold">
+							{add.choose ? 'Add part' : `Add ${add.kind.label.toLowerCase()}`}
+						</h2>
+						<p class="truncate text-small text-muted-foreground">
+							{add.place?.label ?? 'Into stock or straight onto a bike'}
+						</p>
+					</header>
+					{#if add.choose}
+						<Select bind:value={kindLabel} aria-label="Kind of part">
+							{#each kindGroups as group (group.label)}
+								<optgroup label={group.label}>
+									{#each group.kinds as kind (kind.label)}
+										<option value={kind.label}>{kind.label}</option>
+									{/each}
+								</optgroup>
+							{/each}
+						</Select>
+					{/if}
+				{/if}
+				{#key add.kind}
+					<AddPartForm
+						data={add.data}
+						kind={add.kind}
+						place={add.place}
+						fresh={add.fresh}
+						model={add.model}
+						{units}
+						bind:reminding
+						{ondone}
+					>
+						{#snippet subheader({ title, note, back }: ReminderHeader)}
+							{@render backHeader(title, note, back)}
+						{/snippet}
+					</AddPartForm>
+				{/key}
+			{:else if ready !== null && heading !== null}
+				{@render backHeader(heading.title, heading.subtitle, oncancel)}
+				<ActionForm
+					data={ready}
+					{units}
+					{ondone}
+					onswap={() => {
+						onaction({ id: ready.subject.id, action: 'swap', kind: null });
+					}}
+					{onadd}
+					onretire={() => {
+						onaction({ id: ready.subject.id, action: 'retire', kind: null });
+					}}
+				/>
+			{/if}
+		{:else if line !== null && (selected === null || view === null)}
+			<LogEntryDetail {line} />
+		{:else if view !== null}
+			{const part = $derived(view.part)}
+			{#if line !== null}
+				<LogEntryDetail {line} />
+			{/if}
+			<PartDetail
+				{view}
+				{units}
+				now={new Date()}
+				panel
+				brief={own !== undefined}
+				titled={line === null && own === undefined}
+				marked={line?.historyId ?? null}
+				editable={!entryActions}
+				{onselect}
+				onaction={(action: PartAction, kind: string | null, pushBack = false) => {
+					onaction({ id: part.id, action, kind, pushBack });
+				}}
+			/>
+			{#if own !== undefined}
+				<PartFacts facts={partFacts(own, units)} />
+			{:else if line === null}
+				<a
+					href={resolve('/(app)/parts/[id]', { id: part.id })}
+					class="flex min-h-touch items-center gap-1.5 self-start text-small font-medium hover:underline desktop:min-h-dense"
+				>
+					<ArrowSquareOutIcon size={18} aria-hidden="true" />Open part page
+				</a>
+			{/if}
+		{/if}
+		{#if !failed && form === null && line !== null && entryActions && ondelete}
+			<div class="mt-auto grid auto-cols-fr grid-flow-col gap-2">
+				{#if line.service !== null}
+					<Button variant="tonal" onclick={() => (correcting = line)}>
+						<PencilSimpleIcon aria-hidden="true" />Edit entry
+					</Button>
+				{/if}
+				<Button
+					variant="tonal"
+					onclick={() => {
+						ondelete(line);
+					}}
+				>
+					<TrashIcon aria-hidden="true" />Delete entry
+				</Button>
+			</div>
+		{/if}
+	</div>
+
+	<p
+		class="sticky bottom-0 hidden flex-wrap items-center gap-x-3 gap-y-1 bg-panel px-6 py-3 text-small text-muted-foreground desktop:flex"
+	>
+		{#if form === null}
+			{#if own === undefined}
+				<span class="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> Select</span>
+			{/if}
+			{#if view?.part.serviceable === true && (view.part.retired_at ?? null) === null}
+				<span class="flex items-center gap-1"><Kbd>L</Kbd> Log service</span>
+			{/if}
+			{#if (view?.part.mount ?? null) !== null}
+				<span class="flex items-center gap-1"><Kbd>S</Kbd> Swap</span>
+			{:else if view !== null && (view.part.retired_at ?? null) === null}
+				<span class="flex items-center gap-1"><Kbd>M</Kbd> Mount</span>
+			{/if}
+		{:else}
+			<span class="flex items-center gap-1"><Kbd>Esc</Kbd> Back</span>
+			<span class="flex items-center gap-1"><Kbd>Ctrl ↵</Kbd> Save</span>
+		{/if}
+	</p>
+</SidePane>
+
+{#if correcting?.service}
+	<EditServiceSheet
+		service={correcting.service}
+		partName={correcting.part.name}
+		onclose={() => (correcting = null)}
+	/>
+{/if}

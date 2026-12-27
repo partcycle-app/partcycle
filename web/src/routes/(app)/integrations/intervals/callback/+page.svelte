@@ -9,11 +9,11 @@
 	import { page } from '$app/state';
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
-	import FormError from '#lib/components/app/form-error.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import { Ring } from '#lib/components/loading/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { linkError } from '#lib/intervals.js';
+	import { linkError } from '#lib/imports/intervals.js';
 
 	let error = $state<string | null>(null);
 

@@ -18,14 +18,14 @@
 		PlugsIcon,
 		XIcon
 	} from 'phosphor-svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import SidePane from '#lib/components/app/side-pane.svelte';
-	import { ConnectForm, SetupForm } from '#lib/components/intervals/index.js';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import SidePane from '#lib/components/ui/side-pane.svelte';
+	import { ConnectForm, SetupForm } from '#lib/components/imports/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatShortDate } from '#lib/format.js';
-	import { hasModifier, isTaken } from '#lib/keys.js';
-	import { isRevoked, statusLine } from '#lib/intervals.js';
-	import { connectionOf, disconnect, link, syncNow, watchSync } from '#lib/sync.svelte.js';
+	import { formatShortDate } from '#lib/shared/format.js';
+	import { hasModifier, isTaken } from '#lib/shared/keys.js';
+	import { isRevoked, statusLine } from '#lib/imports/intervals.js';
+	import { connectionOf, disconnect, link, syncNow, watchSync } from '#lib/imports/sync.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

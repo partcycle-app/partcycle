@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { webInbox } from './mail';
-import { readPendingLogin, savePendingLogin } from './pending';
+import { webInbox } from './mail.js';
+import { readPendingLogin, savePendingLogin } from './pending.js';
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
 	const items = new Map<string, string>();

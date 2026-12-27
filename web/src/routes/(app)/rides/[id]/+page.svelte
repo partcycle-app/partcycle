@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import RideDetail from '#lib/components/ride/ride-detail.svelte';
-	import { rideWhen } from '#lib/rides.js';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import RideDetail from '#lib/components/rides/ride-detail.svelte';
+	import { rideWhen } from '#lib/rides/rides.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

@@ -8,21 +8,21 @@
 	import { page } from '$app/state';
 	import { CaretRightIcon, PlusIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
-	import type { NextRow } from '#lib/bike.js';
-	import SidePane from '#lib/components/app/side-pane.svelte';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
-	import PartSearch from '#lib/components/bike/part-search.svelte';
-	import PartsWithPane from '#lib/components/bike/parts-with-pane.svelte';
+	import type { NextRow } from '#lib/bikes/bike.js';
+	import SidePane from '#lib/components/ui/side-pane.svelte';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
+	import PartSearch from '#lib/components/parts/part-search.svelte';
+	import PartsWithPane from '#lib/components/parts/parts-with-pane.svelte';
 	import RetiredBikes from './retired-bikes.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
-	import RideList from '#lib/components/ride/ride-list.svelte';
-	import SameRide from '#lib/components/ride/same-ride.svelte';
-	import Segmented from '#lib/components/sheet/segmented.svelte';
+	import RideList from '#lib/components/rides/ride-list.svelte';
+	import SameRide from '#lib/components/rides/same-ride.svelte';
+	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { StatusChip } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatDistance, type UnitSystem } from '#lib/format.js';
-	import type { Garage } from '#lib/garage.js';
-	import { hiddenConflicts, hiddenRides } from '#lib/hidden.svelte.js';
+	import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
+	import type { Garage } from '#lib/bikes/garage.js';
+	import { hiddenConflicts, hiddenRides } from '#lib/shared/hidden.svelte.js';
 
 	type Schemas = components['schemas'];
 

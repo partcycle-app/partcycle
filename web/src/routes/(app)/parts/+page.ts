@@ -1,8 +1,8 @@
 import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { loadBikes, loadParts, loadRuleTemplates, loadRules } from '#lib/data.js';
-import { buildStock } from '#lib/stock.js';
-import { isWide } from '#lib/wide.js';
+import { loadBikes, loadParts, loadRuleTemplates, loadRules } from '#lib/shared/data.js';
+import { buildStock } from '#lib/parts/stock.js';
+import { isWide } from '#lib/shared/wide.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, parent, url }) => {

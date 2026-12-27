@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
-	import ActionForm from '#lib/components/sheet/action-form.svelte';
-	import { showDone } from '#lib/components/sheet/done.js';
-	import Sheet from '#lib/components/sheet/sheet.svelte';
-	import { actionHeading } from '#lib/part-action.js';
-	import type { Done } from '#lib/service.js';
+	import ActionForm from '#lib/components/parts/action-form.svelte';
+	import { showDone } from '#lib/components/service/done.js';
+	import Sheet from '#lib/components/ui/sheet.svelte';
+	import { actionHeading } from '#lib/parts/part-action.js';
+	import type { Done } from '#lib/shared/undo.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

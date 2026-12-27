@@ -4,8 +4,8 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { api } from '#lib/api/client.js';
-import { forgetOnWrite } from '#lib/data.js';
-import { reportError } from '#lib/client-errors.js';
+import { forgetOnWrite } from '#lib/shared/data.js';
+import { reportError } from '#lib/shared/client-errors.js';
 
 export function init(): void {
 	forgetOnWrite();

@@ -2,11 +2,11 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { BellIcon } from 'phosphor-svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PartDetail from '#lib/components/bike/part-detail.svelte';
-	import WidePart from '#lib/components/bike/wide-part.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import PartDetail from '#lib/components/parts/part-detail.svelte';
+	import WidePart from '#lib/components/parts/wide-part.svelte';
 	import { ComingSoonMenu } from '#lib/components/coming-soon/index.js';
-	import { partNote } from '#lib/part.js';
+	import { partNote } from '#lib/parts/part.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

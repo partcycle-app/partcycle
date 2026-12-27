@@ -6,13 +6,13 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import AddPartForm from '#lib/components/add-part/add-part-form.svelte';
-	import KindList from '#lib/components/add-part/kind-list.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import { showDone } from '#lib/components/sheet/done.js';
-	import { findKind, mountPlaces, placeKey } from '#lib/mounting.js';
-	import type { ReminderHeader } from '#lib/reminder.js';
-	import type { Done } from '#lib/service.js';
+	import AddPartForm from '#lib/components/parts/add-part-form.svelte';
+	import KindList from '#lib/components/parts/kind-list.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import { showDone } from '#lib/components/service/done.js';
+	import { findKind, mountPlaces, placeKey } from '#lib/parts/mounting.js';
+	import type { ReminderHeader } from '#lib/service/reminder.js';
+	import type { Done } from '#lib/shared/undo.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

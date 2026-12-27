@@ -13,26 +13,26 @@
 	} from 'phosphor-svelte';
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
-	import FormError from '#lib/components/app/form-error.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
-	import PartSearch from '#lib/components/bike/part-search.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
+	import PartSearch from '#lib/components/parts/part-search.svelte';
 	import {
 		ComingSoonButton,
 		ComingSoonMenu,
 		ComingSoonSearch
 	} from '#lib/components/coming-soon/index.js';
-	import DeleteBikeSheet from '#lib/components/sheet/delete-bike-sheet.svelte';
-	import EditBikeSheet from '#lib/components/sheet/edit-bike-sheet.svelte';
-	import RetireBikeSheet from '#lib/components/sheet/retire-bike-sheet.svelte';
-	import { showDone } from '#lib/components/sheet/done.js';
+	import DeleteBikeSheet from '#lib/components/bikes/delete-bike-sheet.svelte';
+	import EditBikeSheet from '#lib/components/bikes/edit-bike-sheet.svelte';
+	import RetireBikeSheet from '#lib/components/bikes/retire-bike-sheet.svelte';
+	import { showDone } from '#lib/components/service/done.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { choice, choiceTrack } from '#lib/components/ui/choice.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { formatDistance, formatHours, formatShortDate } from '#lib/format.js';
-	import { setPartSearch } from '#lib/part-search.js';
-	import { Saving } from '#lib/saving.svelte.js';
-	import type { Done } from '#lib/service.js';
+	import { formatDistance, formatHours, formatShortDate } from '#lib/shared/format.js';
+	import { setPartSearch } from '#lib/parts/part-search.js';
+	import { Saving } from '#lib/shared/saving.svelte.js';
+	import type { Done } from '#lib/shared/undo.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 

@@ -22,15 +22,15 @@
 	import { ask, askToRemove } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
-	import SidePane from '#lib/components/app/side-pane.svelte';
-	import FormError from '#lib/components/app/form-error.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import SidePane from '#lib/components/ui/side-pane.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
-	import { IntervalsRow } from '#lib/components/intervals/index.js';
-	import BikeMatch from '#lib/components/ride/bike-match.svelte';
+	import { IntervalsRow } from '#lib/components/imports/index.js';
+	import BikeMatch from '#lib/components/imports/bike-match.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Select from '#lib/components/ui/select.svelte';
-	import { formatBytes, formatDistance, formatShortDate } from '#lib/format.js';
+	import { formatBytes, formatDistance, formatShortDate } from '#lib/shared/format.js';
 	import {
 		defaultChoices,
 		mapping,
@@ -39,8 +39,8 @@
 		reportRows,
 		uploadForm,
 		type Choice
-	} from '#lib/import.js';
-	import type { BikeType } from '#lib/bike-type.js';
+	} from '#lib/imports/import.js';
+	import type { BikeType } from '#lib/bikes/bike-type.js';
 	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 

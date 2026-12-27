@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { dataOrError } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
-import { loadBikes } from '#lib/data.js';
+import { loadBikes } from '#lib/shared/data.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch }) => {

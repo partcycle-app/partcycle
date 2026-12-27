@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { loadPartAction } from '#lib/part-action.js';
-import { PartLoadError } from '#lib/part-page.js';
+import { loadPartAction } from '#lib/parts/part-action.js';
+import { PartLoadError } from '#lib/parts/part-page.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent, url }) => {

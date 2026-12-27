@@ -7,9 +7,9 @@
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Saving } from '#lib/saving.svelte.js';
+	import { Saving } from '#lib/shared/saving.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

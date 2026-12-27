@@ -1,6 +1,11 @@
 import { dataOrError } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
-import { loadComponentTypes, loadGenericBuilds, loadRuleTemplates, loadRules } from '#lib/data.js';
+import {
+	loadComponentTypes,
+	loadGenericBuilds,
+	loadRuleTemplates,
+	loadRules
+} from '#lib/shared/data.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params }) => {

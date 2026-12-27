@@ -6,11 +6,11 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { CaretDownIcon, CaretLeftIcon, CaretRightIcon } from 'phosphor-svelte';
-	import { addDays, addMonths, firstWeekday, weekday, weeksOf } from '#lib/calendar.js';
-	import { startOfDay, toDayInput } from '#lib/day.js';
-	import { formatLongMonthYear } from '#lib/format.js';
+	import { addDays, addMonths, firstWeekday, weekday, weeksOf } from '#lib/shared/calendar.js';
+	import { startOfDay, toDayInput } from '#lib/shared/day.js';
+	import { formatLongMonthYear } from '#lib/shared/format.js';
 	import { cn } from '#lib/utils.js';
-	import { Button } from './button/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	let {
 		value = $bindable(),

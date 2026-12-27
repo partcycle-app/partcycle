@@ -13,8 +13,8 @@
 		savePendingLogin,
 		type PendingLogin
 	} from '#lib/auth/pending.js';
-	import FormError from '#lib/components/app/form-error.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import { delayed, Ring } from '#lib/components/loading/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as InputOTP from '#lib/components/ui/input-otp/index.js';

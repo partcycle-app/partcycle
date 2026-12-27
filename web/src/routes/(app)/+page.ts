@@ -1,8 +1,8 @@
 import { dataOrError } from '#lib/api/ask.js';
 import { api } from '#lib/api/client.js';
-import { active, countConflicts, loadBikes, loadParts, loadRules } from '#lib/data.js';
-import { buildNextUp } from '#lib/bike.js';
-import { buildGarage } from '#lib/garage.js';
+import { active, countConflicts, loadBikes, loadParts, loadRules } from '#lib/shared/data.js';
+import { buildNextUp } from '#lib/bikes/bike.js';
+import { buildGarage } from '#lib/bikes/garage.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, parent }) => {

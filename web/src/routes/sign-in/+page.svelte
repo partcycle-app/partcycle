@@ -6,11 +6,11 @@
 	import { ask, type Refused } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
 	import { readPendingLogin, savePendingLogin } from '#lib/auth/pending.js';
-	import FormError from '#lib/components/app/form-error.svelte';
+	import FormError from '#lib/components/ui/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { Saving } from '#lib/saving.svelte.js';
+	import { Saving } from '#lib/shared/saving.svelte.js';
 
 	// "Change email" comes back here with the last address filled in.
 	let email = $state(readPendingLogin(sessionStorage)?.email ?? '');

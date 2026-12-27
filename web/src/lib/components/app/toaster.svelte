@@ -1,6 +1,6 @@
 <!-- The toast from showToast(): inverse colours, above the tab bar on mobile. -->
 <script lang="ts">
-	import { cancelToast, flushToast, toasts } from '#lib/toast.svelte.js';
+	import { cancelToast, flushToast, toasts } from '#lib/shared/toast.svelte.js';
 
 	// The action (Undo) drops a pending step instead of running it.
 	async function act(): Promise<void> {

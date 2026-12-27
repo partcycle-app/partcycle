@@ -4,7 +4,7 @@ import {
 	loadComponentTypes,
 	loadGenericBuilds,
 	loadRuleTemplates
-} from '#lib/data.js';
+} from '#lib/shared/data.js';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch }) => {

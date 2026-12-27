@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cn } from '../../../utils';
-import { buttonVariants } from './variants';
+import { cn } from '#lib/utils.js';
+import { buttonVariants } from './variants.js';
 
 describe('buttonVariants', () => {
 	it.each(['default', 'lg', 'icon'] as const)('keeps the label colour in size %s', (size) => {

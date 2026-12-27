@@ -19,11 +19,17 @@
 		ListIcon,
 		UploadSimpleIcon
 	} from 'phosphor-svelte';
-	import { attention, loadMenu, readMenuOpen, storeMenuOpen, type MenuData } from '#lib/menu.js';
+	import {
+		attention,
+		loadMenu,
+		readMenuOpen,
+		storeMenuOpen,
+		type MenuData
+	} from '#lib/bikes/menu.js';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutData } from '../../../routes/(app)/$types';
 	import Logo from './logo.svelte';
-	import Scrollbar from './scrollbar.svelte';
+	import Scrollbar from '#lib/components/ui/scrollbar.svelte';
 	import MenuItem from './menu-item.svelte';
 
 	let open = $state(readMenuOpen(localStorage));
