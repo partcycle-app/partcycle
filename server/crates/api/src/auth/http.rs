@@ -16,7 +16,7 @@ use super::{
     CODE_TTL_MINUTES, SESSION_TTL_DAYS,
     client::ClientAddr,
     hash::{code_hash, token_hash},
-    session::{CurrentUser, session_cookie},
+    session::{CurrentUser, cleared_cookie, session_cookie},
     store,
     user::{UnitSystem, User},
 };
@@ -267,7 +267,7 @@ async fn delete_sessions(
     auth: CurrentUser,
 ) -> Result<Response, ApiError> {
     store::delete_sessions(&state.db, auth.user_id).await?;
-    let cookie = session_cookie("", 0, state.cookie_secure);
+    let cookie = cleared_cookie(state.cookie_secure);
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
@@ -283,7 +283,7 @@ async fn delete_current_session(
     auth: CurrentUser,
 ) -> Result<Response, ApiError> {
     store::delete_session(&state.db, auth.session_id).await?;
-    let cookie = session_cookie("", 0, state.cookie_secure);
+    let cookie = cleared_cookie(state.cookie_secure);
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 

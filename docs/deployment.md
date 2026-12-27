@@ -87,7 +87,7 @@ as warnings with the text `error in the web app`. So they are in the same datase
 They hold the error's name, message and stack, the page as a route without ids, the
 version of the app and the browser (`User-Agent`), but not who the user is. The web app
 removes queries of addresses, email addresses and quoted JSON
-(`web/src/lib/client-errors.ts`). The API takes at most 30 reports an hour from a client
+(`web/src/lib/shared/client-errors.ts`). The API takes at most 30 reports an hour from a client
 and 300 altogether (`server/crates/api/src/client_errors.rs`). An app that does not even
 start reports nothing.
 
@@ -124,6 +124,13 @@ a lifecycle rule deletes dumps after 30 days, and a lock keeps them for the firs
 GitHub sends an email when a run fails. It also pauses scheduled workflows
 of a public repository after 60 days without activity, and announces that by
 email.
+
+After restoring a backup, delete the accounts again that were deleted since it was
+made. The log names them for 30 days, as long as the backups are kept:
+
+```kusto
+['partcycle-api-logs'] | where body == "account deleted"
+```
 
 The workflow needs these secrets in the GitHub environment `production`:
 

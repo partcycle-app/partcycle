@@ -28,7 +28,9 @@ pub struct ServiceRule {
     pub component_id: Uuid,
     /// The service kind that resets it.
     pub kind: ServiceKind,
-    /// Where the active intervals below come from.
+    /// Where the active intervals below come from. `manufacturer` only while
+    /// the maker of the part, or of the product used last, has an interval:
+    /// after that it is `partcycle`.
     pub interval_source: IntervalSource,
     /// Metres.
     #[schema(example = 500_000)]
@@ -141,12 +143,29 @@ impl RuleRow {
         }
     }
 
+    /// Where the active interval comes from as shown. A maker's interval is
+    /// only named on parts, or after products, of a brand that has one: a
+    /// rule that took it before then counts as using our recommendation, with
+    /// the values it was given.
+    fn shown_source(&self, offered: &[IntervalOption]) -> IntervalSource {
+        let has = |source| options::of_source(offered, source).is_some();
+        match self.interval_source {
+            IntervalSource::Manufacturer
+                if !has(IntervalSource::Manufacturer) && has(IntervalSource::Partcycle) =>
+            {
+                IntervalSource::Partcycle
+            }
+            source => source,
+        }
+    }
+
     /// The rule at `now`, with its options taken from `offered`.
     pub fn into_rule(self, now: OffsetDateTime, offered: &mut Offered) -> ServiceRule {
         let status = self.status(now);
         let mut options = offered
             .remove(&(self.component_id, self.kind))
             .unwrap_or_default();
+        let interval_source = self.shown_source(&options);
         let own = self.own_intervals();
         if !own.is_empty() {
             options.push(IntervalOption::own(own));
@@ -156,7 +175,7 @@ impl RuleRow {
             id: self.id,
             component_id: self.component_id,
             kind: self.kind,
-            interval_source: self.interval_source,
+            interval_source,
             interval_distance: self.interval_distance,
             interval_moving_time: self.interval_moving_time,
             interval_days: self.interval_days,
@@ -410,27 +429,6 @@ pub async fn create(db: &mut PgConnection, user_id: Uuid, new: &NewRule) -> Resu
     .await
     .map_err(rule_error)?;
     Ok(id)
-}
-
-/// Starts a rule for a bike or part from a template, with the template's
-/// intervals (refined by catalog entries, see [`templates`]).
-pub(crate) async fn create_from_template(
-    db: &mut PgConnection,
-    user_id: Uuid,
-    component_id: Uuid,
-    template: String,
-    starts_at: Option<OffsetDateTime>,
-) -> Result<Uuid, ApiError> {
-    let new = NewRule {
-        component_id,
-        template: Some(template),
-        kind: None,
-        intervals: Intervals::NONE,
-        interval_source: None,
-        notify: true,
-        starts_at,
-    };
-    create(db, user_id, &new).await
 }
 
 /// The interval that `source` offers for `kind` on a component; `422

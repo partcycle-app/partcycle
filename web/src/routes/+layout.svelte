@@ -2,10 +2,10 @@
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { onNavigate } from '$app/navigation';
-	import Scrollbar from '#lib/components/app/scrollbar.svelte';
+	import Scrollbar from '#lib/components/ui/scrollbar.svelte';
 	import { PageProgress } from '#lib/components/loading/index.js';
-	import { watchTheme } from '#lib/theme.js';
-	import { pageTransition } from '#lib/transition.js';
+	import { watchTheme } from '#lib/shared/theme.js';
+	import { pageTransition } from '#lib/shared/transition.js';
 	import type { LayoutProps } from './$types';
 
 	const { children }: LayoutProps = $props();

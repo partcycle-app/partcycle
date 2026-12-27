@@ -1,11 +1,12 @@
 //! The parts of a catalog build ([`crate::catalog::builds`]) mounted in their
-//! slots, with the suggested service rules: for a new bike, in the
+//! slots, with the service rules the user picked: for a new bike, in the
 //! transaction that creates it, or for one that has no parts yet.
 
 use std::collections::{HashMap, HashSet};
 
 use domain::{
-    rule::{MAX_DISTANCE, MAX_MOVING_TIME},
+    rule::{IntervalSource, Intervals, MAX_DISTANCE, MAX_MOVING_TIME},
+    service::ServiceKind,
     timestamp::Timestamp,
 };
 use serde::Deserialize;
@@ -21,7 +22,7 @@ use crate::{
     error::ApiError,
     fields,
     maintenance::{
-        rules::{store::create_from_template, templates},
+        rules::store::{self as rules, NewRule},
         services,
     },
 };
@@ -37,10 +38,9 @@ pub struct Selection {
     /// Paths of optional parts to add (they are left out otherwise).
     #[serde(default)]
     pub include: Vec<String>,
-    /// Service rules to start, from templates. Absent: every template that
-    /// fits an added part or the bike.
+    /// Service rules to start. Absent: none.
     #[serde(default)]
-    pub rules: Option<Vec<BuildRule>>,
+    pub rules: Vec<BuildRule>,
     /// Parts that are older or newer than the others.
     #[serde(default)]
     pub starts: Vec<PartStart>,
@@ -135,9 +135,30 @@ pub struct BuildRule {
     #[serde(default)]
     #[schema(example = "chain")]
     pub part: Option<String>,
-    /// A template from `/v1/service-rule-templates` that fits the part.
+    /// A template from `/v1/service-rule-templates` that fits the part: it
+    /// supplies `kind` and the intervals where they are left out.
+    #[serde(default)]
     #[schema(example = "chain_wax")]
-    pub template: String,
+    pub template: Option<String>,
+    /// The service kind that resets the rule. Required without a template
+    /// (`422 no_kind`).
+    #[serde(default)]
+    pub kind: Option<ServiceKind>,
+    /// Metres.
+    #[serde(default)]
+    #[schema(example = 500_000, minimum = 1)]
+    pub interval_distance: Option<i64>,
+    /// Seconds.
+    #[serde(default)]
+    #[schema(minimum = 1)]
+    pub interval_moving_time: Option<i32>,
+    #[serde(default)]
+    #[schema(minimum = 1)]
+    pub interval_days: Option<i32>,
+    /// Take the intervals of `manufacturer` or `partcycle` instead of
+    /// sending any. Default with a template: the one it suggests.
+    #[serde(default)]
+    pub interval_source: Option<IntervalSource>,
     /// When this was last done. Recorded as a service, so the rule counts
     /// from then. Absent: it counts everything the part has been through.
     #[serde(default)]
@@ -365,27 +386,27 @@ async fn mount_all(
     }
 
     let rules_at = |target: Uuid| bike_rules_at.filter(|_| target == bike_id);
-    if let Some(rules) = build.rules {
-        for rule in rules {
-            let target = match &rule.part {
-                None => bike_id,
-                Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
-            };
-            let id =
-                create_from_template(&mut *db, user_id, target, rule.template, rules_at(target))
-                    .await?;
-            if let Some(at) = rule.last_service_at {
-                services::store::insert_for_rule(&mut *db, id, at.0).await?;
-            }
-        }
-    } else {
-        // The bike itself may have rules already.
-        let targets =
-            std::iter::once(bike_id).chain(parts.iter().filter_map(|p| ids.get(&p.path).copied()));
-        for target in targets {
-            for template in templates::new_keys_for(&mut *db, user_id, target).await? {
-                create_from_template(&mut *db, user_id, target, template, rules_at(target)).await?;
-            }
+    for rule in build.rules {
+        let target = match &rule.part {
+            None => bike_id,
+            Some(path) => *ids.get(path).ok_or(ApiError::invalid("unknown_part"))?,
+        };
+        let new = NewRule {
+            component_id: target,
+            template: rule.template,
+            kind: rule.kind,
+            intervals: Intervals {
+                distance: rule.interval_distance,
+                moving_time: rule.interval_moving_time,
+                days: rule.interval_days,
+            },
+            interval_source: rule.interval_source,
+            notify: true,
+            starts_at: rules_at(target),
+        };
+        let id = rules::create(&mut *db, user_id, &new).await?;
+        if let Some(at) = rule.last_service_at {
+            services::store::insert_for_rule(&mut *db, id, at.0).await?;
         }
     }
     Ok(())

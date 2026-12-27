@@ -1,0 +1,52 @@
+import type { components } from '#lib/api/schema.js';
+import { findKind, placeKey } from './mounting.js';
+
+type ComponentType = components['schemas']['ComponentType'];
+
+/** What can be done to a part, in a sheet or in the pane of the wide bike page. */
+export type PartAction =
+	'service' | 'swap' | 'unmount' | 'mount' | 'retire' | 'delete' | 'edit' | 'remind';
+
+/** A form that is open in the pane. */
+export interface PaneForm {
+	id: string;
+	action: PartAction;
+	/** The service to preselect. */
+	kind: string | null;
+	/** Opens the service form on its "Push back" tab. */
+	pushBack?: boolean;
+	/** The bike itself, for its own rules. */
+	isBike?: boolean;
+}
+
+/** The form for a new part, open in the pane. */
+export interface AddForm {
+	action: 'add';
+	type: ComponentType | null;
+	subtype?: string | null;
+	/** Brand and model picked before. */
+	model?: string;
+	/** Key of the spot it goes to when that is settled (see `placeKey`). */
+	place: string | null;
+	/** Puts in a new part even if a spare is in stock. */
+	fresh?: boolean;
+}
+
+/** The form that an address of "Add part" asks for, `null` if it is about something else. */
+export function addFormOf(search: URLSearchParams): AddForm | null {
+	if (!search.has('add')) {
+		return null;
+	}
+	const kind = findKind(search.get('type'), search.get('subtype'));
+	const parent = search.get('parent');
+	const slot = search.get('slot');
+	return {
+		action: 'add',
+		type: kind?.type ?? null,
+		subtype: kind?.subtype ?? null,
+		model: search.get('model') ?? '',
+		// A spot is only settled for a known kind.
+		place: kind === null || parent === null || slot === null ? null : placeKey(parent, slot),
+		fresh: search.has('fresh')
+	};
+}

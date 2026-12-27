@@ -3,25 +3,29 @@
   leads to the part on phones, the table with the pane on wide screens.
 -->
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
-	import { snapshot } from '$app/navigation';
+	import { afterNavigate, goto, snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { MagnifyingGlassIcon, PlusIcon } from 'phosphor-svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import PartSearch from '#lib/components/bike/part-search.svelte';
-	import PartsWithPane from '#lib/components/bike/parts-with-pane.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import PartSearch from '#lib/components/parts/part-search.svelte';
+	import SetUpLink from '#lib/components/parts/set-up-link.svelte';
+	import { partsWithPane } from '#lib/components/parts/lazy.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
-	import Segmented from '#lib/components/sheet/segmented.svelte';
+	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { places, type Place } from '#lib/stock.js';
-	import { searchGroups, type SortKey } from '#lib/table.js';
+	import { formatDistance } from '#lib/shared/format.js';
+	import { addFormOf, type AddForm } from '#lib/parts/part-action.js';
+	import { places, type Place } from '#lib/parts/stock.js';
+	import { searchGroups, type SortKey } from '#lib/parts/table.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const wide = new MediaQuery('min-width: 80rem');
+	partsWithPane.follow();
+	const PartsWithPane = $derived(partsWithPane.current);
+
 	const units = $derived(data.user.unit_system);
 
 	const holds = (place: Place, id: string): boolean =>
@@ -38,7 +42,18 @@
 	const groups = $derived(data.stock[place]);
 	const selected = $derived(requested && holds(place, requested) ? requested : null);
 
-	let table: { add: () => void } | undefined = $state();
+	let table: { add: () => void; fill: (form: AddForm) => void } | undefined = $state();
+
+	// "Add part" by its address: the form opens in the pane.
+	afterNavigate(({ to }) => {
+		const form = to === null ? null : addFormOf(to.url.searchParams);
+		if (form === null) {
+			return;
+		}
+		table?.fill(form);
+		// Off the address again, or a reload would ask for one more part.
+		void goto(resolve('/(app)/parts'), { shallow: true, replace: true, state: { part: '' } });
+	});
 
 	let query = $state('');
 	let searching = $state(false);
@@ -79,7 +94,7 @@
 	<Segmented label="Parts" {options} bind:value={() => place, (value) => (chosen = value)} />
 {/snippet}
 
-{#if wide.current}
+{#if PartsWithPane !== null}
 	<main
 		class="flex flex-col gap-5 px-7 pt-5 pb-6 has-data-pane:pr-93 2xl:has-data-pane:pr-105 desktop:text-small"
 	>
@@ -167,8 +182,16 @@
 										{row.name}
 									</span>
 									<span class="block text-small text-muted-foreground">{row.about}</span>
+									{#if row.suggested}
+										<span class="block text-small text-muted-foreground">
+											{row.distance === 0 ? 'New' : formatDistance(row.distance, units)}, no
+											reminder
+										</span>
+									{/if}
 								</span>
-								{#if row.status === 'ok'}
+								{#if row.suggested}
+									<!-- The button beside the link takes this place. -->
+								{:else if row.status === 'ok'}
 									<span class="flex-none text-right">
 										<span class="block font-semibold">{row.ridden}</span>
 										{#if row.next !== null}
@@ -181,6 +204,13 @@
 									<RemainingValue status={row.status} value={row.value} left={row.left} />
 								{/if}
 							</a>
+							{#if row.suggested}
+								<SetUpLink
+									id={row.id}
+									label={`Set up reminder for ${row.name}`}
+									class="mr-1 flex-none self-center"
+								/>
+							{/if}
 						</li>
 					{/each}
 				</ul>

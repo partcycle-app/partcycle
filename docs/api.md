@@ -78,6 +78,8 @@ Errors:
 - Calendar days without a time (e.g. a purchase date) are `YYYY-MM-DD`.
 - Units are SI as in the database: distances in metres, durations in seconds.
   Clients convert for display, following the user's `unit_system`.
+- Responses always have every field, `null` where there is no value; only
+  errors leave out what they don't have.
 - Money is a decimal string with up to two decimals (`"49.99"`), never a float.
 - `PATCH` bodies are JSON merge patches: a missing field stays as it is,
   `null` clears it.
@@ -144,6 +146,24 @@ reports an hour for a client (as for login codes) and 300 altogether; beyond tha
 - `DELETE /v1/sessions/current` logs out → `204`; `DELETE /v1/sessions` does
   so on all devices.
 - `GET /v1/users/me` returns the logged-in user.
+
+### Export and deletion
+
+`GET /v1/users/me/export` returns everything stored about the user as a ZIP:
+`partcycle.json` with all tables in one document, the same tables as
+`csv/<table>.csv`, and a `README.txt` that explains them. Units are those of
+the API. `format` in the JSON goes up when a table or column is renamed,
+removed or changes its meaning, not when one is added. Secrets are left out,
+and so is a Strava export that was not applied yet (it is deleted after a day).
+
+`DELETE /v1/users/me` deletes the account at once and for good → `204`: all
+data in the database, uploaded files that still wait, all sessions, and our
+access to linked accounts at the provider (OAuth). There is no undo, so clients
+ask first; the web app has the user type their email address. The same address
+can sign up again and starts from nothing.
+
+A new table with data of users must be exported and must go with the user
+(`ON DELETE CASCADE`); `server/crates/api/tests/account.rs` checks both.
 
 ### User settings
 
@@ -273,8 +293,8 @@ activities and mount intervals.
   until set, e.g. on an imported bike) tells clients which outline to
   draw.
 - `GET /v1/bikes/{id}/log` is the history of the bike and of every part
-  mounted on it now, newest first and paged: services (with their
-  measurements), measurements taken on their own, and mount changes
+  mounted on it now, newest first and paged: services, measurements (also
+  those taken at a service, with its `service_id`), and mount changes
   (`mounted`, `unmounted`, and `replaced` where the part took another's slot
   at the same moment; it names the old part). Entries are told apart by
   `kind`. The history belongs to the parts and travels with them: a part
@@ -283,7 +303,11 @@ activities and mount intervals.
   computed on read, nothing is stored twice; entries are changed through
   their own resources (`/v1/services`, `/v1/measurements`, `/v1/mounts`).
 - `/v1/components` are all other parts. `POST` can mount the new component
-  in the same call (`mount: {parent_id, slot, mounted_at}`).
+  in the same call (`mount: {parent_id, slot, mounted_at}`), or put it in the
+  place of another one (`replaces: {component_id, at, retire}`), and bring its
+  service rules along (`rules`, each like the body of
+  [`POST /v1/service-rules`](#service-rules) without `component_id`). It is
+  all or nothing.
 - `retired_at` is for things that are gone but were ridden: they keep their
   distance and history and leave lists, reminders and stock. Setting it closes
   the open mounts of the component and of everything mounted on it at that
@@ -356,7 +380,7 @@ below itself (`mount_cycle`); bikes are never mounted (`bike_not_mountable`);
 retired components are not mounted after their retirement (`component_retired`).
 
 Some bike slots exist only on some bike types, listed as the slot's
-`bike_types` (absent = every type): `rear_shock` only on `full_suspension`.
+`bike_types` (`null` = every type): `rear_shock` only on `full_suspension`.
 On other bikes, and on bikes without a `bike_type`, such a slot does not
 exist (`invalid_slot`). Changing `bike_type` while a part is mounted in a
 slot the new type lacks is `409 slot_in_use`; unmount it first.
@@ -388,7 +412,8 @@ services point to (`catalog_item_id`, `product_id`).
   verified entries and their own suggestions. `GET /v1/catalog/items/{id}`.
 - Each entry has `subtype` (e.g. `cartridge` vs `cup_and_cone` bearing,
   `drip_wax` lubricant), `mpn` (manufacturer part number), `specs` (other
-  data such as bearing dimensions), `interfaces` and `service_intervals`.
+  data such as bearing dimensions), `interfaces`, `service_intervals` and
+  `wear_limits`.
 - **Generic entries** (`generic: true`, brand `Generic`) stand for any part
   of a kind, e.g. "6902 cartridge bearing" or "12-speed XD cassette", for
   users who don't know the exact model.
@@ -403,6 +428,9 @@ services point to (`catalog_item_id`, `product_id`).
   `GET /v1/catalog/types` the catalog types and their subtypes.
 - **Service intervals** are the maker's guidance for an entry, each refining
   a service rule template (see [Templates](#service-rules)).
+- **Wear limits** (`kind`, `threshold`, `source_url`, `approved_tool`) are the maker's own,
+  where they differ from the general ones, e.g. 0.8 % for SRAM Eagle and
+  Flattop chains (see [Measurements](#measurements)).
 - **Builds** (`GET /v1/catalog/builds`, filter `bike_type`) are bikes as
   they come: a `bike_type` and its `parts`, each with a `path` of slot keys
   from the bike (`front_wheel/tire`), `type`, `subtype`, an optional
@@ -410,9 +438,11 @@ services point to (`catalog_item_id`, `product_id`).
   request, e.g. wheel bearings). Generic builds, one per bike type, back the
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with
   `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
-  those parts mounted and the service rules from the templates that fit
-  them (or only `rules`, a list of `{part, template, last_service_at}` with
-  `part` a path or `null` for the bike), all or nothing. A rule counts
+  those parts mounted and the service rules in `rules`, a list of
+  `{part, template, last_service_at}` with `part` a path or `null` for the
+  bike, all or nothing. Each rule also takes the `interval_source`, `kind` and
+  intervals of `POST /v1/service-rules`, for another interval than the
+  template's or a service without one. Without `rules` there are none: the user picks them. A rule counts
   everything its part has ridden, or with `last_service_at` from then: that
   service is recorded, too. Leaving out a part leaves out what is mounted on it. Errors: `unknown_build`, `build_mismatch` (`bike_type`
   differs from the build's), `unknown_part`, and those of creating a rule.
@@ -462,7 +492,9 @@ Each component type allows only the kinds that fit it, fixed in code
 `GET /v1/component-types`; services and rules of other kinds are
 `422 kind_not_allowed` (no wax on a rotor). The same entry names the
 type's `measurement` and whether clients offer to record it on its own
-(`measure_alone`; pad thickness is taken at a `pad_check` instead).
+(`measure_alone`; pad thickness is taken at a `pad_check` instead), and
+per service kind the units its rules may count in, the main one first
+(`interval_units`).
 
 | Component type                         | Service kinds                                             |
 | -------------------------------------- | --------------------------------------------------------- |
@@ -481,6 +513,9 @@ type's `measurement` and whether clients offer to record it on its own
 
 - `POST /v1/services` records one. `measurements` in the same body are
   taken at the service, e.g. chain elongation when waxing, and get its time.
+  `replacement_id` names a part of the same type from stock that takes the
+  place of the serviced one at that moment, like
+  [`replace`](#mounts): both are recorded, or neither.
 - `GET /v1/components/{id}/services` lists the history, newest first
   (filter `kind`). Works for bikes too.
 - `GET`, `PATCH`, `DELETE /v1/services/{id}`. Deleting a service keeps the
@@ -521,24 +556,40 @@ largest share of an interval used up, `1.0` = due) and `due`.
 
 - `GET /v1/service-rules` lists them most urgent first (highest
   `progress`), always on one page. Filters: `component_id`, `due`.
+- `POST /v1/service-rules/batch {rules}` creates up to 50, all or none.
 - `POST /v1/service-rules`, `GET`/`PATCH`/`DELETE /v1/service-rules/{id}`.
   `notify` (default `true`) sends a reminder when the rule becomes due.
+  Deleting a rule keeps the services and deferrals of its kind, and a new rule
+  counts from them. A new rule is not the old one, though (guidance as of now,
+  no intervals to switch back to): to offer an undo, delete only once it is over.
 
 **Interval sources.** A rule has up to three intervals to choose from, listed
 in `options`, each with its `source`:
 
-- `manufacturer`: a maker's guidance, with `maker`, `source_url` and, where it
-  is the maker of the very product, `based_on` (a [catalog](#catalog) entry:
-  the product of the latest service of the kind, e.g. the drip wax used last,
-  wins over the component's own model, which wins over general guidance).
-  `product_subtype` says for which form of the product it is, e.g. `drip_wax`:
-  who does not name the wax can log the generic hot or drip wax. A named wax
-  whose maker gives no interval has no `manufacturer` option; a new rule from
-  the template then starts with ours or else another maker's for that form.
+- `manufacturer`: a maker's guidance, with `maker` and `source_url`. It is only
+  offered for the maker's own parts, and only where it gives an interval: a
+  Halo interval has no place on a DT Swiss wheel. For waxing and sealant the
+  brand of the product used last counts, not that of the chain or tire.
 - `partcycle`: our recommendation, `source_url` says what it is based on.
-  `credit` names whose work that is, to be shown with it ("Based on ZFC").
-  Like the maker's it can belong to the very product (`based_on`).
+  There is always one for the kinds that have a template. `credit` names whose
+  work it is, to be shown ("Based on ZFC") once the rule uses the interval,
+  not while it is only on offer.
 - `own`: set by the user.
+
+`scope` says what a value of the first two holds for. The most specific wins:
+
+- `model`: for one [catalog](#catalog) entry, `based_on`: the product of the
+  latest service of the kind, else the component's own model
+  (`catalog_item_id`).
+- `brand`: for all of a brand. The brands are a fixed list in the catalog. A
+  component without a catalog entry is of the brand that its `brand` and
+  `model` start with, whatever the case, gaps and hyphens ("DTSwiss",
+  "dt-swiss ARC 1400"). In words of the user's own it gets the brand's value at
+  most, never that of a model.
+- `general`: for every part, only ours. Clients say that it is a rough guide.
+
+`product_subtype` says for which form of the product it is, e.g. `drip_wax`:
+who does not name the wax can log the generic hot or drip wax.
 
 Not every rule has all three. Exactly one is active, `interval_source`, and
 only it makes the rule due. `PATCH` with `{"interval_source": "partcycle"}`
@@ -552,41 +603,50 @@ alone makes the intervals the user's own too.
 A rule keeps the values it was given: guidance that changes later, or a new
 product, never moves it. Its `interval_*` then differ from the active
 source's option, which clients offer as an update; sending the same
-`interval_source` again takes it.
+`interval_source` again takes it. The same goes for a brand or model set later:
+its values are offered, the interval stays. A rule with a maker's interval that
+is not offered any more (another brand, another wax) shows as `partcycle`.
 
 **Templates.** `GET /v1/service-rule-templates` (filter `component_type`)
-lists suggested rules with their `options`. The template's own `interval_*`
-and `interval_source` are what a new rule starts with: the manufacturer's,
-unless only ours counts in the kind's main unit (hubs wear by riding, but
-makers give months).
+lists suggested rules with their `options`, those that hold for every brand.
+`specific` has what a brand or a model (`catalog_item_id`) is offered instead,
+for a part still to be added. The template's own `interval_*` and
+`interval_source` are what a new rule starts with: the manufacturer's, unless
+only ours counts in the kind's main unit (hubs wear by riding, but makers give
+months).
 
-| Template                                               | Manufacturer                                                                           | PartCycle                                      |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `chain_wax`                                            | 480 km after a hot wax, 160 km after a drip wax, 400 km while neither is known (Silca) | 300 km after a hot wax, based on ZFC           |
-| `tire_sealant`                                         | 90 days (Stan's)                                                                       |                                                |
-| `brake_bleed`                                          | 365 days (SRAM)                                                                        |                                                |
-| `pads_check`                                           |                                                                                        | 500 km: pads wear with braking, not time       |
-| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                                        |                                                |
-| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                                    | 10,000 km                                      |
-| `freehub_service`                                      | 180 days (DT Swiss)                                                                    | 5,000 km, half the hub's like the maker's time |
-| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                                               |                                                |
-| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX; RockShox says 100 or 200 by model year)                           |                                                |
+| Template                                               | Manufacturer                                                          | PartCycle, general                                         |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, based on ZFC; 160 km after a drip wax, after Silca |
+| `tire_sealant`                                         | 90 days (Stan's)                                                      | 90 days, after Stan's                                      |
+| `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid               |
+| `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                   |
+| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                       | 3,200 km, after Halo                                       |
+| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                   | 10,000 km                                                  |
+| `freehub_service`                                      | 180 days (DT Swiss)                                                   | 5,000 km, half the hub's like the maker's time             |
+| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                              | 50 ride hours, after RockShox                              |
+| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX), 200 (RockShox Deluxe and Super Deluxe)          | 125 ride hours, after FOX                                  |
 
 The waxing intervals of ours rest on the published advice and tests of
 [Zero Friction Cycling](https://zerofrictioncycling.com.au) (ZFC) for dry
 roads. Some waxes have their own value: 650 km for the long-lasting ones
 (CeramicSpeed Ultra Endurance, Rex Black Diamond, Cyclowax Race Wax), 300 km
 for the others. ZFC gives no distance for drip waxes in general, so among
-them only CeramicSpeed UFO Drip has one.
+them only CeramicSpeed UFO Drip has one from ZFC. While the wax is not known, the
+value for hot waxes holds.
+
+Bottom brackets have no template: how long they last and whether they can be
+opened differs too much between models. As for any part, the user can set a
+rule with an interval of their own.
 
 The makers' "or yearly" for suspension can be added as `interval_days`.
-Clients offer templates when a part is added; nothing is created
-automatically. `POST /v1/service-rules` with `"template": "chain_wax"` takes
+Clients offer templates when a part is added, and later on parts without a
+rule; nothing is created automatically. `POST /v1/service-rules` with `"template": "chain_wax"` takes
 `kind` and the intervals from it; `interval_source` picks another option, and
 intervals in the request replace the template's as the user's own
 (`unknown_template`, `template_mismatch` for another component type). With
 `component_id` the list holds the templates for that component, with the
-intervals its catalog entries give.
+intervals for its brand and model.
 
 **Checked, still fine (deferrals).** When the user inspects a part and it
 is still fine, `POST /v1/service-rules/{id}/deferrals` pushes the rule's
@@ -665,12 +725,32 @@ material only, without the backing plate, since plates differ between
 pads: measured with a caliper as pad with plate minus plate alone, which
 clients can ask for as two values and subtract.
 
-**Worn out.** Each kind has a wear limit: the component's own (table
-`component_wear_limit`, one per component and kind, no API yet) or the
-maker default: `chain_elongation` 0.5 % for 11-speed and more, 0.75 % up
-to 10 speeds (Park Tool; the speeds come from the chain's catalog entry,
-0.5 % without one), `pad_thickness` 0.5 mm (Shimano),
-`rotor_thickness` 1.5 mm (Shimano); `tread_depth` has none. When a new
+**Worn out.** Like the interval of a service rule, a wear limit comes from
+one of three sources, listed in the `limits` of a component's `wear`:
+
+- `manufacturer`: the maker's for the catalog entry (`wear_limits`, SRAM Eagle
+  and Flattop chains 0.8 %), else the one its brand gives for all its parts of
+  the kind, as for service intervals (Shimano: `pad_thickness` 0.5 mm, `rotor_thickness` 1.5 mm). With
+  `approved_tool` it only holds when measured with a tool the maker approves,
+  listed at `source_url`.
+- `partcycle`: our recommendation, for any maker's part. `chain_elongation`
+  0.5 % for 11-speed and more, 0.75 % up to 10 speeds (Park Tool; the speeds
+  come from the chain's catalog entry, 0.5 % without one), `pad_thickness`
+  0.5 mm and `rotor_thickness` 1.5 mm (after Shimano). `tread_depth` has none.
+- `own`: set by the user.
+
+`scope` is that of the service intervals.
+
+Exactly one is active, `limit_source`, and only it makes the part worn: the
+one the user chose, else the manufacturer's, else ours.
+`PATCH /v1/components/{id}/wear-limits/{kind}` with `{"source": "partcycle"}`
+switches (`422 source_without_limit` if there is none) and
+`{"threshold": 0.65}` sets the user's own, which becomes active. It is kept to
+switch back to with `own`; `"threshold": null` removes it. A value together
+with another source is `422 limit_not_own`. The answer is the `wear` as it is
+now. Switching can make a part worn at once, without a notification.
+
+When a new
 measurement (alone or with a service) is the latest of its kind and
 reaches the limit for the first time on that part, the user gets a
 `part_worn` notification (on by default, can be snoozed per part). Later
@@ -684,12 +764,20 @@ notify.
   `kind`), each with the `service_id` it was taken at, if any.
 - `PATCH`, `DELETE /v1/measurements/{id}`; the kind cannot change.
 - `GET /v1/components/{id}` carries `wear`: per measurement kind of the
-  part's type that has a measurement or a limit, the `limit`, the `first`
-  and `latest` measurement, `worn`, the `direction` the value moves
+  part's type that has a measurement or a limit, the active `limit`, its
+  `limit_source`, the `limits` to choose from, the `first` and `latest`
+  measurement (each with the `distance` ridden by then), `worn`, the `direction` the value moves
   (`grows` for chain elongation, `shrinks` for thicknesses) and
   `new_value` where a new part's value is fixed (`0` for chain
   elongation). Clients draw a bar from `new_value` (else `first`) to
   `limit`. Lists leave it out.
+- `GET /v1/components/{id}/usage-history` returns `points`: the component's
+  usage at each moment of its history (services, measurements, start and
+  end of its mounts and of its time on a bike), oldest first. Clients match
+  them by time, e.g. to draw wear over the distance ridden. A ride counts
+  once it has started, and at the same time the event comes first. `bikes`
+  lists where it was from when to when, through whatever it hung on.
+  Computed on read.
 
 ## Activities
 

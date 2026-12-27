@@ -386,3 +386,77 @@ async fn a_corrected_service_takes_its_measurements_along(db: PgPool) {
         "2027-03-02T10:00:00Z"
     );
 }
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn a_service_and_its_swap_are_recorded_together_or_not_at_all(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let bike = client.create("/v1/bikes", json!({"name": "Gravel"})).await;
+    let chain = client
+        .create(
+            "/v1/components",
+            json!({
+                "type": "chain",
+                "name": "Chain A",
+                "mount": {"parent_id": id(&bike), "slot": "chain", "mounted_at": "2027-03-01T00:00:00Z"}
+            }),
+        )
+        .await;
+    let spare = client
+        .create(
+            "/v1/components",
+            json!({"type": "chain", "name": "Chain B"}),
+        )
+        .await;
+    let tire = client
+        .create("/v1/components", json!({"type": "tire", "name": "Tire"}))
+        .await;
+    let waxed = |replacement: &str, at: &str| {
+        json!({
+            "component_id": id(&chain),
+            "kind": "wax",
+            "performed_at": at,
+            "replacement_id": replacement
+        })
+    };
+    let history = format!("/v1/components/{}/services", id(&chain));
+
+    for (replacement, at, status, code) in [
+        (id(&tire), "2027-03-10T10:00:00Z", 422, "type_mismatch"),
+        (
+            id(&chain),
+            "2027-03-10T10:00:00Z",
+            422,
+            "unknown_replacement",
+        ),
+        (id(&spare), "2027-02-01T10:00:00Z", 422, "invalid_interval"),
+    ] {
+        let res = client.post("/v1/services", waxed(&replacement, at)).await;
+        assert_eq!(res.status.as_u16(), status, "{code}");
+        assert_eq!(res.body["code"], code);
+        let services = client.get(&history).await.body;
+        assert_eq!(services["items"], json!([]), "{code}: nothing is recorded");
+    }
+
+    let at = "2027-03-10T10:00:00Z";
+    let service = client.create("/v1/services", waxed(&id(&spare), at)).await;
+    assert_eq!(service["component_id"], chain["id"]);
+    let off = client
+        .get(&format!("/v1/components/{}", id(&chain)))
+        .await
+        .body;
+    assert_eq!(off["mount"], Value::Null);
+    let on = client
+        .get(&format!("/v1/components/{}", id(&spare)))
+        .await
+        .body;
+    assert_eq!(on["mount"]["parent_id"], bike["id"]);
+    assert_eq!(on["mount"]["slot"], "chain");
+    assert_eq!(on["mount"]["mounted_at"], at);
+
+    // Sent again, e.g. because the answer got lost: the chain is off already.
+    let res = client.post("/v1/services", waxed(&id(&spare), at)).await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.body["code"], "not_mounted");
+    let services = client.get(&history).await.body;
+    assert_eq!(services["items"].as_array().unwrap().len(), 1);
+}

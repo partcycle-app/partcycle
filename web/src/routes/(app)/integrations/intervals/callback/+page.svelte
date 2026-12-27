@@ -7,12 +7,13 @@
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, offline, problemOf } from '#lib/api/client.js';
-	import FormError from '#lib/components/app/form-error.svelte';
-	import PageHeader from '#lib/components/app/page-header.svelte';
+	import { ask } from '#lib/api/ask.js';
+	import { api } from '#lib/api/client.js';
+	import FormError from '#lib/components/ui/form-error.svelte';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import { Ring } from '#lib/components/loading/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { linkError } from '#lib/intervals.js';
+	import { linkError } from '#lib/imports/intervals.js';
 
 	let error = $state<string | null>(null);
 
@@ -23,17 +24,14 @@
 			error = 'Nothing was connected: Intervals.icu did not give access.';
 			return;
 		}
-		try {
-			const result = await api.PUT('/v1/integrations/{provider}', {
+		const answer = await ask(
+			api.PUT('/v1/integrations/{provider}', {
 				params: { path: { provider: 'intervals' } },
 				body: { method: 'oauth', code, state }
-			});
-			if (result.data === undefined) {
-				error = linkError(problemOf(result), 'oauth');
-				return;
-			}
-		} catch {
-			error = offline.detail ?? offline.title;
+			})
+		);
+		if (!answer.ok) {
+			error = linkError(answer.problem, 'oauth');
 			return;
 		}
 		await goto(resolve('/(app)/more/intervals'), { replace: true });

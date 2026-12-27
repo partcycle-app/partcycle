@@ -1,56 +1,33 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
 	import { refreshAll } from '$app/navigation';
-	import { api, offline, problemOf } from '#lib/api/client.js';
-	import FormError from '#lib/components/app/form-error.svelte';
-	import WideBikeRides from '#lib/components/bike/wide-bike-rides.svelte';
-	import RideList from '#lib/components/ride/ride-list.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatDuration } from '#lib/format.js';
-	import { hiddenRides } from '#lib/hidden.svelte.js';
+	import { api } from '#lib/api/client.js';
+	import ListEnd from '#lib/components/ui/list-end.svelte';
+	import { wideBikeRides } from '#lib/components/rides/lazy.js';
+	import RideList from '#lib/components/rides/ride-list.svelte';
+	import { formatDuration } from '#lib/shared/format.js';
+	import { hiddenRides } from '#lib/shared/hidden.svelte.js';
+	import { PagedList } from '#lib/shared/paged-list.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// More pages are appended in place; a new load (other bike) starts over.
-	let more: typeof data.rides = $derived(data.rides.slice(0, 0));
-	let next = $derived(data.next);
-	let loading = $state(false);
-	let failure = $state<string | null>(null);
+	wideBikeRides.follow();
+	const WideBikeRides = $derived(wideBikeRides.current);
 
-	// Wide screens: a table of the rides and a pane with the selected one.
-	const wide = new MediaQuery('min-width: 80rem');
+	const list = new PagedList<(typeof data.rides)[number]>({
+		about: () => data.bike.id,
+		first: () => ({ items: data.rides, next: data.next }),
+		source: () => data.rides,
+		get: (query) =>
+			api.GET('/v1/activities', { params: { query: { ...query, bike_id: data.bike.id } } })
+	});
 
-	const rides = $derived([...data.rides, ...more].filter((r) => !hiddenRides.ids.includes(r.id)));
+	const rides = $derived(list.items.filter((r) => !hiddenRides.ids.includes(r.id)));
 	const units = $derived(data.user.unit_system);
 
-	async function loadMore(): Promise<void> {
-		if (next === null) {
-			return;
-		}
-		const bikeId = data.bike.id;
-		loading = true;
-		failure = null;
-		try {
-			const result = await api.GET('/v1/activities', {
-				params: { query: { bike_id: bikeId, limit: 50, cursor: next } }
-			});
-			// The rider went on to another bike meanwhile.
-			if (data.bike.id !== bikeId) {
-				return;
-			}
-			if (result.data === undefined) {
-				const problem = problemOf(result);
-				failure = problem.detail ?? problem.title;
-				return;
-			}
-			more = [...more, ...result.data.items];
-			next = result.data.next_cursor ?? null;
-		} catch {
-			failure = offline.detail ?? offline.title;
-		} finally {
-			loading = false;
-		}
+	async function changed(): Promise<void> {
+		await refreshAll();
+		await list.settled();
 	}
 </script>
 
@@ -58,7 +35,7 @@
 	<title>{data.bike.name} · Rides</title>
 </svelte:head>
 
-{#if wide.current}
+{#if WideBikeRides !== null}
 	<!-- Another bike starts over: its own selection. -->
 	{#key data.bike.id}
 		<WideBikeRides
@@ -68,11 +45,9 @@
 			{rides}
 			recent={data.recent.filter((r) => !hiddenRides.ids.includes(r.id))}
 			bikes={data.bikes}
-			more={next === null ? null : () => void loadMore()}
-			{loading}
-			{failure}
+			{list}
 			source={data.rides}
-			onchanged={() => refreshAll()}
+			onchanged={changed}
 		/>
 	{/key}
 {:else if rides.length === 0}
@@ -83,10 +58,5 @@
 		{units}
 		note={(ride: (typeof rides)[number]) => formatDuration(ride.moving_time)}
 	/>
-	{#if next !== null}
-		<Button variant="tonal" onclick={() => void loadMore()} {loading}>Load more</Button>
-	{/if}
-	{#if failure !== null}
-		<FormError message={failure} />
-	{/if}
+	<ListEnd {list} />
 {/if}

@@ -57,13 +57,14 @@ pub struct LogEntry {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LogEvent {
-    /// Maintenance on the bike or a part, with the measurements taken at it.
+    /// Maintenance on the bike or a part. The measurements taken at it are
+    /// entries of their own, too.
     Service {
         /// The serviced bike or part.
         component: LogPart,
         service: Service,
     },
-    /// A measurement taken on its own, not at a service.
+    /// A measurement, on its own or at the service `service_id`.
     Measurement {
         component: LogPart,
         measurement: Measurement,
@@ -152,7 +153,6 @@ events AS (
     SELECT 'measurement', ms.measured_at, ms.id, ms.component_id, NULL, NULL, NULL, NULL,
            false
     FROM measurement ms JOIN tree t ON t.component_id = ms.component_id
-    WHERE ms.service_event_id IS NULL
   UNION ALL
     SELECT CASE WHEN o.id IS NULL THEN 'mounted' ELSE 'replaced' END,
            m.mounted_at, m.id, m.child_id, m.parent_id, m.slot, o.child_id, o.id,

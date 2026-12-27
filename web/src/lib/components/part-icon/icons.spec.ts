@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { iconOf } from './icons';
+import { iconOf } from './icons.js';
 
 /** Shapes only: every `d` and number, without how the file is formatted. */
 function shapes(source: string): string[] {

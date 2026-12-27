@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { setDay } from './support/pick-day.ts';
 import { intervalsUrl } from './support/env.ts';
 import { expect, ok, test, type Api } from './support/fixtures.ts';
 import { bikeWithChain } from './support/seed.ts';
@@ -96,7 +97,7 @@ test('connects with an API key and only takes rides from a day on', async ({ pag
 	await page.getByRole('button', { name: 'Connect with key' }).click();
 
 	await page.getByRole('radio', { name: 'Only rides from a day on' }).check();
-	await page.getByLabel('First day').fill('2026-02-01');
+	await setDay(page, page.getByRole('button', { name: /^First day:/ }), '2026-02-01');
 	await page.getByRole('button', { name: 'Bring in rides' }).click();
 	await expect(page.getByRole('region', { name: 'Where rides go' })).toContainText('Feb 1');
 	await expect(connection(page)).toContainText('Synced just now', { timeout: 15_000 });
@@ -172,4 +173,27 @@ test('disconnects unless undone', async ({ page, user }) => {
 	await page.getByRole('button', { name: /^Disconnect/ }).click();
 	await expect.poll(status, { timeout: 15_000 }).toBe(404);
 	expect(ok(await user.api.GET('/v1/activities')).items).toHaveLength(3);
+});
+
+test('opens in the pane beside the settings on wide screens', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'wide screens only');
+	const { bike } = await bikeWithChain(user.api);
+	await linked(user.api, bike.id);
+
+	await page.goto('/more');
+	const pane = page.getByRole('complementary', { name: 'Intervals.icu' });
+	const settings = page.getByRole('heading', { name: 'Settings' });
+	await page.getByRole('link', { name: /Intervals\.icu.*Synced/ }).click();
+	await expect(pane.getByRole('button', { name: 'Sync now' })).toBeVisible();
+	await expect(settings).toBeVisible();
+
+	// Escape leaves the form first, then the pane.
+	await pane.getByRole('button', { name: 'Change' }).click();
+	await expect(pane.getByRole('heading', { name: 'Match your bikes' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(pane.getByRole('button', { name: 'Change' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(pane).toHaveCount(0);
+	await expect(page).toHaveURL('/more');
+	await expect(settings).toBeVisible();
 });

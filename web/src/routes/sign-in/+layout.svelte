@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import BikeDrawing from '#lib/components/bike/bike-drawing.svelte';
+	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
 	import { cn } from '#lib/utils.js';
 	import type { LayoutProps } from './$types';
 

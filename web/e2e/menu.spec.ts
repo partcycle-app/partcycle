@@ -41,6 +41,8 @@ test('the closed menu opens over the page under the mouse', async ({ page, user,
 	const left = async (): Promise<number> => (await page.getByRole('main').boundingBox())?.x ?? -1;
 	await expect(name).toBeVisible();
 	const wide = await left();
+	const logo = menu.getByRole('link', { name: 'PartCycle' });
+	await expect(logo).toBeVisible();
 
 	// Closed with the mouse still on it: it stays closed.
 	await menu.getByRole('button', { name: 'Close menu' }).click();
@@ -52,6 +54,8 @@ test('the closed menu opens over the page under the mouse', async ({ page, user,
 	await menu.getByRole('link', { name: 'Parts' }).hover();
 	await expect(name).toBeVisible();
 	expect(await left()).toBe(narrow);
+	// The button stays where the mouse goes for it, so there is no logo yet.
+	await expect(logo).toBeHidden();
 	await page.mouse.move(900, 400);
 	await expect(name).toBeHidden();
 
@@ -60,4 +64,9 @@ test('the closed menu opens over the page under the mouse', async ({ page, user,
 	await page.mouse.move(900, 400);
 	await expect.poll(left).toBe(wide);
 	await expect(name).toBeVisible();
+
+	await menu.getByRole('link', { name: 'Parts' }).click();
+	await expect(page).toHaveURL('/parts');
+	await logo.click();
+	await expect(page).toHaveURL('/');
 });

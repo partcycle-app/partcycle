@@ -51,6 +51,15 @@ async fn lists_component_types(db: PgPool) {
         fork["service_kinds"],
         json!(["lower_leg_service", "damper_service", "check", "replace"])
     );
+    assert_eq!(
+        fork["interval_units"],
+        json!([
+            { "service_kind": "lower_leg_service", "units": ["moving_time", "days"] },
+            { "service_kind": "damper_service", "units": ["moving_time", "days"] },
+            { "service_kind": "check", "units": ["distance"] },
+            { "service_kind": "replace", "units": ["distance"] }
+        ])
+    );
     let bike = reply.body["items"]
         .as_array()
         .unwrap()
@@ -79,12 +88,12 @@ async fn lists_component_types(db: PgPool) {
             "rear_shock"
         ]
     );
-    assert!(bike["slots"][9].get("bike_types").is_none());
+    assert_eq!(bike["slots"][9]["bike_types"], Value::Null);
     assert_eq!(bike["slots"][10]["bike_types"], json!(["full_suspension"]));
     assert_eq!(
         bike["slots"][1],
         json!({"key": "front_wheel", "component_type": "front_wheel",
-               "interface_kinds": ["axle", "wheel_size"]})
+               "interface_kinds": ["axle", "wheel_size"], "bike_types": null})
     );
     assert_eq!(fork["slots"], json!([]));
     assert_eq!(tire["slots"], json!([]));

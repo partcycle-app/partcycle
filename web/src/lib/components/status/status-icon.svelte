@@ -1,7 +1,7 @@
 <!-- Leading icon of a task: due is filled, soon is not. Nothing for a part that is fine. -->
 <script lang="ts">
 	import { ClockIcon, WarningIcon } from 'phosphor-svelte';
-	import type { Status } from '#lib/garage.js';
+	import type { Status } from '#lib/service/status.js';
 	import { cn } from '#lib/utils.js';
 	import { statusLabels } from './labels.js';
 

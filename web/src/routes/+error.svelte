@@ -1,5 +1,5 @@
 <script lang="ts">
-	import LoadError from '#lib/components/app/load-error.svelte';
+	import LoadError from '#lib/components/ui/load-error.svelte';
 </script>
 
 <LoadError />

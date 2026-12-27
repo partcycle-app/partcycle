@@ -1,29 +1,30 @@
-import { error } from '@sveltejs/kit';
-import { api, problemOf } from '#lib/api/client.js';
-import { allPages } from '#lib/api/pages.js';
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
+import { dataOrError } from '#lib/api/ask.js';
+import { api } from '#lib/api/client.js';
+import { loadBikes } from '#lib/shared/data.js';
+import { wide } from '#lib/shared/wide.js';
+import { wideRides } from '#lib/components/rides/lazy.js';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch, url }) => {
+	const ride = url.searchParams.get('ride');
+	if (ride !== null && ride !== '' && !wide.current) {
+		// An address from a wide screen: without the pane, the ride has a page of its own.
+		redirect(307, resolve('/(app)/rides/[id]', { id: ride }));
+	}
 	const [rides, conflicts, bikes] = await Promise.all([
 		api.GET('/v1/activities', { fetch, params: { query: { limit: 50 } } }),
 		// Oldest first. Any beyond these move up as they get resolved.
 		api.GET('/v1/activity-conflicts', { fetch, params: { query: { limit: 50 } } }),
-		allPages((cursor) =>
-			api.GET('/v1/bikes', { fetch, params: { query: { status: 'all', limit: 200, cursor } } })
-		)
+		loadBikes(fetch),
+		wideRides.ready()
 	]);
-	if (rides.data === undefined) {
-		const problem = problemOf(rides);
-		error(500, problem.detail ?? problem.title);
-	}
-	if (conflicts.data === undefined) {
-		const problem = problemOf(conflicts);
-		error(500, problem.detail ?? problem.title);
-	}
+	const first = dataOrError(rides);
 	return {
-		rides: rides.data.items,
-		next: rides.data.next_cursor ?? null,
-		conflicts: conflicts.data.items,
+		rides: first.items,
+		next: first.next_cursor,
+		conflicts: dataOrError(conflicts).items,
 		bikes
 	};
 };

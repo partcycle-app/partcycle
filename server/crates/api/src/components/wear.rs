@@ -1,13 +1,12 @@
 //! How far a part has worn, from its measurements, e.g. brake pads at 0.5 mm
 //! of pad material or a chain at 0.5 % elongation.
 //!
-//! Each measurement kind has a limit: the component's own
-//! (`component_wear_limit`) or else the maker default
-//! ([`MeasurementKind::default_limit`]). [`crate::maintenance::wear_alerts`] tells the
-//! user when a part reaches it.
+//! Each measurement kind has a limit from up to three sources, one of them
+//! active (see [`super::limits`]). [`crate::maintenance::wear_alerts`] tells
+//! the user when a part reaches it.
 
 use domain::{
-    measurement::{MeasurementKind, MeasurementUnit, WearDirection},
+    measurement::{LimitSource, MeasurementKind, MeasurementUnit, WearDirection},
     part::ComponentType,
     timestamp::Timestamp,
 };
@@ -17,27 +16,10 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// The limit for `kind` on `component_id`: its own, else the maker default
-/// (for chains by the speeds of the chain's catalog model).
-async fn limit(
-    db: &mut PgConnection,
-    component_id: Uuid,
-    kind: MeasurementKind,
-) -> sqlx::Result<Option<f64>> {
-    let (own, speeds): (Option<f64>, Option<i32>) = sqlx::query_as(
-        "SELECT (SELECT threshold::float8 FROM component_wear_limit
-                 WHERE component_id = c.id AND kind = $2),
-                (SELECT max(i.standard::int) FROM catalog_item_interface i
-                 WHERE i.catalog_item_id = c.catalog_item_id
-                   AND i.slot IS NULL AND i.kind = 'chain_speed')
-         FROM component c WHERE c.id = $1",
-    )
-    .bind(component_id)
-    .bind(kind)
-    .fetch_one(db)
-    .await?;
-    Ok(own.or(kind.default_limit(speeds)))
-}
+use super::{
+    limits::{self, LimitOption},
+    usage::{self, Span},
+};
 
 /// The measurements of `kind` on `component_id`, newest first.
 async fn values(
@@ -64,7 +46,7 @@ pub(crate) async fn worn(
     kind: MeasurementKind,
     first_only: bool,
 ) -> sqlx::Result<Option<(f64, f64)>> {
-    let Some(limit) = limit(db, component_id, kind).await? else {
+    let Some(limit) = limits::load(db, component_id, kind).await?.threshold() else {
         return Ok(None);
     };
     let values = values(db, component_id, kind).await?;
@@ -86,6 +68,8 @@ pub struct WearValue {
     #[schema(example = 0.35)]
     pub value: f64,
     pub measured_at: Timestamp,
+    /// Metres the part had been ridden by then, with the initial distance.
+    pub distance: i64,
 }
 
 /// How far a part has worn by one measurement kind, for a bar from new to
@@ -98,9 +82,14 @@ pub struct Wear {
     /// Value of a new part where it is fixed (`0` for chain elongation),
     /// else `null`: then `first` is the best start of the bar.
     pub new_value: Option<f64>,
-    /// The part's own limit, else the maker default; `null` if there is
-    /// none (tyres without an own limit).
+    /// The active limit; `null` if there is none (tyres without an own limit).
     pub limit: Option<f64>,
+    /// Where the active limit comes from: what the user chose, else the
+    /// manufacturer, else our recommendation. `null` without a limit.
+    pub limit_source: Option<LimitSource>,
+    /// The limits to choose from, one per source at most: manufacturer, our
+    /// recommendation, the user's own.
+    pub limits: Vec<LimitOption>,
     /// The earliest measurement, `null` if never measured.
     pub first: Option<WearValue>,
     /// The latest measurement, `null` if never measured.
@@ -121,40 +110,61 @@ pub(crate) async fn summary(
         if kind.component_type() != component_type {
             continue;
         }
-        let limit = limit(db, component_id, kind).await?;
-        let ends: Vec<(f64, OffsetDateTime)> = sqlx::query_as(
-            "(SELECT value::float8, measured_at FROM measurement
-              WHERE component_id = $1 AND kind = $2 ORDER BY measured_at, id LIMIT 1)
-             UNION ALL
-             (SELECT value::float8, measured_at FROM measurement
-              WHERE component_id = $1 AND kind = $2
-              ORDER BY measured_at DESC, id DESC LIMIT 1)",
-        )
-        .bind(component_id)
-        .bind(kind)
-        .fetch_all(&mut *db)
-        .await?;
-        let value = |(value, at): (f64, OffsetDateTime)| WearValue {
-            value,
-            measured_at: at.into(),
-        };
-        let mut ends = ends.into_iter();
-        let first = ends.next().map(value);
-        let latest = ends.next().map(value);
-        if first.is_none() && limit.is_none() {
-            continue;
+        let wear = of_kind(&mut *db, component_id, kind).await?;
+        if wear.first.is_some() || !wear.limits.is_empty() {
+            out.push(wear);
         }
-        let worn = matches!((&latest, limit), (Some(l), Some(lim)) if kind.worn(l.value, lim));
-        out.push(Wear {
-            kind,
-            unit: kind.unit(),
-            direction: kind.direction(),
-            new_value: kind.new_value(),
-            limit,
-            first,
-            latest,
-            worn,
-        });
     }
     Ok(out)
+}
+
+/// Wear of `component_id` by one measurement kind of its type.
+pub(crate) async fn of_kind(
+    db: &mut PgConnection,
+    component_id: Uuid,
+    kind: MeasurementKind,
+) -> sqlx::Result<Wear> {
+    let limits = limits::load(&mut *db, component_id, kind).await?;
+    let limit = limits.threshold();
+    let ends: Vec<(f64, OffsetDateTime)> = sqlx::query_as(
+        "(SELECT value::float8, measured_at FROM measurement
+          WHERE component_id = $1 AND kind = $2 ORDER BY measured_at, id LIMIT 1)
+         UNION ALL
+         (SELECT value::float8, measured_at FROM measurement
+          WHERE component_id = $1 AND kind = $2
+          ORDER BY measured_at DESC, id DESC LIMIT 1)",
+    )
+    .bind(component_id)
+    .bind(kind)
+    .fetch_all(&mut *db)
+    .await?;
+    let ever = Span {
+        component_id,
+        from: None,
+    };
+    let mut values = Vec::new();
+    for (value, at) in ends {
+        let usage = usage::within(&mut *db, &[ever], at).await?;
+        values.push(WearValue {
+            value,
+            measured_at: at.into(),
+            distance: usage.first().map_or(0, |u| u.distance),
+        });
+    }
+    let mut values = values.into_iter();
+    let first = values.next();
+    let latest = values.next();
+    let worn = matches!((&latest, limit), (Some(l), Some(lim)) if kind.worn(l.value, lim));
+    Ok(Wear {
+        kind,
+        unit: kind.unit(),
+        direction: kind.direction(),
+        new_value: kind.new_value(),
+        limit,
+        limit_source: limits.active,
+        limits: limits.options,
+        first,
+        latest,
+        worn,
+    })
 }

@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { expectSaved } from './support/part-form.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('a due service shows up in the garage and is logged from the sheet', async ({
@@ -91,4 +92,73 @@ test('logs a service on the bike itself', async ({ page, user, isMobile }) => {
 			return ok(await user.api.GET('/v1/components/{id}/services', { params })).items.length;
 		})
 		.toBe(1);
+});
+
+test('keeps "Push back" on offer when another service is chosen', async ({ page, user }) => {
+	const { chain, builtAt } = await bikeWithChain(user.api);
+	const rule = ok(
+		await user.api.POST('/v1/service-rules', {
+			body: {
+				component_id: chain.id,
+				kind: 'lube',
+				interval_distance: 20_000,
+				starts_at: builtAt
+			}
+		})
+	);
+	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
+
+	await page.goto(`/parts/${chain.id}/service`);
+	const sheet = page.getByRole('dialog');
+	await expect(sheet.getByRole('radio', { name: 'Lube' })).toBeChecked();
+	await sheet.getByRole('radio', { name: 'Clean' }).click();
+	await sheet.getByLabel('Elongation').fill('0.2');
+	await sheet.getByRole('radio', { name: 'Push back' }).click();
+	// Only the lube is due, so that is what gets pushed back.
+	await expect(sheet.getByText('Push the lube back by')).toBeVisible();
+	await sheet.getByLabel('Note').fill('Still quiet');
+	// Nothing typed is lost on the way to the other tab and back.
+	await sheet.getByRole('radio', { name: 'Log service' }).click();
+	await expect(sheet.getByRole('radio', { name: 'Clean' })).toBeChecked();
+	await expect(sheet.getByLabel('Elongation')).toHaveValue('0.2');
+	await expect(sheet.getByLabel('Note')).toHaveValue('Still quiet');
+	await sheet.getByRole('radio', { name: 'Push back' }).click();
+	await sheet.getByRole('button', { name: /^Push back/ }).click();
+	await expect(page.getByText(/^Pushed back/)).toBeVisible();
+
+	const state = ok(
+		await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } })
+	);
+	expect(state.status.deferred.count).toBe(1);
+});
+
+test('what was measured at a service is an entry of its own', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	const log = async (): Promise<void> => {
+		await page.goto(`/parts/${chain.id}/service`);
+		await page.getByRole('radio', { name: 'Lube' }).click();
+		await page.getByLabel(/elongation/i).fill('0.25');
+		await page.getByRole('button', { name: 'Log lube' }).click();
+		await expectSaved(page, 'Logged lube', `/parts/${chain.id}`);
+	};
+	const main = page.getByRole('main');
+	await log();
+	await page.getByRole('button', { name: 'Undo' }).click();
+	const path = { id: chain.id };
+	await expect
+		.poll(async () => {
+			const params = { path };
+			const [services, measurements] = await Promise.all([
+				user.api.GET('/v1/components/{id}/services', { params }),
+				user.api.GET('/v1/components/{id}/measurements', { params })
+			]);
+			return ok(services).items.length + ok(measurements).items.length;
+		})
+		.toBe(0);
+
+	await log();
+	await page.goto(`/parts/${chain.id}`);
+	const history = main.getByRole('region', { name: 'History' });
+	await expect(history.getByText('Lubed', { exact: true })).toBeVisible();
+	await expect(history.getByText('Measured elongation 0.25 %')).toBeVisible();
 });

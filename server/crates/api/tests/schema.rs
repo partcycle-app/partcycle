@@ -112,6 +112,10 @@ async fn catalog_type_must_exist_and_specs_be_an_object(db: PgPool) {
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn user_suggestion_survives_user_deletion(db: PgPool) {
     let u = user(&db, "rider@example.com").await;
+    sqlx::query("INSERT INTO catalog_brand (name) VALUES ('Homebrew')")
+        .execute(&db)
+        .await
+        .unwrap();
     let item: Uuid = sqlx::query_scalar(
         "INSERT INTO catalog_item (type, brand, model, suggested_by)
          VALUES ('lubricant', 'Homebrew', 'Paraffin + PTFE', $1) RETURNING id",
@@ -353,8 +357,8 @@ async fn wear_limit_rules(db: PgPool) {
 
     let insert = |kind: &'static str, threshold: &'static str| {
         sqlx::query(
-            "INSERT INTO component_wear_limit (component_id, kind, threshold)
-             VALUES ($1, $2, $3::numeric)",
+            "INSERT INTO component_wear_limit (component_id, kind, source, threshold, set_at)
+             VALUES ($1, $2, 'own', $3::numeric, now())",
         )
         .bind(c)
         .bind(kind)
@@ -378,6 +382,26 @@ async fn wear_limit_rules(db: PgPool) {
 
     let err = insert("tread_depth", "0").execute(&db).await.unwrap_err();
     assert_constraint(err, "component_wear_limit_threshold_check");
+
+    // Another source needs no value of the user's own; their own does.
+    let update = |set: &'static str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE component_wear_limit SET {set}"
+        )))
+    };
+    let err = update("threshold = NULL, set_at = NULL")
+        .execute(&db)
+        .await
+        .unwrap_err();
+    assert_constraint(err, "component_wear_limit_own_check");
+    let err = update("source = 'dealer'").execute(&db).await.unwrap_err();
+    assert_constraint(err, "component_wear_limit_source_check");
+    let err = update("set_at = NULL").execute(&db).await.unwrap_err();
+    assert_constraint(err, "component_wear_limit_set_at_check");
+    update("source = 'partcycle', threshold = NULL, set_at = NULL")
+        .execute(&db)
+        .await
+        .unwrap();
 }
 
 /// Enums in code whose keys a table mirrors for foreign keys.

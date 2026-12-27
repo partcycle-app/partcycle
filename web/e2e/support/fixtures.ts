@@ -40,6 +40,8 @@ async function signIn(email: string): Promise<string> {
 
 /** How Chromium and WebKit say that the page was left before the answer came. */
 const cancelled = ['net::ERR_ABORTED', 'Load request cancelled'];
+/** How WebKit names a request that a test dropped itself with `route.abort()`. */
+const droppedByTest = 'Blocked by Web Inspector';
 /**
  * What WebKit's scripts see of such a request. A request that really fails
  * shows up as a failed request or a 404 as well.
@@ -73,7 +75,7 @@ export const test = base.extend<{ user: User; noErrors: undefined }>({
 			page.on('requestfailed', (request) => {
 				const reason = request.failure()?.errorText ?? '';
 				// Leaving a page cancels the requests it still had running.
-				if (!cancelled.includes(reason)) {
+				if (!cancelled.includes(reason) && reason !== droppedByTest) {
 					errors.push(`failed: ${request.method()} ${request.url()} ${reason}`);
 				}
 			});

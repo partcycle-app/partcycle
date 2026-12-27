@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { goto, refreshAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import PageHeader from '#lib/components/app/page-header.svelte';
-	import RideDetail from '#lib/components/ride/ride-detail.svelte';
-	import { rideWhen } from '#lib/rides.js';
+	import PageHeader from '#lib/components/ui/page-header.svelte';
+	import RideDetail from '#lib/components/rides/ride-detail.svelte';
+	import { goBack } from '#lib/shared/way-back.js';
+	import { rideWhen } from '#lib/rides/rides.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -18,7 +19,7 @@
 <main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6">
 	<PageHeader
 		title={ride.name ?? 'Ride'}
-		back={{ href: resolve('/(app)/rides'), label: 'Rides' }}
+		back={{ href: resolve('/(app)/rides') }}
 		note={rideWhen(ride)}
 	/>
 	<RideDetail
@@ -26,6 +27,6 @@
 		bikes={data.bikes}
 		units={data.user.unit_system}
 		onchanged={() => refreshAll()}
-		onremoved={() => goto(resolve('/(app)/rides'), { replace: true })}
+		onremoved={() => goBack(resolve('/(app)/rides'))}
 	/>
 </main>

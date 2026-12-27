@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toProblem } from './problem';
+import { toProblem } from './problem.js';
 
 describe('toProblem', () => {
 	it('keeps a problem details body with its extensions', () => {
