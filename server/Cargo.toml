@@ -24,7 +24,7 @@ import = { path = "crates/import" }
 insta = "1"
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
 object_store = { version = "0.14", default-features = false, features = ["aws"] }
-quick-xml = "0.42"
+quick-xml = "0.43"
 rayon = "1"
 opentelemetry = { version = "0.33", default-features = false, features = ["trace", "logs"] }
 opentelemetry-appender-tracing = { version = "0.33", default-features = false }
