@@ -191,8 +191,8 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/google-sans-flex':
-        specifier: ^5.3.5
-        version: 5.3.5
+        specifier: ^6.0.0
+        version: 6.0.0
       openapi-fetch:
         specifier: ^0.17.0
         version: 0.17.0
@@ -570,8 +570,8 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/google-sans-flex@5.3.5':
-    resolution: {integrity: sha512-M+OUgwQEUT/v24G9hBqaBH0VmGjCiKZA7ecv3lMoaVXf4QXk7fjoIPmkIdWyascy/mGNCGeyAm7zqoPdzcxPIg==}
+  '@fontsource-variable/google-sans-flex@6.0.0':
+    resolution: {integrity: sha512-NFyMqhy62ojEKOapAbgnHH+zPOX+1w3Ny0nxMCGjw9Vth7M6c6Kf/5KxLky+hxcGyeA/CRxkNKtTD/fYrH4Q+w==}
 
   '@formatjs/fast-memoize@3.1.8':
     resolution: {integrity: sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA==}
@@ -2599,7 +2599,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/google-sans-flex@5.3.5': {}
+  '@fontsource-variable/google-sans-flex@6.0.0': {}
 
   '@formatjs/fast-memoize@3.1.8': {}
 

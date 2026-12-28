@@ -59,7 +59,7 @@
 		"node": ">=26.15.1"
 	},
 	"dependencies": {
-		"@fontsource-variable/google-sans-flex": "^5.3.5",
+		"@fontsource-variable/google-sans-flex": "^6.0.0",
 		"openapi-fetch": "^0.17.0"
 	}
 }
