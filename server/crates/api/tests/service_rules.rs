@@ -755,7 +755,7 @@ async fn new_guidance_is_offered_not_applied(db: PgPool) {
 }
 
 /// The wax used last decides: its maker's interval only for the maker's own
-/// wax, ours for the very wax, else for its form.
+/// wax, ours for its form.
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn waxing_follows_the_wax_used(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
@@ -777,22 +777,14 @@ async fn waxing_follows_the_wax_used(db: PgPool) {
     assert_eq!(options(&rule), pairs(&[("partcycle", 300_000)]));
     assert_eq!(rule["options"][0]["scope"], "general");
 
-    let zfc = Some("ZFC");
-    for (day, wax, maker, ours, scope, credit) in [
-        (1, "Generic%20Hot%20wax", None, 300_000, "general", zfc),
-        (
-            2,
-            "Cyclowax%20Performance",
-            Some(300_000),
-            300_000,
-            "general",
-            zfc,
-        ),
-        (3, "UFO%20Wax%20Ultra", Some(500_000), 650_000, "model", zfc),
-        (4, "Black%20Diamond", None, 650_000, "model", zfc),
-        (5, "UFO%20Drip%20All", Some(300_000), 300_000, "model", zfc),
-        (6, "UFO%20Drip%20Wet", None, 160_000, "general", None),
-        (7, "Generic%20Drip%20wax", None, 160_000, "general", None),
+    for (day, wax, maker, ours) in [
+        (1, "Generic%20Hot%20wax", None, 300_000),
+        (2, "Cyclowax%20Performance", Some(300_000), 300_000),
+        (3, "UFO%20Wax%20Ultra", Some(500_000), 300_000),
+        (4, "Black%20Diamond", None, 300_000),
+        (5, "UFO%20Drip%20All", Some(300_000), 160_000),
+        (6, "UFO%20Drip%20Wet", None, 160_000),
+        (7, "Generic%20Drip%20wax", None, 160_000),
     ] {
         let product = wax_with(&client, &chain, wax, day).await;
         let state = client.get(&path).await.body;
@@ -807,21 +799,15 @@ async fn waxing_follows_the_wax_used(db: PgPool) {
         assert!(
             of_maker.is_none_or(|o| o["maker"] == product["brand"]
                 && o["scope"] == "model"
-                && o["credit"].is_null()),
+                && o["based_on"] == product["id"]),
             "{wax}"
         );
         let option = of("partcycle").unwrap();
         assert_eq!(option["interval_distance"], ours, "{wax}");
-        assert_eq!(option["scope"], scope, "{wax}");
-        assert_eq!(option["credit"], json!(credit), "{wax}");
+        assert_eq!(option["scope"], "general", "{wax}");
         assert_eq!(option["maker"], Value::Null, "{wax}");
         assert_eq!(option["product_subtype"], product["subtype"], "{wax}");
-        let based_on = if scope == "model" {
-            &product["id"]
-        } else {
-            &Value::Null
-        };
-        assert_eq!(&option["based_on"], based_on, "{wax}");
+        assert_eq!(option["based_on"], Value::Null, "{wax}");
         // Offered, never applied by itself.
         assert_eq!(state["interval_distance"], 300_000);
     }
@@ -1207,6 +1193,62 @@ async fn migrates_rules_without_a_date(db: PgPool) {
             ("wax".to_owned(), true)
         ]
     );
+}
+
+/// Rules on a value of ours that is gone take what their wax is offered now;
+/// the user's own and every other interval stay.
+#[sqlx::test(migrations = false)]
+async fn migrates_rules_off_the_withdrawn_waxing_interval(db: PgPool) {
+    const OWN_WAXING: i64 = 20_270_101_000_038;
+    for m in api::MIGRATOR.iter().filter(|m| m.version < OWN_WAXING) {
+        sqlx::raw_sql(m.sql.clone()).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO app_user (email) VALUES ('a@example.com');
+         CREATE TEMPORARY TABLE v (name text, source text, distance bigint, wax text);
+         INSERT INTO v VALUES
+             ('endurance', 'partcycle', 650000, 'UFO Wax Ultra Endurance'),
+             ('rex',       'partcycle', 650000, 'Black Diamond Hot Wax'),
+             ('drip',      'partcycle', 650000, 'Drip wax'),
+             ('unwaxed',   'partcycle', 650000, NULL),
+             ('general',   'partcycle', 300000, 'Hot wax'),
+             ('own',       'own',       650000, 'UFO Wax Ultra Endurance');
+         INSERT INTO component (user_id, type, name)
+         SELECT u.id, 'chain', v.name FROM app_user u, v;
+         INSERT INTO service_rule (component_id, kind, interval_distance, interval_source)
+         SELECT c.id, 'wax', v.distance, v.source FROM v JOIN component c USING (name);
+         INSERT INTO service_event (component_id, kind, performed_at, product_id)
+         SELECT c.id, 'wax', '2026-12-26', i.id
+         FROM v JOIN component c USING (name) JOIN catalog_item i ON i.model = v.wax;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let migration = api::MIGRATOR
+        .iter()
+        .find(|m| m.version == OWN_WAXING)
+        .unwrap();
+    sqlx::raw_sql(migration.sql.clone())
+        .execute(&db)
+        .await
+        .unwrap();
+    let rules: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT c.name, r.interval_source, r.interval_distance
+         FROM service_rule r JOIN component c ON c.id = r.component_id ORDER BY c.name",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    let expected = [
+        ("drip", "partcycle", 160_000),
+        ("endurance", "manufacturer", 500_000),
+        ("general", "partcycle", 300_000),
+        ("own", "own", 650_000),
+        ("rex", "partcycle", 300_000),
+        ("unwaxed", "partcycle", 300_000),
+    ]
+    .map(|(name, source, distance)| (name.to_owned(), source.to_owned(), distance));
+    assert_eq!(rules, expected);
 }
 
 /// Bleeding moves from the bike to both of its brakes, with what is due when.

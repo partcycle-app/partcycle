@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import {
-	creditOf,
 	guidanceText,
 	newerGuidance,
 	nextText,
@@ -82,25 +81,6 @@ describe('ruleChoices', () => {
 			['partcycle', 'General value', '350 km'],
 			['own', 'Set by you', '500 km']
 		]);
-	});
-
-	it('names whose work our recommendation is based on', () => {
-		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
-		const credited = rule({
-			interval_source: 'partcycle',
-			interval_distance: ours.interval_distance,
-			options: [silca, zfc]
-		});
-		expect(texts(credited)[1]).toEqual(['partcycle', 'General value, based on ZFC', '350 km']);
-		expect(creditOf(credited)).toEqual({ name: 'ZFC', url: 'https://example.com/tests' });
-		expect(creditOf(rule({ interval_source: 'partcycle' }))).toBeNull();
-	});
-
-	it('does not name it while our recommendation is only on offer', () => {
-		const zfc = { ...ours, credit: 'ZFC', source_url: 'https://example.com/tests' };
-		const offered = rule({ options: [silca, zfc] });
-		expect(texts(offered)[1]).toEqual(['partcycle', 'General value', '350 km']);
-		expect(creditOf(offered)).toBeNull();
 	});
 
 	it('leaves out a maker without an interval', () => {
