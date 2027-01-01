@@ -128,12 +128,16 @@ export const loadCatalog = shared<Schemas['CatalogItem'][]>(catalogAge, (fetch) 
 	)
 );
 
+/** What is used up in a service: the products of one type of the catalog. */
+const loadConsumables = (type: 'lubricant' | 'sealant') =>
+	shared<Schemas['CatalogItem'][]>(catalogAge, (fetch) =>
+		allPages((cursor) =>
+			api.GET('/v1/catalog/items', { fetch, params: { query: { type, limit: 200, cursor } } })
+		)
+	);
+
 /** The lubricants of the catalog, waxes included. */
-export const loadLubricants = shared<Schemas['CatalogItem'][]>(catalogAge, (fetch) =>
-	allPages((cursor) =>
-		api.GET('/v1/catalog/items', {
-			fetch,
-			params: { query: { type: 'lubricant', limit: 200, cursor } }
-		})
-	)
-);
+export const loadLubricants = loadConsumables('lubricant');
+
+/** The tubeless sealants of the catalog. */
+export const loadSealants = loadConsumables('sealant');

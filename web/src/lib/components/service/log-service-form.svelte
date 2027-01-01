@@ -12,7 +12,7 @@
 	import Chips from '#lib/components/ui/chips.svelte';
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import NoteField from '#lib/components/ui/note-field.svelte';
-	import type { Waxes } from '#lib/service/products.js';
+	import type { ProductChoice } from '#lib/service/products.js';
 	import {
 		kindLabel,
 		noteText,
@@ -27,7 +27,7 @@
 	import { type Done, removeAll } from '#lib/shared/undo.js';
 	import DistanceRow from './distance-row.svelte';
 	import MeasurementField from './measurement-field.svelte';
-	import WaxField from './wax-field.svelte';
+	import ProductField from './product-field.svelte';
 
 	type Schemas = components['schemas'];
 
@@ -38,8 +38,8 @@
 		measurement,
 		rules,
 		spare,
-		waxes,
-		usualWax,
+		products,
+		usualProduct,
 		units,
 		now,
 		kind = $bindable(),
@@ -54,9 +54,9 @@
 		rules: Schemas['ServiceRule'][];
 		/** The chain to swap to. */
 		spare: Schemas['Component'] | undefined;
-		/** Only for parts that are waxed. */
-		waxes: Waxes | null;
-		usualWax: string | undefined;
+		/** Only for parts that are waxed or hold sealant. */
+		products: ProductChoice | null;
+		usualProduct: string | undefined;
 		units: UnitSystem;
 		now: Date;
 		kind: SheetKind;
@@ -126,7 +126,7 @@
 					component_id: subject.id,
 					kind,
 					performed_at: performedAt,
-					product_id: kind === 'wax' ? (draft.product ?? null) : null,
+					product_id: kind === products?.kind ? (draft.product ?? null) : null,
 					notes: noteText(note),
 					measurements:
 						measurement === null || measured === null
@@ -168,8 +168,13 @@
 		/>
 	</div>
 
-	{#if kind === 'wax' && waxes !== null}
-		<WaxField catalog={waxes.catalog} usual={usualWax} bind:value={draft.product} />
+	{#if kind === products?.kind}
+		<ProductField
+			kind={products.kind}
+			catalog={products.catalog}
+			usual={usualProduct}
+			bind:value={draft.product}
+		/>
 	{/if}
 
 	{#if measurement !== null}

@@ -151,7 +151,12 @@ test('says which wax is on the chain until it is lubed', async ({ page, user }) 
 
 	await service('wax', 3, waxes.items[0]?.id);
 	await page.goto(`/parts/${chain.id}`);
-	await expect(main.getByText(`On the chain: ${wax}, since`)).toBeVisible();
+	const onChain = main.getByText(`On the chain: ${wax}, since`);
+	const card = main.getByRole('button', { name: /^Wax Our recommendation/ });
+	await expect(card).toBeVisible();
+	await expect(onChain).toHaveCount(0);
+	await card.click();
+	await expect(onChain).toBeVisible();
 	const history = main.getByRole('region', { name: 'History' });
 	await expect(history.getByText(wax)).toBeVisible();
 
@@ -162,7 +167,58 @@ test('says which wax is on the chain until it is lubed', async ({ page, user }) 
 	await page.goto(`/parts/${chain.id}`);
 	await expect(history.getByText('Lubed')).toBeVisible();
 	await expect(history.getByText(wax)).toBeVisible();
+	await card.click();
 	await expect(main.getByText('On the chain:')).toHaveCount(0);
+});
+
+test('asks which sealant went into a tire, and says so on the open card', async ({
+	page,
+	user
+}) => {
+	const { bike, builtAt } = await bikeWithChain(user.api);
+	const mounted = async (type: 'rear_wheel' | 'tire', parent: string) =>
+		ok(
+			await user.api.POST('/v1/components', {
+				body: { name: type, type, mount: { parent_id: parent, slot: type, mounted_at: builtAt } }
+			})
+		);
+	const tire = await mounted('tire', (await mounted('rear_wheel', bike.id)).id);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: tire.id, template: 'tire_sealant', starts_at: builtAt }
+		})
+	);
+
+	// The catalog has no sealants yet: a lubricant stands in for one.
+	const [item] = ok(
+		await user.api.GET('/v1/catalog/items', {
+			params: { query: { type: 'lubricant', q: 'Secret Chain Blend' } }
+		})
+	).items;
+	const sealant = { ...item, type: 'sealant', subtype: null, brand: 'Acme', model: 'Milk' };
+	await page.route('**/v1/catalog/items?type=sealant*', (route) =>
+		route.fulfill({
+			json: { items: [sealant], next_cursor: null },
+			headers: {
+				'access-control-allow-origin': route.request().headers().origin ?? '*',
+				'access-control-allow-credentials': 'true'
+			}
+		})
+	);
+
+	await page.goto(`/parts/${tire.id}/service?kind=sealant_refresh`);
+	const sheet = page.getByRole('dialog');
+	await sheet.getByRole('combobox', { name: 'Product' }).click();
+	await sheet.getByRole('option', { name: 'Acme Milk' }).click();
+	await sheet.getByRole('button', { name: /^Log/ }).click();
+	await expect(sheet).toHaveCount(0);
+
+	const main = page.getByRole('main');
+	const inTire = main.getByText('In the tire: Acme Milk, since');
+	await expect(main.getByRole('region', { name: 'History' }).getByText('Acme Milk')).toBeVisible();
+	await expect(inTire).toHaveCount(0);
+	await main.getByRole('button', { name: /^Top up sealant/ }).click();
+	await expect(inTire).toBeVisible();
 });
 
 test('removes a reminder, with Undo, and keeps the history', async ({ page, user }) => {

@@ -80,7 +80,7 @@
 					{units}
 					{now}
 					partName={part.name}
-					wax={rule.kind === 'wax' ? view.wax : null}
+					product={view.inUse[rule.kind] ?? null}
 					filled={index === 0 && status === 'due'}
 					{log}
 					{pushBack}

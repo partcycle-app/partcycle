@@ -34,7 +34,7 @@
 		undoChange,
 		type IntervalSource
 	} from '#lib/service/rule-card.js';
-	import type { WaxOnChain } from '#lib/service/products.js';
+	import type { ProductInUse } from '#lib/service/products.js';
 	import { removeRule } from '#lib/service/remove-rule.js';
 	import { canPushBack } from '#lib/service/service.js';
 	import { cn, type InPlace } from '#lib/utils.js';
@@ -48,7 +48,7 @@
 		rule,
 		partName,
 		action,
-		wax = null,
+		product = null,
 		units,
 		now,
 		filled = false,
@@ -60,8 +60,8 @@
 		partName: string;
 		/** What settles the rule. */
 		action: TaskAction;
-		/** What a chain runs on now. */
-		wax?: WaxOnChain | null;
+		/** The wax or sealant that the last service put on. */
+		product?: ProductInUse | null;
 		units: UnitSystem;
 		now: Date;
 		filled?: boolean;
@@ -154,12 +154,12 @@
 		</div>
 	{/if}
 
-	{#if wax !== null}
+	{#if open && product !== null}
 		<p class={cn('mt-2.5 text-small wrap-anywhere', muted)}>
-			On the chain:
+			{rule.kind === 'wax' ? 'On the chain' : 'In the tire'}:
 			<span class={cn('font-semibold', filled ? 'text-status-due' : 'text-foreground')}>
-				{wax.name}
-			</span>, since {formatShortDate(wax.since, now)}
+				{product.name}
+			</span>, since {formatShortDate(product.since, now)}
 		</p>
 	{/if}
 

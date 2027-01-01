@@ -94,9 +94,10 @@ The words are `small` (14) on phones too, one step below the title of their row.
   Closed, the active source is only its icon before the interval, with the name for
   screen readers and the mouse; the list has the names: "Manufacturer", "Our
   recommendation" (never "PartCycle"), "Your own". On the due card "186 km over" stands
-  beside the interval, so the title has the whole width. Waxing also says what the chain runs on, right below the
-  bar: "On the chain: Silca Secret Chain Blend, since Nov 20". The name wraps, it is not
-  cut off. The line is gone if the wax is not known or the chain was lubed since.
+  beside the interval, so the title has the whole width. Opened, waxing and sealant also say
+  what is on the part now, right below the bar: "On the chain: Silca Secret Chain Blend,
+  since Nov 20", "In the tire: …". The name wraps, it is not cut off. The line is gone if
+  the product is not known or the chain was lubed since.
 - **Wear card**: what is measured on a part (elongation, thickness, tread depth), built
   like the rule card. The bar fills with the wear since the part was new, or since the
   first measurement where new parts differ. The limits to choose from say when they are
@@ -218,6 +219,10 @@ Parts and More. Actions on a part open as a sheet from the bottom.
 - **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it, a double
   click on a part opens its page. Log service, swap and unmount happen in the pane, so
   the table stays visible; no dialogs.
+  A part opened from "Parts on it" has an arrow back to the part it hangs on; picking
+  another one in the table or the drawing starts anew.
+- **Name of a part**: without one of its own it goes by brand and model, else by what it
+  is ("Front tire"). The field stays empty then and shows that name as its placeholder.
 - **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps
   its address. Its row is marked `selected`; `Esc` and the close button lead back.
 - **Notification settings**: one list per channel (Email, later Push): the channel with its

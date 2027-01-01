@@ -16,9 +16,6 @@ test('corrects the model, the day and what a part had ridden before', async ({
 	await page.getByRole('link', { name: 'Edit part' }).click();
 
 	const sheet = partForm(page, isMobile, 'Edit Chain A');
-	await sheet.getByLabel('Name').fill(' ');
-	await sheet.getByRole('button', { name: 'Save' }).click();
-	await expect(sheet).toContainText('Give the part a name.');
 	await sheet.getByLabel('Name').fill('Chain B');
 	await sheet.getByLabel('Brand and model').fill('Homemade 12');
 	await setDay(
@@ -37,6 +34,40 @@ test('corrects the model, the day and what a part had ridden before', async ({
 	);
 	expect(saved).toMatchObject({ name: 'Chain B', model: 'Homemade 12', brand: null });
 	expect(Math.round(saved.usage.distance / 1000)).toBe(320);
+});
+
+test('goes by brand and model without a name of its own', async ({ page, user }) => {
+	const { chain } = await bikeWithChain(user.api);
+	const path = { id: chain.id };
+	ok(await user.api.PATCH('/v1/components/{id}', { params: { path }, body: { name: 'Chain' } }));
+	const sheet = page.getByRole('dialog', { name: /^Edit/ });
+	const name = sheet.getByLabel('Name');
+	const model = sheet.getByLabel('Brand and model');
+	const save = async (called: string) => {
+		await sheet.getByRole('button', { name: 'Save' }).click();
+		await expectSaved(page, `${called} saved`, `/parts/${chain.id}`);
+		await expect(page.getByRole('heading', { name: called, exact: true })).toBeVisible();
+	};
+
+	await page.goto(`/parts/${chain.id}/edit`);
+	await expect(name).toHaveValue('');
+	await expect(name).toHaveAttribute('placeholder', 'Chain');
+	await model.fill('Homemade 12');
+	await expect(name).toHaveAttribute('placeholder', 'Homemade 12');
+	await save('Homemade 12');
+
+	// A name of its own stays, whatever the model.
+	await page.goto(`/parts/${chain.id}/edit`);
+	await expect(name).toHaveValue('');
+	await name.fill('Race day');
+	await model.fill('Homemade 11');
+	await save('Race day');
+
+	await page.goto(`/parts/${chain.id}/edit`);
+	await model.fill('');
+	// Leaving the field closes its list, which covers the button.
+	await name.fill('');
+	await save('Chain');
 });
 
 test('moves a swap, but not before the old part went on', async ({ page, user, isMobile }) => {

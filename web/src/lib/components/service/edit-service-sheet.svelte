@@ -1,6 +1,6 @@
 <!--
 	Corrects a service that was logged: when it was done, its note, and the
-	wax of a waxing. Its reminder counts from the new date. Opens from the history of a part and from
+	wax or sealant that was used. Its reminder counts from the new date. Opens from the history of a part and from
 	the log of a bike, which also has the services on the bike itself.
 -->
 <script lang="ts">
@@ -13,14 +13,14 @@
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { LoggedService } from '#lib/service/texts.js';
-	import { loadLubricants } from '#lib/shared/data.js';
+	import { loadProducts } from '#lib/service/products.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
 	import { momentProblem, toLocalInput } from '#lib/shared/day.js';
 	import { showDone } from './done.js';
 	import NoteField from '#lib/components/ui/note-field.svelte';
 	import Sheet from '#lib/components/ui/sheet.svelte';
 	import { noteText } from '#lib/service/service.js';
-	import WaxField from './wax-field.svelte';
+	import ProductField from './product-field.svelte';
 	import WhenField from '#lib/components/day/when-field.svelte';
 
 	let {
@@ -39,20 +39,22 @@
 	const before = {
 		when: toLocalInput(logged.at),
 		note: logged.note,
-		wax: logged.productId ?? undefined
+		product: logged.productId ?? undefined
 	};
+	/** The service names a product, of this kind. */
+	const kind = logged.kind === 'wax' || logged.kind === 'sealant_refresh' ? logged.kind : null;
 	let when = $state<string | null>(before.when);
 	let note = $state(before.note);
-	let wax = $state(before.wax);
+	let product = $state(before.product);
 	let catalog = $state<components['schemas']['CatalogItem'][] | null>(null);
 	/** Without the catalog the rest can still be corrected. */
 	let noCatalog = $state(false);
 	const saving = new Saving();
 
 	onMount(async () => {
-		if (logged.kind === 'wax') {
+		if (kind !== null) {
 			try {
-				catalog = await loadLubricants(fetch);
+				catalog = await loadProducts(fetch, kind);
 			} catch {
 				noCatalog = true;
 			}
@@ -76,7 +78,7 @@
 				update({
 					...(moved === null ? {} : { performed_at: new Date(moved).toISOString() }),
 					...(note === before.note ? {} : { notes: noteText(note) }),
-					...(wax === before.wax ? {} : { product_id: wax ?? null })
+					...(product === before.product ? {} : { product_id: product ?? null })
 				})
 			);
 			if (!answer.ok) {
@@ -85,7 +87,7 @@
 			const undo = {
 				performed_at: logged.at.toISOString(),
 				notes: logged.note === '' ? null : logged.note,
-				...(wax === before.wax ? {} : { product_id: logged.productId })
+				...(product === before.product ? {} : { product_id: logged.productId })
 			};
 			showDone({ message: 'Service saved', undo: () => update(undo) });
 			await refreshAll();
@@ -104,10 +106,12 @@
 	<form onsubmit={save} class="flex flex-col gap-5" novalidate>
 		{#if noCatalog}
 			<p class="px-4 text-small text-muted-foreground">
-				The waxes could not be loaded. The wax stays as it is.
+				{kind === 'wax'
+					? 'The waxes could not be loaded. The wax stays as it is.'
+					: 'The sealants could not be loaded. The sealant stays as it is.'}
 			</p>
-		{:else if logged.kind === 'wax'}
-			<WaxField {catalog} usual={before.wax} bind:value={wax} />
+		{:else if kind !== null}
+			<ProductField {kind} {catalog} usual={before.product} bind:value={product} />
 		{/if}
 		<div class="segments">
 			<WhenField bind:value={when} />
