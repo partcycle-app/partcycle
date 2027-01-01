@@ -1,10 +1,15 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { partForm } from './support/part-form.ts';
 import { bikeWithChain } from './support/seed.ts';
 
-test('suggests brands, then only the models of the one picked', async ({ page, user }) => {
+test('suggests brands, then only the models of the one picked', async ({
+	page,
+	user,
+	isMobile
+}) => {
 	const { chain } = await bikeWithChain(user.api);
 	await page.goto(`/parts/${chain.id}/edit`);
-	const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+	const sheet = partForm(page, isMobile, 'Edit Chain A');
 	const brand = sheet.getByRole('combobox', { name: 'Brand' });
 	const model = sheet.getByRole('combobox', { name: 'Model' });
 	const results = sheet.getByRole('option');
@@ -59,7 +64,8 @@ test('suggests brands, then only the models of the one picked', async ({ page, u
 
 test('has the gravel tires first on a gravel bike, and finds others by what they are for', async ({
 	page,
-	user
+	user,
+	isMobile
 }) => {
 	const { bike, builtAt } = await bikeWithChain(user.api);
 	const add = async (type: 'rear_wheel' | 'tire', parent: string) =>
@@ -75,7 +81,7 @@ test('has the gravel tires first on a gravel bike, and finds others by what they
 	const wheel = await add('rear_wheel', bike.id);
 	const tire = await add('tire', wheel.id);
 	await page.goto(`/parts/${tire.id}/edit`);
-	const sheet = page.getByRole('dialog', { name: 'Edit My tire' });
+	const sheet = partForm(page, isMobile, 'Edit My tire');
 	const results = sheet.getByRole('option');
 
 	await sheet.getByRole('combobox', { name: 'Brand' }).fill('Schwalbe');

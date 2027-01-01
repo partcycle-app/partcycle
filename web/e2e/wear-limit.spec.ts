@@ -82,7 +82,7 @@ test('says which checker the limit of the maker asks for', async ({ page, user }
 			body: { source: 'partcycle' }
 		})
 	);
-	await page.reload();
-	await expect(page.getByLabel(/^Elongation/)).toBeVisible();
+	await page.goto(`/parts/${chain.id}/service?kind=measure`);
+	await expect(page.getByRole('textbox', { name: /^Elongation/ })).toBeVisible();
 	await expect(hint).toHaveCount(0);
 });

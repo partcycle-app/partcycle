@@ -9,7 +9,7 @@
 	import { resolve } from '$app/paths';
 	import type { FreeSlot, PartGroup } from '#lib/parts/rows.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
-	import { hasModifier, isTaken } from '#lib/shared/keys.js';
+	import { hasModifier, isCovered, isTaken } from '#lib/shared/keys.js';
 	import { placeKey } from '#lib/parts/mounting.js';
 	import type { AddForm, PaneForm, PartAction } from '#lib/parts/part-action.js';
 	import { sharedPartLists } from '#lib/parts/part-page.js';
@@ -134,9 +134,9 @@
 	}
 
 	/** `within`: from the pane, which may be about a part mounted on the one shown. */
-	async function open(next: PaneForm, within = false): Promise<void> {
+	export async function open(next: PaneForm, within = false): Promise<void> {
 		// The part stays selected behind its form; a bike itself is no part.
-		const isBike = rows.some((row) => row.id === next.id && row.isBike);
+		const isBike = next.isBike === true || rows.some((row) => row.id === next.id && row.isBike);
 		if (next.id !== selected && !isBike && rows.some((row) => row.id === next.id)) {
 			await (within ? goInto(next.id) : select(next.id));
 		}
@@ -207,7 +207,7 @@
 
 	function onkeydown(event: KeyboardEvent): void {
 		if (form !== null) {
-			if (event.key === 'Escape' && !event.defaultPrevented) {
+			if (event.key === 'Escape' && !event.defaultPrevented && !isCovered()) {
 				form = null;
 			}
 			return;

@@ -109,3 +109,20 @@ test('a wheel shows what is on it', async ({ page, user }) => {
 	await expect(page.getByText('On Grinder since')).toBeVisible();
 	await expect(page.getByRole('row', { name: /Mounted on DT 1600/ })).toContainText('Grinder');
 });
+
+test('the address of a form opens the part with the form in the pane', async ({ page, user }) => {
+	const { bike, chain } = await bikeWithChain(user.api);
+	const pane = page.getByRole('complementary');
+	await page.goto(`/parts/${chain.id}/edit`);
+	await expect(pane.getByRole('heading', { name: /^Edit/ })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'History' })).toBeVisible();
+	await expect(page).toHaveURL(`/parts/${chain.id}`);
+	await page.keyboard.press('Escape');
+	await expect(pane.getByLabel('Ridden before')).toHaveCount(0);
+
+	// The bike itself has no part page.
+	await page.goto(`/parts/${bike.id}/service?bike`);
+	await expect(pane.getByRole('button', { name: /^Log/ })).toBeVisible();
+	await expect(page.getByRole('table')).toBeVisible();
+	await expect(page).toHaveURL(`/bikes/${bike.id}`);
+});
