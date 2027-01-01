@@ -91,7 +91,9 @@ export function makeFields(
 }
 
 function noteOf({ category, subtype }: CatalogItem): string | undefined {
-	if (category === null) return undefined;
+	if (category === null) {
+		return undefined;
+	}
 	const label = categoryLabels[category];
 	return subtype === 'tubeless' ? `${label}, tubeless` : label;
 }
