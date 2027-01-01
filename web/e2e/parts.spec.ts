@@ -122,12 +122,12 @@ test("switches waxing between the maker's interval and ours", async ({ page, use
 
 	await page.goto(`/parts/${chain.id}`);
 	const main = page.getByRole('main');
-	await main.getByRole('button', { name: /Our recommendation Every 300 km/ }).click();
+	await main.getByRole('button', { name: /Every 300 km/ }).click();
 	await main.getByRole('radio', { name: /^Manufacturer/ }).check();
-	await expect(main.getByRole('button', { name: /Manufacturer Every 500 km/ })).toBeVisible();
+	await expect(main.getByRole('button', { name: /Every 500 km/ })).toBeVisible();
 	await expect(main.getByText('General value for hot wax')).toBeVisible();
 	await main.getByRole('radio', { name: /^Our recommendation/ }).check();
-	await expect(main.getByRole('button', { name: /Our recommendation Every 300 km/ })).toBeVisible();
+	await expect(main.getByRole('button', { name: /Every 300 km/ })).toBeVisible();
 });
 
 /** What opens the form for a reminder: a link to its sheet on phones, a button where it opens in the pane. */
@@ -185,7 +185,7 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	await form.getByLabel('Distance, in km').fill('8000');
 	await form.getByRole('button', { name: 'Set up reminder' }).click();
 	await expect(page.getByText('Reminder set up: replace every 8,000 km')).toBeVisible();
-	await expect(main.getByRole('button', { name: /Your own Every 8,000 km/ })).toBeVisible();
+	await expect(main.getByRole('button', { name: /Every 8,000 km/ })).toBeVisible();
 	expect(await rules()).toMatchObject([
 		{ component_id: part.id, kind: 'replace', interval_source: 'own' }
 	]);

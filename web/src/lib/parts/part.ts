@@ -52,8 +52,10 @@ export interface WearRow {
 	label: string;
 	/** "0.25 %", "Not measured" */
 	value: string;
-	/** "Limit 0.50 %, Dec 10" */
+	/** "Limit 0.50 %" */
 	note: string;
+	/** "Dec 10", `null` if never */
+	measured: string | null;
 	status: Status;
 }
 
@@ -72,12 +74,8 @@ export function wearRow(wear: Wear, now: Date): WearRow {
 	return {
 		label: measurementLabels[wear.kind],
 		value: latest === null ? 'Not measured' : formatMeasurement(wear.kind, latest.value),
-		note: [
-			limit === null ? 'No limit' : `Limit ${formatLimit(wear.kind, limit)}`,
-			latest === null ? '' : formatShortDate(new Date(latest.measured_at), now)
-		]
-			.filter(Boolean)
-			.join(', '),
+		note: limit === null ? 'No limit' : `Limit ${formatLimit(wear.kind, limit)}`,
+		measured: latest === null ? null : formatShortDate(new Date(latest.measured_at), now),
 		status: wear.worn ? 'due' : used >= soonFrom ? 'soon' : 'ok'
 	};
 }

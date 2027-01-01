@@ -40,7 +40,7 @@ async function waxedChain(api: Api, interval: number) {
 test('asks how the chain was once the wax is logged', async ({ page, user, isMobile }) => {
 	const { chain, latest } = await waxedChain(user.api, 20_000);
 	await page.goto(`/parts/${chain.id}`);
-	// Due: three buttons, "Push back" is an icon.
+	// Due: three buttons.
 	await expect(page.getByRole('button', { name: 'Sounds dry' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Push back' })).toBeVisible();
 	await page.getByRole('link', { name: /^Log wax/ }).click();

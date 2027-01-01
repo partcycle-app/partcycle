@@ -7,6 +7,7 @@
 	import { PencilSimpleIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
 	import type { BikeSetup } from '#lib/bikes/bike-setup.svelte.js';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import SourceMark from '#lib/components/service/source-mark.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { ruleAction } from '#lib/service/status.js';
@@ -56,7 +57,7 @@
 	{const title = $derived(rule === null ? `${name}: set interval` : setup.titleOf(rule))}
 	<li class={[columns, 'min-h-touch rounded-md hover:bg-raised']}>
 		<label
-			class="grid cursor-pointer grid-cols-[1.25rem_7rem_minmax(0,1fr)] items-center gap-2.5 self-stretch pl-2.5"
+			class="grid cursor-pointer grid-cols-[1.25rem_1.25rem_8rem_minmax(0,1fr)] items-center gap-2.5 self-stretch pl-2.5"
 		>
 			<input
 				id={idOf(kind)}
@@ -77,6 +78,7 @@
 				}}
 				class="size-5 accent-foreground"
 			/>
+			<ServiceIcon {kind} class="size-5" />
 			<span class="font-medium">{name}</span>
 			<span class="text-muted-foreground">
 				{#if rule === null}

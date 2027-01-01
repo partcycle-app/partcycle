@@ -116,7 +116,7 @@
 						void toList();
 					}
 				}}
-				class="z-50 max-h-(--bits-popover-content-available-height) w-120 origin-(--bits-popover-content-transform-origin) scroll-area overflow-y-auto rounded-xl border bg-card p-2.5 text-card-foreground shadow-lg outline-none data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 desktop:text-small"
+				class="z-50 max-h-(--bits-popover-content-available-height) w-132 origin-(--bits-popover-content-transform-origin) scroll-area overflow-y-auto rounded-xl border bg-card p-2.5 text-card-foreground shadow-lg outline-none data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 desktop:text-small"
 			>
 				{#if service === null}
 					<ServiceList

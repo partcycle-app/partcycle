@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { PencilSimpleIcon, PlusIcon } from 'phosphor-svelte';
 	import type { BikeSetup } from '#lib/bikes/bike-setup.svelte.js';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import SourceMark from '#lib/components/service/source-mark.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { ruleAction } from '#lib/service/status.js';
@@ -39,12 +40,16 @@
 		<div class="flex min-h-row items-center hover:bg-raised desktop:min-h-row-dense">
 			<label
 				for={id}
-				class="flex min-w-0 flex-1 cursor-pointer flex-col justify-center self-stretch py-2.5 pl-4"
+				class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch py-2.5 pl-4 min-[400px]:gap-3"
 			>
-				<span class="font-medium">{ruleAction(rule.reminder.kind)}</span>
-				<span class="text-small text-muted-foreground">
-					<SourceMark source={rule.reminder.source} />
-					{reminderText(rule.reminder, setup.templatesFor(part), setup.units)}
+				<ServiceIcon kind={rule.reminder.kind} class="size-5 min-[400px]:size-6" />
+				<span class="min-w-0">
+					<span class="block font-medium">{ruleAction(rule.reminder.kind)}</span>
+					<span class="block text-small text-muted-foreground">
+						<!-- No room for it on a narrow phone; the pencil leads to it. -->
+						<span class="max-[400px]:hidden"><SourceMark source={rule.reminder.source} /></span>
+						{reminderText(rule.reminder, setup.templatesFor(part), setup.units)}
+					</span>
 				</span>
 			</label>
 			{#if rule.selected}

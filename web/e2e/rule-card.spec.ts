@@ -13,7 +13,7 @@ test('switches a rule to an own interval and back', async ({ page, user, isMobil
 		ok(await user.api.GET('/v1/service-rules/{id}', { params: { path: { id: rule.id } } }));
 
 	await page.goto(`/parts/${chain.id}`);
-	await page.getByRole('button', { name: /^Wax Our recommendation Every 300 km/ }).click();
+	await page.getByRole('button', { name: /^Wax Every 300 km/ }).click();
 	const intervals = page.getByRole('radiogroup', { name: 'Interval for Wax' });
 	await expect(intervals.getByRole('radio', { name: /Our recommendation/ })).toBeChecked();
 	// Far from due there is nothing to push back.
@@ -28,7 +28,7 @@ test('switches a rule to an own interval and back', async ({ page, user, isMobil
 	await expect(sheet.getByLabel('Distance, in km')).toHaveCount(0);
 	if (!isMobile) {
 		// The pane comes back with its cards closed.
-		await page.getByRole('button', { name: /^Wax Your own Every 550 km/ }).click();
+		await page.getByRole('button', { name: /^Wax Every 550 km/ }).click();
 	}
 	await expect(intervals.getByRole('radio', { name: /Your own/ })).toBeChecked();
 	expect((await state()).interval_distance).toBe(550_000);
@@ -74,9 +74,7 @@ test('offers the interval of the wax that was used', async ({ page, user, isMobi
 
 	await expect(page.getByText('We recommend every 160 km for drip wax.')).toBeVisible();
 	await page.getByRole('button', { name: 'Use 160 km' }).click();
-	await expect(
-		page.getByRole('button', { name: /^Wax Our recommendation Every 160 km/ })
-	).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Wax Every 160 km/ })).toBeVisible();
 	await expect(page.getByText(/We recommend/)).toHaveCount(0);
 
 	// The same wax is preselected next time; a product brings its own interval.
@@ -119,9 +117,7 @@ test('offers the interval of the wax that was used', async ({ page, user, isMobi
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
 	await sheet.getByRole('button', { name: 'Skip' }).click();
 	await expect(sheet.getByRole('button', { name: 'Skip' })).toHaveCount(0);
-	await expect(
-		page.getByRole('button', { name: /^Wax Our recommendation Every 160 km/ })
-	).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Wax Every 160 km/ })).toBeVisible();
 	await expect(page.getByText(/recommend every/)).toHaveCount(0);
 });
 
@@ -154,7 +150,7 @@ test('says which wax is on the chain until it is lubed', async ({ page, user }) 
 	await service('wax', 3, waxes.items[0]?.id);
 	await page.goto(`/parts/${chain.id}`);
 	const onChain = main.getByText(`On the chain: ${wax}, since`);
-	const card = main.getByRole('button', { name: /^Wax Our recommendation/ });
+	const card = main.getByRole('button', { name: /^Wax Every/ });
 	await expect(card).toBeVisible();
 	await expect(onChain).toHaveCount(0);
 	await card.click();
@@ -226,7 +222,7 @@ test('removes a reminder, with Undo, and keeps the history', async ({ page, user
 
 	await page.goto(`/parts/${chain.id}`);
 	const main = page.getByRole('main');
-	const card = page.getByRole('button', { name: /^Wax Your own Every 550 km/ });
+	const card = page.getByRole('button', { name: /^Wax Every 550 km/ });
 	const setUp = page.getByLabel('Set up reminder: Wax, Chain A');
 	const remove = page.getByRole('button', { name: 'Remove reminder: Wax Chain A' });
 	await expect(remove).toHaveCount(0);
@@ -273,7 +269,7 @@ test('sets a reminder up again while the removed one still has its Undo', async 
 	);
 
 	await page.goto(`/parts/${chain.id}`);
-	await page.getByRole('button', { name: /^Wax Your own Every 550 km/ }).click();
+	await page.getByRole('button', { name: /^Wax Every 550 km/ }).click();
 	await page.getByRole('button', { name: 'Remove reminder: Wax Chain A' }).click();
 	await page.getByLabel('Set up reminder: Wax, Chain A').click();
 	const form = partForm(page, isMobile, 'Set up reminder for Chain A');
