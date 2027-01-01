@@ -54,7 +54,7 @@
 		const all = [...(list ?? [])];
 		const zip = all.find(isZip);
 		if (zip !== undefined) {
-			void strava.upload(zip);
+			void strava.add(zip);
 		}
 		void upload(all.filter((file) => !isZip(file)));
 	}

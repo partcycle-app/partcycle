@@ -22,6 +22,8 @@ export default defineConfig({
 			version: { name: appVersion(import.meta.dirname) }
 		})
 	],
+	// The worker is a module and loads its WebAssembly by address.
+	worker: { format: 'es' },
 	server: {
 		proxy: {
 			'/v1': apiUrl

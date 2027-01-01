@@ -62,7 +62,7 @@ Changes to the API follow [docs/api.md](docs/api.md).
   cargo test --locked
 
   cd ../web
-  pnpm lint && pnpm check && pnpm test
+  pnpm wasm && pnpm lint && pnpm check && pnpm test
   ```
 
 - If you change the API, regenerate `docs/openapi.json` with

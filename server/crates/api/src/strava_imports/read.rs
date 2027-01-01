@@ -178,7 +178,7 @@ impl Drop for StopOnDrop {
 
 /// Leaves out rides with values we do not store (e.g. a GPS glitch of
 /// 10 000 km, a year 9999), and counts them.
-fn plausible(mut export: Export) -> (Export, usize) {
+pub(super) fn plausible(mut export: Export) -> (Export, usize) {
     let all = export.rides.len();
     export
         .rides

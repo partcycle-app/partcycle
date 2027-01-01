@@ -5,7 +5,7 @@
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import type { FileUpload, UploadTarget } from '#lib/imports/file-upload.svelte.js';
 	import type { StravaExport } from '#lib/imports/strava-export.svelte.js';
-	import ExportSize from './export-size.svelte';
+	import ExportReading from './export-reading.svelte';
 	import IntervalsRow from './intervals-row.svelte';
 	import RideTarget from './ride-target.svelte';
 
@@ -80,5 +80,5 @@
 		Get the export in Strava under “Download your account data”. Rides that are already here are
 		skipped.
 	</p>
-	<div class="pt-2"><ExportSize maxSize={strava.maxSize} /></div>
+	<div class="pt-2"><ExportReading /></div>
 </section>

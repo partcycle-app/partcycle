@@ -1,5 +1,5 @@
 import type { components } from '#lib/api/schema.js';
-import { mergeReports, uploadForm } from './import.js';
+import { mergeReports, upload } from './import.js';
 
 type ImportReport = components['schemas']['ImportReport'];
 
@@ -56,7 +56,7 @@ export class FileUpload {
 			form.append('bike_id', target);
 		}
 		this.share = 0;
-		const result = await uploadForm('/v1/activities/import', form, (share) => {
+		const result = await upload('/v1/activities/import', form, (share) => {
 			this.share = share;
 		});
 		if ('problem' in result) {

@@ -57,6 +57,7 @@ jobs:
               - '!**/*.md'
             rust:
               - 'server/**'
+              - 'web/wasm/**'
               - '!**/*.md'
               - '!server/.env.example'
 
