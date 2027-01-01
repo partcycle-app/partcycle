@@ -186,7 +186,13 @@ describe('ruleToPushBack', () => {
 });
 
 describe('waxesOf', () => {
-	const item = (id: string, subtype: string, brand: string, model: string, generic = false) => ({
+	const item = (
+		id: string,
+		subtype: components['schemas']['Subtype'],
+		brand: string,
+		model: string,
+		generic = false
+	) => ({
 		...empty.catalogItem,
 		id,
 		type: 'lubricant',

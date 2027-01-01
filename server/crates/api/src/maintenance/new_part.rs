@@ -5,7 +5,10 @@
 //! maintenance.
 
 use axum::{Json, extract::State, http::StatusCode};
-use domain::{part::ComponentType, timestamp::Timestamp};
+use domain::{
+    part::{ComponentType, Subtype},
+    timestamp::Timestamp,
+};
 use serde::Deserialize;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -63,6 +66,7 @@ struct CreateComponent {
     /// A subtype of the component type (`unknown_subtype` otherwise);
     /// defaults to the catalog entry's.
     #[serde(default)]
+    #[schema(value_type = Option<Subtype>)]
     subtype: Option<String>,
     /// Mount the new component in the same step.
     #[serde(default)]

@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use domain::part::{BikeType, ComponentType};
+use domain::part::{BikeType, ComponentType, Subtype};
 use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -40,7 +40,7 @@ pub struct BuildPart {
     #[sqlx(rename = "component_type")]
     pub r#type: ComponentType,
     /// e.g. `rigid` for the fork of a gravel bike.
-    pub subtype: Option<String>,
+    pub subtype: Option<Subtype>,
     /// The catalog entry the part is, if the build says.
     pub catalog_item_id: Option<Uuid>,
     /// Name of the new part, e.g. "Rear tire".

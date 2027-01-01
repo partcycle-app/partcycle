@@ -321,7 +321,7 @@ impl Intervals {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::part::PartKind;
+    use crate::part::{PartKind, Subtype};
     use time::macros::datetime;
 
     const FROM: OffsetDateTime = datetime!(2027-03-01 10:00 UTC);
@@ -546,9 +546,9 @@ mod tests {
 
     #[test]
     fn kinds_fit_their_component_type() {
-        let part = |t: ComponentType, sub: Option<&str>| PartKind {
+        let part = |t: ComponentType, sub: Option<Subtype>| PartKind {
             r#type: t,
-            subtype: sub.map(str::to_owned),
+            subtype: sub,
         };
         assert!(
             ServiceKind::Wax
@@ -576,12 +576,12 @@ mod tests {
                 .is_err()
         );
         // A rigid fork is not serviceable: it can only be replaced.
-        let rigid = part(ComponentType::Fork, Some("rigid"));
+        let rigid = part(ComponentType::Fork, Some(Subtype::Rigid));
         assert!(ServiceKind::LowerLegService.check_allowed(&rigid).is_err());
         assert!(ServiceKind::Check.check_allowed(&rigid).is_err());
         assert!(ServiceKind::Replace.check_allowed(&rigid).is_ok());
         assert!(!rigid.serviceable());
-        assert!(part(ComponentType::Fork, Some("air")).serviceable());
+        assert!(part(ComponentType::Fork, Some(Subtype::Air)).serviceable());
         assert!(part(ComponentType::Fork, None).serviceable());
     }
 

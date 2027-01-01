@@ -16,11 +16,12 @@ type CatalogItem = components['schemas']['CatalogItem'];
 type Component = components['schemas']['Component'];
 type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
+type Subtype = components['schemas']['Subtype'];
 
 /** What to add: a type, with the subtype where it changes the maintenance. */
 export interface PartKind {
 	type: ComponentType;
-	subtype: string | null;
+	subtype: Subtype | null;
 	/** "Chain", "Rigid fork" */
 	label: string;
 }

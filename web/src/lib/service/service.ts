@@ -16,6 +16,7 @@ type ServiceRule = components['schemas']['ServiceRule'];
 type Wear = components['schemas']['Wear'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
+type Subtype = components['schemas']['Subtype'];
 type CatalogItem = components['schemas']['CatalogItem'];
 
 /** A chip on the service sheet: a service kind, or a measurement on its own. */
@@ -141,7 +142,7 @@ export function latestMeasurement(
 }
 
 /** A hot wax lasts far longer than a drip wax; subtypes of lubricants in the catalog. */
-export type WaxForm = 'hot_wax' | 'drip_wax';
+export type WaxForm = Extract<Subtype, 'hot_wax' | 'drip_wax'>;
 
 export function waxFormOf(item: Pick<CatalogItem, 'subtype'> | undefined): WaxForm | null {
 	const form = item?.subtype;
@@ -363,7 +364,7 @@ export function ruleToPushBack(
 /** Whether a part of this type and subtype takes this kind of service. */
 export function fits(
 	entry: ComponentTypeEntry | undefined,
-	subtype: string | null,
+	subtype: Subtype | null,
 	kind: RuleTemplate['kind']
 ): boolean {
 	if (entry === undefined) {

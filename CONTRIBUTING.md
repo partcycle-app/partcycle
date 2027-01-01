@@ -101,8 +101,8 @@ working, which can be many pull requests behind `main`: add first, and remove
 or rename only in a later release, once no running version uses the old form.
 
 The server refuses to read a value it does not know from a fixed vocabulary, such
-as a new component type. So such a value takes two releases: first the code that
-knows it, then the migration that puts it into the database.
+as a new component type or subtype. So such a value takes two releases: first the
+code that knows it, then the migration that puts it into the database.
 
 ## Background jobs and notifications
 

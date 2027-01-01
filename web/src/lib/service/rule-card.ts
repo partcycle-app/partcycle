@@ -8,6 +8,7 @@ import {
 	parseNumber,
 	type UnitSystem
 } from '#lib/shared/format.js';
+import { subtypeLabel } from '#lib/shared/subtypes.js';
 import { ruleAction } from './status.js';
 import { ruleInterval } from './texts.js';
 import { customAmount } from './service.js';
@@ -125,7 +126,8 @@ function reachOf(option: IntervalOption): string {
 
 /** "drip wax" where an interval is only for that form of the product. */
 function formOf(option: IntervalOption | undefined): string {
-	return option?.product_subtype?.replaceAll('_', ' ') ?? '';
+	const form = option?.product_subtype ?? null;
+	return form === null ? '' : subtypeLabel(form).toLowerCase();
 }
 
 /** "Silca recommends every 160 km for drip wax." */

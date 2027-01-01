@@ -72,6 +72,9 @@ async fn finds_generic_bearing_by_size(db: PgPool) {
         .get("/v1/catalog/items?type=bearing&subtype=cup_and_cone")
         .await;
     assert_eq!(cup_and_cone.body["items"].as_array().unwrap().len(), 2);
+    let unknown = client.get("/v1/catalog/items?subtype=square").await;
+    assert_eq!(unknown.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(unknown.code(), "invalid_query");
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

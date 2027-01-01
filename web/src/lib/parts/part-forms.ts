@@ -158,7 +158,7 @@ async function loadPart(fetch: Fetch, id: string): Promise<LoadedPart> {
 /** Which services fit a part, and what is measured on it. */
 function servicesOf(
 	types: ComponentTypeEntry[],
-	part: { type: ComponentType; subtype?: string | null }
+	part: { type: ComponentType; subtype?: Schemas['Subtype'] | null }
 ) {
 	const type = types.find((t) => t.key === part.type);
 	// A subtype may differ from its type (a rigid fork: replace only).

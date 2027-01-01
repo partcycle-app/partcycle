@@ -50,7 +50,7 @@ export function formOf(search: URLSearchParams, id: string): PaneForm | null {
 export interface AddForm {
 	action: 'add';
 	type: ComponentType | null;
-	subtype?: string | null;
+	subtype?: components['schemas']['Subtype'] | null;
 	/** Brand and model picked before. */
 	make?: Make;
 	/** Key of the spot it goes to when that is settled (see `placeKey`). */
