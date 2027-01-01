@@ -14,11 +14,13 @@ test('adds a chain to stock and mounts it from there', async ({ page, user, isMo
 		// The catalog knows what kind of part a model is.
 		await page.getByRole('searchbox', { name: 'Search brand or model' }).fill('kmc x12');
 		await main.getByRole('link', { name: /^KMC X12 Chain/ }).click();
-		await expect(form.getByLabel('Brand and model')).toHaveValue('KMC X12');
+		await expect(form.getByLabel('Brand', { exact: true })).toHaveValue('KMC');
+		await expect(form.getByLabel('Model', { exact: true })).toHaveValue('X12');
 	} else {
 		await main.getByRole('button', { name: 'Add part' }).click();
 		await expect(form.getByLabel('Kind of part')).toHaveValue('Chain');
-		await form.getByLabel('Brand and model').fill('kmc x12');
+		await form.getByLabel('Brand', { exact: true }).fill('kmc');
+		await form.getByLabel('Model', { exact: true }).fill('x12');
 	}
 	await form.getByLabel('Name', { exact: true }).fill('Chain C');
 	await form.getByLabel('Already ridden').fill('12');
@@ -152,9 +154,10 @@ test('the address of "Add part" opens the form beside the table', async ({
 	const { bike } = await bikeWithChain(user.api);
 	const form = page.getByRole('complementary');
 
-	await page.goto('/parts/new?type=chain&model=KMC%20X12');
+	await page.goto('/parts/new?type=chain&brand=KMC&model=X12');
 	await expect(form.getByRole('heading', { name: 'Add chain' })).toBeVisible();
-	await expect(form.getByLabel('Brand and model')).toHaveValue('KMC X12');
+	await expect(form.getByLabel('Brand', { exact: true })).toHaveValue('KMC');
+	await expect(form.getByLabel('Model', { exact: true })).toHaveValue('X12');
 	await expect(page.getByRole('main').getByRole('button', { name: 'Add part' })).toBeVisible();
 	await expect(page).toHaveURL(/\/parts$/);
 	await page.keyboard.press('Escape');
@@ -181,8 +184,9 @@ test('sets up a reminder with the interval of the maker or our own', async ({
 	// No brand, no maker to ask.
 	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toHaveCount(0);
 	await page.keyboard.press('Escape');
-	const model = form.getByLabel('Brand and model');
-	await model.fill('dt-swiss ARC 1400');
+	const brand = form.getByLabel('Brand', { exact: true });
+	await brand.fill('dt-swiss');
+	await form.getByLabel('Model', { exact: true }).fill('ARC 1400');
 	await form.getByRole('button', { name: 'Add reminder' }).click();
 	await form.getByRole('radio', { name: 'Hub service' }).click();
 	await expect(form.getByRole('radio', { name: /^Our recommendation/ })).toBeChecked();
@@ -201,11 +205,11 @@ test('sets up a reminder with the interval of the maker or our own', async ({
 	await expect(form.getByRole('radio', { name: /^Manufacturer/ })).toBeChecked();
 	await form.getByRole('button', { name: 'Change reminder' }).click();
 	// With another brand its interval is off the table.
-	await model.fill('Halo Vapour');
+	await brand.fill('Halo');
 	await expect(
 		form.getByRole('button', { name: /^Hub service Our recommendation Every 10,000 km/ })
 	).toBeVisible();
-	await model.fill('DT Swiss ARC 1400');
+	await brand.fill('DT Swiss');
 	await form.getByRole('button', { name: 'Add to stock' }).click();
 	await expect(page.getByText('DT Swiss ARC 1400 is in stock')).toBeVisible();
 	expect(ok(await user.api.GET('/v1/service-rules')).items).toMatchObject([

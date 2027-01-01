@@ -379,9 +379,12 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   field once tapped, results in a menu below. A tap on one closes everything.
   "Other ..." is always among the results.
 - **Edit service**: date and note, on a waxing also the wax, picked as when logging it.
-- **Brand and model** of a part takes any text. What the catalog knows is suggested in
-  the same menu below the field, all of it before anything is typed; it closes when
-  nothing fits. Never the browser's own suggestion list.
+- **Brand** and **Model** of a part are two fields that take any text. What the catalog
+  knows is suggested in the same menu below the field, all of it before anything is
+  typed; it closes when nothing fits. With a brand there are only its models. Without one
+  there are those of all brands, named in full, and picking one fills in both fields.
+  Picking a brand clears a model that only another one makes. Never the browser's
+  own suggestion list.
 - **Swap**: pick the new part (own stock or catalog), say where the old one goes,
   date and distance prefilled.
 - **Retire** is for what is gone but was ridden (sold, worn, broken): it leaves

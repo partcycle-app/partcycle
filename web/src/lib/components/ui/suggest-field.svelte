@@ -1,30 +1,36 @@
 <!--
-	Brand and model of a part, a row of a segmented list. Any text counts; what
-	the catalog knows is suggested in a list below while typing.
+	A row of a segmented list for any text, with what fits it suggested in a list
+	below while typing.
 -->
 <script lang="ts">
 	import { CaretDownIcon } from 'phosphor-svelte';
 	import OptionList from '#lib/components/ui/option-list.svelte';
 	import { optionId } from '#lib/components/ui/option-list.js';
-	import type { components } from '#lib/api/schema.js';
-	import { findItem, itemName, suggestItems } from '#lib/parts/mounting.js';
 
 	let {
+		label,
 		value = $bindable(),
-		catalog,
-		type,
-		stacked = false
+		suggest,
+		selected,
+		maxlength,
+		stacked = false,
+		onpick
 	}: {
+		label: string;
 		value: string;
-		catalog: components['schemas']['CatalogItem'][];
-		/** Only models of this type are suggested. */
-		type: components['schemas']['ComponentType'];
+		/** What fits the typed text; all there is for an empty one. */
+		suggest: (query: string) => { id: string; label: string }[];
+		/** Id of the suggestion that the text stands for. */
+		selected: string | undefined;
+		maxlength: number;
 		/** The label above the text instead of beside it. */
 		stacked?: boolean;
+		/** Gets the id of the suggestion and sets the text. */
+		onpick: (option: string) => void;
 	} = $props();
 
 	const id = $props.id();
-	const listId = `${id}-models`;
+	const listId = `${id}-options`;
 	let wanted = $state(false);
 	/** Whether something was typed since the list opened; until then it shows all. */
 	let typed = $state(false);
@@ -32,14 +38,8 @@
 	let active = $state(-1);
 	let field: HTMLInputElement | undefined = $state();
 
-	const known = $derived(catalog.some((item) => item.type === type));
-	const options = $derived(
-		suggestItems(catalog, type, typed ? value : '').map((item) => ({
-			id: item.id,
-			label: itemName(item)
-		}))
-	);
-	const selected = $derived(findItem(catalog, type, value)?.id);
+	const known = $derived(suggest('').length > 0);
+	const options = $derived(suggest(typed ? value : ''));
 	const open = $derived(wanted && options.length > 0);
 
 	function show(): void {
@@ -55,7 +55,7 @@
 	}
 
 	function pick(option: string): void {
-		value = options.find((entry) => entry.id === option)?.label ?? value;
+		onpick(option);
 		close();
 	}
 
@@ -101,7 +101,7 @@
 		autocomplete="off"
 		autocorrect="off"
 		spellcheck="false"
-		maxlength={200}
+		{maxlength}
 		placeholder="Optional"
 		onclick={show}
 		oninput={() => {
@@ -127,11 +127,11 @@
 	>
 		{#if stacked}
 			<span class="min-w-0 flex-1">
-				<span class="block text-small text-muted-foreground">Brand and model</span>
+				<span class="block text-small text-muted-foreground">{label}</span>
 				{@render input('block w-full font-medium')}
 			</span>
 		{:else}
-			<span class="font-medium">Brand and model</span>
+			<span class="font-medium">{label}</span>
 			{@render input('min-w-0 flex-1 self-stretch text-right font-semibold')}
 		{/if}
 		{#if known}
@@ -146,7 +146,7 @@
 	{#if known}
 		<OptionList
 			id={listId}
-			label="Models"
+			label={`${label} suggestions`}
 			{options}
 			{selected}
 			{active}

@@ -6,13 +6,18 @@ const form = (query: string) => addFormOf(new URLSearchParams(query));
 describe('addFormOf', () => {
 	it('is only about adding a part', () => {
 		expect(form('part=1')).toBeNull();
-		expect(form('add')).toMatchObject({ type: null, place: null, fresh: false, model: '' });
+		expect(form('add')).toMatchObject({
+			type: null,
+			place: null,
+			fresh: false,
+			make: { brand: '', model: '' }
+		});
 	});
 
 	it('keeps the kind, the model and the spot', () => {
-		expect(form('add&type=chain&model=KMC+X12&parent=b1&slot=chain&fresh')).toMatchObject({
+		expect(form('add&type=chain&brand=KMC&model=X12&parent=b1&slot=chain&fresh')).toMatchObject({
 			type: 'chain',
-			model: 'KMC X12',
+			make: { brand: 'KMC', model: 'X12' },
 			place: 'b1:chain',
 			fresh: true
 		});

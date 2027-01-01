@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/schema.js';
+import type { Make } from './make.js';
 import { findKind, placeKey } from './mounting.js';
 
 type ComponentType = components['schemas']['ComponentType'];
@@ -25,11 +26,16 @@ export interface AddForm {
 	type: ComponentType | null;
 	subtype?: string | null;
 	/** Brand and model picked before. */
-	model?: string;
+	make?: Make;
 	/** Key of the spot it goes to when that is settled (see `placeKey`). */
 	place: string | null;
 	/** Puts in a new part even if a spare is in stock. */
 	fresh?: boolean;
+}
+
+/** Brand and model in an address of "Add part". */
+export function makeFrom(search: Pick<URLSearchParams, 'get'>): Make {
+	return { brand: search.get('brand') ?? '', model: search.get('model') ?? '' };
 }
 
 /** The form that an address of "Add part" asks for, `null` if it is about something else. */
@@ -44,7 +50,7 @@ export function addFormOf(search: URLSearchParams): AddForm | null {
 		action: 'add',
 		type: kind?.type ?? null,
 		subtype: kind?.subtype ?? null,
-		model: search.get('model') ?? '',
+		make: makeFrom(search),
 		// A spot is only settled for a known kind.
 		place: kind === null || parent === null || slot === null ? null : placeKey(parent, slot),
 		fresh: search.has('fresh')

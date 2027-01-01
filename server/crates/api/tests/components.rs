@@ -1398,3 +1398,53 @@ async fn a_new_part_comes_with_its_rules_and_place_or_not_at_all(db: PgPool) {
     assert_eq!(rules["items"][0]["component_id"], created["id"]);
     assert_eq!(rules["items"][0]["kind"], "wax");
 }
+
+/// Brand and model typed as one become two, where the catalog has the brand.
+#[sqlx::test(migrations = false)]
+async fn migrates_brands_out_of_the_model(db: PgPool) {
+    const SPLIT: i64 = 20_270_101_000_040;
+    for m in api::MIGRATOR.iter().filter(|m| m.version < SPLIT) {
+        sqlx::raw_sql(m.sql.clone()).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO app_user (email) VALUES ('a@example.com');
+         INSERT INTO component (user_id, type, name, brand, model)
+         SELECT u.id, v.type, v.name, v.brand, v.model FROM app_user u, (VALUES
+             ('rear_wheel', 'dt-swiss ARC 1400', NULL, 'dt-swiss ARC 1400'),
+             ('rear_wheel', 'Race wheel', NULL, 'DTSwiss, ARC 1100'),
+             ('fork', 'FOX', NULL, 'Fox'),
+             ('fork', 'Foxy 34', NULL, 'Foxy 34'),
+             ('chain', 'Homemade 12', NULL, 'Homemade 12'),
+             ('chain', 'KMC Z1', 'KMC', 'Z1'),
+             ('chain', 'Chain', NULL, NULL),
+             ('bike', 'Gravel', NULL, 'SRAM bike')) v (type, name, brand, model);",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let migration = api::MIGRATOR.iter().find(|m| m.version == SPLIT).unwrap();
+    sqlx::raw_sql(migration.sql.clone())
+        .execute(&db)
+        .await
+        .unwrap();
+    let parts: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' | ', name, coalesce(brand, '-'), coalesce(model, '-'))
+         FROM component ORDER BY name COLLATE \"C\"",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        parts,
+        [
+            "Chain | - | -",
+            "DT Swiss ARC 1400 | DT Swiss | ARC 1400",
+            "FOX | FOX | -",
+            "Foxy 34 | - | Foxy 34",
+            "Gravel | - | SRAM bike",
+            "Homemade 12 | - | Homemade 12",
+            "KMC Z1 | KMC | Z1",
+            "Race wheel | DT Swiss | ARC 1100",
+        ]
+    );
+}
