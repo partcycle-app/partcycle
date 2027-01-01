@@ -618,7 +618,7 @@ months).
 | Template                                               | Manufacturer                                                          | PartCycle, general                                         |
 | ------------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, based on ZFC; 160 km after a drip wax, after Silca |
-| `tire_sealant`                                         | 90 days (Stan's)                                                      | 90 days, after Stan's                                      |
+| `tire_sealant`                                         | by product, 30 to 180 days; Stan's 90 days                            | 90 days, after Stan's                                      |
 | `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid               |
 | `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                   |
 | `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                       | 3,200 km, after Halo                                       |
@@ -634,6 +634,10 @@ roads. Some waxes have their own value: 650 km for the long-lasting ones
 for the others. ZFC gives no distance for drip waxes in general, so among
 them only CeramicSpeed UFO Drip has one from ZFC. While the wax is not known, the
 value for hot waxes holds.
+
+Sealants have their maker's value where it gives one, of a range the lower
+end: 30 days for Orange Seal Regular, 180 for Silca. The others (e.g.
+Vittoria, Hutchinson) only have ours.
 
 Bottom brackets have no template: how long they last and whether they can be
 opened differs too much between models. As for any part, the user can set a
