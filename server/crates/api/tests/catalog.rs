@@ -154,6 +154,27 @@ async fn chains_carry_speeds_and_the_makers_wear_limit(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
+async fn sealants_have_their_makers_interval(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let page = client
+        .get("/v1/catalog/items?type=sealant&limit=200")
+        .await
+        .body;
+    let items = page["items"].as_array().unwrap();
+    assert_eq!(items.iter().filter(|i| i["generic"] == true).count(), 1);
+
+    let days = |name: &str| {
+        let at = models(&page).iter().position(|m| m == name).unwrap();
+        let intervals = items[at]["service_intervals"].as_array().unwrap();
+        assert!(intervals.iter().all(|i| i["template"] == "tire_sealant"));
+        intervals.first().map(|i| i["interval_days"].clone())
+    };
+    assert_eq!(days("Silca Ultimate Tubeless Sealant"), Some(json!(180)));
+    assert_eq!(days("Orange Seal Regular"), Some(json!(30)));
+    assert_eq!(days("Vittoria Universal Tubeless Tire Sealant"), None);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
 async fn pages_through_entries_in_order(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let mut seen = Vec::new();

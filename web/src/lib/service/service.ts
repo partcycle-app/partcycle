@@ -178,14 +178,22 @@ function choices(items: CatalogItem[], other: string): Product[] {
 		.sort((a, b) => Number(b.other) - Number(a.other) || a.label.localeCompare(b.label));
 }
 
+/** As people type it: "Caffélatex" without the accent, "Stan's" without the apostrophe. */
+function plain(text: string): string {
+	return text
+		.normalize('NFD')
+		.replace(/[\p{Mn}'’]/gu, '')
+		.toLowerCase();
+}
+
 /** Products with every word of `query`, then the one for all that are not listed. */
 export function findProducts(products: Product[], query: string): Product[] {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const words = plain(query).split(/\s+/).filter(Boolean);
 	if (words.length === 0) {
 		return products;
 	}
 	const matches = products.filter(
-		({ label, other }) => !other && words.every((word) => label.toLowerCase().includes(word))
+		({ label, other }) => !other && words.every((word) => plain(label).includes(word))
 	);
 	return [...matches, ...products.filter((p) => p.other)];
 }

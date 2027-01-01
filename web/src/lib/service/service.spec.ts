@@ -224,4 +224,16 @@ describe('waxesOf', () => {
 		expect(ids('chain sil')).toEqual(['silca', 'any']);
 		expect(ids('hot wax')).toEqual(['any']);
 	});
+
+	it('finds names typed without accents and apostrophes', () => {
+		const sealants = [
+			{ id: 'effetto', label: 'Effetto Mariposa Caffélatex', other: false },
+			{ id: 'stans', label: "Stan's Original", other: false }
+		];
+		const ids = (query: string) => findProducts(sealants, query).map((p) => p.id);
+		expect(ids('caffelatex')).toEqual(['effetto']);
+		expect(ids('Caffé')).toEqual(['effetto']);
+		expect(ids('stans')).toEqual(['stans']);
+		expect(ids('stan’s')).toEqual(['stans']);
+	});
 });

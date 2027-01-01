@@ -189,33 +189,18 @@ test('asks which sealant went into a tire, and says so on the open card', async 
 		})
 	);
 
-	// The catalog has no sealants yet: a lubricant stands in for one.
-	const [item] = ok(
-		await user.api.GET('/v1/catalog/items', {
-			params: { query: { type: 'lubricant', q: 'Secret Chain Blend' } }
-		})
-	).items;
-	const sealant = { ...item, type: 'sealant', subtype: null, brand: 'Acme', model: 'Milk' };
-	await page.route('**/v1/catalog/items?type=sealant*', (route) =>
-		route.fulfill({
-			json: { items: [sealant], next_cursor: null },
-			headers: {
-				'access-control-allow-origin': route.request().headers().origin ?? '*',
-				'access-control-allow-credentials': 'true'
-			}
-		})
-	);
-
+	const sealant = "Stan's Original";
 	await page.goto(`/parts/${tire.id}/service?kind=sealant_refresh`);
 	const sheet = page.getByRole('dialog');
 	await sheet.getByRole('combobox', { name: 'Product' }).click();
-	await sheet.getByRole('option', { name: 'Acme Milk' }).click();
+	await sheet.getByRole('combobox', { name: 'Product' }).fill('stans orig');
+	await sheet.getByRole('option', { name: sealant }).click();
 	await sheet.getByRole('button', { name: /^Log/ }).click();
 	await expect(sheet).toHaveCount(0);
 
 	const main = page.getByRole('main');
-	const inTire = main.getByText('In the tire: Acme Milk, since');
-	await expect(main.getByRole('region', { name: 'History' }).getByText('Acme Milk')).toBeVisible();
+	const inTire = main.getByText(`In the tire: ${sealant}, since`);
+	await expect(main.getByRole('region', { name: 'History' }).getByText(sealant)).toBeVisible();
 	await expect(inTire).toHaveCount(0);
 	await main.getByRole('button', { name: /^Top up sealant/ }).click();
 	await expect(inTire).toBeVisible();

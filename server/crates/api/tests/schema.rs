@@ -215,7 +215,7 @@ async fn mpn_is_unique_per_brand(db: PgPool) {
 async fn generic_parts_have_their_interfaces(db: PgPool) {
     let missing: Vec<String> = sqlx::query_scalar(
         "SELECT ci.model FROM catalog_item ci
-         WHERE ci.generic AND ci.type NOT IN ('pads', 'lubricant')
+         WHERE ci.generic AND ci.type NOT IN ('pads', 'lubricant', 'sealant')
            AND ci.subtype IS DISTINCT FROM 'cup_and_cone'
            AND NOT EXISTS (SELECT 1 FROM catalog_item_interface i WHERE i.catalog_item_id = ci.id)",
     )

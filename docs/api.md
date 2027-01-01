@@ -616,7 +616,7 @@ months).
 | Template                                               | Manufacturer                                                          | PartCycle, general                                         |
 | ------------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, after Cyclowax; 160 km after a drip wax, after Silca |
-| `tire_sealant`                                         | 90 days (Stan's)                                                      | 90 days, after Stan's                                      |
+| `tire_sealant`                                         | by product, 30 to 180 days; Stan's 90 days                            | 90 days, after Stan's                                      |
 | `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid               |
 | `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                   |
 | `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                       | 3,200 km, after Halo                                       |
@@ -629,6 +629,10 @@ Our waxing intervals are a rough start: the shortest that a maker in the
 catalog gives for a hot wax and for a drip wax. How long a wax really lasts
 depends on the rider, the road and the dust, so no wax has one of ours for the
 product alone. While the wax is not known, the value for hot waxes holds.
+
+Sealants have their maker's value where it gives one, of a range the lower
+end: 30 days for Orange Seal Regular, 180 for Silca. The others (e.g.
+Vittoria, Hutchinson) only have ours.
 
 Bottom brackets have no template: how long they last and whether they can be
 opened differs too much between models. As for any part, the user can set a
