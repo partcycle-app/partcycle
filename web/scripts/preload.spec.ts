@@ -27,7 +27,7 @@ const manifest: Manifest = {
 
 /** Runs the script in the page at `pathname`. Returns what it loads. */
 function loadedAt(pathname: string, page: string): { scripts: string[]; requests: string[] } {
-	const [, code = ''] = /<script>([\s\S]*?)<\/script>/.exec(page) ?? [];
+	const code = page.slice(page.indexOf('<script>') + '<script>'.length, page.indexOf('</script>'));
 	const scripts: string[] = [];
 	const requests: string[] = [];
 	const document = {
