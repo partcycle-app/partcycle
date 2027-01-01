@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addFormOf } from './part-action.js';
+import { addFormOf, formOf, formQuery } from './part-action.js';
 
 const form = (query: string) => addFormOf(new URLSearchParams(query));
 
@@ -28,5 +28,23 @@ describe('addFormOf', () => {
 			type: null,
 			place: null
 		});
+	});
+});
+
+describe('formOf', () => {
+	const back = (query: string) => formOf(new URLSearchParams(query), 'p1');
+
+	it('reads what formQuery writes', () => {
+		for (const asked of [
+			{ id: 'p1', action: 'edit', kind: null, pushBack: false },
+			{ id: 'p1', action: 'service', kind: 'wax', pushBack: true }
+		] as const) {
+			expect(back(formQuery(asked))).toEqual(asked);
+		}
+	});
+
+	it('is only about the known forms', () => {
+		expect(back('')).toBeNull();
+		expect(back('form=nonsense')).toBeNull();
 	});
 });

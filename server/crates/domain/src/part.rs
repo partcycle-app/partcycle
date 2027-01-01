@@ -110,6 +110,17 @@ impl BikeType {
     }
 }
 
+/// The riding a catalog entry is made for, as its maker sorts it. Coarser
+/// than [`BikeType`]: a mountain bike tire fits both kinds of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum CatalogCategory {
+    Road,
+    Gravel,
+    Mtb,
+}
+
 /// A component's type and subtype, which decide the service kinds and
 /// rules that fit it.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]

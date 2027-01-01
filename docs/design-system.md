@@ -230,8 +230,15 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   `day/moment-field.svelte` (the same with a time below the month). A new form with a day
   uses one of the last two, never the browser's date field.
 - **Detail pane**: 344 px, 392 px from 1536 px. Clicking a row fills it, a double
-  click on a part opens its page. Log service, swap and unmount happen in the pane, so
-  the table stays visible; no dialogs.
+  click on a part opens its page.
+- **Every form opens in the pane** on wide screens (from 1280 px), never as a dialog in the
+  middle: log service, swap, edit part, edit, retire or delete a bike, edit an entry of the
+  log, delete the account. The page makes room and stays in use; there is no scrim. Over a
+  part the form takes its place and has an arrow back to it, otherwise a close button. `Esc`
+  leads back, `Ctrl ↵` saves. A click on something else in the page closes the form and does
+  what it says. A new form uses `ui/sheet.svelte` inside `<main>`, which is a sheet on phones
+  and the pane here, or a form of `parts/part-pane.svelte`. Small windows at a field (a day,
+  a menu) stay at that field.
   A part opened from "Parts on it" has an arrow back to the part it hangs on; picking
   another one in the table or the drawing starts anew.
 - **Parts on it** (pane and phones): the name over the full width, below it the next
@@ -247,7 +254,8 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   switch on top, the kinds of notification nested below it. Kinds of a channel that is off
   show as off and can't be switched.
 - **Address of one thing** (`/rides/…`, `/parts/new`): wide screens open it in the pane beside
-  its table, phones as a page. A part has a page of its own on both.
+  its table, phones as a page. A part has a page of its own on both; the address of one of
+  its forms (`/parts/…/edit`) opens that page with the form in the pane.
 - **The arrow at the top of a page** leads to the page that was open before, like the
   browser's way back (`goBack` in `shared/way-back.ts`). The tabs of a bike count as one
   page. Only a page opened directly leads to the one above it.
@@ -293,7 +301,7 @@ tonal.
 | **Status value**    | Due pill, soon text or plain value, see [Status](#status).                                                                                                                                                                                    |
 | **Bar**             | 6 px high, 84 px wide in rows, 64 px in tables.                                                                                                                                                                                               |
 | **Navigation bar**  | 80 px on `panel`. The current item has a 56 × 32 pill in `selected` and a filled icon.                                                                                                                                                        |
-| **Sheet**           | `panel` with a handle, icon, title, one line about the part, close button; main action at the bottom.                                                                                                                                         |
+| **Sheet**           | `panel` with a handle, icon, title, one line about the part, close button; main action at the bottom. Phones and tablets only; wide screens have the same form in the pane.                                                                   |
 | **Table**           | 38 px rows without lines. Hover `surface`, selected `selected`, corners `md`. Numbers right-aligned.                                                                                                                                          |
 | **Text field**      | 56 px, radius `lg`, outline `border-strong`, label above. Focus: 2 px `foreground`.                                                                                                                                                           |
 | **Number field**    | A text field with the number centred in `figure`, the unit inside at the right edge in `muted`. With minus and plus the field sits exactly between the two buttons. In the web app: `ui/number-field.svelte`.                                 |
@@ -382,7 +390,8 @@ be used right away, and moving from row to row in a table has no motion at all.
 | ------------ | -------------------------------------------------------------- | ------ |
 | Another page | The old one fades out, then the new one in. The menu stays     | 0.24 s |
 | Detail pane  | Slides in from the right and out again, while the table adapts | 0.22 s |
-| Sheet        | From the bottom; centred on wide screens it rises a little     | 0.22 s |
+| Form         | Like the pane; over a part it takes its place without motion   | 0.22 s |
+| Sheet        | From the bottom; centred on tablets it rises a little          | 0.22 s |
 | Side menu    | Its width; names fade in                                       | 0.2 s  |
 | Toast        | Rises a little and fades in                                    | 0.2 s  |
 | Scrollbar    | Its width and colour                                           | 0.15 s |
@@ -416,7 +425,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   knows is suggested in the same menu below the field, all of it before anything is
   typed; it closes when nothing fits. With a brand there are only its models. Without one
   there are those of all brands, named in full, and picking one fills in both fields.
-  Picking a brand clears a model that only another one makes. Never the browser's
+  Picking a brand clears a model that only another one makes. Behind a tire stands what
+  it is made for (Road, Gravel, MTB) and "tubeless" where it can be ridden without a
+  tube; both can be typed too, and those that suit the bike come first. Never the browser's
   own suggestion list.
 - **Swap**: pick the new part (own stock or catalog), say where the old one goes,
   date and distance prefilled.

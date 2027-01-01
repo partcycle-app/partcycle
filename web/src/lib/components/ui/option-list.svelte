@@ -21,7 +21,8 @@
 		id: string;
 		/** Accessible name, e.g. "Products". */
 		label: string;
-		options: { id: string; label: string; note?: string }[];
+		/** `note`, e.g. a category, stands behind the label, below it in a `wide` list. */
+		options: { id: string; label: string; note?: string | undefined }[];
 		/** Id of the chosen option. */
 		selected: string | undefined;
 		/** Index of the option Enter picks, -1 for none. */
@@ -75,10 +76,10 @@
 			}}
 			class="flex min-h-touch w-full items-center gap-3 rounded-md px-3 py-2 text-left font-medium hover:bg-selected data-active:bg-selected desktop:min-h-dense desktop:text-small"
 		>
-			<span class="min-w-0 flex-1 wrap-anywhere">
-				{option.label}
+			<span class={['flex min-w-0 flex-1', wide ? 'flex-col' : 'items-center gap-3']}>
+				<span class="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
 				{#if option.note !== undefined}
-					<span class="block font-normal text-muted-foreground">{option.note}</span>
+					<span class="flex-none text-small font-normal text-muted-foreground">{option.note}</span>
 				{/if}
 			</span>
 			{#if option.id === selected}

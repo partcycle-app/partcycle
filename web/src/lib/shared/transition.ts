@@ -34,6 +34,18 @@ export async function withTransition(update: () => Promise<void>): Promise<void>
 	}).updateCallbackDone;
 }
 
+/** Opens or closes a form in the pane (`ui/sheet.svelte`). Over a pane that is there, nothing moves. */
+export function movePane(change: () => void): void {
+	if (!wide.current || document.querySelector('aside[data-pane]') !== null) {
+		change();
+		return;
+	}
+	void withTransition(() => {
+		change();
+		return Promise.resolve();
+	});
+}
+
 /** On wide screens the pages below the settings are a pane beside them: only that moves. */
 function movesPane({ from, to }: Navigation): boolean {
 	const settings = '/(app)/more';

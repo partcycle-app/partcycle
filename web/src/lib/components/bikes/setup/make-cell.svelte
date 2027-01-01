@@ -110,6 +110,7 @@
 			}
 			catalog={setup.catalog}
 			type={part.type}
+			bikeType={setup.build?.bike_type ?? null}
 			look="inline"
 			onbrand={() => {
 				focus('model');

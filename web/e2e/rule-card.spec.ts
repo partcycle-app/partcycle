@@ -58,7 +58,7 @@ test('offers to push a due rule back on its card', async ({ page, user, isMobile
 	await expect(page.getByText(/Pushed back/)).toBeVisible();
 });
 
-test('offers the interval of the wax that was used', async ({ page, user }) => {
+test('offers the interval of the wax that was used', async ({ page, user, isMobile }) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	ok(
 		await user.api.POST('/v1/service-rules', {
@@ -67,7 +67,7 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	);
 
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await sheet.getByRole('radio', { name: 'Drip wax' }).click();
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
 	await expect(page.getByText('Logged wax')).toBeVisible();
@@ -118,7 +118,7 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	await expect(product).not.toBeFocused();
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
 	await sheet.getByRole('button', { name: 'Skip' }).click();
-	await expect(sheet).toHaveCount(0);
+	await expect(sheet.getByRole('button', { name: 'Skip' })).toHaveCount(0);
 	await expect(
 		page.getByRole('button', { name: /^Wax Our recommendation Every 160 km/ })
 	).toBeVisible();
@@ -175,7 +175,8 @@ test('says which wax is on the chain until it is lubed', async ({ page, user }) 
 
 test('asks which sealant went into a tire, and says so on the open card', async ({
 	page,
-	user
+	user,
+	isMobile
 }) => {
 	const { bike, builtAt } = await bikeWithChain(user.api);
 	const mounted = async (type: 'rear_wheel' | 'tire', parent: string) =>
@@ -193,12 +194,12 @@ test('asks which sealant went into a tire, and says so on the open card', async 
 
 	const sealant = "Stan's Original";
 	await page.goto(`/parts/${tire.id}/service?kind=sealant_refresh`);
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await sheet.getByRole('combobox', { name: 'Product' }).click();
 	await sheet.getByRole('combobox', { name: 'Product' }).fill('stans orig');
 	await sheet.getByRole('option', { name: sealant }).click();
 	await sheet.getByRole('button', { name: /^Log/ }).click();
-	await expect(sheet).toHaveCount(0);
+	await expect(sheet.getByRole('combobox', { name: 'Product' })).toHaveCount(0);
 
 	const main = page.getByRole('main');
 	const inTire = main.getByText(`In the tire: ${sealant}, since`);

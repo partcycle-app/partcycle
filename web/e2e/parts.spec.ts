@@ -25,11 +25,11 @@ test('swaps the chain for a spare from stock', async ({ page, user, isMobile }) 
 	expect(old.retired_at).toBeNull();
 });
 
-test('says why a part cannot come off before it was mounted', async ({ page, user }) => {
+test('says why a part cannot come off before it was mounted', async ({ page, user, isMobile }) => {
 	const { chain } = await bikeWithChain(user.api);
 
 	await page.goto(`/parts/${chain.id}/unmount`);
-	const sheet = page.getByRole('dialog', { name: /^Unmount/ });
+	const sheet = partForm(page, isMobile, /^Unmount/);
 	await setMoment(page, sheet.getByRole('button', { name: /^Date:/ }), '2020-01-01T10:00');
 	await sheet.getByRole('button', { name: 'Unmount', exact: true }).click();
 	await expect(sheet.getByRole('alert')).toHaveText(
@@ -74,7 +74,7 @@ test('unmounts a wheel together with its tire', async ({ page, user, isMobile })
 	expect(still.mount?.parent_id).toBe(wheel.id);
 });
 
-test('pushes a due rule back after checking the part', async ({ page, user }) => {
+test('pushes a due rule back after checking the part', async ({ page, user, isMobile }) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	const rule = ok(
 		await user.api.POST('/v1/service-rules', {
@@ -84,7 +84,7 @@ test('pushes a due rule back after checking the part', async ({ page, user }) =>
 	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
 
 	await page.goto(`/parts/${chain.id}/service`);
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await sheet.getByRole('radio', { name: 'Push back' }).check();
 	await sheet.getByRole('radiogroup', { name: 'Push back by' }).getByRole('radio').first().check();
 	await sheet.getByRole('button', { name: 'Push back' }).click();

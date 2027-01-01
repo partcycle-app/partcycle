@@ -241,8 +241,14 @@
 	view-transition-name: pane;
 }
 
+/* A form over the pane takes its place; what it covers is out of reach. */
+:root:has(dialog[data-pane]) aside[data-pane] {
+	visibility: hidden;
+	view-transition-name: none;
+}
+
 /* Under a sheet the tab bar belongs to the dimmed page. */
-:root:has(dialog[open]) .view-transition-still {
+:root:has(dialog[open]:not([data-pane])) .view-transition-still {
 	view-transition-name: none;
 }
 

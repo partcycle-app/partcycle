@@ -4,7 +4,7 @@
   its history. What can be done is in the pane, forms open there.
 -->
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
+	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { BellIcon, CaretLeftIcon, PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
 	import { ComingSoonMenu } from '#lib/components/coming-soon/index.js';
@@ -13,8 +13,8 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import { backOnClick, goBack } from '#lib/shared/way-back.js';
-	import { hasModifier, isTaken } from '#lib/shared/keys.js';
-	import type { AddForm, PaneForm, PartAction } from '#lib/parts/part-action.js';
+	import { hasModifier, isCovered, isTaken } from '#lib/shared/keys.js';
+	import { formOf, type AddForm, type PaneForm, type PartAction } from '#lib/parts/part-action.js';
 	import { historyRows, partFigures } from '#lib/parts/part-life.js';
 	import { sharedPartLists, type PartPage } from '#lib/parts/part-page.js';
 	import { partNote } from '#lib/parts/part.js';
@@ -54,6 +54,17 @@
 	const lists = sharedPartLists();
 	let form = $state.raw<PaneForm | AddForm | null>(null);
 
+	// A form by its address opens in the pane.
+	afterNavigate(({ to }) => {
+		const asked = to === null ? null : formOf(to.url.searchParams, part.id);
+		if (asked === null) {
+			return;
+		}
+		form = asked;
+		// Off the address again, or a reload would bring back a form that was closed.
+		void goto(resolve('/(app)/parts/[id]', { id: part.id }), { shallow: true, replace: true });
+	});
+
 	function open(action: PartAction, kind: string | null = null): void {
 		form = { id: part.id, action, kind };
 	}
@@ -70,7 +81,7 @@
 
 	function onkeydown(event: KeyboardEvent): void {
 		if (form !== null) {
-			if (event.key === 'Escape' && !event.defaultPrevented) {
+			if (event.key === 'Escape' && !event.defaultPrevented && !isCovered()) {
 				form = null;
 			}
 			return;

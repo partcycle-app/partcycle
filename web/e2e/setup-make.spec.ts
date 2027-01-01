@@ -47,6 +47,10 @@ test('takes brand and model in the line of the part on wide screens', async ({
 	await cell('Rear tire').click();
 	await page.keyboard.type('Continental');
 	await page.keyboard.press('Tab');
+	// The tires for this kind of bike first.
+	await expect(page.getByRole('option').first()).toHaveText(
+		/^\s*Terra Adventure\s*Gravel, tubeless\s*$/
+	);
 	await page.keyboard.type('Terra Speed');
 	await page.getByLabel('Name').click();
 	await expect(cell('Rear tire')).toHaveText('Continental Terra Speed');
@@ -99,7 +103,13 @@ test('takes brand and model part by part on a phone', async ({ page, user, isMob
 	// A tap on the part does not untick it.
 	await line('Rear tire').click();
 	await sheet('Rear tire').getByLabel('Brand', { exact: true }).fill('Maxxis');
-	await sheet('Rear tire').getByLabel('Model', { exact: true }).fill('Rekon');
+	await sheet('Rear tire').getByRole('option', { name: 'Maxxis' }).click();
+	const model = sheet('Rear tire').getByLabel('Model', { exact: true });
+	await model.click();
+	await expect(sheet('Rear tire').getByRole('option').first()).toHaveText(
+		/^\s*Aggressor\s*MTB, tubeless\s*$/
+	);
+	await model.fill('Rekon');
 	await sheet('Rear tire').getByRole('button', { name: 'Next: Freehub' }).click();
 	const brand = sheet('Freehub').getByLabel('Brand', { exact: true });
 	await expect(brand).toHaveValue('');

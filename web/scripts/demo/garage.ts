@@ -57,7 +57,7 @@ const tire = (name: string, brand: string, model: string): Part => ({
 	name,
 	brand,
 	model,
-	catalog: 'Generic 700C tubeless tire'
+	catalog: `${brand} ${model}`
 });
 
 /** Fitted with the bike and never swapped, unlike the pads in them. */
@@ -132,7 +132,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				brand: 'DT Swiss',
 				model: 'GR 1600 SPLINE 25',
 				parts: [
-					tire('Rear tire', 'Schwalbe', 'G-One R 45-622'),
+					tire('Rear tire', 'Schwalbe', 'G-One R'),
 					microSplineCassette('Shimano', 'CS-M8100-12'),
 					freehub('Micro Spline'),
 					rotor(160, 'Center Lock', 'RT-MT800')
@@ -152,10 +152,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Front wheel',
 				brand: 'DT Swiss',
 				model: 'GR 1600 SPLINE 25',
-				parts: [
-					tire('Front tire', 'Schwalbe', 'G-One R 45-622'),
-					rotor(160, 'Center Lock', 'RT-MT800')
-				]
+				parts: [tire('Front tire', 'Schwalbe', 'G-One R'), rotor(160, 'Center Lock', 'RT-MT800')]
 			},
 			{
 				slot: 'bottom_bracket',
@@ -186,7 +183,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				brand: 'DT Swiss',
 				model: 'E 1800 SPLINE 30',
 				parts: [
-					tire('Rear tire', 'Continental', 'Grand Prix 5000 S TR 28-622'),
+					tire('Rear tire', 'Continental', 'Grand Prix 5000 S TR'),
 					{
 						slot: 'cassette',
 						type: 'cassette',
@@ -214,7 +211,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				brand: 'DT Swiss',
 				model: 'E 1800 SPLINE 30',
 				parts: [
-					tire('Front tire', 'Continental', 'Grand Prix 5000 S TR 28-622'),
+					tire('Front tire', 'Continental', 'Grand Prix 5000 S TR'),
 					rotor(160, 'Center Lock', 'RT-CL800')
 				]
 			},
@@ -240,7 +237,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				brand: 'DT Swiss',
 				model: 'M 1900 SPLINE 30',
 				parts: [
-					tire('Rear tire', 'Schwalbe', 'Nobby Nic 29×2.40'),
+					tire('Rear tire', 'Schwalbe', 'Nobby Nic'),
 					microSplineCassette('Shimano', 'CS-M6100-12'),
 					freehub('Micro Spline'),
 					rotor(180, 'Center Lock', 'SM-RT64')
@@ -260,10 +257,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Front wheel',
 				brand: 'DT Swiss',
 				model: 'M 1900 SPLINE 30',
-				parts: [
-					tire('Front tire', 'Schwalbe', 'Nobby Nic 29×2.40'),
-					rotor(180, 'Center Lock', 'SM-RT64')
-				]
+				parts: [tire('Front tire', 'Schwalbe', 'Nobby Nic'), rotor(180, 'Center Lock', 'SM-RT64')]
 			},
 			threadedBottomBracket('Shimano', 'BB-MT501'),
 			...brakes('Shimano', 'Deore BR-M6100'),
@@ -287,7 +281,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				brand: 'DT Swiss',
 				model: 'EX 1700 SPLINE 30',
 				parts: [
-					tire('Rear tire', 'Maxxis', 'Minion DHR II 29×2.40 WT'),
+					tire('Rear tire', 'Maxxis', 'Minion DHR II'),
 					{
 						slot: 'cassette',
 						type: 'cassette',
@@ -314,10 +308,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Front wheel',
 				brand: 'DT Swiss',
 				model: 'EX 1700 SPLINE 30',
-				parts: [
-					tire('Front tire', 'Maxxis', 'Minion DHF 29×2.50 WT'),
-					rotor(180, '6-bolt', 'CenterLine')
-				]
+				parts: [tire('Front tire', 'Maxxis', 'Minion DHF'), rotor(180, '6-bolt', 'CenterLine')]
 			},
 			{
 				slot: 'rear_shock',
@@ -344,7 +335,7 @@ export const fastWheels: { rear: Part; front: Part } = {
 		brand: 'DT Swiss',
 		model: 'GR 1600 SPLINE 25',
 		parts: [
-			tire('Fast rear tire', 'Continental', 'Terra Speed 40-622'),
+			tire('Fast rear tire', 'Continental', 'Terra Speed'),
 			microSplineCassette('Shimano', 'CS-M7100-12'),
 			freehub('Micro Spline'),
 			rotor(160, 'Center Lock', 'RT-MT800')
@@ -357,7 +348,7 @@ export const fastWheels: { rear: Part; front: Part } = {
 		brand: 'DT Swiss',
 		model: 'GR 1600 SPLINE 25',
 		parts: [
-			tire('Fast front tire', 'Continental', 'Terra Speed 40-622'),
+			tire('Fast front tire', 'Continental', 'Terra Speed'),
 			rotor(160, 'Center Lock', 'RT-MT800')
 		]
 	}

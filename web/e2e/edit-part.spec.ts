@@ -37,11 +37,11 @@ test('corrects the model, the day and what a part had ridden before', async ({
 	expect(Math.round(saved.usage.distance / 1000)).toBe(320);
 });
 
-test('goes by brand and model without a name of its own', async ({ page, user }) => {
+test('goes by brand and model without a name of its own', async ({ page, user, isMobile }) => {
 	const { chain } = await bikeWithChain(user.api);
 	const path = { id: chain.id };
 	ok(await user.api.PATCH('/v1/components/{id}', { params: { path }, body: { name: 'Chain' } }));
-	const sheet = page.getByRole('dialog', { name: /^Edit/ });
+	const sheet = partForm(page, isMobile, /^Edit/);
 	const name = sheet.getByLabel('Name');
 	const brand = sheet.getByLabel('Brand', { exact: true });
 	const model = sheet.getByLabel('Model', { exact: true });
@@ -119,7 +119,7 @@ test('moves a swap, but not before the old part went on', async ({ page, user, i
 	expect(mounts[0]?.unmounted_at).toBe(now.mount?.mounted_at);
 });
 
-test('sets when a part was last serviced, for its reminders', async ({ page, user }) => {
+test('sets when a part was last serviced, for its reminders', async ({ page, user, isMobile }) => {
 	const { chain } = await bikeWithChain(user.api);
 	const rule = ok(
 		await user.api.POST('/v1/service-rules', {
@@ -133,7 +133,7 @@ test('sets when a part was last serviced, for its reminders', async ({ page, use
 	for (const days of [10, 20]) {
 		const day = dayInput(hoursAgo(24 * days));
 		await page.goto(`/parts/${chain.id}/edit`);
-		const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+		const sheet = partForm(page, isMobile, 'Edit Chain A');
 		await setDay(page, sheet.getByRole('button', { name: /^Wax:/ }), day);
 		await sheet.getByRole('button', { name: 'Save' }).click();
 		await expectSaved(page, 'Chain A saved', `/parts/${chain.id}`);
@@ -145,7 +145,7 @@ test('sets when a part was last serviced, for its reminders', async ({ page, use
 	expect(services).toHaveLength(1);
 });
 
-test('moves the parts that came with a wheel along', async ({ page, user }) => {
+test('moves the parts that came with a wheel along', async ({ page, user, isMobile }) => {
 	const bike = ok(await user.api.POST('/v1/bikes', { body: { name: 'Grinder' } }));
 	const add = async (type: 'rear_wheel' | 'tire' | 'cassette', parent: string, days: number) =>
 		ok(
@@ -173,7 +173,7 @@ test('moves the parts that came with a wheel along', async ({ page, user }) => {
 	await expect(page.getByText('Parts that came with it')).toHaveCount(0);
 
 	await page.goto(`/parts/${wheel.id}/edit`);
-	const sheet = page.getByRole('dialog', { name: /^Edit/ });
+	const sheet = partForm(page, isMobile, /^Edit/);
 	await expect(sheet).toContainText('Parts that came with it get the same day.');
 	const day = dayInput(hoursAgo(24 * 40));
 	await setDay(page, sheet.getByRole('button', { name: /^Mounted on:/ }), day);

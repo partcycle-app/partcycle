@@ -1,7 +1,7 @@
 //! `/v1/catalog`.
 
 use axum::{Json, extract::State};
-use domain::part::{BikeType, InterfaceKind};
+use domain::part::{BikeType, CatalogCategory, InterfaceKind};
 use serde::Deserialize;
 use utoipa::IntoParams;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -68,6 +68,8 @@ struct ListItemsParams {
     r#type: Option<String>,
     /// Only entries of this subtype, e.g. `cartridge`.
     subtype: Option<String>,
+    /// Only entries made for this riding, e.g. gravel tires.
+    category: Option<CatalogCategory>,
     /// Search in brand and model, or an exact manufacturer part number.
     q: Option<String>,
     /// Only entries whose own interface has this standard, as
@@ -112,6 +114,7 @@ async fn list_catalog_items(
     let filter = ItemFilter {
         r#type: filter.r#type.as_deref(),
         subtype: filter.subtype.as_deref(),
+        category: filter.category,
         q: filter.q.as_deref().map(str::trim).filter(|q| !q.is_empty()),
         interface,
         generic: filter.generic,

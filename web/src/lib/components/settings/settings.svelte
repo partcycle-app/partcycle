@@ -35,6 +35,7 @@
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import { settleToasts } from '#lib/shared/toast.svelte.js';
 	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/shared/theme.js';
+	import { movePane } from '#lib/shared/transition.js';
 
 	type Channel = keyof components['schemas']['Channels'];
 	type Kind = keyof components['schemas']['Kinds'];
@@ -266,7 +267,9 @@
 					{@render leave('/v1/sessions', 'Sign out on all devices', DevicesIcon)}
 					<button
 						type="button"
-						onclick={() => (deleting = true)}
+						onclick={() => {
+							movePane(() => (deleting = true));
+						}}
 						class={[row, 'text-left -outline-offset-2 hover:bg-raised']}
 					>
 						<TrashIcon size={24} aria-hidden="true" class="flex-none" />
@@ -306,7 +309,12 @@
 </div>
 
 {#if deleting}
-	<DeleteAccountSheet email={data.user.email} onclose={() => (deleting = false)} />
+	<DeleteAccountSheet
+		email={data.user.email}
+		onclose={() => {
+			movePane(() => (deleting = false));
+		}}
+	/>
 {/if}
 
 {#snippet leave(path: Sessions, label: string, LeaveIcon: typeof SignOutIcon)}

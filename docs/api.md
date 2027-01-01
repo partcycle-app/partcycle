@@ -406,12 +406,13 @@ Under the `/v1/catalog` namespace: a shared, read-only catalog of models and con
 services point to (`catalog_item_id`, `product_id`).
 
 - `GET /v1/catalog/items` lists or searches entries, sorted by brand and
-  model, cursor paginated. Filters: `type`, `subtype`, `q` (part of brand
+  model, cursor paginated. Filters: `type`, `subtype`, `category`, `q` (part of brand
   and model, or an exact manufacturer part number), `interface`
   (`kind:standard`, e.g. `bearing_size:6902`) and `generic`. A user sees
   verified entries and their own suggestions. `GET /v1/catalog/items/{id}`.
 - Each entry has `subtype` (e.g. `cartridge` vs `cup_and_cone` bearing,
-  `drip_wax` lubricant), `mpn` (manufacturer part number), `specs` (other
+  `drip_wax` lubricant), `category` (the riding it is made for: `road`,
+  `gravel` or `mtb`; so far only tires have one), `mpn` (manufacturer part number), `specs` (other
   data such as bearing dimensions), `interfaces`, `service_intervals` and
   `wear_limits`.
 - **Generic entries** (`generic: true`, brand `Generic`) stand for any part

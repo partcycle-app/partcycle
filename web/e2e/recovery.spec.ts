@@ -105,7 +105,7 @@ test('pushes back after "Measure" was chosen', async ({ page, user }) => {
 	);
 	await importRides(user.api, [morning]);
 	await page.goto(`/parts/${chain.id}/service`);
-	await page.getByRole('radio', { name: 'Measure' }).click();
+	await page.getByRole('radio', { name: 'Measure', exact: true }).click();
 	await page.getByRole('radio', { name: 'Push back' }).click();
 	await page.getByRole('button', { name: /^Push back/ }).click();
 	await expect(page.getByText(/^Pushed back/)).toBeVisible();

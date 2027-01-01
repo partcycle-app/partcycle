@@ -16,7 +16,7 @@
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import type { PagedList } from '#lib/shared/paged-list.svelte.js';
 	import { hiddenEntries } from '#lib/shared/hidden.svelte.js';
-	import { hasModifier, isTaken } from '#lib/shared/keys.js';
+	import { hasModifier, isCovered, isTaken } from '#lib/shared/keys.js';
 	import { logFigures, logLine, searchLog, type LogFilter, type LogLine } from '#lib/parts/log.js';
 	import type { AddForm, PaneForm, PartAction } from '#lib/parts/part-action.js';
 	import { sharedPartLists } from '#lib/parts/part-page.js';
@@ -150,7 +150,7 @@
 
 	function onkeydown(event: KeyboardEvent): void {
 		if (form !== null) {
-			if (event.key === 'Escape' && !event.defaultPrevented) {
+			if (event.key === 'Escape' && !event.defaultPrevented && !isCovered()) {
 				form = null;
 			}
 			return;

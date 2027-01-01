@@ -18,6 +18,7 @@
 	import Select from '#lib/components/ui/select.svelte';
 	import { askText, askTitle, type Logged } from '#lib/service/chain-condition.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
+	import { isCovered } from '#lib/shared/keys.js';
 	import type { AddForm, PaneForm, PartAction } from '#lib/parts/part-action.js';
 	import { actionHeading, loadPartForm, type PartFormData } from '#lib/parts/part-forms.js';
 	import {
@@ -209,7 +210,7 @@
 	}
 
 	function submit(event: KeyboardEvent): void {
-		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !isCovered()) {
 			event.preventDefault();
 			pane?.querySelector<HTMLButtonElement>('form [type=submit]')?.click();
 		}

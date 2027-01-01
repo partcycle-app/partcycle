@@ -19,6 +19,7 @@
 		make = $bindable(),
 		catalog,
 		type,
+		bikeType = null,
 		look,
 		offer = null,
 		onbrand
@@ -27,6 +28,8 @@
 		catalog: components['schemas']['CatalogItem'][];
 		/** Only what there is of this type is suggested. */
 		type: components['schemas']['ComponentType'];
+		/** Of the bike it goes on, whose models come first; `null` if not known. */
+		bikeType?: components['schemas']['BikeType'] | null;
 		/** See `SuggestField`. */
 		look?: 'row' | 'stacked' | 'inline';
 		/** A make to suggest first, and what it is, e.g. "Same as rear tire". */
@@ -71,7 +74,7 @@
 <SuggestField
 	label="Model"
 	bind:value={() => make.model, (model) => (make = { ...make, model })}
-	suggest={(query: string) => suggestModels(catalog, type, make.brand, query)}
+	suggest={(query: string) => suggestModels(catalog, type, make.brand, query, bikeType)}
 	selected={findItem(catalog, type, make)?.id}
 	maxlength={139}
 	{look}

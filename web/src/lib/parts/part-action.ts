@@ -5,8 +5,17 @@ import { findKind, placeKey } from './mounting.js';
 type ComponentType = components['schemas']['ComponentType'];
 
 /** What can be done to a part, in a sheet or in the pane of the wide bike page. */
-export type PartAction =
-	'service' | 'swap' | 'unmount' | 'mount' | 'retire' | 'delete' | 'edit' | 'remind';
+export const partActions = [
+	'service',
+	'swap',
+	'unmount',
+	'mount',
+	'retire',
+	'delete',
+	'edit',
+	'remind'
+] as const;
+export type PartAction = (typeof partActions)[number];
 
 /** A form that is open in the pane. */
 export interface PaneForm {
@@ -18,6 +27,23 @@ export interface PaneForm {
 	pushBack?: boolean;
 	/** The bike itself, for its own rules. */
 	isBike?: boolean;
+}
+
+/** Query of a page with its pane that opens `form` there; `formOf` reads it. */
+export function formQuery({ action, kind, pushBack = false }: Omit<PaneForm, 'id'>): string {
+	return new URLSearchParams([
+		['form', action],
+		...(kind === null ? [] : [['kind', kind]]),
+		...(pushBack ? [['push', '']] : [])
+	]).toString();
+}
+
+/** The form that an address asks for on the page of `id`, `null` if none. */
+export function formOf(search: URLSearchParams, id: string): PaneForm | null {
+	const action = partActions.find((name) => name === search.get('form'));
+	return action === undefined
+		? null
+		: { id, action, kind: search.get('kind'), pushBack: search.has('push') };
 }
 
 /** The form for a new part, open in the pane. */

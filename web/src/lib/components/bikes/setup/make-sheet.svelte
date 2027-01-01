@@ -45,6 +45,7 @@
 					}
 					catalog={setup.catalog}
 					type={part.type}
+					bikeType={setup.build?.bike_type ?? null}
 				/>
 			</div>
 		{/key}
