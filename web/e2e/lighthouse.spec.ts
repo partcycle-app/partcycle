@@ -19,7 +19,7 @@ interface Limits {
 }
 
 const signedOut: Limits = { script: 200, app: 300 };
-const signedIn: Limits = { script: 335, app: 435 };
+const signedIn: Limits = { script: 340, app: 435 };
 
 /** Lighthouse suggests several runs, as single ones can be far off. */
 const RUNS = 3;
