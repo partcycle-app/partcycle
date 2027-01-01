@@ -178,25 +178,32 @@ async fn sealants_have_their_makers_interval(db: PgPool) {
 async fn tires_have_a_category(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
     let page = client
-        .get("/v1/catalog/items?type=tire&category=gravel&q=schwalbe")
+        .get("/v1/catalog/items?type=tire&category=gravel&q=g-one")
         .await;
     assert_eq!(
         models(&page.body),
         [
             "Schwalbe G-One Allround",
+            "Schwalbe G-One Comp",
+            "Schwalbe G-One Comp Plus",
             "Schwalbe G-One Overland",
+            "Schwalbe G-One Overland 365",
             "Schwalbe G-One R",
             "Schwalbe G-One RS",
             "Schwalbe G-One RX",
+            "Schwalbe G-One Speed",
         ]
     );
-    assert_eq!(page.body["items"][2]["category"], "gravel");
-    assert_eq!(page.body["items"][2]["subtype"], "tubeless");
+    assert_eq!(page.body["items"][0]["category"], "gravel");
+    assert_eq!(page.body["items"][0]["subtype"], "tubeless");
+    assert_eq!(page.body["items"][1]["subtype"], "clincher");
 
-    // Those of a maker all have one, other parts and generic tires none.
+    // Those of a maker all have one and say whether they work without a tube;
+    // other parts and generic tires have no category.
     let wrong: Vec<String> = sqlx::query_scalar(
         "SELECT type || ' ' || model FROM catalog_item
-         WHERE (type = 'tire' AND NOT generic) <> (category IS NOT NULL)",
+         WHERE (type = 'tire' AND NOT generic) <> (category IS NOT NULL)
+            OR (category IS NOT NULL AND subtype IS NULL)",
     )
     .fetch_all(&db)
     .await

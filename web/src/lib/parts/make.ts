@@ -90,6 +90,12 @@ export function makeFields(
 	};
 }
 
+function noteOf({ category, subtype }: CatalogItem): string | undefined {
+	if (category === null) return undefined;
+	const label = categoryLabels[category];
+	return subtype === 'tubeless' ? `${label}, tubeless` : label;
+}
+
 /** The brands with every word of `query`. */
 export function suggestBrands(items: CatalogItem[], type: ComponentType, query: string): string[] {
 	return brandsOf(items, type).filter((brand) => hasWords(brand, query));
@@ -98,7 +104,8 @@ export function suggestBrands(items: CatalogItem[], type: ComponentType, query: 
 /**
  * The models of `brand` with every word of `query`. Without a brand those of
  * all brands, named in full, generic ones first. Then come those for the
- * riding of `bikeType`. The note says what a model is for; its words count, too.
+ * riding of `bikeType`. The note says what a model is for, and whether a tire can be ridden
+ * without a tube; its words count, too.
  */
 export function suggestModels(
 	items: CatalogItem[],
@@ -116,7 +123,7 @@ export function suggestModels(
 			.map((item) => ({
 				id: item.id,
 				label: any ? itemName(item) : item.model,
-				note: item.category === null ? undefined : categoryLabels[item.category],
+				note: noteOf(item),
 				first: Number(item.generic) * 2 + Number(wanted !== null && item.category === wanted)
 			}))
 			.filter(({ label, note = '' }) => hasWords(`${label} ${note}`, query))

@@ -88,9 +88,9 @@ test('has the gravel tires first on a gravel bike, and finds others by what they
 	await results.click();
 	const model = sheet.getByRole('combobox', { name: 'Model' });
 	await model.click();
-	await expect(results.first()).toHaveText(/^\s*G-One Allround\s*Gravel\s*$/);
+	await expect(results.first()).toHaveText(/^\s*G-One Allround\s*Gravel, tubeless\s*$/);
 	await model.fill('mtb ralph');
-	await expect(results).toHaveText([/^\s*Racing Ralph\s*MTB\s*$/]);
+	await expect(results).toHaveText([/^\s*Racing Ralph\s*MTB, tubeless\s*$/]);
 	await results.click();
 	await expect(model).toHaveValue('Racing Ralph');
 });
