@@ -5,14 +5,13 @@
 	import type { PartRow } from '#lib/parts/rows.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
-	import { cn, inPlace } from '#lib/utils.js';
+	import { cn } from '#lib/utils.js';
 	import SetUpLink from './set-up-link.svelte';
 
 	let {
 		row,
 		icon = false,
 		depth = 0,
-		onselect,
 		onremind
 	}: {
 		row: PartRow;
@@ -20,8 +19,6 @@
 		icon?: boolean;
 		/** Mounted on the part above it: one step further in. */
 		depth?: number;
-		/** Selects the part in place instead of opening its page. */
-		onselect?: (id: string) => void;
 		/** Opens the form for a reminder in place instead of its sheet. */
 		onremind?: (id: string) => void;
 	} = $props();
@@ -38,12 +35,6 @@
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- both paths are resolve()d above -->
 	<a
 		{href}
-		{...inPlace(
-			onselect &&
-				(() => {
-					onselect(row.id);
-				})
-		)}
 		class={cn(
 			'flex min-w-0 flex-1 items-center gap-3 self-stretch py-1.5 pr-4 pl-13.5 -outline-offset-2 hover:bg-raised',
 			icon && 'gap-3.5 pl-4',

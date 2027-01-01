@@ -221,6 +221,11 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   the table stays visible; no dialogs.
   A part opened from "Parts on it" has an arrow back to the part it hangs on; picking
   another one in the table or the drawing starts anew.
+- **Parts on it** (pane and phones): the name over the full width, below it the next
+  service on the left and what is left on the right, then the bar over the full width.
+  The icon says what the part is, so its type is only there for screen readers; a side
+  ("Left") is written. Without a rule: "No reminder" and what it has ridden. No arrow in
+  the pane. The part's page on wide screens has room for the usual row.
 - **Name of a part**: without one of its own it goes by brand and model, else by what it
   is ("Front tire"). The field stays empty then and shows that name as its placeholder.
 - **Settings**: a page below them (Intervals.icu) opens in the pane beside them and keeps

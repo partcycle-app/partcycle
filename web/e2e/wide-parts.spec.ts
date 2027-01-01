@@ -151,6 +151,9 @@ test('leads back from a part to the one it was opened from', async ({ page, user
 	const title = (name: string) => pane.getByRole('heading', { name, exact: true });
 	await expect(title('DT 1600')).toBeVisible();
 	await expect(back).toHaveCount(0);
+	// What comes up next, and a reminder where there is none.
+	await expect(pane.getByRole('link', { name: 'G-One Tire No reminder' })).toBeVisible();
+	await expect(pane.getByRole('button', { name: 'Set up reminder for G-One' })).toBeVisible();
 
 	await pane.getByRole('link', { name: /^G-One/ }).click();
 	await expect(title('G-One')).toBeVisible();
