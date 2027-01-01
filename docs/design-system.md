@@ -235,6 +235,8 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   page. Only a page opened directly leads to the one above it.
 - **Hover** shows row actions (log service, swap, more). The same actions are in
   the row menu and the pane, so they never depend on hover.
+  Rule and wear cards are tinted where a click opens or closes them: all of a closed
+  card with its bar, the top of an open or due one.
 - **Keys**: arrows move the selection, `L` logs service, `S` swaps, `/` searches,
   `Esc` closes the pane. Buttons show their key as a cap.
 - Below 1280 px the menu starts closed.

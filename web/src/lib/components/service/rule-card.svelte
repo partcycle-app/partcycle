@@ -39,7 +39,6 @@
 	import { canPushBack } from '#lib/service/service.js';
 	import { cn, type InPlace } from '#lib/utils.js';
 	import CardHead from './card-head.svelte';
-	import RuleScale from './rule-scale.svelte';
 	import SourceChoices from './source-choices.svelte';
 	import SourceLink from './source-link.svelte';
 	import SourceMark from './source-mark.svelte';
@@ -135,11 +134,15 @@
 {/snippet}
 
 <div
-	class={cn('flex flex-col px-4 pt-2 pb-3.5', filled && 'bg-status-due-bg! pt-3 text-status-due')}
+	class={cn(
+		'flex flex-col overflow-hidden px-4 pt-2 pb-3.5',
+		filled && 'bg-status-due-bg! pt-3 text-status-due'
+	)}
 >
 	<CardHead
 		{title}
 		{status}
+		{scale}
 		value={ruleDetail(rule, units, now)}
 		{filled}
 		controls={`${id}-more`}
@@ -147,12 +150,6 @@
 	>
 		{@render every()}
 	</CardHead>
-
-	{#if scale !== null}
-		<div class={open ? 'mt-3' : 'mt-1.5'}>
-			<RuleScale {scale} {status} {filled} icons={open} />
-		</div>
-	{/if}
 
 	{#if open && product !== null}
 		<p class={cn('mt-2.5 text-small wrap-anywhere', muted)}>
