@@ -5,7 +5,8 @@
 -->
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import { BellIcon, TrashIcon } from 'phosphor-svelte';
+	import { BellIcon, ClockClockwiseIcon, TrashIcon } from 'phosphor-svelte';
+	import { mergeProps } from 'bits-ui';
 	import { untrack } from 'svelte';
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
@@ -13,7 +14,8 @@
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import { showDone } from './done.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatShortDate, type UnitSystem } from '#lib/shared/format.js';
+	import IconHint from '#lib/components/ui/icon-hint.svelte';
+	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/shared/format.js';
 	import {
 		ruleAction,
 		ruleDetail,
@@ -82,6 +84,9 @@
 	const scale = $derived(ruleScale(rule, now));
 	const choices = $derived(ruleChoices(rule, units));
 	const newer = $derived(newerGuidance(rule));
+	const noted = $derived(rule.status.noted_dry);
+	/** With a third button beside it, "Push back" is only its icon. */
+	const canNote = $derived(rule.kind === 'wax' && noted === null);
 
 	async function save(source: IntervalSource, body: Body): Promise<void> {
 		if (chosen !== null) {
@@ -108,9 +113,38 @@
 		chosen = null;
 	}
 
+	let noting = $state(false);
+
+	/** The chain needs wax now, whatever the interval says. */
+	async function noteDry(): Promise<void> {
+		if (noting) {
+			return;
+		}
+		noting = true;
+		failure = null;
+		const answer = await ask(
+			api.POST('/v1/service-rules/{id}/dry-notes', { params: { path: { id: rule.id } } })
+		);
+		const note = answer.ok ? answer.data.status.noted_dry : null;
+		if (note !== null) {
+			showDone({
+				message: `Noted at ${formatDistance(note.distance, units)}`,
+				undo: () => api.DELETE('/v1/dry-notes/{id}', { params: { path: { id: note.id } } })
+			});
+			await refreshAll();
+		} else if (!answer.ok) {
+			failure = answer.message;
+		}
+		noting = false;
+	}
+
 	const use = (source: IntervalSource): Promise<void> => save(source, { interval_source: source });
 
 	const muted = $derived(filled ? 'text-status-due-muted' : 'text-muted-foreground');
+	/** The buttons beside the main one. */
+	const second = $derived(
+		filled ? 'bg-status-due/12 text-status-due hover:bg-status-due/20' : undefined
+	);
 	const strip = $derived(filled ? 'bg-status-due/12' : 'bg-raised');
 </script>
 
@@ -137,10 +171,11 @@
 	)}
 >
 	<CardHead
+		icon={rule.kind}
 		{title}
 		{status}
 		{scale}
-		value={ruleDetail(rule, units, now)}
+		value={noted === null ? ruleDetail(rule, units, now) : 'Sounds dry'}
 		{filled}
 		controls={`${id}-more`}
 		bind:open
@@ -148,6 +183,14 @@
 		{@render every()}
 	</CardHead>
 
+	{#if noted !== null}
+		<p class={cn('mt-2.5 text-small', muted)}>
+			Noted at {formatDistance(noted.distance, units)}, {formatShortDate(
+				new Date(noted.noted_at),
+				now
+			)}
+		</p>
+	{/if}
 	{#if open && product !== null}
 		<p class={cn('mt-2.5 text-small wrap-anywhere', muted)}>
 			{rule.kind === 'wax' ? 'On the chain' : 'In the tire'}:
@@ -207,14 +250,34 @@
 			>
 				{action.label}
 			</Button>
-			{#if canPushBack(rule)}
+			{#if canNote}
 				<Button
-					{...pushBack}
 					variant="tonal"
-					class={cn(filled && 'bg-status-due/12 text-status-due hover:bg-status-due/20')}
+					class={cn('px-4', second)}
+					loading={noting}
+					onclick={() => void noteDry()}
 				>
-					Push back
+					Sounds dry
 				</Button>
+			{/if}
+			{#if canPushBack(rule)}
+				{#if canNote}
+					<IconHint text="Push back">
+						{#snippet child(props)}
+							<Button
+								{...mergeProps(props, { ...pushBack })}
+								variant="tonal"
+								size="icon"
+								aria-label="Push back"
+								class={cn('desktop:rounded-full', second)}
+							>
+								<ClockClockwiseIcon aria-hidden="true" />
+							</Button>
+						{/snippet}
+					</IconHint>
+				{:else}
+					<Button {...pushBack} variant="tonal" class={second}>Push back</Button>
+				{/if}
 			{/if}
 		</div>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->

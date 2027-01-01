@@ -470,6 +470,14 @@ A service is maintenance done on a bike or component at a point in time:
 consumable from the catalog such as the wax used; `unknown_product`,
 `product_not_consumable`) and `notes`.
 
+A waxing can also say how the chain was before it: `condition_before`
+(`still_smooth`, `getting_dry`, `noisy`, or `null`) and `wet_before` (ridden in
+the wet since the last waxing). That is about the waxing before this one: with
+the product of that one and the distance since, it tells how long a wax
+really lasts. Clients ask once the service is saved and add the answer with
+`PATCH`. Other kinds refuse both (`422 condition_not_allowed`), and both are
+dropped when a waxing is corrected to another kind.
+
 Service kinds are a fixed list (unknown ones are `422 invalid_body`):
 
 | Kind                             | What                                                  |
@@ -553,7 +561,8 @@ computed `status`: `counted_from`, `last_service_id`, `distance` and
 `moving_time` since then, `remaining_distance` and `remaining_moving_time`
 (negative when overdue), `due_by` for the days interval, `limiting` (the
 interval closest to due), `progress` (the
-largest share of an interval used up, `1.0` = due) and `due`.
+largest share of an interval used up, `1.0` = due), `due` and `noted_dry`
+(see below).
 
 - `GET /v1/service-rules` lists them most urgent first (highest
   `progress`), always on one page. Filters: `component_id`, `due`.
@@ -688,6 +697,16 @@ Brake pads can be judged by eye: such rules are `allowed` and still name
 
 A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
 
+**Sounds dry (dry notes).** The user can hear that a chain needs wax before
+the interval says so. `POST /v1/service-rules/{id}/dry-notes` (no body, only
+for `wax`, else `422 kind_not_allowed`) makes the rule due from then on, until
+the next waxing. The interval and `progress` stay as they are. `201` returns
+the rule; `status.noted_dry` has the note's `id`, `noted_at` and the
+`distance` and `moving_time` ridden in the cycle by then. One per cycle
+(`409 already_noted`), and the rule cannot be pushed back meanwhile
+(`409 noted_dry`). `DELETE /v1/dry-notes/{id}` undoes it. Like a deferral, a
+note belongs to the component and kind and survives deleting the rule.
+
 **Reminders.** A background job checks every hour. Each user gets at most
 one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
@@ -698,7 +717,8 @@ it is due. Changing a rule's intervals or
 `starts_at` starts a new cycle, and so does a deferral for reminders: the
 rule is reminded again once it reaches its new due point. The email is sent by a job of its own,
 retried with backoff (up to 10 tries) if the mail server fails, and goes out
-once even if the server crashes mid-run. Reminders are notifications of
+once even if the server crashes mid-run. Reminders go by the intervals alone:
+a dry note sends none, the user knows already. Reminders are notifications of
 kind `service_due` and follow the user's
 [notification settings](#notification-settings).
 

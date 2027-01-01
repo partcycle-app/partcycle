@@ -1,17 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { iconOf } from './icons.js';
-
-/** Shapes only: every `d` and number, without how the file is formatted. */
-function shapes(source: string): string[] {
-	return Array.from(source.matchAll(/<(?:path|circle|rect|ellipse|line)\b[^>]*>/g), ([tag]) =>
-		tag
-			.replace(/\s*\/?>$/, '')
-			.split(/\s+(?=[a-z-]+=)/)
-			.sort()
-			.join(' ')
-	);
-}
+import { shapes } from './shapes.js';
 
 const component = readFileSync(new URL('part-icon.svelte', import.meta.url), 'utf8');
 

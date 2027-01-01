@@ -86,6 +86,18 @@ pub struct Cycle {
     pub deferred: Deferred,
 }
 
+/// The user noted that the chain sounds dry, before its next waxing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct NotedDry {
+    /// Id of the note, to delete it.
+    pub id: Uuid,
+    pub noted_at: Timestamp,
+    /// Metres ridden in the cycle by then.
+    pub distance: i64,
+    /// Seconds ridden in the cycle by then.
+    pub moving_time: i64,
+}
+
 /// How far a rule is towards being due.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct RuleStatus {
@@ -116,7 +128,23 @@ pub struct RuleStatus {
     /// more means due.
     #[schema(example = 0.8)]
     pub progress: f64,
+    /// An interval is used up, or the chain was noted as dry.
     pub due: bool,
+    /// The user heard that the chain needs wax, whatever the interval says;
+    /// `null` if not in this cycle.
+    pub noted_dry: Option<NotedDry>,
+}
+
+impl RuleStatus {
+    /// The state after the user noted that the chain sounds dry: due.
+    #[must_use]
+    pub fn noted_dry(self, note: NotedDry) -> Self {
+        Self {
+            due: true,
+            noted_dry: Some(note),
+            ..self
+        }
+    }
 }
 
 /// One of a rule's intervals.
@@ -285,6 +313,7 @@ impl Intervals {
             limiting,
             progress: (progress * 1000.0).round() / 1000.0,
             due,
+            noted_dry: None,
         }
     }
 }

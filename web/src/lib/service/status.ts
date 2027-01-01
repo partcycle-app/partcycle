@@ -143,8 +143,11 @@ export function ruleLeft(rule: WithStatus, units: UnitSystem, now: Date): RuleLe
 	return null;
 }
 
-/** "300 km left", "10 km over", "due now"; empty where nothing is known. */
+/** "300 km left", "10 km over", "due now", "sounds dry"; empty where nothing is known. */
 export function ruleDetail(rule: WithStatus, units: UnitSystem, now: Date): string {
+	if (rule.status.noted_dry !== null) {
+		return 'sounds dry';
+	}
 	const left = ruleLeft(rule, units, now);
 	switch (left?.state) {
 		case undefined:

@@ -108,7 +108,8 @@ impl ApiError {
             | Violation::NoExtension
             | Violation::WrongUnit
             | Violation::InvalidExtension
-            | Violation::IntervalNotOnRule => Self::invalid(v.code()),
+            | Violation::IntervalNotOnRule
+            | Violation::ConditionNotAllowed => Self::invalid(v.code()),
         }
     }
 

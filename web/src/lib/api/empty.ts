@@ -61,6 +61,7 @@ export const empty = {
 		last_service_id: null,
 		remaining_distance: null,
 		remaining_moving_time: null,
+		noted_dry: null,
 		due_by: null
 	},
 	stravaBike: {

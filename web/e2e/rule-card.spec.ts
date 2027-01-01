@@ -104,6 +104,7 @@ test('offers the interval of the wax that was used', async ({ page, user, isMobi
 	await expect(results).toHaveCount(0);
 	await expect(product).toHaveValue('CeramicSpeed UFO Wax Ultra Endurance');
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
+	await sheet.getByRole('button', { name: 'Skip' }).click();
 	await expect(page.getByText('We recommend every 300 km for hot wax.')).toBeVisible();
 
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
@@ -116,7 +117,8 @@ test('offers the interval of the wax that was used', async ({ page, user, isMobi
 	await expect(product).toHaveValue('Optimize Graphene Chain Wax');
 	await expect(product).not.toBeFocused();
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
-	await expect(product).toHaveCount(0);
+	await sheet.getByRole('button', { name: 'Skip' }).click();
+	await expect(sheet.getByRole('button', { name: 'Skip' })).toHaveCount(0);
 	await expect(
 		page.getByRole('button', { name: /^Wax Our recommendation Every 160 km/ })
 	).toBeVisible();

@@ -9,6 +9,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import WhenField from '#lib/components/day/when-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import Chips from '#lib/components/ui/chips.svelte';
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import NoteField from '#lib/components/ui/note-field.svelte';
@@ -20,11 +21,12 @@
 		type ServiceDraft,
 		type SheetKind
 	} from '#lib/service/service.js';
+	import type { ChainQuestion, Logged } from '#lib/service/chain-condition.js';
 	import { logLabels } from '#lib/service/status.js';
 	import { formatMeasurement, ruleInterval } from '#lib/service/texts.js';
 	import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
-	import { type Done, removeAll } from '#lib/shared/undo.js';
+	import { removeAll } from '#lib/shared/undo.js';
 	import DistanceRow from './distance-row.svelte';
 	import MeasurementField from './measurement-field.svelte';
 	import ProductField from './product-field.svelte';
@@ -62,7 +64,7 @@
 		kind: SheetKind;
 		note: string;
 		draft: ServiceDraft;
-		ondone: (done: Done) => void;
+		ondone: (done: Logged) => void;
 	} = $props();
 
 	const hint = $derived.by(() => {
@@ -91,8 +93,29 @@
 		});
 	}
 
+	/** What to ask after a waxing: nothing if there was none before it to ask about. */
+	function questionFor(service: Schemas['Service']): ChainQuestion | undefined {
+		const waxed = products?.waxed ?? null;
+		const at = new Date(service.performed_at);
+		if (service.kind !== 'wax' || waxed === null || at <= waxed.at) {
+			return undefined;
+		}
+		const status = rules.find((rule) => rule.kind === 'wax')?.status;
+		const noted = status?.noted_dry ?? null;
+		return {
+			serviceId: service.id,
+			waxed,
+			// What was ridden until an earlier day is not known here.
+			distance: draft.when === null ? (status?.distance ?? null) : null,
+			noted:
+				noted === null || new Date(noted.noted_at) > at
+					? null
+					: { at: new Date(noted.noted_at), distance: noted.distance }
+		};
+	}
+
 	/** What was logged, or why it was not. */
-	async function log(measured: number | null): Promise<Done | string> {
+	async function log(measured: number | null): Promise<Logged | string> {
 		const performedAt = (draft.when === null ? new Date() : new Date(draft.when)).toISOString();
 		if (kind === 'measure') {
 			if (measurement === null || measured === null) {
@@ -140,12 +163,14 @@
 			return answer.message;
 		}
 		const message = `Logged ${kindLabel(kind).toLowerCase()}`;
+		const question = questionFor(answer.data);
 		if (next !== undefined) {
-			return { message: `${message}, now on ${next.name}`, part: next.id };
+			return { message: `${message}, now on ${next.name}`, part: next.id, question };
 		}
 		const { id, measurements } = answer.data;
 		return {
 			message,
+			question,
 			// A deleted service would leave what was measured at it.
 			undo: () =>
 				removeAll([
@@ -165,7 +190,11 @@
 			label="Service type"
 			options={kinds.map((k) => ({ value: k, label: kindLabel(k) }))}
 			bind:value={kind}
-		/>
+		>
+			{#snippet lead(value)}
+				<ServiceIcon kind={value} class="size-5 desktop:size-4.5" />
+			{/snippet}
+		</Chips>
 	</div>
 
 	{#if kind === products?.kind}

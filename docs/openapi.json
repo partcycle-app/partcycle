@@ -3685,7 +3685,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`",
+            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `condition_not_allowed` (not a waxing), `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3884,7 +3884,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_product`",
+            "description": "Validation failed, e.g. `unknown_product` or `condition_not_allowed` (not a waxing)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5000,7 +5000,7 @@
             }
           },
           "409": {
-            "description": "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead",
+            "description": "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead; `noted_dry`: the user noted that the chain sounds dry",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5045,6 +5045,147 @@
             "name": "id",
             "in": "path",
             "description": "Deferral id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-rules/{id}/dry-notes": {
+      "post": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Note that the chain sounds dry.",
+        "description": "Only for rules of the kind `wax`. The rule is due from now on, whatever\nits interval says, until the next waxing; `status.noted_dry` says since\nwhen and after how much riding. The interval stays as it is. No reminder\nis sent for it: the user knows.",
+        "operationId": "create_dry_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Noted; the rule's new state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_noted`: in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`kind_not_allowed`: not a waxing rule",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dry-notes/{id}": {
+      "delete": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Delete a dry note, e.g. one made by mistake.",
+        "description": "The rule is due by its interval again.",
+        "operationId": "delete_dry_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Note id, from `status.noted_dry`",
             "required": true,
             "schema": {
               "type": "string",
@@ -7532,6 +7673,15 @@
           }
         }
       },
+      "ChainCondition": {
+        "type": "string",
+        "description": "How a chain was when it was waxed again: what the wax before was like at\nits end. Said by ear, not measured.",
+        "enum": [
+          "still_smooth",
+          "getting_dry",
+          "noisy"
+        ]
+      },
       "ChannelSetting": {
         "type": "object",
         "required": [
@@ -8386,6 +8536,21 @@
             ],
             "format": "uuid",
             "description": "A consumable from the catalog, e.g. the wax used."
+          },
+          "condition_before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChainCondition",
+                "description": "How the chain was before this waxing; only for the kind `wax`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wet_before": {
+            "type": "boolean",
+            "description": "The chain was ridden in the wet since the waxing before."
           },
           "notes": {
             "type": [
@@ -10122,6 +10287,36 @@
           }
         }
       },
+      "NotedDry": {
+        "type": "object",
+        "description": "The user noted that the chain sounds dry, before its next waxing.",
+        "required": [
+          "id",
+          "noted_at",
+          "distance",
+          "moving_time"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id of the note, to delete it."
+          },
+          "noted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres ridden in the cycle by then."
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds ridden in the cycle by then."
+          }
+        }
+      },
       "Notification": {
         "oneOf": [
           {
@@ -11617,6 +11812,8 @@
                 "kind",
                 "performed_at",
                 "product_id",
+                "condition_before",
+                "wet_before",
                 "notes",
                 "created_at",
                 "measurements"
@@ -11644,6 +11841,21 @@
                   ],
                   "format": "uuid",
                   "description": "The consumable used, e.g. the wax (a catalog entry)."
+                },
+                "condition_before": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ChainCondition",
+                      "description": "How the chain was before this waxing, so how the one before it had\nlasted. `null` if the user did not say, and for other kinds."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "wet_before": {
+                  "type": "boolean",
+                  "description": "The chain was ridden in the wet since the waxing before."
                 },
                 "notes": {
                   "type": [
@@ -12522,7 +12734,8 @@
           "due_by",
           "limiting",
           "progress",
-          "due"
+          "due",
+          "noted_dry"
         ],
         "properties": {
           "counted_from": {
@@ -12589,7 +12802,19 @@
             "example": 0.8
           },
           "due": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "An interval is used up, or the chain was noted as dry."
+          },
+          "noted_dry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotedDry",
+                "description": "The user heard that the chain needs wax, whatever the interval says;\n`null` if not in this cycle."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -12730,6 +12955,8 @@
           "kind",
           "performed_at",
           "product_id",
+          "condition_before",
+          "wet_before",
           "notes",
           "created_at",
           "measurements"
@@ -12757,6 +12984,21 @@
             ],
             "format": "uuid",
             "description": "The consumable used, e.g. the wax (a catalog entry)."
+          },
+          "condition_before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChainCondition",
+                "description": "How the chain was before this waxing, so how the one before it had\nlasted. `null` if the user did not say, and for other kinds."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wet_before": {
+            "type": "boolean",
+            "description": "The chain was ridden in the wet since the waxing before."
           },
           "notes": {
             "type": [
@@ -14022,6 +14264,23 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "condition_before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChainCondition",
+                "description": "Both are dropped when a waxing becomes another kind."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wet_before": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "notes": {
             "type": [
