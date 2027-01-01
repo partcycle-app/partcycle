@@ -1,0 +1,130 @@
+import type { components } from '#lib/api/schema.js';
+import { makeOf } from './part-name.js';
+
+type CatalogItem = components['schemas']['CatalogItem'];
+type ComponentType = components['schemas']['ComponentType'];
+type NewComponent = components['schemas']['CreateComponent'];
+
+/** Brand and model as they stand in their fields, empty where not known. */
+export interface Make {
+	brand: string;
+	model: string;
+}
+
+/** "KMC X12"; a generic entry goes by its model alone. */
+export function itemName(item: Pick<CatalogItem, 'brand' | 'model' | 'generic'>): string {
+	return item.generic ? item.model : `${item.brand} ${item.model}`;
+}
+
+/** What the fields say once `item` is picked. */
+export function makeOfItem(item: Pick<CatalogItem, 'brand' | 'model' | 'generic'>): Make {
+	return { brand: item.generic ? '' : item.brand, model: item.model };
+}
+
+/** "DT Swiss", "DTSwiss" and "dt-swiss" are the same brand, as for the API. */
+const letters = (brand: string): string => brand.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+const words = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);
+
+function hasWords(text: string, query: string): boolean {
+	const name = text.toLowerCase();
+	return words(query).every((word) => name.includes(word));
+}
+
+/** The brands the catalog has parts of `type` from. */
+function brandsOf(items: CatalogItem[], type: ComponentType): string[] {
+	const brands = items.filter((i) => i.type === type && !i.generic).map((i) => i.brand);
+	return [...new Set(brands)].sort((a, b) => a.localeCompare(b, 'en'));
+}
+
+/** The brand as the catalog spells it, `null` for one it does not have. */
+function knownBrand(items: CatalogItem[], type: ComponentType, typed: string): string | null {
+	const wanted = letters(typed);
+	return brandsOf(items, type).find((brand) => letters(brand) === wanted) ?? null;
+}
+
+/** The catalog entry that was typed or picked, whatever its case and in whichever field. */
+export function findItem(
+	items: CatalogItem[],
+	type: ComponentType,
+	{ brand, model }: Make
+): CatalogItem | null {
+	const wanted = makeOf({
+		brand: knownBrand(items, type, brand) ?? brand.trim(),
+		model: model.trim()
+	}).toLowerCase();
+	return (
+		items.find((item) => item.type === type && itemName(item).toLowerCase() === wanted) ?? null
+	);
+}
+
+/** What is saved of brand and model, spelled as in the catalog where it knows them. */
+export function makeFields(
+	items: CatalogItem[],
+	type: ComponentType,
+	make: Make
+): Required<Pick<NewComponent, 'brand' | 'model' | 'catalog_item_id'>> {
+	const item = findItem(items, type, make);
+	const { brand, model } =
+		item === null
+			? {
+					brand: knownBrand(items, type, make.brand) ?? make.brand.trim(),
+					model: make.model.trim()
+				}
+			: makeOfItem(item);
+	return {
+		brand: brand === '' ? null : brand,
+		model: model === '' ? null : model,
+		catalog_item_id: item?.id ?? null
+	};
+}
+
+/** The brands with every word of `query`. */
+export function suggestBrands(items: CatalogItem[], type: ComponentType, query: string): string[] {
+	return brandsOf(items, type).filter((brand) => hasWords(brand, query));
+}
+
+/**
+ * The models of `brand` with every word of `query`. Without a brand those of
+ * all brands, named in full, generic ones first.
+ */
+export function suggestModels(
+	items: CatalogItem[],
+	type: ComponentType,
+	brand: string,
+	query: string
+): { id: string; label: string }[] {
+	const any = brand.trim() === '';
+	const known = any ? null : knownBrand(items, type, brand);
+	return (
+		items
+			.filter((item) => item.type === type && (any || (!item.generic && item.brand === known)))
+			.map((item) => ({
+				id: item.id,
+				label: any ? itemName(item) : item.model,
+				generic: item.generic
+			}))
+			.filter(({ label }) => hasWords(label, query))
+			// "9-speed" before "10-speed".
+			.sort(
+				(a, b) =>
+					Number(b.generic) - Number(a.generic) ||
+					a.label.localeCompare(b.label, 'en', { numeric: true })
+			)
+			.map(({ id, label }) => ({ id, label }))
+	);
+}
+
+/** The fields after `brand` was picked: a model that only others make goes. */
+export function withBrand(
+	items: CatalogItem[],
+	type: ComponentType,
+	model: string,
+	brand: string
+): Make {
+	const wanted = model.trim().toLowerCase();
+	const makers = items
+		.filter((item) => item.type === type && item.model.toLowerCase() === wanted)
+		.map((item) => item.brand);
+	return { brand, model: makers.length === 0 || makers.includes(brand) ? model : '' };
+}

@@ -17,7 +17,8 @@ test('corrects the model, the day and what a part had ridden before', async ({
 
 	const sheet = partForm(page, isMobile, 'Edit Chain A');
 	await sheet.getByLabel('Name').fill('Chain B');
-	await sheet.getByLabel('Brand and model').fill('Homemade 12');
+	await sheet.getByLabel('Brand', { exact: true }).fill('Homemade');
+	await sheet.getByLabel('Model', { exact: true }).fill('12');
 	await setDay(
 		page,
 		sheet.getByRole('button', { name: /^Mounted on:/ }),
@@ -32,7 +33,7 @@ test('corrects the model, the day and what a part had ridden before', async ({
 	const saved = ok(
 		await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } })
 	);
-	expect(saved).toMatchObject({ name: 'Chain B', model: 'Homemade 12', brand: null });
+	expect(saved).toMatchObject({ name: 'Chain B', brand: 'Homemade', model: '12' });
 	expect(Math.round(saved.usage.distance / 1000)).toBe(320);
 });
 
@@ -42,7 +43,8 @@ test('goes by brand and model without a name of its own', async ({ page, user })
 	ok(await user.api.PATCH('/v1/components/{id}', { params: { path }, body: { name: 'Chain' } }));
 	const sheet = page.getByRole('dialog', { name: /^Edit/ });
 	const name = sheet.getByLabel('Name');
-	const model = sheet.getByLabel('Brand and model');
+	const brand = sheet.getByLabel('Brand', { exact: true });
+	const model = sheet.getByLabel('Model', { exact: true });
 	const save = async (called: string) => {
 		await sheet.getByRole('button', { name: 'Save' }).click();
 		await expectSaved(page, `${called} saved`, `/parts/${chain.id}`);
@@ -52,7 +54,9 @@ test('goes by brand and model without a name of its own', async ({ page, user })
 	await page.goto(`/parts/${chain.id}/edit`);
 	await expect(name).toHaveValue('');
 	await expect(name).toHaveAttribute('placeholder', 'Chain');
-	await model.fill('Homemade 12');
+	await brand.fill('Homemade');
+	await expect(name).toHaveAttribute('placeholder', 'Homemade');
+	await model.fill('12');
 	await expect(name).toHaveAttribute('placeholder', 'Homemade 12');
 	await save('Homemade 12');
 
@@ -60,10 +64,11 @@ test('goes by brand and model without a name of its own', async ({ page, user })
 	await page.goto(`/parts/${chain.id}/edit`);
 	await expect(name).toHaveValue('');
 	await name.fill('Race day');
-	await model.fill('Homemade 11');
+	await model.fill('11');
 	await save('Race day');
 
 	await page.goto(`/parts/${chain.id}/edit`);
+	await brand.fill('');
 	await model.fill('');
 	// Leaving the field closes its list, which covers the button.
 	await name.fill('');

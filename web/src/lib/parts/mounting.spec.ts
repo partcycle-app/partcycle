@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
-import { findItem, findKind, mountPlaces, searchItems, suggestItems } from './mounting.js';
+import { findKind, mountPlaces, searchItems } from './mounting.js';
 
 type Schemas = components['schemas'];
 type ComponentType = Schemas['ComponentType'];
@@ -159,16 +159,5 @@ describe('catalog', () => {
 	it('finds parts by every word, but no wax', () => {
 		expect(searchItems(items, 'kmc').map((i) => i.id)).toEqual(['x12', 'x11']);
 		expect(searchItems(items, '12 km').map((i) => i.id)).toEqual(['x12']);
-	});
-
-	it('suggests only models of the type', () => {
-		expect(suggestItems(items, 'chain', '').map((i) => i.id)).toEqual(['x11', 'x12']);
-		expect(suggestItems(items, 'chain', '12 km').map((i) => i.id)).toEqual(['x12']);
-		expect(suggestItems(items, 'chain', 'Homemade')).toEqual([]);
-	});
-
-	it('knows a typed model whatever its case', () => {
-		expect(findItem(items, 'chain', ' kmc x12 ')?.id).toBe('x12');
-		expect(findItem(items, 'cassette', 'KMC X12')).toBeNull();
 	});
 });

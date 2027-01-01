@@ -11,6 +11,7 @@
 	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import { showDone } from '#lib/components/service/done.js';
 	import { findKind, mountPlaces, placeKey } from '#lib/parts/mounting.js';
+	import { makeFrom } from '#lib/parts/part-action.js';
 	import type { ReminderHeader } from '#lib/service/reminder.js';
 	import type { Done } from '#lib/shared/undo.js';
 	import type { PageProps } from './$types';
@@ -93,7 +94,7 @@
 				{kind}
 				{place}
 				fresh={query.has('fresh')}
-				model={query.get('model') ?? ''}
+				make={makeFrom(query)}
 				units={data.user.unit_system}
 				bind:reminding={() => reminding, showReminder}
 				ondone={(result: Done, bikeId: string | null) => void done(result, bikeId)}

@@ -142,43 +142,6 @@ export function mountPlaces(
 	return places;
 }
 
-/** "KMC X12", as it is typed and suggested. */
-export function itemName(item: Pick<CatalogItem, 'brand' | 'model' | 'generic'>): string {
-	return item.generic ? item.model : `${item.brand} ${item.model}`;
-}
-
-/** The catalog entry that was typed or picked, whatever its case. */
-export function findItem(
-	items: CatalogItem[],
-	type: ComponentType,
-	typed: string
-): CatalogItem | null {
-	const wanted = typed.trim().toLowerCase();
-	return (
-		items.find((item) => item.type === type && itemName(item).toLowerCase() === wanted) ?? null
-	);
-}
-
-/** Entries of `type` whose name has every word of `query`, generic ones first. */
-export function suggestItems(
-	items: CatalogItem[],
-	type: ComponentType,
-	query: string
-): CatalogItem[] {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-	return items
-		.filter((item) => {
-			const name = itemName(item).toLowerCase();
-			return item.type === type && words.every((word) => name.includes(word));
-		})
-		.sort(
-			(a, b) =>
-				Number(b.generic) - Number(a.generic) ||
-				// "9-speed" before "10-speed".
-				itemName(a).localeCompare(itemName(b), 'en', { numeric: true })
-		);
-}
-
 /** Entries that contain every word of `query`, only of types that can be added. */
 export function searchItems(items: CatalogItem[], query: string): CatalogItem[] {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);

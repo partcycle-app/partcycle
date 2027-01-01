@@ -155,7 +155,7 @@
 			return null;
 		}
 		const { data } = adding;
-		const { type, subtype = null, model = '', place, fresh = false } = form;
+		const { type, subtype = null, make, place, fresh = false } = form;
 		const kind =
 			type === null
 				? kindGroups.flatMap((group) => group.kinds).find((k) => k.label === kindLabel)
@@ -166,7 +166,7 @@
 		const spot = mountPlaces(kind.type, data.bikes, data.parts, data.types).find(
 			(p) => p.key === place
 		);
-		return { data, kind, model, fresh, choose: type === null, place: spot ?? null };
+		return { data, kind, make, fresh, choose: type === null, place: spot ?? null };
 	});
 	const loading = $derived(
 		!failed &&
@@ -270,7 +270,7 @@
 						kind={add.kind}
 						place={add.place}
 						fresh={add.fresh}
-						model={add.model}
+						make={add.make}
 						{units}
 						bind:reminding
 						{ondone}
