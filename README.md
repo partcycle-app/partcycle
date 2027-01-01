@@ -11,24 +11,30 @@ about owning their data.
 
 What sets it apart:
 
-- **Nested and rotating components.** A wheelset with tyre, cassette and rotors
+- **Nested and rotating components.** A wheelset with tires, cassette and rotors
   moves between bikes as one unit; chains rotate on a bike. Mileage follows the
   mount tree over time.
 - **Usage computed on read.** Distance and hours are never stored on a component.
   They are derived from activities and mount intervals, so late imports and
   corrected mounts are right immediately.
-- **Service reminders** by distance, riding time or calendar time, per part.
-  They arrive by email and can be snoozed, or pushed back after an inspection.
+- **Service reminders** by distance, riding time or calendar time, per part. The
+  interval is the manufacturer's, our rough guide or your own. Reminders arrive
+  by email and can be snoozed, or pushed back after an inspection.
 - **Measured wear.** Chain elongation, tread, pad and rotor thickness are
-  recorded over time and compared with the wear limit.
+  recorded over time and compared with a wear limit, which has the same three
+  sources.
+- **Made for waxed chains.** Each waxing knows its wax, the distance it lasted
+  and how the chain was before. "Sounds dry" makes the next one due at once.
+- **A parts catalog** with common chains, tires, waxes and sealants. Where the
+  manufacturer publishes an interval or wear limit, it comes with its source.
 - **Several data sources.** FIT, GPX and TCX files, Intervals.icu, and the
-  history from a Strava bulk export. Only a slim summary of each ride is kept,
-  no tracks.
+  history from a Strava bulk export, which your browser reads on your device
+  where it can. Only a slim summary of each ride is kept, no tracks.
 - **Your data stays yours.** Export everything as JSON and CSV, or delete the
   account with everything in it, at any time.
 
 Planned: wear forecasts calibrated with those measurements and later weighted
-by weather and surface.
+by weather and surface, and waxing intervals refined by how the chain was.
 
 ## Status
 
@@ -36,10 +42,11 @@ In closed alpha: a hosted version runs at `app.partcycle.app` for invited
 testers. Much is still changing, so expect that if you run it yourself.
 
 The web app runs on phones and computers and can be installed on the home
-screen. It covers setting up bikes and parts, the garage with due services, the
-stock of spare parts, logging services and measurements, swapping parts, and
-rides with what each one did to the parts. Rides come from Intervals.icu, files
-or a Strava export. Functions still to come are marked "Coming soon" in the app.
+screen. It covers setting up bikes and parts with their reminders, the garage
+with due services, the stock of spare parts, logging services and measurements,
+the wear curve of a part, swapping parts, and rides with what each one did to
+the parts. Functions still to come, such as push notifications and browsing the
+parts catalog, are marked "Coming soon" in the app.
 
 ## Development
 
@@ -68,6 +75,9 @@ cd web
 pnpm install
 pnpm dev                     # proxies /v1 to the API on :8080
 ```
+
+The first `pnpm dev` takes some minutes, as it also compiles the web app's Rust
+to WebAssembly.
 
 The server's settings are listed in
 [docs/self-hosting.md](docs/self-hosting.md#settings), the conventions of the
@@ -130,7 +140,7 @@ PartCycle needs one server process and PostgreSQL; the web app is static files.
 | `web/wasm` | The web app's Rust: reads Strava exports on the user's device with `server/crates/import`, compiled to WebAssembly |
 | `docs/` | [Self-hosting](docs/self-hosting.md), [API conventions](docs/api.md) and OpenAPI description, [design system](docs/design-system.md), [deployment](docs/deployment.md) of the hosted version |
 | `design/` | Design tokens (the source of the web app's CSS variables) and part icons |
-| `Makefile`, `scripts/` | Local demo with example data |
+| `Makefile`, `scripts/` | Local demo with example data; the database backup of the hosted version |
 | `compose.yaml` | Postgres for development, base for self-hosting |
 
 ## License
