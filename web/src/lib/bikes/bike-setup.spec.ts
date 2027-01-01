@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { type SetupCatalog, BikeSetup } from './bike-setup.svelte.js';
 import fixture from './setup.fixture.json';
 
-const catalog = fixture as unknown as SetupCatalog;
+const builtChain = fixture.builds[0]?.parts.find((p) => p.path === 'chain')?.catalog_item_id;
+const catalog = {
+	...fixture,
+	catalog: [
+		{ id: builtChain, type: 'chain', brand: 'Generic', model: '12-speed chain', generic: true },
+		{ id: 'eagle', type: 'chain', brand: 'SRAM', model: 'GX Eagle' },
+		{ id: 'rudy', type: 'fork', brand: 'RockShox', model: 'Rudy', subtype: 'air' },
+		{ id: 'terra', type: 'tire', brand: 'Continental', model: 'Terra Speed' }
+	].map((item) => ({ subtype: null, generic: false, ...item }))
+} as unknown as SetupCatalog;
 const id = (type: string) => catalog.builds.find((b) => b.bike_type === type)?.id ?? '';
 
 describe('BikeSetup', () => {
@@ -115,5 +124,90 @@ describe('BikeSetup', () => {
 		setup.tickUsual();
 		expect(ticked()).toContain('chain:wax');
 		expect(ticked()).not.toContain('chain:lube');
+	});
+
+	it('sends what parts are, where it is not what the build says', () => {
+		const { setup, part } = gravel();
+		expect(setup.makeOf(part('chain'))).toBe('12-speed chain');
+		expect(setup.request().makes).toEqual([]);
+		setup.setMake(part('chain'), { brand: 'sram', model: 'gx eagle' });
+		setup.setMake(part('headset'), { brand: ' Chris King ', model: '' });
+		setup.setMake(part('front_wheel/rotor'), { brand: 'Shimano', model: '' });
+		part('front_wheel').selected = false;
+		expect(setup.request().makes).toEqual([
+			{ path: 'chain', brand: 'SRAM', model: 'GX Eagle', catalog_item_id: 'eagle' },
+			{ path: 'headset', brand: 'Chris King', model: null, catalog_item_id: null }
+		]);
+		setup.setMake(part('chain'), { brand: '', model: '' });
+		expect(setup.request().makes?.[0]).toEqual({
+			path: 'chain',
+			brand: null,
+			model: null,
+			catalog_item_id: null
+		});
+	});
+
+	it('offers what the other side has, until this one has something', () => {
+		const { setup, part } = gravel();
+		const [front, rear] = [part('front_wheel/tire'), part('rear_wheel/tire')];
+		expect(setup.sameAs(front)).toBeNull();
+		setup.setMake(rear, { brand: 'Continental', model: 'Terra Speed' });
+		expect(setup.sameAs(front)?.path).toBe('rear_wheel/tire');
+		expect(setup.sameAs(rear)).toBeNull();
+		expect(setup.sameAs(part('front_wheel/rotor'))).toBeNull();
+		part('rear_wheel').selected = false;
+		expect(setup.sameAs(front)).toBeNull();
+		part('rear_wheel').selected = true;
+		setup.setMake(front, { brand: 'S', model: '' });
+		expect(setup.sameAs(front)).toBeNull();
+	});
+
+	it('reminds as the maker says once the brand is known', () => {
+		const setup = new BikeSetup(catalog, 'metric', id('full_suspension'));
+		const wheel = setup.parts.find((p) => p.path === 'front_wheel');
+		const fork = setup.parts.find((p) => p.path === 'fork');
+		if (wheel === undefined || fork === undefined) {
+			throw new Error('no wheel or fork');
+		}
+		const lowers = () => setup.rulesOf(fork).find((r) => r.reminder.kind === 'lower_leg_service');
+		expect(lowers()?.reminder.source).toBe('partcycle');
+		const ticked = lowers();
+		if (ticked !== undefined) {
+			setup.tick(ticked, true);
+		}
+		setup.setMake(fork, { brand: 'RockShox', model: 'Pike' });
+		expect(lowers()).toMatchObject({ selected: true, reminder: { source: 'manufacturer' } });
+		setup.setMake(fork, { brand: '', model: '' });
+		expect(lowers()).toMatchObject({ selected: true, reminder: { source: 'partcycle' } });
+
+		// An interval of the rider's own stays.
+		const own = { kind: 'lower_leg_service', source: 'own', texts: { moving_time: '70' } } as const;
+		setup.remind(fork, own, null);
+		setup.setMake(fork, { brand: 'RockShox', model: 'Pike' });
+		expect(lowers()?.reminder).toMatchObject(own);
+
+		// Makers of hubs count in months, so ours stays the usual one; theirs is on offer.
+		const hub = () => setup.rulesOf(wheel).find((r) => r.reminder.kind === 'hub_service');
+		setup.setMake(wheel, { brand: 'DT Swiss', model: '' });
+		expect(hub()?.reminder.source).toBe('partcycle');
+		setup.remind(wheel, { kind: 'hub_service', source: 'manufacturer', texts: {} }, null);
+		const other = hub();
+		expect(other === undefined ? '' : setup.titleOf(other)).toMatch(/1 year/);
+		// No other maker has one.
+		setup.setMake(wheel, { brand: 'Hope', model: '' });
+		expect(hub()).toMatchObject({ selected: true, reminder: { source: 'partcycle' } });
+	});
+
+	it('offers the services that fit the model', () => {
+		const { setup, part } = gravel();
+		const fork = part('fork');
+		const kinds = () => setup.rulesOf(fork).map((r) => r.reminder.kind);
+		expect(kinds()).toEqual([]);
+		setup.setMake(fork, { brand: 'RockShox', model: 'Rudy' });
+		expect(fork.subtype).toBe('air');
+		expect(kinds()).toContain('lower_leg_service');
+		setup.setMake(fork, { brand: 'RockShox', model: '' });
+		expect(fork.subtype).toBe('rigid');
+		expect(kinds()).toEqual([]);
 	});
 });

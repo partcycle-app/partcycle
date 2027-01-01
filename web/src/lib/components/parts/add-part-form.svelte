@@ -281,7 +281,7 @@
 					catalog={data.catalog}
 					type={kind.type}
 					bikeType={place?.bike.type ?? null}
-					stacked
+					look="stacked"
 				/>
 				<label class={row}>
 					<span class="min-w-0 flex-1">

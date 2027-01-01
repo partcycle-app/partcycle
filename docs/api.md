@@ -438,7 +438,7 @@ services point to (`catalog_item_id`, `product_id`).
   `catalog_item_id`, a `name` and `optional` (offered, but only added on
   request, e.g. wheel bearings). Generic builds, one per bike type, back the
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with
-  `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
+  `build: {id, omit, include, rules, starts, makes, mounted_at}` creates the bike with
   those parts mounted and the service rules in `rules`, a list of
   `{part, template, last_service_at}` with `part` a path or `null` for the
   bike, all or nothing. Each rule also takes the `interval_source`, `kind` and
@@ -454,7 +454,11 @@ services point to (`catalog_item_id`, `product_id`).
   the rides from its own `mounted_at` on, plus what it had ridden before,
   also if the part it hangs on is newer (`on_bike_since`, see Mounts).
   Parts mounted on it start with it unless they are listed themselves.
-- `POST /v1/bikes/{id}/build {id, omit, include, rules, starts, since}` does the same
+  `makes`, a list of `{path, brand, model, catalog_item_id}`, says what parts
+  are. It takes the place of the build's `catalog_item_id`, and brand and model
+  become the part's name. Rules take the intervals that fit them. Errors are
+  those of `POST /v1/components`, and `unknown_part`.
+- `POST /v1/bikes/{id}/build {id, omit, include, rules, starts, makes, since}` does the same
   for a bike that has no parts, e.g. one from an import, and sets its
   `bike_type`. `since` says what the parts have been through: `first_ride`
   (everything the bike has ridden, or since the last part before them came
@@ -623,17 +627,17 @@ for a part still to be added. The template's own `interval_*` and
 only ours counts in the kind's main unit (hubs wear by riding, but makers give
 months).
 
-| Template                                               | Manufacturer                                                          | PartCycle, general                                         |
-| ------------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Template                                               | Manufacturer                                                          | PartCycle, general                                           |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, after Cyclowax; 160 km after a drip wax, after Silca |
-| `tire_sealant`                                         | by product, 30 to 180 days; Stan's 90 days                            | 90 days, after Stan's                                      |
-| `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid               |
-| `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                   |
-| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                       | 3,200 km, after Halo                                       |
-| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                   | 10,000 km                                                  |
-| `freehub_service`                                      | 180 days (DT Swiss)                                                   | 5,000 km, half the hub's like the maker's time             |
-| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                              | 50 ride hours, after RockShox                              |
-| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX), 200 (RockShox Deluxe and Super Deluxe)          | 125 ride hours, after FOX                                  |
+| `tire_sealant`                                         | by product, 30 to 180 days; Stan's 90 days                            | 90 days, after Stan's                                        |
+| `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid                 |
+| `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                     |
+| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                       | 3,200 km, after Halo                                         |
+| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                   | 10,000 km                                                    |
+| `freehub_service`                                      | 180 days (DT Swiss)                                                   | 5,000 km, half the hub's like the maker's time               |
+| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                              | 50 ride hours, after RockShox                                |
+| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX), 200 (RockShox Deluxe and Super Deluxe)          | 125 ride hours, after FOX                                    |
 
 Our waxing intervals are a rough start: the shortest that a maker in the
 catalog gives for a hot wax and for a drip wax. How long a wax really lasts
@@ -931,6 +935,7 @@ from files or other services. A second export later only adds what is new.
    The web app does this with the server's own reader
    (`server/crates/import`), compiled to WebAssembly, and uploads the ZIP only
    if that fails. A native app can use the same crate.
+
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,

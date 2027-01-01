@@ -1,6 +1,7 @@
 <!--
-	Brand and model of a part, two rows of a segmented list. Any text counts. The
-	catalog suggests its brands, and the models of the one that was entered.
+	Brand and model of a part, two rows of a segmented list or two small fields
+	side by side. Any text counts. The catalog suggests its brands, and the models
+	of the one that was entered.
 -->
 <script lang="ts">
 	import type { components } from '#lib/api/schema.js';
@@ -19,7 +20,9 @@
 		catalog,
 		type,
 		bikeType = null,
-		stacked = false
+		look,
+		offer = null,
+		onbrand
 	}: {
 		make: Make;
 		catalog: components['schemas']['CatalogItem'][];
@@ -27,9 +30,28 @@
 		type: components['schemas']['ComponentType'];
 		/** Of the bike it goes on, whose models come first; `null` if not known. */
 		bikeType?: components['schemas']['BikeType'] | null;
-		/** The labels above the text instead of beside it. */
-		stacked?: boolean;
+		/** See `SuggestField`. */
+		look?: 'row' | 'stacked' | 'inline';
+		/** A make to suggest first, and what it is, e.g. "Same as rear tire". */
+		offer?: { make: Make; label: string; note: string } | null;
+		/** A brand, or `offer`, was picked. */
+		onbrand?: () => void;
 	} = $props();
+
+	// No brand has a line break.
+	const offered = '\n';
+
+	function suggested(query: string): { id: string; label: string; note?: string }[] {
+		const brands = suggestBrands(catalog, type, query).map((id) => ({ id, label: id }));
+		return offer === null || query !== ''
+			? brands
+			: [{ id: offered, label: offer.label, note: offer.note }, ...brands];
+	}
+
+	function pickBrand(id: string): void {
+		make = id === offered && offer !== null ? offer.make : withBrand(catalog, type, make.model, id);
+		onbrand?.();
+	}
 
 	function pickModel(id: string): void {
 		const item = catalog.find((entry) => entry.id === id);
@@ -43,12 +65,11 @@
 <SuggestField
 	label="Brand"
 	bind:value={() => make.brand, (brand) => (make = { ...make, brand })}
-	suggest={(query: string) =>
-		suggestBrands(catalog, type, query).map((brand) => ({ id: brand, label: brand }))}
+	suggest={suggested}
 	selected={make.brand}
 	maxlength={60}
-	{stacked}
-	onpick={(brand: string) => (make = withBrand(catalog, type, make.model, brand))}
+	{look}
+	onpick={pickBrand}
 />
 <SuggestField
 	label="Model"
@@ -56,6 +77,6 @@
 	suggest={(query: string) => suggestModels(catalog, type, make.brand, query, bikeType)}
 	selected={findItem(catalog, type, make)?.id}
 	maxlength={139}
-	{stacked}
+	{look}
 	onpick={pickModel}
 />

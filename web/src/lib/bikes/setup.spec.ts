@@ -31,7 +31,7 @@ function find(parts: SetupPart[], path: string): SetupPart {
 
 describe('setupParts', () => {
 	it('puts wheel parts in their wheel’s group and leaves bearings unticked', () => {
-		const parts = setupParts(build('gravel'));
+		const parts = setupParts(build('gravel'), []);
 		expect(find(parts, 'front_wheel/tire')).toMatchObject({
 			parent: 'front_wheel',
 			group: 'front_wheel',
@@ -51,7 +51,7 @@ describe('setupParts', () => {
 	});
 
 	it('groups parts in the part tree’s order', () => {
-		const groups = groupParts(setupParts(build('full_suspension')));
+		const groups = groupParts(setupParts(build('full_suspension'), []));
 		expect(groups.map((g) => g.key)).toEqual([
 			'drivetrain',
 			'rear_wheel',
@@ -66,7 +66,7 @@ describe('setupParts', () => {
 
 describe('when parts were mounted', () => {
 	function withStarts(starts: Record<string, Partial<SetupPart>>): SetupPart[] {
-		return setupParts(build('gravel')).map((p) => ({ ...p, ...starts[p.path] }));
+		return setupParts(build('gravel'), []).map((p) => ({ ...p, ...starts[p.path] }));
 	}
 
 	it('starts parts with the wheel they are on unless they have their own day', () => {
