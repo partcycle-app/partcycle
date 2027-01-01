@@ -1,0 +1,43 @@
+# The web app's own Rust: reads Strava exports in the browser. A workspace by
+# itself, so that web/ needs nothing of server/ but the crate `import`.
+[workspace]
+
+[package]
+name = "import-wasm"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+import = { path = "../../server/crates/import" }
+js-sys = "0.3"
+serde_json = "1"
+# The build tool has to be of the same version, see web/scripts/wasm.ts.
+wasm-bindgen = "0.2"
+
+[dev-dependencies]
+time = { version = "0.3", features = ["macros"] }
+
+# As in server/Cargo.toml, as far as it matters here.
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cast_precision_loss = "allow"
+missing_errors_doc = "allow"
+needless_pass_by_value = "allow"
+allow_attributes_without_reason = "warn"
+let_underscore_must_use = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+# Speed over build time: one optimization unit across all crates.
+lto = "fat"
+codegen-units = 1
+overflow-checks = true

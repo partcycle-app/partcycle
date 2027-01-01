@@ -44,12 +44,16 @@ date: run `pnpm api:types` after the server's OpenAPI spec changed and
 
 ## Rust in the browser
 
-The import page reads a Strava export on the user's device, with the server's own
-code: `pnpm wasm` compiles `../server/crates/import-wasm` to WebAssembly, into
-`src/lib/imports/wasm/` (not in Git). `pnpm dev` and `pnpm build` do so
-themselves; before the first `pnpm check` or `pnpm lint`, run it once. The first
-run takes some minutes, as it also builds `wasm-bindgen`, in the version that
-`server/Cargo.lock` names.
+The import page reads a Strava export on the user's device. `wasm/` is a small
+Rust crate that connects the server's own reader (`../server/crates/import`) to
+JavaScript; `pnpm wasm` compiles it to WebAssembly, into `src/lib/imports/wasm/`
+(not in Git). `pnpm dev` and `pnpm build` do so themselves; before the first
+`pnpm check` or `pnpm lint`, run it once. The first run takes some minutes, as
+it also builds `wasm-bindgen`, in the version that `wasm/Cargo.lock` names.
+
+The crate is a Cargo workspace of its own, with its own lock file and toolchain.
+The path to `import` is all it needs from `server/`. Check it with
+`cargo fmt --check`, `cargo clippy --all-targets` and `cargo test` in `wasm/`.
 
 ## End-to-end tests
 

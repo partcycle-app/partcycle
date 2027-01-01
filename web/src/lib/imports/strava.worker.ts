@@ -1,5 +1,5 @@
 // Reads a Strava export with the Rust code of the server, compiled to
-// WebAssembly (server/crates/import-wasm). In a worker, as it keeps a thread
+// WebAssembly (web/wasm). In a worker, as it keeps a thread
 // busy for seconds and only workers can read files synchronously.
 import type { ExportMessage } from './read-export.js';
 import init, { readExport } from './wasm/import_wasm.js';

@@ -5,6 +5,7 @@ node_modules
 /.wrangler
 /build
 /.wasm-bindgen
+/wasm/target
 /src/lib/imports/wasm
 /test-results
 /playwright-report
