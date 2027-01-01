@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 	import Scrollbar from '#lib/components/ui/scrollbar.svelte';
+	import { dropEarly } from '#lib/api/early.js';
 	import { PageProgress } from '#lib/components/loading/index.js';
 	import { watchTheme } from '#lib/shared/theme.js';
 	import { pageTransition } from '#lib/shared/transition.js';
@@ -21,7 +22,10 @@
 	});
 
 	// The first page is there: the start screen from app.html can go.
-	onMount(() => document.getElementById('boot')?.remove());
+	onMount(() => {
+		document.getElementById('boot')?.remove();
+		dropEarly();
+	});
 </script>
 
 <svelte:window onpopstate={(event: PopStateEvent) => (swiped = event.hasUAVisualTransition)} />
