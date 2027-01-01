@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use domain::{
+    part::Subtype,
     rule::{IntervalSource, Intervals, MAX_DISTANCE, MAX_MOVING_TIME},
     service::ServiceKind,
     timestamp::Timestamp,
@@ -75,7 +76,7 @@ struct Identity {
     brand: Option<String>,
     model: Option<String>,
     catalog_item_id: Option<Uuid>,
-    subtype: Option<String>,
+    subtype: Option<Subtype>,
 }
 
 impl Identity {
@@ -92,7 +93,7 @@ impl Identity {
                 brand: None,
                 model: None,
                 catalog_item_id: part.catalog_item_id,
-                subtype: part.subtype.clone(),
+                subtype: part.subtype,
             });
         };
         let brand = fields::optional_text(make.brand.as_deref(), MAX_NAME_LEN, "invalid_brand")?;
@@ -111,7 +112,7 @@ impl Identity {
             catalog_item_id: item,
             subtype: components::catalog_subtype(db, item)
                 .await?
-                .or_else(|| part.subtype.clone()),
+                .or(part.subtype),
         })
     }
 }

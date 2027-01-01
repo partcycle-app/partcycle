@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use domain::{
     measurement::MeasurementKind,
-    part::{CatalogCategory, ComponentType, InterfaceKind},
+    part::{CatalogCategory, ComponentType, InterfaceKind, Subtype},
 };
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -22,12 +22,12 @@ pub struct CatalogType {
     /// consumables such as lubricants.
     pub component_type: Option<ComponentType>,
     /// Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`.
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<Subtype>,
 }
 
 /// Every catalog type with its subtypes, by key.
 pub async fn types(db: &mut PgConnection) -> sqlx::Result<Vec<CatalogType>> {
-    let rows: Vec<(String, Option<ComponentType>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<(String, Option<ComponentType>, Option<Subtype>)> = sqlx::query_as(
         "SELECT t.key, t.component_type, s.key
          FROM catalog_type t LEFT JOIN catalog_subtype s ON s.catalog_type = t.key
          ORDER BY t.key, s.position",
@@ -97,8 +97,7 @@ pub struct CatalogItem {
     /// Catalog type, see `/v1/catalog/types`.
     #[schema(example = "bearing")]
     pub r#type: String,
-    #[schema(example = "cartridge")]
-    pub subtype: Option<String>,
+    pub subtype: Option<Subtype>,
     /// The riding it is made for; `null` where that makes no difference, as
     /// for a chain, and for generic entries.
     pub category: Option<CatalogCategory>,
@@ -167,7 +166,7 @@ pub struct WearLimit {
 struct ItemRow {
     id: Uuid,
     r#type: String,
-    subtype: Option<String>,
+    subtype: Option<Subtype>,
     category: Option<CatalogCategory>,
     brand: String,
     model: String,
@@ -301,7 +300,7 @@ fn like_pattern(q: &str) -> String {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ItemFilter<'a> {
     pub r#type: Option<&'a str>,
-    pub subtype: Option<&'a str>,
+    pub subtype: Option<Subtype>,
     pub category: Option<CatalogCategory>,
     /// Part of brand and model, or an exact manufacturer part number.
     pub q: Option<&'a str>,

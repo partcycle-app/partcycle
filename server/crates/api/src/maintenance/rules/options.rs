@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use domain::{
     guidance::GuidanceScope,
+    part::Subtype,
     rule::{IntervalSource, Intervals},
     service::ServiceKind,
 };
@@ -31,8 +32,7 @@ pub struct IntervalOption {
     /// The form of the product the interval is for, a subtype of the catalog:
     /// a drip wax lasts far shorter than a hot wax. `null` if it does not
     /// depend on it, or no product was named at the latest service.
-    #[schema(example = "drip_wax")]
-    pub product_subtype: Option<String>,
+    pub product_subtype: Option<Subtype>,
     /// The catalog entry the interval belongs to: the product of the
     /// component's latest service of this kind (e.g. the drip wax used) or
     /// else its own model. `null` for guidance on a whole brand or on all

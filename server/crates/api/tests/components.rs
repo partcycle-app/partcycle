@@ -9,7 +9,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::Client;
-use domain::part::ComponentType;
+use domain::part::{ComponentType, Subtype};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -963,6 +963,27 @@ async fn component_types_in_code_match_the_database(db: PgPool) {
     let mut in_code: Vec<&str> = ComponentType::ALL.iter().map(|t| t.as_str()).collect();
     in_code.sort_unstable();
     assert_eq!(in_db, in_code);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn subtypes_in_code_match_the_database(db: PgPool) {
+    let mut in_code: Vec<&str> = Subtype::ALL.iter().map(|s| s.as_str()).collect();
+    in_code.sort_unstable();
+    let mut in_db: Vec<String> = sqlx::query_scalar("SELECT DISTINCT key FROM catalog_subtype")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    in_db.sort_unstable();
+    assert_eq!(in_db, in_code);
+
+    // Guidance names the product's form without a foreign key.
+    let of_guidance: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT product_subtype FROM service_rule_template_interval WHERE product_subtype IS NOT NULL",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert!(of_guidance.iter().all(|s| Subtype::parse(s).is_some()));
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]

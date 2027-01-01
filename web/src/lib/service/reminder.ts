@@ -16,6 +16,7 @@ import { fits } from './service.js';
 
 type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
+type Subtype = components['schemas']['Subtype'];
 type CreateRule = components['schemas']['CreateRule'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
 type ServiceKind = components['schemas']['ServiceKind'];
@@ -40,7 +41,7 @@ export const either: Partial<Record<ServiceKind, ServiceKind>> = { wax: 'lube', 
 
 /** The services a part can get a reminder for, next to those that have one (`taken`). */
 export function reminderKinds(
-	part: { type: ComponentType; subtype?: string | null },
+	part: { type: ComponentType; subtype?: Subtype | null },
 	types: ComponentTypeEntry[],
 	taken: ServiceKind[]
 ): ServiceKind[] {

@@ -1607,8 +1607,7 @@ export interface components {
 			 */
 			path: string;
 			type: components['schemas']['ComponentType'];
-			/** @description e.g. `rigid` for the fork of a gravel bike. */
-			subtype: string | null;
+			subtype: components['schemas']['Subtype'] | null;
 			/**
 			 * Format: uuid
 			 * @description The catalog entry the part is, if the build says.
@@ -1681,8 +1680,7 @@ export interface components {
 			 * @example bearing
 			 */
 			type: string;
-			/** @example cartridge */
-			subtype: string | null;
+			subtype: components['schemas']['Subtype'] | null;
 			category: components['schemas']['CatalogCategory'] | null;
 			/** @example Generic */
 			brand: string;
@@ -1719,7 +1717,7 @@ export interface components {
 			key: string;
 			component_type: components['schemas']['ComponentType'] | null;
 			/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
-			subtypes: string[];
+			subtypes: components['schemas']['Subtype'][];
 		};
 		/**
 		 * @description How a chain was when it was waxed again: what the wax before was like at
@@ -1775,12 +1773,7 @@ export interface components {
 			 * @description Model from the parts catalog.
 			 */
 			catalog_item_id: string | null;
-			/**
-			 * @description Finer kind within the type, from the catalog subtypes
-			 *     (`/v1/catalog/types`), e.g. `rigid` for a fork.
-			 * @example air
-			 */
-			subtype: string | null;
+			subtype: components['schemas']['Subtype'] | null;
 			/**
 			 * @description Whether the part gets maintenance: service rules, templates,
 			 *     services other than `replace` and a marker on the bike drawing.
@@ -1997,11 +1990,7 @@ export interface components {
 			 * @description Model from the parts catalog; must be of the same type.
 			 */
 			catalog_item_id?: string | null;
-			/**
-			 * @description A subtype of the component type (`unknown_subtype` otherwise);
-			 *     defaults to the catalog entry's.
-			 */
-			subtype?: string | null;
+			subtype?: components['schemas']['Subtype'] | null;
 			mount?: components['schemas']['InitialMount'] | null;
 			replaces?: components['schemas']['Replaces'] | null;
 			/**
@@ -2520,13 +2509,7 @@ export interface components {
 			 *     for the user's own.
 			 */
 			source_url: string | null;
-			/**
-			 * @description The form of the product the interval is for, a subtype of the catalog:
-			 *     a drip wax lasts far shorter than a hot wax. `null` if it does not
-			 *     depend on it, or no product was named at the latest service.
-			 * @example drip_wax
-			 */
-			product_subtype: string | null;
+			product_subtype: components['schemas']['Subtype'] | null;
 			/**
 			 * Format: uuid
 			 * @description The catalog entry the interval belongs to: the product of the
@@ -3032,8 +3015,7 @@ export interface components {
 				 * @example bearing
 				 */
 				type: string;
-				/** @example cartridge */
-				subtype: string | null;
+				subtype: components['schemas']['Subtype'] | null;
 				category: components['schemas']['CatalogCategory'] | null;
 				/** @example Generic */
 				brand: string;
@@ -3073,7 +3055,7 @@ export interface components {
 				key: string;
 				component_type: components['schemas']['ComponentType'] | null;
 				/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
-				subtypes: string[];
+				subtypes: components['schemas']['Subtype'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor: string | null;
@@ -3093,12 +3075,7 @@ export interface components {
 				 * @description Model from the parts catalog.
 				 */
 				catalog_item_id: string | null;
-				/**
-				 * @description Finer kind within the type, from the catalog subtypes
-				 *     (`/v1/catalog/types`), e.g. `rigid` for a fork.
-				 * @example air
-				 */
-				subtype: string | null;
+				subtype: components['schemas']['Subtype'] | null;
 				/**
 				 * @description Whether the part gets maintenance: service rules, templates,
 				 *     services other than `replace` and a marker on the bike drawing.
@@ -4238,10 +4215,38 @@ export interface components {
 			implausible: number;
 			bikes: components['schemas']['StravaBike'][];
 		};
+		/**
+		 * @description The finer kind within a part's or consumable's type. A fixed vocabulary
+		 *     like [`ComponentType`]; table `catalog_subtype` holds the same keys with
+		 *     the types each one belongs to, and a test compares the two.
+		 * @enum {string}
+		 */
+		Subtype:
+			| 'cartridge'
+			| 'angular_contact'
+			| 'cup_and_cone'
+			| 'tubeless'
+			| 'clincher'
+			| 'tubular'
+			| 'organic'
+			| 'sintered'
+			| 'semi_metallic'
+			| 'one_piece'
+			| 'two_piece'
+			| 'pawl'
+			| 'ratchet'
+			| 'threaded'
+			| 'press_fit'
+			| 'hot_wax'
+			| 'drip_wax'
+			| 'dry'
+			| 'wet'
+			| 'air'
+			| 'coil'
+			| 'rigid';
 		/** @description A subtype whose maintenance differs from its type's. */
 		SubtypeOverride: {
-			/** @example rigid */
-			subtype: string;
+			subtype: components['schemas']['Subtype'];
 			serviceable: boolean;
 			service_kinds: components['schemas']['ServiceKind'][];
 		};
@@ -4311,11 +4316,7 @@ export interface components {
 		UpdateComponent: components['schemas']['FieldsPatch'] & {
 			/** Format: uuid */
 			catalog_item_id?: string | null;
-			/**
-			 * @description `null` clears it. A subtype that is not serviceable (rigid fork) is
-			 *     refused while the component has rules (`409 rules_exist`).
-			 */
-			subtype?: string | null;
+			subtype?: components['schemas']['Subtype'] | null;
 		};
 		UpdateKindChannels: {
 			email?: boolean | null;
@@ -5947,7 +5948,7 @@ export interface operations {
 				/** @description Only entries of this catalog type, e.g. `bearing`. */
 				type?: string;
 				/** @description Only entries of this subtype, e.g. `cartridge`. */
-				subtype?: string;
+				subtype?: components['schemas']['Subtype'];
 				/** @description Only entries made for this riding, e.g. gravel tires. */
 				category?: components['schemas']['CatalogCategory'];
 				/** @description Search in brand and model, or an exact manufacturer part number. */

@@ -17,7 +17,7 @@ export interface Part {
 	name: string;
 	brand?: string;
 	model?: string;
-	subtype?: string;
+	subtype?: Schemas['Subtype'];
 	catalog?: string;
 	parts?: Part[];
 }

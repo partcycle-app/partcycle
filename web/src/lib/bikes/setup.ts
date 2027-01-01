@@ -9,10 +9,12 @@ import {
 	parseDistance,
 	type UnitSystem
 } from '#lib/shared/format.js';
+import { subtypeLabel } from '#lib/shared/subtypes.js';
 
 type CatalogBuild = components['schemas']['CatalogBuild'];
 type CatalogItem = components['schemas']['CatalogItem'];
 type ComponentType = components['schemas']['ComponentType'];
+type Subtype = components['schemas']['Subtype'];
 
 /** One part of the build in the setup guide, ticked or not. */
 export interface SetupPart {
@@ -21,7 +23,7 @@ export interface SetupPart {
 	/** Path of the part it is mounted on, `null` for the bike. */
 	parent: string | null;
 	type: ComponentType;
-	subtype: string | null;
+	subtype: Subtype | null;
 	/** e.g. "Front tire" */
 	name: string;
 	group: GroupKey;
@@ -35,7 +37,7 @@ export interface SetupPart {
 	/** Brand and model, as typed or picked. */
 	make: Make;
 	/** What the build says it is. */
-	built: { make: Make; subtype: string | null };
+	built: { make: Make; subtype: Subtype | null };
 }
 
 /** The group of the innermost slot on the path that has one, as in the part tree. */
@@ -95,8 +97,8 @@ export function otherSide(part: SetupPart, parts: SetupPart[]): SetupPart | null
 
 /** What forks and shocks are next to their name; the others say it in their model. */
 export function suspensionLabel({ type, subtype }: SetupPart): string | null {
-	const labels: Record<string, string> = { rigid: 'Rigid', air: 'Air', coil: 'Coil' };
-	return type === 'fork' || type === 'rear_shock' ? (labels[subtype ?? ''] ?? null) : null;
+	const suspension = type === 'fork' || type === 'rear_shock';
+	return suspension && subtype !== null ? subtypeLabel(subtype) : null;
 }
 
 /** The day a part was mounted, its own or that of the part it came with; empty: the usual. */

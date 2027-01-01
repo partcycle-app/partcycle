@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use domain::{
     activity::ActivityType,
     measurement::MeasurementKind,
-    part::{BikeType, ComponentType, InterfaceKind, serviceable},
+    part::{BikeType, ComponentType, InterfaceKind, Subtype, serviceable},
     rule::Interval,
     service::ServiceKind,
 };
@@ -53,8 +53,7 @@ pub struct KindUnits {
 /// A subtype whose maintenance differs from its type's.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SubtypeOverride {
-    #[schema(example = "rigid")]
-    pub subtype: String,
+    pub subtype: Subtype,
     pub serviceable: bool,
     pub service_kinds: Vec<ServiceKind>,
 }
@@ -98,7 +97,7 @@ pub async fn load_all(db: &mut PgConnection) -> sqlx::Result<Vec<ComponentTypeEn
     .fetch_all(&mut *db)
     .await?;
     // Subtypes of component types only; consumables have subtypes too.
-    let subtypes: Vec<(ComponentType, String)> = sqlx::query_as(
+    let subtypes: Vec<(ComponentType, Subtype)> = sqlx::query_as(
         "SELECT s.catalog_type, s.key FROM catalog_subtype s
          JOIN component_type t ON t.key = s.catalog_type
          ORDER BY s.catalog_type, s.position",
@@ -118,12 +117,12 @@ pub async fn load_all(db: &mut PgConnection) -> sqlx::Result<Vec<ComponentTypeEn
             let subtype_overrides = subtypes
                 .iter()
                 .filter(|(t, _)| *t == key)
-                .filter_map(|(_, sub)| {
-                    let kinds = ServiceKind::allowed_on_part(key, Some(sub));
-                    let serviceable = serviceable(key, Some(sub));
+                .filter_map(|&(_, subtype)| {
+                    let kinds = ServiceKind::allowed_on_part(key, Some(subtype));
+                    let serviceable = serviceable(key, Some(subtype));
                     (kinds != ServiceKind::allowed_on(key) || !serviceable).then(|| {
                         SubtypeOverride {
-                            subtype: sub.clone(),
+                            subtype,
                             serviceable,
                             service_kinds: kinds.to_vec(),
                         }

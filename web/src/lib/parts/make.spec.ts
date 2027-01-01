@@ -12,7 +12,7 @@ const item = (
 	model: string,
 	generic = false,
 	category: CatalogItem['category'] = null,
-	subtype: string | null = null
+	subtype: CatalogItem['subtype'] = null
 ): CatalogItem => ({
 	...empty.catalogItem,
 	id,
