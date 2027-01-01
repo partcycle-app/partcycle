@@ -115,18 +115,18 @@ pub async fn load(
         "WITH per_item AS (
              SELECT 'manufacturer' AS source, i.catalog_item_id, i.template,
                     i.interval_distance, i.interval_moving_time, i.interval_days,
-                    i.source_url, NULL AS credit
+                    i.source_url
              FROM catalog_item_interval i
              UNION ALL
              SELECT 'partcycle', r.catalog_item_id, r.template,
                     r.interval_distance, r.interval_moving_time, r.interval_days,
-                    r.source_url, r.credit
+                    r.source_url
              FROM catalog_item_recommendation r
          )
          SELECT i.template, i.maker AS brand, NULL::uuid AS catalog_item_id, i.source,
                 CASE WHEN i.source = 'manufacturer' THEN i.maker END AS maker,
                 i.interval_distance, i.interval_moving_time, i.interval_days,
-                i.source_url, i.credit, NULL AS product_subtype, NULL::uuid AS based_on,
+                i.source_url, NULL AS product_subtype, NULL::uuid AS based_on,
                 CASE WHEN i.maker IS NULL THEN 'general' ELSE 'brand' END AS scope
          FROM service_rule_template_interval i
          JOIN service_rule_template t ON t.key = i.template
@@ -135,7 +135,7 @@ pub async fn load(
          SELECT i.template, ci.brand, ci.id, i.source,
                 CASE WHEN i.source = 'manufacturer' THEN ci.brand END,
                 i.interval_distance, i.interval_moving_time, i.interval_days,
-                i.source_url, i.credit, NULL, ci.id, 'model'
+                i.source_url, NULL, ci.id, 'model'
          FROM per_item i
          JOIN catalog_item ci ON ci.id = i.catalog_item_id AND ci.verified
          JOIN catalog_type ct ON ct.key = ci.type

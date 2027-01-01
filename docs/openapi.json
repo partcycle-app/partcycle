@@ -9307,7 +9307,6 @@
           "interval_moving_time",
           "interval_days",
           "source_url",
-          "credit",
           "product_subtype",
           "based_on",
           "scope"
@@ -9353,14 +9352,6 @@
               "null"
             ],
             "description": "The maker's guidance, or what our recommendation is based on; `null`\nfor the user's own."
-          },
-          "credit": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Whose tests or advice our recommendation is based on, only with source\n`partcycle`. Clients name it (\"Based on ZFC\") once the rule uses the\ninterval, not while it is only on offer.",
-            "example": "ZFC"
           },
           "product_subtype": {
             "type": [

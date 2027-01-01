@@ -51,7 +51,6 @@ export const empty = {
 		...intervals,
 		maker: null,
 		source_url: null,
-		credit: null,
 		product_subtype: null,
 		based_on: null,
 		scope: null
