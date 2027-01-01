@@ -126,11 +126,6 @@ FROM (VALUES
     -- https://www.wtb.com/collections/all-tires-updated
     ('mtb',    'WTB',         'Trail Boss',            NULL),
     ('mtb',    'WTB',         'Vigilante',             NULL),
-    -- https://support.specialized.com/tires/en/treads-and-casings/mountain-tires
-    ('mtb',    'Specialized', 'Ground Control',        NULL),
-    ('mtb',    'Specialized', 'Purgatory',             NULL),
-    ('mtb',    'Specialized', 'Eliminator',            NULL),
-    ('mtb',    'Specialized', 'Butcher',               NULL),
     -- https://www.trekbikes.com/us/en_US/equipment/cycling-components/bike-tires/c/E208/
     ('mtb',    'Bontrager',   'Sainte-Anne',           NULL)
 ) AS tire (category, brand, model, subtype);
