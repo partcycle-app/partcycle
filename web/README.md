@@ -103,6 +103,18 @@ Views that only wide screens show are loaded when needed, so that phones do not
 download them: each area lists its own in `lazy.ts` (`LazyView`). The `load` of
 the page waits for `ready()`, the page calls `follow()` and shows `current`.
 
+### Opening the app
+
+`scripts/preload.ts` runs after the build and changes `index.html`, so that the
+browser loads the scripts of the opened page and sends its first API requests
+right away, not one after the other. `src/lib/api/early.ts` hands the answers to
+the app. The requests per page are listed in the script. When the
+`load` of such a page asks for something else, change the list, too;
+`e2e/preload.spec.ts` compares both.
+
+Icons come in three weights: `regular`, `bold` and `fill`. The build leaves the
+others out (`scripts/icon-weights.ts`), add one there before using it.
+
 ## Conventions
 
 - TypeScript in every `<script>`, runes mode everywhere.

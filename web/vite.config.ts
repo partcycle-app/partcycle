@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { iconWeights } from './scripts/icon-weights.ts';
 import { appVersion } from './scripts/version.ts';
 
 // Where `pnpm dev` sends API calls. The proxy keeps the API on the same
@@ -11,6 +12,7 @@ const apiUrl = process.env.API_URL ?? 'http://localhost:8080';
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
+		iconWeights(),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
