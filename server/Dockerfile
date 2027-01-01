@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Keep in step with rust-toolchain.toml.
-FROM rust:1.100.1-slim-trixie AS build
+FROM rust:1.101.0-slim-trixie AS build
 WORKDIR /src
 COPY . .
 # Unset, the release profile in Cargo.toml applies. CI sets them to build faster.
