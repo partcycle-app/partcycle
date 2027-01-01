@@ -92,7 +92,7 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 				? 'Set by you'
 				: active && (outdated || option === undefined)
 					? 'Earlier value'
-					: optionNote(option, active);
+					: optionNote(option);
 		// The rule keeps the values it was given.
 		const intervals = active ? rule : option;
 		choices.push({ source, label, note, value: ruleInterval(intervals, units) });
@@ -102,13 +102,11 @@ export function ruleChoices(rule: ServiceRule, units: UnitSystem): Choice[] {
 
 /**
  * Whose interval it is and for what: "Silca, drip wax". Ours says how far it
- * reaches, "General value for drip wax", and once it is `active` whose work it
- * is based on.
+ * reaches, "General value for drip wax".
  */
-export function optionNote(option: IntervalOption | undefined, active = false): string {
+export function optionNote(option: IntervalOption | undefined): string {
 	if (option?.source === 'partcycle') {
-		const credit = active && typeof option.credit === 'string' ? `based on ${option.credit}` : '';
-		return [reachOf(option), credit].filter(Boolean).join(', ');
+		return reachOf(option);
 	}
 	return [option?.maker, formOf(option)].filter(Boolean).join(', ');
 }
@@ -136,18 +134,6 @@ export function guidanceText(option: IntervalOption, units: UnitSystem): string 
 	const who = typeof option.maker === 'string' ? `${option.maker} recommends` : 'We recommend';
 	const every = `${who} every ${ruleInterval(option, units)}`;
 	return form === '' ? `${every}.` : `${every} for ${form}.`;
-}
-
-/**
- * Whose work the rule's interval is based on, and where to read it; `null` for
- * our own estimates, and while our recommendation is only on offer.
- */
-export function creditOf(rule: ServiceRule): { name: string; url: string } | null {
-	if (rule.interval_source !== 'partcycle') {
-		return null;
-	}
-	const { credit, source_url: url } = optionOf(rule, 'partcycle') ?? {};
-	return typeof credit === 'string' && typeof url === 'string' ? { name: credit, url } : null;
 }
 
 /** What the active source says now, where that is not what the rule has. */

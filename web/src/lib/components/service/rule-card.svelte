@@ -23,7 +23,6 @@
 	} from '#lib/service/status.js';
 	import { ruleInterval } from '#lib/service/texts.js';
 	import {
-		creditOf,
 		guidanceText,
 		keepActive,
 		newerGuidance,
@@ -40,7 +39,6 @@
 	import { cn, type InPlace } from '#lib/utils.js';
 	import CardHead from './card-head.svelte';
 	import SourceChoices from './source-choices.svelte';
-	import SourceLink from './source-link.svelte';
 	import SourceMark from './source-mark.svelte';
 
 	let {
@@ -84,7 +82,6 @@
 	const scale = $derived(ruleScale(rule, now));
 	const choices = $derived(ruleChoices(rule, units));
 	const newer = $derived(newerGuidance(rule));
-	const credit = $derived(creditOf(rule));
 
 	async function save(source: IntervalSource, body: Body): Promise<void> {
 		if (chosen !== null) {
@@ -170,9 +167,6 @@
 			onuse={(source: IntervalSource) => void use(source)}
 			{onown}
 		/>
-		{#if credit !== null}
-			<SourceLink url={credit.url} {filled} />
-		{/if}
 	</div>
 
 	{#if newer !== null}

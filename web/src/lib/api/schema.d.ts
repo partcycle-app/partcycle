@@ -2462,13 +2462,6 @@ export interface components {
 			 */
 			source_url: string | null;
 			/**
-			 * @description Whose tests or advice our recommendation is based on, only with source
-			 *     `partcycle`. Clients name it ("Based on ZFC") once the rule uses the
-			 *     interval, not while it is only on offer.
-			 * @example ZFC
-			 */
-			credit: string | null;
-			/**
 			 * @description The form of the product the interval is for, a subtype of the catalog:
 			 *     a drip wax lasts far shorter than a hot wax. `null` if it does not
 			 *     depend on it, or no product was named at the latest service.

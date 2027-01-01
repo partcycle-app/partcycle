@@ -28,11 +28,6 @@ pub struct IntervalOption {
     /// The maker's guidance, or what our recommendation is based on; `null`
     /// for the user's own.
     pub source_url: Option<String>,
-    /// Whose tests or advice our recommendation is based on, only with source
-    /// `partcycle`. Clients name it ("Based on ZFC") once the rule uses the
-    /// interval, not while it is only on offer.
-    #[schema(example = "ZFC")]
-    pub credit: Option<String>,
     /// The form of the product the interval is for, a subtype of the catalog:
     /// a drip wax lasts far shorter than a hot wax. `null` if it does not
     /// depend on it, or no product was named at the latest service.
@@ -57,7 +52,6 @@ impl IntervalOption {
             interval_moving_time: intervals.moving_time,
             interval_days: intervals.days,
             source_url: None,
-            credit: None,
             product_subtype: None,
             based_on: None,
             scope: None,
@@ -139,12 +133,12 @@ pub(crate) async fn offered(
          per_item AS (
              SELECT 'manufacturer' AS source, i.catalog_item_id, i.template,
                     i.interval_distance, i.interval_moving_time, i.interval_days,
-                    i.source_url, NULL AS credit
+                    i.source_url
              FROM catalog_item_interval i
              UNION ALL
              SELECT 'partcycle', r.catalog_item_id, r.template,
                     r.interval_distance, r.interval_moving_time, r.interval_days,
-                    r.source_url, r.credit
+                    r.source_url
              FROM catalog_item_recommendation r
          ),
          refined AS (
@@ -173,13 +167,13 @@ pub(crate) async fn offered(
          )
          SELECT r.component_id, r.kind, r.source, r.maker,
                 r.interval_distance, r.interval_moving_time, r.interval_days,
-                r.source_url, r.credit, r.product_subtype, r.catalog_item_id AS based_on,
+                r.source_url, r.product_subtype, r.catalog_item_id AS based_on,
                 'model' AS scope
          FROM refined r
          UNION ALL
          SELECT g.component_id, g.kind, g.source,
                 CASE WHEN g.source = 'manufacturer' THEN g.maker END, g.interval_distance,
-                g.interval_moving_time, g.interval_days, g.source_url, g.credit,
+                g.interval_moving_time, g.interval_days, g.source_url,
                 g.product_subtype, NULL,
                 CASE WHEN g.maker IS NULL THEN 'general' ELSE 'brand' END
          FROM general g

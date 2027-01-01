@@ -97,7 +97,7 @@ test('pushes a due rule back after checking the part', async ({ page, user }) =>
 	expect(state.status.due).toBe(false);
 });
 
-test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
+test("switches waxing between the maker's interval and ours", async ({ page, user }) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	ok(
 		await user.api.POST('/v1/service-rules', {
@@ -123,15 +123,11 @@ test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
 	await page.goto(`/parts/${chain.id}`);
 	const main = page.getByRole('main');
 	await main.getByRole('button', { name: /Our recommendation Every 300 km/ }).click();
-	await expect(main.getByText('We recommend every 650 km for hot wax.')).toBeVisible();
 	await main.getByRole('radio', { name: /^Manufacturer/ }).check();
-	await expect(main.getByText('For this product')).toBeVisible();
-	// Whose work it is based on shows once it is chosen.
-	await expect(main.getByText(/ZFC/)).toHaveCount(0);
+	await expect(main.getByRole('button', { name: /Manufacturer Every 500 km/ })).toBeVisible();
+	await expect(main.getByText('General value for hot wax')).toBeVisible();
 	await main.getByRole('radio', { name: /^Our recommendation/ }).check();
-	await expect(main.getByRole('button', { name: /Our recommendation Every 650 km/ })).toBeVisible();
-	await expect(main.getByText('For this product, based on ZFC')).toBeVisible();
-	await expect(main.getByRole('link', { name: /zerofrictioncycling/ })).toBeVisible();
+	await expect(main.getByRole('button', { name: /Our recommendation Every 300 km/ })).toBeVisible();
 });
 
 /** What opens the form for a reminder: a link to its sheet on phones, a button where it opens in the pane. */

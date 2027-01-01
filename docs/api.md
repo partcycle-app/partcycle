@@ -571,9 +571,7 @@ in `options`, each with its `source`:
   Halo interval has no place on a DT Swiss wheel. For waxing and sealant the
   brand of the product used last counts, not that of the chain or tire.
 - `partcycle`: our recommendation, `source_url` says what it is based on.
-  There is always one for the kinds that have a template. `credit` names whose
-  work it is, to be shown ("Based on ZFC") once the rule uses the interval,
-  not while it is only on offer.
+  There is always one for the kinds that have a template.
 - `own`: set by the user.
 
 `scope` says what a value of the first two holds for. The most specific wins:
@@ -617,7 +615,7 @@ months).
 
 | Template                                               | Manufacturer                                                          | PartCycle, general                                         |
 | ------------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, based on ZFC; 160 km after a drip wax, after Silca |
+| `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, after Cyclowax; 160 km after a drip wax, after Silca |
 | `tire_sealant`                                         | 90 days (Stan's)                                                      | 90 days, after Stan's                                      |
 | `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid               |
 | `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                   |
@@ -627,13 +625,10 @@ months).
 | `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                              | 50 ride hours, after RockShox                              |
 | `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX), 200 (RockShox Deluxe and Super Deluxe)          | 125 ride hours, after FOX                                  |
 
-The waxing intervals of ours rest on the published advice and tests of
-[Zero Friction Cycling](https://zerofrictioncycling.com.au) (ZFC) for dry
-roads. Some waxes have their own value: 650 km for the long-lasting ones
-(CeramicSpeed Ultra Endurance, Rex Black Diamond, Cyclowax Race Wax), 300 km
-for the others. ZFC gives no distance for drip waxes in general, so among
-them only CeramicSpeed UFO Drip has one from ZFC. While the wax is not known, the
-value for hot waxes holds.
+Our waxing intervals are a rough start: the shortest that a maker in the
+catalog gives for a hot wax and for a drip wax. How long a wax really lasts
+depends on the rider, the road and the dust, so no wax has one of ours for the
+product alone. While the wax is not known, the value for hot waxes holds.
 
 Bottom brackets have no template: how long they last and whether they can be
 opened differs too much between models. As for any part, the user can set a
