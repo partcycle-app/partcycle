@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { PlusIcon, UploadSimpleIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
-	import { ComingSoonButton, ComingSoonSearch } from '#lib/components/coming-soon/index.js';
+	import { ComingSoonSearch } from '#lib/components/coming-soon/index.js';
 	import PartSearch from '#lib/components/parts/part-search.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
@@ -17,6 +17,7 @@
 		note,
 		units,
 		query = $bindable(),
+		onadd,
 		onopen
 	}: {
 		bike: components['schemas']['Bike'];
@@ -25,6 +26,8 @@
 		units: UnitSystem;
 		/** Search in the tab. */
 		query: string;
+		/** Opens the form for a new part on this bike. */
+		onadd: () => void;
 		onopen: (sheet: BikeSheet) => void;
 	} = $props();
 
@@ -57,7 +60,9 @@
 			<PartSearch label={current === 'log' ? 'Search log' : 'Search parts'} bind:value={query} />
 		</div>
 		{#if current === 'parts' && bike.retired_at === null}
-			<ComingSoonButton icon={PlusIcon} label="Add part" />
+			<Button variant="tonal" onclick={onadd}>
+				<PlusIcon aria-hidden="true" />Add part
+			</Button>
 		{/if}
 	{/if}
 	<BikeMenu {bike} {onopen} />

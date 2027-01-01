@@ -23,10 +23,14 @@
 	import { actionHeading, loadPartForm, type PartFormData } from '#lib/parts/part-forms.js';
 	import {
 		findKind,
+		firstPlace,
 		kindGroups,
+		kindGroupsFor,
 		loadAddPart,
 		mountPlaces,
-		type AddPartData
+		type AddPartData,
+		type MountPlace,
+		type PartKind
 	} from '#lib/parts/mounting.js';
 	import {
 		loadPartView,
@@ -95,8 +99,8 @@
 	let asking = $state.raw<{ form: PaneForm; done: Logged } | null>(null);
 	let filled = $state.raw<{ form: PaneForm; data: PartFormData } | null>(null);
 	let adding = $state.raw<{ form: AddForm; data: AddPartData } | null>(null);
-	/** Label of the kind to add, where the form does not come with one. */
-	let kindLabel = $state('Chain');
+	/** Label of the kind to add, where the form does not come with one; `null` until chosen. */
+	let kindLabel = $state<string | null>(null);
 	/** "Add part" shows the page for a reminder, with a title of its own. */
 	let reminding = $state(false);
 	let failed = $state(false);
@@ -162,17 +166,28 @@
 		}
 		const { data } = adding;
 		const { type, subtype = null, make, place, fresh = false } = form;
+		const fitting = form.bike === undefined ? [] : kindGroupsFor(form.bike, data);
+		// A bike that is gone by now leaves the free choice.
+		const bike = data.bikes.find((b) => b.id === form.bike && fitting.length > 0) ?? null;
+		const groups = bike === null ? kindGroups : fitting;
+		const placesFor = (k: PartKind): MountPlace[] =>
+			mountPlaces(k.type, bike === null ? data.bikes : [bike], data.parts, data.types);
+		const kinds = groups.flatMap((group) => group.kinds);
 		const kind =
 			type === null
-				? kindGroups.flatMap((group) => group.kinds).find((k) => k.label === kindLabel)
+				? (kinds.find((k) => k.label === kindLabel) ??
+					// On a bike, first what it is missing.
+					(bike === null ? null : kinds.find((k) => firstPlace(placesFor(k))?.current === null)) ??
+					kinds[0])
 				: findKind(type, subtype);
 		if (kind === undefined || kind === null) {
 			return null;
 		}
-		const spot = mountPlaces(kind.type, data.bikes, data.parts, data.types).find(
-			(p) => p.key === place
-		);
-		return { data, kind, make, fresh, choose: type === null, place: spot ?? null };
+		const places = placesFor(kind);
+		const spot =
+			places.find((p) => p.key === place) ??
+			(bike !== null && places.length === 1 ? places[0] : undefined);
+		return { data, kind, make, fresh, groups, bike, choose: type === null, place: spot ?? null };
 	});
 	const loading = $derived(
 		!failed &&
@@ -264,12 +279,15 @@
 							{add.choose ? 'Add part' : `Add ${add.kind.label.toLowerCase()}`}
 						</h2>
 						<p class="truncate text-small text-muted-foreground">
-							{add.place?.label ?? 'Into stock or straight onto a bike'}
+							{add.place?.label ?? add.bike?.name ?? 'Into stock or straight onto a bike'}
 						</p>
 					</header>
 					{#if add.choose}
-						<Select bind:value={kindLabel} aria-label="Kind of part">
-							{#each kindGroups as group (group.label)}
+						<Select
+							bind:value={() => add.kind.label, (label) => (kindLabel = label)}
+							aria-label="Kind of part"
+						>
+							{#each add.groups as group (group.label)}
 								<optgroup label={group.label}>
 									{#each group.kinds as kind (kind.label)}
 										<option value={kind.label}>{kind.label}</option>
@@ -284,6 +302,7 @@
 						data={add.data}
 						kind={add.kind}
 						place={add.place}
+						bike={add.bike?.id}
 						fresh={add.fresh}
 						make={add.make}
 						{units}

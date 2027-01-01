@@ -55,6 +55,8 @@ export interface AddForm {
 	make?: Make;
 	/** Key of the spot it goes to when that is settled (see `placeKey`). */
 	place: string | null;
+	/** The bike it goes to, when only the spot there is open. */
+	bike?: string;
 	/** Puts in a new part even if a spare is in stock. */
 	fresh?: boolean;
 }
