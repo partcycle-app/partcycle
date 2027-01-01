@@ -224,10 +224,10 @@
 }
 
 /*
- * Transitions, see lib/shared/transition.ts. A new page fades in once the old one is
- * gone, so no two texts lie on top of each other. The menus stay as they are;
- * the pane and the sheet come in from their edge. With reduced motion
- * everything only fades.
+ * Transitions, see lib/shared/transition.ts. The old page fades into the new one.
+ * Never one after the other: the screen would be empty in between, which looks
+ * like a flash. The menus stay as they are; the pane and the sheet come in from
+ * their edge. With reduced motion everything only fades.
  */
 @utility view-transition-still {
 	view-transition-name: still;
@@ -265,20 +265,33 @@
 	animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-:root[data-transition='page']::view-transition-old(root) {
-	animation: fade-out 0.08s ease-in both;
+/*
+ * The new picture is simply there, and the old one fades out on top of it.
+ * Chrome sometimes drops the animations a few frames before the pictures. If
+ * both fade, as browsers do it on their own, the screen then lights up or is
+ * empty for a moment. Like this, what is left is the new page.
+ */
+::view-transition-new(*) {
+	animation-name: none;
+	mix-blend-mode: normal;
 }
 
-:root[data-transition='page']::view-transition-new(root) {
-	animation: fade-in 0.18s 0.06s ease-out both;
+::view-transition-old(*) {
+	z-index: 1;
+	opacity: 0;
+	animation-name: fade-out;
+	mix-blend-mode: normal;
 }
 
 ::view-transition-old(still) {
 	display: none;
 }
 
-::view-transition-new(still) {
-	animation: none;
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-new(pane):only-child,
+	::view-transition-new(sheet):only-child {
+		animation-name: fade-in;
+	}
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -299,14 +312,17 @@
 	}
 }
 
-@keyframes fade-out {
-	to {
+@keyframes fade-in {
+	from {
 		opacity: 0;
 	}
 }
 
-@keyframes fade-in {
+@keyframes fade-out {
 	from {
+		opacity: 1;
+	}
+	to {
 		opacity: 0;
 	}
 }
@@ -318,7 +334,11 @@
 }
 
 @keyframes to-right {
+	from {
+		opacity: 1;
+	}
 	to {
+		opacity: 1;
 		transform: translateX(100%);
 	}
 }
@@ -330,7 +350,11 @@
 }
 
 @keyframes to-bottom {
+	from {
+		opacity: 1;
+	}
 	to {
+		opacity: 1;
 		transform: translateY(100%);
 	}
 }
@@ -345,6 +369,9 @@
 	}
 
 	@keyframes to-bottom {
+		from {
+			opacity: 1;
+		}
 		to {
 			opacity: 0;
 			transform: translateY(2rem);

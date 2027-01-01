@@ -46,35 +46,16 @@ export function movePane(change: () => void): void {
 	});
 }
 
-/** On wide screens the pages below the settings are a pane beside them: only that moves. */
-function movesPane({ from, to }: Navigation): boolean {
-	const settings = '/(app)/more';
-	return (
-		from?.route.id?.startsWith(settings) === true &&
-		to?.route.id?.startsWith(settings) === true &&
-		wide.current
-	);
-}
-
 /** For `onNavigate`: the promise lets the new page in once the old one is captured. */
 export function pageTransition(navigation: Navigation): Promise<void> | undefined {
 	if (!supported() || navigation.from?.url.pathname === navigation.to?.url.pathname) {
 		return undefined;
 	}
 	return new Promise((resolve) => {
-		const root = document.documentElement;
-		if (!movesPane(navigation)) {
-			root.dataset.transition = 'page';
-		}
-		const transition = start(async () => {
+		start(async () => {
 			resolve();
 			// A navigation that fails shows its own error page.
 			await navigation.complete.catch(() => undefined);
 		});
-		void transition.finished
-			.catch(() => undefined)
-			.then(() => {
-				delete root.dataset.transition;
-			});
 	});
 }

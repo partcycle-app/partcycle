@@ -388,7 +388,7 @@ be used right away, and moving from row to row in a table has no motion at all.
 
 | What         | Motion                                                         | Time   |
 | ------------ | -------------------------------------------------------------- | ------ |
-| Another page | The old one fades out, then the new one in. The menu stays     | 0.24 s |
+| Another page | The old one fades into the new one. The menu stays             | 0.22 s |
 | Detail pane  | Slides in from the right and out again, while the table adapts | 0.22 s |
 | Form         | Like the pane; over a part it takes its place without motion   | 0.22 s |
 | Sheet        | From the bottom; centred on tablets it rises a little          | 0.22 s |
