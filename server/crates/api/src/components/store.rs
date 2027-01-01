@@ -333,7 +333,7 @@ async fn check_subtype(
 }
 
 /// The subtype of a catalog entry, if any.
-async fn catalog_subtype(
+pub(crate) async fn catalog_subtype(
     db: &mut PgConnection,
     item: Option<Uuid>,
 ) -> Result<Option<String>, ApiError> {
@@ -347,7 +347,7 @@ async fn catalog_subtype(
 }
 
 /// Checks that a catalog entry exists and describes this component type.
-async fn check_catalog_item(
+pub(crate) async fn check_catalog_item(
     db: &mut PgConnection,
     item: Option<Uuid>,
     r#type: ComponentType,

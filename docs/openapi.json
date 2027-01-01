@@ -12016,6 +12016,42 @@
           }
         }
       },
+      "PartMake": {
+        "type": "object",
+        "description": "Brand and model of one part of the build. They take the place of the\nbuild's catalog entry, and name the part. Service rules take the intervals\nthat fit them.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the part.",
+            "example": "rear_wheel/tire"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Continental"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Terra Speed"
+          },
+          "catalog_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The catalog entry it is, of the part's type. The part gets its\nsubtype, if it has one."
+          }
+        }
+      },
       "PartStart": {
         "type": "object",
         "description": "Since when one part of the build is on the bike. Parts mounted on it\nstart with it unless they have a start of their own.",
@@ -12676,6 +12712,13 @@
               "$ref": "#/components/schemas/PartStart"
             },
             "description": "Parts that are older or newer than the others."
+          },
+          "makes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartMake"
+            },
+            "description": "What parts are, where it differs from what the build says."
           }
         }
       },

@@ -760,3 +760,114 @@ async fn a_part_older_than_the_one_it_hangs_on(db: PgPool) {
         .body;
     assert_eq!(tire["usage"]["distance"], 30_000);
 }
+
+/// The first catalog entry of `type` that `fits`.
+async fn catalog_item(client: &Client, r#type: &str, fits: impl Fn(&Value) -> bool) -> Value {
+    let reply = client
+        .get(&format!("/v1/catalog/items?type={type}&limit=200"))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.body);
+    items(&reply.body).iter().find(|i| fits(i)).unwrap().clone()
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn parts_take_their_brand_and_model(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let fully = build(&client, "full_suspension").await;
+    let shock = catalog_item(&client, "rear_shock", |i| i["subtype"] == "coil").await;
+    let bike = client
+        .create(
+            "/v1/bikes",
+            json!({ "name": "Grinder", "build": {
+                "id": fully["id"],
+                "omit": ["headset"],
+                "makes": [
+                    { "path": "rear_wheel", "brand": " DT Swiss ", "model": "GRC 1400" },
+                    { "path": "rear_wheel/tire", "brand": "Continental" },
+                    { "path": "rear_shock", "brand": shock["brand"], "model": shock["model"],
+                      "catalog_item_id": shock["id"] },
+                    // Not the usual chain, but not known which one.
+                    { "path": "chain", "brand": "", "model": null },
+                    // Not added, so nothing happens with it.
+                    { "path": "headset", "brand": "Chris King" },
+                ],
+                "rules": [
+                    { "part": "rear_wheel", "template": "rear_wheel_hub_service",
+                      "interval_source": "manufacturer" },
+                    { "part": "rear_shock", "template": "rear_shock_damper_service" },
+                ],
+            } }),
+        )
+        .await;
+    let page = client
+        .get(&format!("/v1/bikes/{}", bike["id"].as_str().unwrap()))
+        .await
+        .body;
+    let mut parts = HashMap::new();
+    tree(&page["components"], "", &mut parts);
+    assert!(!parts.contains_key("headset"));
+
+    let wheel = &parts["rear_wheel"];
+    assert_eq!(wheel["name"], "DT Swiss GRC 1400");
+    assert_eq!(wheel["brand"], "DT Swiss");
+    assert_eq!(wheel["model"], "GRC 1400");
+    assert_eq!(parts["rear_wheel/tire"]["name"], "Continental");
+    assert_eq!(parts["rear_wheel/tire"]["model"], Value::Null);
+    assert_eq!(parts["front_wheel/tire"]["name"], "Front tire");
+    assert_eq!(parts["rear_shock"]["catalog_item_id"], shock["id"]);
+    // The build has an air shock.
+    assert_eq!(parts["rear_shock"]["subtype"], "coil");
+    assert_eq!(parts["chain"]["name"], "Chain");
+    assert_eq!(parts["chain"]["catalog_item_id"], Value::Null);
+
+    let rules = client.get("/v1/service-rules").await.body;
+    let rule = |kind: &str| {
+        items(&rules)
+            .iter()
+            .find(|r| r["kind"] == kind)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(rule("hub_service")["interval_source"], "manufacturer");
+    assert_eq!(rule("hub_service")["interval_days"], 365);
+    assert_eq!(rule("damper_service")["interval_source"], "manufacturer");
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn refuses_makes_that_do_not_fit(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let road = build(&client, "road").await;
+    let chain = catalog_item(&client, "chain", |_| true).await;
+    let long = "x".repeat(201);
+    let cases = [
+        (
+            json!({ "path": "saddle", "brand": "Brooks" }),
+            "unknown_part",
+        ),
+        (json!({ "path": "chain", "brand": long }), "invalid_brand"),
+        (json!({ "path": "chain", "model": long }), "invalid_model"),
+        (
+            json!({ "path": "chain", "brand": &long[..150], "model": &long[..150] }),
+            "invalid_name",
+        ),
+        (
+            json!({ "path": "fork", "catalog_item_id": chain["id"] }),
+            "catalog_item_mismatch",
+        ),
+        (
+            json!({ "path": "chain", "catalog_item_id": "0193f1c2-0000-7000-8000-000000000000" }),
+            "unknown_catalog_item",
+        ),
+    ];
+    for (make, code) in cases {
+        let reply = client
+            .post(
+                "/v1/bikes",
+                json!({ "name": "Road", "build": { "id": road["id"], "makes": [make] } }),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{code}");
+        assert_eq!(reply.code(), code);
+    }
+    assert_eq!(items(&client.get("/v1/bikes").await.body).len(), 0);
+}

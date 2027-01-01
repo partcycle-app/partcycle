@@ -18,9 +18,9 @@ use uuid::Uuid;
 use super::store;
 use crate::{
     catalog::builds::{self, BuildPart},
-    components::{mounts, usage::Usage},
+    components::{mounts, store as components, usage::Usage},
     error::ApiError,
-    fields,
+    fields::{self, MAX_NAME_LEN},
     maintenance::{
         rules::store::{self as rules, NewRule},
         services,
@@ -44,6 +44,76 @@ pub struct Selection {
     /// Parts that are older or newer than the others.
     #[serde(default)]
     pub starts: Vec<PartStart>,
+    /// What parts are, where it differs from what the build says.
+    #[serde(default)]
+    pub makes: Vec<PartMake>,
+}
+
+/// Brand and model of one part of the build. They take the place of the
+/// build's catalog entry, and name the part. Service rules take the intervals
+/// that fit them.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct PartMake {
+    /// Path of the part.
+    #[schema(example = "rear_wheel/tire")]
+    pub path: String,
+    #[serde(default)]
+    #[schema(example = "Continental")]
+    pub brand: Option<String>,
+    #[serde(default)]
+    #[schema(example = "Terra Speed")]
+    pub model: Option<String>,
+    /// The catalog entry it is, of the part's type. The part gets its
+    /// subtype, if it has one.
+    #[serde(default)]
+    pub catalog_item_id: Option<Uuid>,
+}
+
+/// What is stored of a part besides its type.
+struct Identity {
+    name: String,
+    brand: Option<String>,
+    model: Option<String>,
+    catalog_item_id: Option<Uuid>,
+    subtype: Option<String>,
+}
+
+impl Identity {
+    /// What the build says, or `make` instead. Without a brand and a model
+    /// the part goes by the build's name.
+    async fn of(
+        db: &mut PgConnection,
+        part: &BuildPart,
+        make: Option<&PartMake>,
+    ) -> Result<Self, ApiError> {
+        let Some(make) = make else {
+            return Ok(Self {
+                name: part.name.clone(),
+                brand: None,
+                model: None,
+                catalog_item_id: part.catalog_item_id,
+                subtype: part.subtype.clone(),
+            });
+        };
+        let brand = fields::optional_text(make.brand.as_deref(), MAX_NAME_LEN, "invalid_brand")?;
+        let model = fields::optional_text(make.model.as_deref(), MAX_NAME_LEN, "invalid_model")?;
+        let item = make.catalog_item_id;
+        components::check_catalog_item(&mut *db, item, part.r#type).await?;
+        let name = match (&brand, &model) {
+            (None, None) => part.name.clone(),
+            (Some(one), None) | (None, Some(one)) => one.clone(),
+            (Some(brand), Some(model)) => fields::name(&format!("{brand} {model}"))?,
+        };
+        Ok(Self {
+            name,
+            brand,
+            model,
+            catalog_item_id: item,
+            subtype: components::catalog_subtype(db, item)
+                .await?
+                .or_else(|| part.subtype.clone()),
+        })
+    }
 }
 
 /// Since when one part of the build is on the bike. Parts mounted on it
@@ -306,15 +376,18 @@ async fn mount_all(
         .await?
         .remove(&build.id)
         .unwrap_or_default();
-    if build
-        .starts
-        .iter()
-        .any(|s| parts.iter().all(|p| p.path != s.path))
+    let starts = build.starts.iter().map(|s| &s.path);
+    let makes = build.makes.iter().map(|m| &m.path);
+    if starts
+        .chain(makes)
+        .any(|path| parts.iter().all(|p| p.path != *path))
     {
         return Err(ApiError::invalid("unknown_part"));
     }
     let starts: HashMap<&str, &PartStart> =
         build.starts.iter().map(|s| (s.path.as_str(), s)).collect();
+    let makes: HashMap<&str, &PartMake> =
+        build.makes.iter().map(|m| (m.path.as_str(), m)).collect();
     let parts = chosen(parts, &build.omit, &build.include)?;
 
     let mut ids: HashMap<String, Uuid> = HashMap::new();
@@ -344,16 +417,19 @@ async fn mount_all(
             None => begins.initial,
             Some(own) => own.initial()?.unwrap_or(begins.initial),
         };
+        let identity = Identity::of(&mut *db, part, makes.get(part.path.as_str()).copied()).await?;
         let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO component (user_id, type, name, catalog_item_id, subtype,
+            "INSERT INTO component (user_id, type, name, brand, model, catalog_item_id, subtype,
                                     initial_distance, initial_moving_time)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
         )
         .bind(user_id)
         .bind(part.r#type)
-        .bind(&part.name)
-        .bind(part.catalog_item_id)
-        .bind(&part.subtype)
+        .bind(identity.name)
+        .bind(identity.brand)
+        .bind(identity.model)
+        .bind(identity.catalog_item_id)
+        .bind(identity.subtype)
         .bind(initial.distance)
         .bind(initial.moving_time)
         .fetch_one(&mut *db)

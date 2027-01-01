@@ -3461,6 +3461,28 @@ export interface components {
 			rules: components['schemas']['RuleEffect'][];
 		};
 		/**
+		 * @description Brand and model of one part of the build. They take the place of the
+		 *     build's catalog entry, and name the part. Service rules take the intervals
+		 *     that fit them.
+		 */
+		PartMake: {
+			/**
+			 * @description Path of the part.
+			 * @example rear_wheel/tire
+			 */
+			path: string;
+			/** @example Continental */
+			brand?: string | null;
+			/** @example Terra Speed */
+			model?: string | null;
+			/**
+			 * Format: uuid
+			 * @description The catalog entry it is, of the part's type. The part gets its
+			 *     subtype, if it has one.
+			 */
+			catalog_item_id?: string | null;
+		};
+		/**
 		 * @description Since when one part of the build is on the bike. Parts mounted on it
 		 *     start with it unless they have a start of their own.
 		 */
@@ -3786,6 +3808,8 @@ export interface components {
 			rules?: components['schemas']['BuildRule'][];
 			/** @description Parts that are older or newer than the others. */
 			starts?: components['schemas']['PartStart'][];
+			/** @description What parts are, where it differs from what the build says. */
+			makes?: components['schemas']['PartMake'][];
 		};
 		/** @description Maintenance done on a component. */
 		Service: {

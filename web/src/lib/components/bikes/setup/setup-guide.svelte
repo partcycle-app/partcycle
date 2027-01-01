@@ -192,10 +192,11 @@
 			{:else if step === 'parts'}
 				{@render about()}
 				<p class="px-4 text-small text-muted-foreground">
-					Untick what your bike doesn’t have; parts on an unticked wheel go with it. Set the day for
-					parts that are older or newer than the others. You can name the exact models later.
+					Tap a part to add its brand and model; you can do so later, too. Untick what your bike
+					doesn’t have; parts on an unticked wheel go with it. Set the day for parts that are older
+					or newer than the others.
 				</p>
-				<PartPicker bind:parts={setup.parts} {usual} {units} />
+				<PartPicker {setup} {usual} {units} />
 			{:else}
 				<p class="px-4 text-muted-foreground">
 					Tick what you want to be reminded of, or add your own with +; the rest you can set up

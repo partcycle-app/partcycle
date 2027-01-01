@@ -198,6 +198,14 @@ Parts and More. Actions on a part open as a sheet from the bottom.
   kind of bike, then a line per part with the day it was mounted and its reminders. The
   pane has the bike with the part under the pointer lit, name, distance, what is added
   and the button (`Ctrl ↵`). A reminder is there only as long as its part is ticked.
+- **Brand and model** while setting up a bike: on wide screens a column of the table. A click
+  turns the cell into two small fields side by side (`setup/make-cell.svelte`) with the
+  suggestions below; below 1536 px they take the room of "Mounted", too. Tab goes from brand to
+  model and on to the next part, `Enter` and `Esc` leave. On a phone they are the second line of
+  the part; a tap on it opens a sheet with "Next" for the part after it, and only the checkbox
+  unticks. A front part offers what the rear one has, and the other way round. Reminders with
+  the usual interval take the one that is usual for the brand or model; one of the rider's own
+  stays.
 - **Picking reminders** while setting up a bike: on wide screens each part has one line. Closed
   it shows the reminder, with several the first one and "+N", and lists all of them under the
   mouse. Open (`setup/remind-field.svelte`) it is inverse, and a small window (480 px) lists all
