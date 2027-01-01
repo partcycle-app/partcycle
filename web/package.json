@@ -8,8 +8,8 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vite dev",
-		"build": "vite build && node scripts/preload.ts && node scripts/headers.ts",
+		"dev": "pnpm wasm && vite dev",
+		"build": "pnpm wasm && vite build && node scripts/preload.ts && node scripts/headers.ts",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
@@ -20,7 +20,8 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:e2e": "playwright test",
-		"tokens": "node scripts/tokens.ts && prettier --write src/lib/styles/tokens.css"
+		"tokens": "node scripts/tokens.ts && prettier --write src/lib/styles/tokens.css",
+		"wasm": "node scripts/wasm.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

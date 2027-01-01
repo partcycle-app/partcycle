@@ -60,6 +60,7 @@ const rules = '/v1/service-rules';
 const types = '/v1/component-types';
 const templates = '/v1/service-rule-templates';
 const lubricants = '/v1/catalog/items?type=lubricant&limit=200';
+const sealants = '/v1/catalog/items?type=sealant&limit=200';
 
 /** What every page behind the sign-in asks for: `load` of routes/(app)/+layout.ts. */
 const ofLayout = ['/v1/users/me', '/v1/integrations'];
@@ -85,7 +86,8 @@ const ofPage: Record<string, string[]> = {
 		templates,
 		'/v1/bikes/{id}/log?limit=20',
 		'/v1/activities?bike_id={id}&limit=1',
-		lubricants
+		lubricants,
+		sealants
 	],
 	'/(app)/parts': [bikes, parts, rules, templates],
 	'/(app)/parts/[id]': [
@@ -96,6 +98,7 @@ const ofPage: Record<string, string[]> = {
 		types,
 		templates,
 		lubricants,
+		sealants,
 		'/v1/service-rule-templates?component_id={id}',
 		'/v1/components/{id}/services?limit=200',
 		'/v1/components/{id}/measurements?limit=200',

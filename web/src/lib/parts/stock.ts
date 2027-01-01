@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/schema.js';
 import { formatDistance, formatShortDate, type UnitSystem } from '#lib/shared/format.js';
+import { makeOf } from './part-name.js';
 import { placesOf } from './places.js';
 import { type PartRow, rowBuilder } from './rows.js';
 
@@ -64,7 +65,7 @@ export function buildStock(
 			part.usage.distance,
 			part.serviceable && retiredAt === null
 		);
-		const make = [part.brand, part.model].filter(Boolean).join(' ');
+		const make = makeOf(part);
 		// A tire on a wheel in stock: say which wheel.
 		const label = make === '' || make === part.name ? own.label : make;
 		const on = bike === null ? mount && nameById.get(mount.parent_id) : bike.name;

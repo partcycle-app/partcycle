@@ -5484,6 +5484,108 @@
         }
       }
     },
+    "/v1/strava-imports/parsed": {
+      "post": {
+        "tags": [
+          "strava-imports"
+        ],
+        "summary": "Import a Strava bulk export the client has read itself.",
+        "description": "For clients that can read the ZIP on the user's device, so that only the\nrides go over the wire. The import is `ready` right away; go on as with an\nuploaded export.",
+        "operationId": "create_parsed_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParsedExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Ready to be applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StravaImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`malformed_body`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`import_running`: another export of this user is still being read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`: more than 32 MiB",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type`: not JSON",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`export_too_large` (more than 50,000 rides or 1,000 bikes), `duplicate_bike_key`, `unknown_bike_key` (a ride's `gear` is not in `bikes`) or `invalid_body`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/integrations": {
       "get": {
         "tags": [
@@ -11710,6 +11812,153 @@
               "null"
             ],
             "description": "Pass as `cursor` to get the next page; `null` on the last page."
+          }
+        }
+      },
+      "ParsedBike": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Gear name in the export, which the rides refer to.",
+            "example": "2021 Cannondale Synapse"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gear_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Strava's gear id, if the export has it."
+          }
+        }
+      },
+      "ParsedExport": {
+        "type": "object",
+        "description": "What an export holds: the output of the server's own reader, which the web\napp runs in the browser.",
+        "required": [
+          "bikes",
+          "rides"
+        ],
+        "properties": {
+          "bikes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParsedBike"
+            },
+            "description": "The bikes, at most 1,000."
+          },
+          "rides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParsedRide"
+            },
+            "description": "The rides, at most 50,000. Those with impossible values are counted\nas `implausible` and left out."
+          },
+          "not_rides": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Activities of other sports, which are not sent.",
+            "minimum": 0
+          },
+          "unreadable": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows that could not be read.",
+            "minimum": 0
+          }
+        }
+      },
+      "ParsedRide": {
+        "type": "object",
+        "required": [
+          "external_id",
+          "type",
+          "started_at",
+          "distance",
+          "moving_time",
+          "elapsed_time"
+        ],
+        "properties": {
+          "external_id": {
+            "type": "string",
+            "description": "Strava's activity id."
+          },
+          "gear": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`key` of the bike; `null` for a ride without one."
+          },
+          "type": {
+            "$ref": "#/components/schemas/ActivityType"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "distance": {
+            "type": "number",
+            "format": "double",
+            "description": "Metres."
+          },
+          "moving_time": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds in motion."
+          },
+          "elapsed_time": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds from start to end, pauses included."
+          },
+          "elevation_gain": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Metres climbed."
+          },
+          "elevation_loss": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Metres descended."
+          },
+          "start": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Point",
+                "description": "First recorded position."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

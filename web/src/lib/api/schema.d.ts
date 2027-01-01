@@ -1101,6 +1101,28 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/strava-imports/parsed': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Import a Strava bulk export the client has read itself.
+		 * @description For clients that can read the ZIP on the user's device, so that only the
+		 *     rides go over the wire. The import is `ready` right away; go on as with an
+		 *     uploaded export.
+		 */
+		post: operations['create_parsed_import'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/integrations': {
 		parameters: {
 			query?: never;
@@ -3348,6 +3370,76 @@ export interface components {
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor: string | null;
+		};
+		ParsedBike: {
+			/**
+			 * @description Gear name in the export, which the rides refer to.
+			 * @example 2021 Cannondale Synapse
+			 */
+			key: string;
+			brand?: string | null;
+			model?: string | null;
+			/** @description Strava's gear id, if the export has it. */
+			gear_id?: string | null;
+		};
+		/**
+		 * @description What an export holds: the output of the server's own reader, which the web
+		 *     app runs in the browser.
+		 */
+		ParsedExport: {
+			/** @description The bikes, at most 1,000. */
+			bikes: components['schemas']['ParsedBike'][];
+			/**
+			 * @description The rides, at most 50,000. Those with impossible values are counted
+			 *     as `implausible` and left out.
+			 */
+			rides: components['schemas']['ParsedRide'][];
+			/**
+			 * Format: int32
+			 * @description Activities of other sports, which are not sent.
+			 */
+			not_rides?: number;
+			/**
+			 * Format: int32
+			 * @description Rows that could not be read.
+			 */
+			unreadable?: number;
+		};
+		ParsedRide: {
+			/** @description Strava's activity id. */
+			external_id: string;
+			/** @description `key` of the bike; `null` for a ride without one. */
+			gear?: string | null;
+			type: components['schemas']['ActivityType'];
+			name?: string | null;
+			/** Format: date-time */
+			started_at: string;
+			/**
+			 * Format: double
+			 * @description Metres.
+			 */
+			distance: number;
+			/**
+			 * Format: double
+			 * @description Seconds in motion.
+			 */
+			moving_time: number;
+			/**
+			 * Format: double
+			 * @description Seconds from start to end, pauses included.
+			 */
+			elapsed_time: number;
+			/**
+			 * Format: double
+			 * @description Metres climbed.
+			 */
+			elevation_gain?: number | null;
+			/**
+			 * Format: double
+			 * @description Metres descended.
+			 */
+			elevation_loss?: number | null;
+			start?: components['schemas']['Point'] | null;
 		};
 		/** @description What an activity did to one part. */
 		PartEffect: {
@@ -8601,6 +8693,93 @@ export interface operations {
 				};
 			};
 			/** @description `missing_bike_mapping`, `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_parsed_import: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ParsedExport'];
+			};
+		};
+		responses: {
+			/** @description Ready to be applied */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['StravaImport'];
+				};
+			};
+			/** @description `malformed_body` */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `import_running`: another export of this user is still being read */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `payload_too_large`: more than 32 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `unsupported_media_type`: not JSON */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `export_too_large` (more than 50,000 rides or 1,000 bikes), `duplicate_bike_key`, `unknown_bike_key` (a ride's `gear` is not in `bikes`) or `invalid_body` */
 			422: {
 				headers: {
 					[name: string]: unknown;

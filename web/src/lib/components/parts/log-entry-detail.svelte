@@ -7,6 +7,14 @@
 
 	let { line }: { line: LogLine } = $props();
 
+	const productLabel = $derived(
+		line.service?.kind === 'wax'
+			? 'Wax'
+			: line.service?.kind === 'sealant_refresh'
+				? 'Sealant'
+				: 'Product'
+	);
+
 	const row = 'flex items-center gap-3.5 px-4 py-2.5 desktop:min-h-row-dense';
 </script>
 
@@ -45,9 +53,7 @@
 	{/if}
 	{#if line.service !== null && line.service.product !== null}
 		<div class="px-4 py-2.5 desktop:min-h-row-dense">
-			<p class="text-small text-muted-foreground">
-				{line.service.kind === 'wax' ? 'Wax' : 'Product'}
-			</p>
+			<p class="text-small text-muted-foreground">{productLabel}</p>
 			<p class="wrap-anywhere">{line.service.product}</p>
 		</div>
 	{/if}

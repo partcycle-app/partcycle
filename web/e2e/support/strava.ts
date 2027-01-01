@@ -2,6 +2,14 @@
  * A minimal Strava bulk export: activities.csv and bikes.csv in a ZIP, in
  * the English layout Strava uses today (the server tests cover the rest).
  */
+import type { Page } from '@playwright/test';
+
+/** A browser that cannot read the export itself, so that the ZIP is uploaded. */
+export async function withoutWorkers(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		Reflect.deleteProperty(window, 'Worker');
+	});
+}
 
 const header =
 	'Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Max Heart Rate,Relative Effort,Commute,Activity Private Note,Activity Gear,Filename,Athlete Weight,Bike Weight,Elapsed Time,Moving Time,Distance,Max Speed,Average Speed,Elevation Gain,Elevation Loss,Bike,Gear';

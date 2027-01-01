@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    directory: /server
+    directories: [/server, /web/wasm]
     schedule:
       interval: weekly
     # As for npm: a bad release is usually found within days. Security
@@ -13,7 +13,7 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: rust-toolchain
-    directory: /server
+    directories: [/server, /web/wasm]
     schedule:
       interval: weekly
 

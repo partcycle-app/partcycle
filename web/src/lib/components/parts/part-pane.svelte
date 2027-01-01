@@ -47,6 +47,7 @@
 		form,
 		lists,
 		units,
+		onback,
 		onselect,
 		onaction,
 		onadd,
@@ -65,6 +66,8 @@
 		/** The same for every part, so they load once; new after a change. */
 		lists: () => Promise<PartLists>;
 		units: UnitSystem;
+		/** To the part that the selected one was opened from; unset if it was not. */
+		onback?: () => void;
 		/** A part mounted on this one; without it, its page opens. */
 		onselect?: (id: string) => void;
 		onaction: (form: PaneForm) => void;
@@ -82,6 +85,8 @@
 	let pane: HTMLElement | undefined = $state();
 
 	let other = $state.raw<PartView | null>(null);
+	/** The way back of the part shown, which stays while the next one loads. */
+	let wayBack = $state.raw<(() => void) | undefined>();
 	const view = $derived(own ?? other);
 	let filled = $state.raw<{ form: PaneForm; data: PartFormData } | null>(null);
 	let adding = $state.raw<{ form: AddForm; data: AddPartData } | null>(null);
@@ -121,6 +126,7 @@
 		}
 		return latest(loadPartView(fetch, selected, units, lists(), new Date()), (part) => {
 			other = part;
+			wayBack = onback;
 		});
 	});
 
@@ -307,6 +313,7 @@
 					titled={line === null}
 					marked={line?.historyId ?? null}
 					editable={!entryActions}
+					back={wayBack}
 					{onselect}
 					onremind={(id: string) => {
 						onaction({ id, action: 'remind', kind: null });

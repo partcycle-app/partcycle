@@ -253,6 +253,98 @@ async fn creates_bikes_from_the_export(db: PgPool) {
     assert_eq!(again.status, StatusCode::NOT_FOUND);
 }
 
+/// What the web app does in the browser: reading the ZIP with the same code
+/// and sending the result.
+fn parsed(zip: &[u8]) -> Value {
+    let export = import::strava::read_archive(
+        || Ok(Cursor::new(zip.to_vec())),
+        &import::strava::Progress::default(),
+    )
+    .unwrap();
+    serde_json::to_value(export).unwrap()
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn takes_exports_the_client_has_read(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let uploaded = upload(&client, &standard_export()).await;
+    let reply = client
+        .post("/v1/strava-imports/parsed", parsed(&standard_export()))
+        .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.body);
+    let import = reply.body;
+    assert_eq!(import["status"], "ready");
+    assert_eq!(import["summary"], uploaded["summary"]);
+    // The user is there, so nobody has to be told. The one is the upload's.
+    let notifications: i64 = sqlx::query_scalar("SELECT count(*) FROM notification")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(notifications, 1);
+
+    let applied = client
+        .post(
+            &format!(
+                "/v1/strava-imports/{}/apply",
+                import["id"].as_str().unwrap()
+            ),
+            json!({ "bikes": [
+                { "key": "Synapse", "action": "create" },
+                { "key": "Old MTB", "action": "unassigned" },
+            ]}),
+        )
+        .await;
+    assert_eq!(applied.status, StatusCode::OK, "{:?}", applied.body);
+    assert_eq!(applied.body["created"], 4);
+    let rides = client.get("/v1/activities").await.body;
+    let gravel = rides["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|ride| ride["external_id"] == "101")
+        .unwrap();
+    assert_eq!(gravel["started_at"], "2024-09-01T08:00:05Z");
+    assert!(gravel["start"]["lat"].is_number());
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn checks_exports_the_client_has_read(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let send = |body: Value| client.post("/v1/strava-imports/parsed", body);
+
+    let mut unknown_bike = parsed(&standard_export());
+    unknown_bike["rides"][0]["gear"] = json!("Somebody's bike");
+    assert_eq!(send(unknown_bike).await.code(), "unknown_bike_key");
+
+    let bike = json!({ "key": "Synapse" });
+    let twice = json!({ "bikes": [bike, bike], "rides": [] });
+    assert_eq!(send(twice).await.code(), "duplicate_bike_key");
+
+    let bikes: Vec<_> = (0..1001).map(|i| json!({ "key": i.to_string() })).collect();
+    let too_many = json!({ "bikes": bikes, "rides": [] });
+    assert_eq!(send(too_many).await.code(), "export_too_large");
+
+    let nul = json!({ "bikes": [{ "key": "a\0b" }], "rides": [] });
+    assert_eq!(send(nul).await.code(), "invalid_body");
+
+    // Impossible values are counted, as in an uploaded export.
+    let mut implausible = parsed(&standard_export());
+    implausible["rides"][0]["distance"] = json!(1e300);
+    implausible["rides"][1]["moving_time"] = json!(-5.0);
+    implausible["rides"][1]["elapsed_time"] = json!(-5.0);
+    let import = send(implausible).await.body;
+    assert_eq!(import["summary"]["rides"], 2, "{import}");
+    assert_eq!(import["summary"]["implausible"], 2);
+
+    // One export at a time, whichever way it comes.
+    sqlx::query("INSERT INTO strava_import (user_id) SELECT id FROM app_user")
+        .execute(&db)
+        .await
+        .unwrap();
+    let running = send(parsed(&standard_export())).await;
+    assert_eq!(running.code(), "import_running");
+}
+
 #[sqlx::test(migrator = "api::MIGRATOR")]
 async fn second_export_maps_known_bikes_and_skips_duplicates(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;

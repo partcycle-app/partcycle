@@ -1,14 +1,15 @@
-<!-- How far the Strava export is: its upload, then the server reading it. -->
+<!-- How far the Strava export is: read on this device, or uploaded and read by the server. -->
 <script lang="ts">
 	import type { StravaExport } from '#lib/imports/strava-export.svelte.js';
 	import { formatCount } from '#lib/shared/format.js';
 
 	let { strava }: { strava: StravaExport } = $props();
 
-	const files = $derived(strava.current?.progress);
+	const server = $derived(strava.current?.progress);
+	const done = $derived(strava.reading?.done ?? server?.files_done ?? 0);
+	const total = $derived(strava.reading?.total ?? server?.files_total ?? 0);
 	const share = $derived.by(() => {
-		const total = files?.files_total ?? 0;
-		const part = strava.uploaded ?? (total === 0 ? 0 : (files?.files_done ?? 0) / total);
+		const part = strava.uploaded ?? (total === 0 ? 0 : done / total);
 		return Math.floor(part * 100);
 	});
 </script>
@@ -36,11 +37,11 @@
 	<p class="text-small text-muted-foreground">
 		{#if strava.uploaded !== null}
 			Keep this page open until the upload is done.
-		{:else if (files?.files_total ?? 0) > 0}
-			{formatCount(files?.files_done ?? 0)} of {formatCount(files?.files_total ?? 0)} files. You can leave
-			and come back.
 		{:else}
-			Unpacking. You can leave and come back.
+			{total > 0 ? `${formatCount(done)} of ${formatCount(total)} files.` : 'Unpacking.'}
+			{strava.reading !== null
+				? 'Keep this page open until it is done.'
+				: 'You can leave and come back.'}
 		{/if}
 	</p>
 </section>

@@ -1,7 +1,8 @@
+import type { Page } from '@playwright/test';
 import { expect, ok, test } from './support/fixtures.ts';
 import { gpxRide } from './support/gpx.ts';
 import { bikeWithChain, hoursAgo } from './support/seed.ts';
-import { stravaExport } from './support/strava.ts';
+import { stravaExport, withoutWorkers } from './support/strava.ts';
 
 test('imports ride files and skips them the second time', async ({ page, user }) => {
 	const { bike } = await bikeWithChain(user.api);
@@ -33,6 +34,18 @@ test('imports ride files and skips them the second time', async ({ page, user })
 	expect(rides.every((r) => r.bike_id === bike.id)).toBe(true);
 });
 
+/** Keeps the addresses of what the page sends about Strava exports. */
+function stravaRequests(page: Page): string[] {
+	const paths: string[] = [];
+	page.on('request', (request) => {
+		const { pathname } = new URL(request.url());
+		if (request.method() === 'POST' && pathname.startsWith('/v1/strava-imports')) {
+			paths.push(pathname);
+		}
+	});
+	return paths;
+}
+
 test('imports the Strava history and creates its bikes', async ({ page, user }) => {
 	const zip = stravaExport(
 		[
@@ -44,6 +57,7 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 		['Synapse', 'Old MTB']
 	);
 
+	const sent = stravaRequests(page);
 	await page.goto('/');
 	await page.getByRole('link', { name: 'Import Strava export' }).click();
 	await page
@@ -57,6 +71,8 @@ test('imports the Strava history and creates its bikes', async ({ page, user }) 
 	await ready.getByLabel('Synapse', { exact: true }).selectOption('create');
 	await ready.getByLabel('Type of Synapse').selectOption('Road');
 	await expect(ready.getByLabel('Rides without a bike')).toHaveValue('unassigned');
+	// The browser has read the ZIP; only the rides were sent.
+	expect(sent).toEqual(['/v1/strava-imports/parsed']);
 	await ready.getByRole('button', { name: 'Import rides' }).click();
 
 	const last = page.getByRole('region', { name: 'Last import' });
@@ -92,11 +108,44 @@ test('takes files dropped anywhere on the page', async ({ page, user }) => {
 	await expect(page.getByRole('region', { name: 'Last import' })).toContainText('1 ride added');
 });
 
-test('names the size limit and refuses a larger export before the upload', async ({
+test('uploads the ZIP if the browser cannot read it', async ({ page, user }) => {
+	await bikeWithChain(user.api);
+	await withoutWorkers(page);
+	const sent = stravaRequests(page);
+	await page.goto('/rides/import');
+	await page.locator('#strava-file').setInputFiles({
+		name: 'export_1.zip',
+		mimeType: 'application/zip',
+		buffer: stravaExport(
+			[{ id: 1, date: 'Sep 1, 2024, 8:00:00 AM', gear: 'Synapse', minutes: 90, km: 40 }],
+			['Synapse']
+		)
+	});
+	await expect(page.getByRole('region', { name: /Strava export: 1 ride/ })).toBeVisible({
+		timeout: 20_000
+	});
+	expect(sent).toEqual(['/v1/strava-imports']);
+});
+
+test('says what is wrong with a ZIP that is no export, without sending it', async ({
 	page,
 	user
 }) => {
 	await bikeWithChain(user.api);
+	const sent = stravaRequests(page);
+	await page.goto('/rides/import');
+	await page.locator('#strava-file').setInputFiles({
+		name: 'export_1.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from('not a ZIP')
+	});
+	await expect(page.getByRole('alert')).toContainText('That file is not a ZIP.');
+	expect(sent).toEqual([]);
+});
+
+test('refuses a ZIP over the size limit before the upload', async ({ page, user }) => {
+	await bikeWithChain(user.api);
+	await withoutWorkers(page);
 	await page.route('**/v1/strava-imports/limits', (route) =>
 		route.fulfill({
 			json: { max_bytes: 1024 * 1024 },
@@ -107,7 +156,6 @@ test('names the size limit and refuses a larger export before the upload', async
 		})
 	);
 	await page.goto('/rides/import');
-	await expect(page.getByText('The ZIP can be up to 1 MB.')).toBeVisible();
 	await page.locator('#strava-file').setInputFiles({
 		name: 'export_1.zip',
 		mimeType: 'application/zip',
