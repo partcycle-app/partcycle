@@ -45,25 +45,32 @@
 	/** The service of the history being corrected. */
 	let correcting = $state.raw<LoggedService | null>(null);
 
-	/** With a year in one of them, all days take its width, so the icons line up. */
-	const withYear = $derived(view.history.some((entry) => entry.date.includes(',')));
-
 	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
-	const historyRow = 'flex min-w-0 flex-1 items-center gap-3 px-4 py-2';
+	const historyRow = 'flex min-w-0 flex-1 gap-3 px-4 py-3';
 </script>
 
 {#snippet event(entry: HistoryEntry)}
-	<time
-		datetime={entry.at.toISOString()}
-		class={cn('flex-none text-small text-muted-foreground', withYear ? 'min-w-24' : 'min-w-14')}
-	>
-		{entry.date}
-	</time>
-	<ServiceIcon kind={entry.icon} class="size-5" />
+	{const details = $derived(entry.measured === null ? entry.service?.details : [entry.measured])}
+	<span class="flex h-lh items-center"><ServiceIcon kind={entry.icon} class="size-5" /></span>
 	<span class="min-w-0 flex-1">
-		{entry.text}
-		{#each entry.service?.details ?? [] as detail (detail)}
-			<span class="block text-small font-normal text-muted-foreground">{detail}</span>
+		<span class="flex items-baseline justify-between gap-2">
+			<span class="min-w-0 font-medium wrap-anywhere">
+				{entry.measured === null ? entry.text : 'Measured'}
+			</span>
+			<span class="relative flex flex-none items-center gap-2 text-small text-muted-foreground">
+				{#if entry.service !== null}
+					<!-- Under the mouse it lies over the end of a long title, so nothing moves. -->
+					<span
+						class="desktop:absolute desktop:right-full desktop:bg-raised desktop:px-2 desktop:text-foreground desktop:opacity-0 desktop:group-hover:opacity-100 desktop:group-focus-visible:opacity-100"
+					>
+						<PencilSimpleIcon size={16} aria-label="Edit" />
+					</span>
+				{/if}
+				<time datetime={entry.at.toISOString()}>{entry.date}</time>
+			</span>
+		</span>
+		{#each details ?? [] as detail (detail)}
+			<span class="mt-0.5 block text-small text-muted-foreground">{detail}</span>
 		{/each}
 	</span>
 {/snippet}
@@ -115,25 +122,20 @@
 				{const current = $derived(entry.id === marked)}
 				<li
 					aria-current={current ? 'true' : undefined}
-					class={cn(
-						'flex min-h-12! overflow-hidden desktop:min-h-table-row!',
-						current && 'bg-selected! font-medium'
-					)}
+					class={cn('flex min-h-0! overflow-hidden', current && 'bg-selected!')}
 				>
 					{#if entry.service === null}
 						<div class={historyRow}>{@render event(entry)}</div>
 					{:else}
 						<button
 							type="button"
-							class={[historyRow, 'cursor-pointer text-left -outline-offset-2 hover:bg-raised']}
+							class={[
+								historyRow,
+								'group cursor-pointer text-left -outline-offset-2 hover:bg-raised focus-visible:bg-raised'
+							]}
 							onclick={() => (correcting = entry.service)}
 						>
 							{@render event(entry)}
-							<PencilSimpleIcon
-								size={16}
-								aria-label="Edit"
-								class="flex-none text-muted-foreground"
-							/>
 						</button>
 					{/if}
 				</li>

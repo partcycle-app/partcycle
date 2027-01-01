@@ -21,6 +21,8 @@ export interface HistoryEntry {
 	/** "Dec 10" */
 	date: string;
 	text: string;
+	/** What was measured, for a line of its own: "Elongation 0.25 %"; `null` for anything else. */
+	measured: string | null;
 	/** What its icon stands for. */
 	icon: Happening;
 	kind: 'service' | 'measurement' | 'mount';
@@ -53,6 +55,7 @@ export function buildHistory(
 			id: `service-${service.id}`,
 			at: service.at,
 			text: service.text,
+			measured: null,
 			icon: service.kind,
 			kind: 'service',
 			recordId: service.id,
@@ -61,10 +64,12 @@ export function buildHistory(
 		});
 	}
 	for (const m of measurements) {
+		const value = formatMeasurement(m.kind, m.value);
 		entries.push({
 			id: `measurement-${m.id}`,
 			at: new Date(m.measured_at),
-			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${formatMeasurement(m.kind, m.value)}`,
+			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${value}`,
+			measured: `${measurementLabels[m.kind]} ${value}`,
 			icon: 'measure',
 			kind: 'measurement',
 			recordId: m.id,
@@ -80,6 +85,7 @@ export function buildHistory(
 				id: `mount-${mount.id}`,
 				at: new Date(mount.mounted_at),
 				text: `Mounted on ${parent}`,
+				measured: null,
 				icon: 'mounted',
 				kind: 'mount',
 				recordId: mount.id,
@@ -92,6 +98,7 @@ export function buildHistory(
 				id: `unmount-${mount.id}`,
 				at: new Date(mount.unmounted_at),
 				text: `Unmounted from ${parent}`,
+				measured: null,
 				icon: 'unmounted',
 				kind: 'mount',
 				recordId: mount.id,

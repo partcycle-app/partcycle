@@ -353,8 +353,9 @@ lower-legs, air-can, damper (full service), and sealant. From Phosphor: syringe 
 - **Choice of a service**: above the word on the track of a phone or a narrow pane, else before it.
 - **Reminders to tick or add** (bike setup, "Add part"): in front of the title, too. On phones
   below 400 px the setup leaves out whose interval it is, so that the interval stays on one line.
-- **History and log**: in front of what happened. The log names the part below it, with its
-  own icon in 16.
+- **History and log**: in front of what happened. In the history of a part the day is on the
+  right, the details are below over the whole width, and the pencil to edit an entry shows under
+  the mouse only (on phones always). The log names the part below it, with its own icon in 16.
 - **Tables of parts**: muted and in 18, so that the part's icon leads. In front of the word in
   "Next service"; where the table is too narrow for that column, in front of the bar instead,
   with the word in the tooltip of the row.

@@ -84,7 +84,7 @@ test('leaves the question open when it is skipped or left', async ({ page, user,
 	await expect(sheet.getByText(question)).toHaveCount(0);
 
 	// Just waxed, its card is closed.
-	await page.getByRole('button', { name: /^Wax/ }).click();
+	await page.getByRole('button', { name: /^Wax\b/ }).click();
 	await log();
 	await page.keyboard.press('Escape');
 	await expectSaved(page, 'Logged wax', `/parts/${chain.id}`);
@@ -99,7 +99,7 @@ test('leaves the question open when it is skipped or left', async ({ page, user,
 test('a chain that sounds dry is due at once', async ({ page, user, isMobile }) => {
 	const { chain, latest, status } = await waxedChain(user.api, 400_000);
 	await page.goto(`/parts/${chain.id}`);
-	await page.getByRole('button', { name: /^Wax/ }).click();
+	await page.getByRole('button', { name: /^Wax\b/ }).click();
 	await expect(page.getByRole('link', { name: 'Push back' })).toHaveCount(0);
 	const dry = page.getByRole('button', { name: 'Sounds dry', exact: true });
 	await dry.click();
