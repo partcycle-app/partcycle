@@ -157,9 +157,19 @@ export interface Product {
 
 /** The waxes of one form: the catalog's stand-in for any other first, then by name. */
 export function waxesOf(catalog: CatalogItem[], form: WaxForm): Product[] {
-	const other = form === 'hot_wax' ? 'Other hot wax' : 'Other drip wax';
-	return catalog
-		.filter((item) => item.subtype === form)
+	return choices(
+		catalog.filter((item) => item.subtype === form),
+		form === 'hot_wax' ? 'Other hot wax' : 'Other drip wax'
+	);
+}
+
+/** The sealants, in the same order. */
+export function sealantsOf(catalog: CatalogItem[]): Product[] {
+	return choices(catalog, 'Other sealant');
+}
+
+function choices(items: CatalogItem[], other: string): Product[] {
+	return items
 		.map((item) => ({
 			id: item.id,
 			other: item.generic,
@@ -357,7 +367,7 @@ export interface ServiceDraft {
 	measured: string;
 	/** Now if `null`. */
 	when: string | null;
-	/** The catalog entry of the wax. */
+	/** The catalog entry of the wax or sealant. */
 	product: string | undefined;
 	/** Swap to the spare chain with it. */
 	swap: boolean;

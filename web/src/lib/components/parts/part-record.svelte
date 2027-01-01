@@ -13,7 +13,7 @@
 		type UnitSystem
 	} from '#lib/shared/format.js';
 	import { cn } from '#lib/utils.js';
-	import PartRow from './part-row.svelte';
+	import MountedPartRow from './mounted-part-row.svelte';
 
 	let {
 		view,
@@ -94,7 +94,7 @@
 		</svelte:element>
 		<ul class="segments">
 			{#each view.children as child (child.id)}
-				<PartRow icon row={child} depth={child.depth} {onselect} {onremind} />
+				<MountedPartRow row={child} {onselect} {onremind} />
 			{/each}
 		</ul>
 	</section>

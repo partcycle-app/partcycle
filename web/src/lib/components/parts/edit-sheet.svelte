@@ -23,6 +23,7 @@
 	import { ruleAction } from '#lib/service/status.js';
 	import { findItem } from '#lib/parts/mounting.js';
 	import type { PartEdit } from '#lib/parts/part-forms.js';
+	import { givenName, makeOf, usualName } from '#lib/parts/part-name.js';
 	import { mountedSince } from '#lib/parts/part.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
 	import type { Done } from '#lib/shared/undo.js';
@@ -56,8 +57,8 @@
 
 	// What the form shows at first; only what differs from it is saved.
 	const before = untrack(() => ({
-		name: subject.name,
-		model: [edit.brand, edit.model].filter(Boolean).join(' '),
+		name: givenName({ name: subject.name, brand: edit.brand, model: edit.model }, edit.generic),
+		model: makeOf(edit),
 		day: subject.mount === null ? '' : toDayInput(mountedSince(subject.mount)),
 		wasOnBike: (subject.mount?.on_bike_since ?? null) !== null,
 		ridden:
@@ -67,6 +68,8 @@
 	}));
 	let name = $state(before.name);
 	let model = $state(before.model);
+	/** The name of the part as long as the field for it is empty. */
+	const usual = $derived(usualName(model, subject.name, edit.generic));
 	let day = $state(before.day);
 	let ridden = $state(before.ridden);
 	/** The wheel it is on, if that was mounted after the day. */
@@ -114,14 +117,11 @@
 	);
 	const last = $state(lastDays.map((entry) => entry.before));
 
-	type Field = 'name' | 'day' | 'ridden' | 'last';
+	type Field = 'day' | 'ridden' | 'last';
 	let wrong = $state<{ field: Field; message: string; index?: number } | null>(null);
 	const saving = new Saving();
 
 	function check(): typeof wrong {
-		if (name.trim() === '') {
-			return { field: 'name', message: 'Give the part a name.' };
-		}
 		const dayError = day === before.day ? null : dayProblem(day, now);
 		if (dayError !== null) {
 			return { field: 'day', message: dayError };
@@ -171,8 +171,9 @@
 
 	function changes(): components['schemas']['UpdateComponent'] {
 		const body: components['schemas']['UpdateComponent'] = {};
-		if (name.trim() !== before.name) {
-			body.name = name.trim();
+		const called = name.trim() === '' ? usual : name.trim();
+		if (called !== subject.name) {
+			body.name = called;
 		}
 		if (model.trim() !== before.model) {
 			const item = findItem(edit.catalog, subject.type, model);
@@ -246,14 +247,12 @@
 					autocomplete="off"
 					maxlength={200}
 					bind:value={name}
-					aria-invalid={wrong?.field === 'name' ? true : undefined}
-					aria-describedby={`${uid}-name`}
+					placeholder={usual}
 					class={input}
 				/>
 			</label>
 			<ModelField bind:value={model} catalog={edit.catalog} type={subject.type} />
 		</div>
-		{@render problem('name')}
 	</div>
 
 	<div class="flex flex-col gap-2">

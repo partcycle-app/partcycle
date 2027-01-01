@@ -8,6 +8,7 @@ import {
 } from '#lib/shared/format.js';
 import { pastTense } from '#lib/service/texts.js';
 import type { HistoryEntry } from './history.js';
+import { makeOf } from './part-name.js';
 
 type UsageHistory = components['schemas']['UsageHistory'];
 
@@ -141,7 +142,7 @@ function place(
 
 /** What is known about the part itself; only what was entered. */
 export function partFacts({ part }: Pick<PartWithServices, 'part'>, units: UnitSystem): Fact[] {
-	const make = [part.brand, part.model].filter(Boolean).join(' ');
+	const make = makeOf(part);
 	return [
 		{ label: 'Brand and model', value: make },
 		{
