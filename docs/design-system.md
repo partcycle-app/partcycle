@@ -91,6 +91,10 @@ The words are `small` (14) on phones too, one step below the title of their row.
   is only listed where the part's own brand has a value. Ours says how far it reaches:
   "For this model", "For this brand" or "General value". "Push back" shows
   once the rule is soon or due, before that there is nothing to push back.
+  On waxing there is "Sounds dry" between the two, at any time: one tap makes it due at
+  once, with Undo. Then "Push back" is only its icon, with a tooltip. The card says "Sounds dry"
+  instead of what is left and "Noted at 380 km, Dec 29" below the bar, and only "Log wax" is
+  left to do.
   Closed, the active source is only its icon before the interval, with the name for
   screen readers and the mouse; the list has the names: "Manufacturer", "Our
   recommendation" (never "PartCycle"), "Your own". On the due card "186 km over" stands
@@ -106,7 +110,8 @@ The words are `small` (14) on phones too, one step below the title of their row.
   reached, the card is the due card ("Replace Chain B") and moves to the top, before
   any service, also when that comes from switching.
 - **Product of a service**: its name is a second, muted line below what was done
-  ("Waxed"), in a part's history and in the log.
+  ("Waxed"), in a part's history and in the log. Below it, what the chain was like:
+  "Before: getting dry, wet".
 - **Parts of a ride**: the bar runs along the row and fills with what was _ridden_ up
   to and including the ride, towards the limit. The piece the ride added is
   `foreground` at the end of the fill, with its share of the interval beside it
@@ -375,10 +380,16 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 
 - **Log service**: types as a choice row with the due one selected, optional
   measurement, date, main action. Afterwards a toast with Undo.
+- **Question after saving**: what we would like to know does not go into the form. It
+  comes once the service is saved, in the same sheet or pane, and can be skipped or closed.
+  After a waxing: "How was the chain before?", with what was on it ("After 490 km on
+  Silca Secret Chain Blend"). An answer closes it, nothing is preselected unless the user
+  tapped "Sounds dry" before. Not asked where there was no wax before, or a lube since.
 - **Picking a product** from a long list: the field with the chosen one is the search
   field once tapped, results in a menu below. A tap on one closes everything.
   "Other ..." is always among the results.
-- **Edit service**: date and note, on a waxing also the wax, picked as when logging it.
+- **Edit service**: date and note, on a waxing also the wax, picked as when logging it,
+  and how the chain was before if that was answered.
 - **Brand** and **Model** of a part are two fields that take any text. What the catalog
   knows is suggested in the same menu below the field, all of it before anything is
   typed; it closes when nothing fits. With a brand there are only its models. Without one

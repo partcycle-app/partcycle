@@ -1,8 +1,13 @@
 import { api, problemOf } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
 import type { components } from '#lib/api/schema.js';
-import { loadProducts, type ProductChoice, type ProductKind } from '#lib/service/products.js';
-import { ruleAction, ruleDetail, statusOf } from '#lib/service/status.js';
+import {
+	lastWaxing,
+	loadProducts,
+	type ProductChoice,
+	type ProductKind
+} from '#lib/service/products.js';
+import { byUrgency, ruleAction, ruleDetail, statusOf } from '#lib/service/status.js';
 import {
 	active,
 	loadBikes,
@@ -171,13 +176,18 @@ async function loadChoice(fetch: Fetch, id: string, kind: ProductKind): Promise<
 		allPages((cursor) =>
 			api.GET('/v1/components/{id}/services', {
 				fetch,
-				params: { path: { id }, query: { kind, limit: 200, cursor } }
+				params: { path: { id }, query: { limit: 200, cursor } }
 			})
 		)
 	]);
 	// Newest first; a service without a product says nothing about it.
-	const last = services.find((s) => typeof s.product_id === 'string');
-	return { kind, catalog, last: last?.product_id ?? null };
+	const last = services.find((s) => s.kind === kind && typeof s.product_id === 'string');
+	return {
+		kind,
+		catalog,
+		last: last?.product_id ?? null,
+		waxed: kind === 'wax' ? lastWaxing(services, catalog) : null
+	};
 }
 
 /** The waxes or sealants to choose from, `null` for a part that takes neither. */
@@ -387,9 +397,7 @@ export function actionHeading(
 	units: UnitSystem,
 	now: Date
 ): { title: string; subtitle: string; label: string } {
-	const urgent = rules
-		.filter((rule) => statusOf(rule) !== 'ok')
-		.sort((a, b) => b.status.progress - a.status.progress)[0];
+	const urgent = rules.filter((rule) => statusOf(rule) !== 'ok').sort(byUrgency)[0];
 	const ridden = `${formatDistance(subject.usage.distance, units)} ridden`;
 	const left = urgent === undefined ? null : ruleDetail(urgent, units, now);
 	const place = partLabel(subject.type, subject.mount?.slot ?? null).toLowerCase();

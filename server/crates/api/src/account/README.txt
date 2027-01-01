@@ -19,6 +19,7 @@ ride_conflicts           Rides that overlap with another one and wait for your d
 services, measurements   Your service log
 service_rules            Your reminders
 service_deferrals        Reminders you pushed back
+dry_notes                When you noted that a chain sounds dry
 wear_limits              The wear limits you chose or set yourself
 notifications            What PartCycle told you
 notification_deliveries  When it was sent

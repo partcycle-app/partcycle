@@ -32,6 +32,7 @@ const EXPORTED: &[(&str, &[&str])] = &[
     ("component_wear_limit", &["wear_limits"]),
     ("service_rule", &["service_rules"]),
     ("service_rule_deferral", &["service_deferrals"]),
+    ("dry_note", &["dry_notes"]),
     ("notification", &["notifications"]),
     ("notification_delivery", &["notification_deliveries"]),
     ("notification_channel_setting", &["notification_settings"]),
@@ -139,6 +140,10 @@ async fn fill(db: &PgPool, client: &Client) -> Uuid {
             "service_rule_deferral (component_id, kind, inspected_at, extend_distance,
                                     interval_distance, used_distance, used_moving_time)
              VALUES ('{chain}', 'wax', '2026-12-04Z', 50000, 300000, 310000, 40000)"
+        ),
+        format!(
+            "dry_note (component_id, kind, noted_at, used_distance, used_moving_time)
+             VALUES ('{chain}', 'wax', '2026-12-04Z', 310000, 40000)"
         ),
         format!(
             "notification (id, user_id, kind, content)

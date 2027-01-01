@@ -1,7 +1,11 @@
 //! `/v1/services`.
 
 use axum::{Json, extract::State, http::StatusCode};
-use domain::{measurement::MeasurementKind, service::ServiceKind, timestamp::Timestamp};
+use domain::{
+    measurement::MeasurementKind,
+    service::{ChainCondition, ServiceKind},
+    timestamp::Timestamp,
+};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -58,6 +62,12 @@ struct CreateService {
     /// A consumable from the catalog, e.g. the wax used.
     #[serde(default)]
     product_id: Option<Uuid>,
+    /// How the chain was before this waxing; only for the kind `wax`.
+    #[serde(default)]
+    condition_before: Option<ChainCondition>,
+    /// The chain was ridden in the wet since the waxing before.
+    #[serde(default)]
+    wet_before: bool,
     #[serde(default)]
     notes: Option<String>,
     /// Measurements taken at the same time, e.g. chain elongation.
@@ -82,7 +92,7 @@ struct CreateService {
     responses(
         (status = 201, description = "Recorded", body = Service),
         (status = 409, description = "Swap rejected: `not_mounted`, `already_mounted` (replacement), `mount_overlap`, `mount_cycle` or `component_retired`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `condition_not_allowed` (not a waxing), `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn create_service(
@@ -95,6 +105,8 @@ async fn create_service(
         kind: req.kind,
         performed_at: req.performed_at.0,
         product_id: req.product_id,
+        condition_before: req.condition_before,
+        wet_before: req.wet_before,
         notes: req.notes,
         measurements: req.measurements.into_iter().map(Into::into).collect(),
     };
@@ -144,6 +156,11 @@ struct UpdateService {
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<Uuid>)]
     product_id: Option<Option<Uuid>>,
+    /// Both are dropped when a waxing becomes another kind.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<ChainCondition>)]
+    condition_before: Option<Option<ChainCondition>>,
+    wet_before: Option<bool>,
     #[serde(default, deserialize_with = "nullable")]
     #[schema(value_type = Option<String>)]
     notes: Option<Option<String>>,
@@ -159,7 +176,7 @@ struct UpdateService {
     responses(
         (status = 200, description = "Updated", body = Service),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Validation failed, e.g. `unknown_product`", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Validation failed, e.g. `unknown_product` or `condition_not_allowed` (not a waxing)", body = Problem, content_type = "application/problem+json"),
     ),
 )]
 async fn update_service(
@@ -173,6 +190,10 @@ async fn update_service(
     if let Some(kind) = req.kind {
         store::check_kind(&mut tx, auth.user_id, service.component_id, kind).await?;
         service.kind = kind;
+        if kind != ServiceKind::Wax {
+            service.condition_before = None;
+            service.wet_before = false;
+        }
     }
     if let Some(at) = req.performed_at {
         service.performed_at = at;
@@ -181,6 +202,13 @@ async fn update_service(
         store::check_product(&mut tx, product).await?;
         service.product_id = product;
     }
+    if let Some(condition) = req.condition_before {
+        service.condition_before = condition;
+    }
+    if let Some(wet) = req.wet_before {
+        service.wet_before = wet;
+    }
+    store::check_condition(service.kind, service.condition_before, service.wet_before)?;
     if let Some(notes) = req.notes {
         service.notes = fields::optional_text(notes.as_deref(), MAX_NOTES_LEN, "invalid_notes")?;
     }

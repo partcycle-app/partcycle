@@ -1,6 +1,11 @@
 //! Loading and changing services in the database.
 
-use domain::{measurement::MeasurementKind, service::ServiceKind, timestamp::Timestamp};
+use domain::{
+    error::Violation,
+    measurement::MeasurementKind,
+    service::{ChainCondition, ServiceKind},
+    timestamp::Timestamp,
+};
 use serde::Serialize;
 use sqlx::{AssertSqlSafe, PgConnection, PgExecutor, Postgres, Transaction};
 use time::OffsetDateTime;
@@ -27,14 +32,19 @@ pub struct Service {
     pub performed_at: Timestamp,
     /// The consumable used, e.g. the wax (a catalog entry).
     pub product_id: Option<Uuid>,
+    /// How the chain was before this waxing, so how the one before it had
+    /// lasted. `null` if the user did not say, and for other kinds.
+    pub condition_before: Option<ChainCondition>,
+    /// The chain was ridden in the wet since the waxing before.
+    pub wet_before: bool,
     pub notes: Option<String>,
     pub created_at: Timestamp,
     /// Measurements taken at this service.
     pub measurements: Vec<Measurement>,
 }
 
-const SERVICE_COLUMNS: &str =
-    "s.id, s.component_id, s.kind, s.performed_at, s.product_id, s.notes, s.created_at";
+const SERVICE_COLUMNS: &str = "s.id, s.component_id, s.kind, s.performed_at, s.product_id,
+     s.condition_before, s.wet_before, s.notes, s.created_at";
 
 #[derive(sqlx::FromRow)]
 struct ServiceRow {
@@ -43,6 +53,8 @@ struct ServiceRow {
     kind: ServiceKind,
     performed_at: OffsetDateTime,
     product_id: Option<Uuid>,
+    condition_before: Option<ChainCondition>,
+    wet_before: bool,
     notes: Option<String>,
     created_at: OffsetDateTime,
 }
@@ -62,6 +74,8 @@ async fn with_measurements(
             kind: r.kind,
             performed_at: r.performed_at.into(),
             product_id: r.product_id,
+            condition_before: r.condition_before,
+            wet_before: r.wet_before,
             notes: r.notes,
             created_at: r.created_at.into(),
             measurements: Vec::new(),
@@ -149,6 +163,18 @@ pub(crate) async fn check_kind(
     kind.check_allowed(&part).map_err(ApiError::violation)
 }
 
+/// Checks that only a waxing says what the chain was like before.
+pub(crate) fn check_condition(
+    kind: ServiceKind,
+    condition: Option<ChainCondition>,
+    wet: bool,
+) -> Result<(), ApiError> {
+    if kind != ServiceKind::Wax && (condition.is_some() || wet) {
+        return Err(ApiError::violation(Violation::ConditionNotAllowed));
+    }
+    Ok(())
+}
+
 /// A service to record.
 #[derive(Debug, Clone)]
 pub struct NewService {
@@ -157,6 +183,8 @@ pub struct NewService {
     pub performed_at: OffsetDateTime,
     /// The consumable used (a catalog entry).
     pub product_id: Option<Uuid>,
+    pub condition_before: Option<ChainCondition>,
+    pub wet_before: bool,
     pub notes: Option<String>,
     /// Measurements taken at it, at the same time.
     pub measurements: Vec<NewMeasurement>,
@@ -194,20 +222,24 @@ pub async fn create(
         .ok_or(ApiError::invalid("unknown_component"))?;
     new.kind.check_allowed(&part).map_err(ApiError::violation)?;
     check_product(&mut *tx, new.product_id).await?;
+    check_condition(new.kind, new.condition_before, new.wet_before)?;
     let measurements = new
         .measurements
         .into_iter()
         .map(|m| m.check(part.r#type))
         .collect::<Result<Vec<_>, _>>()?;
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO service_event (component_id, performed_at, kind, product_id, notes)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO service_event (component_id, performed_at, kind, product_id, notes,
+                                    condition_before, wet_before)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(new.component_id)
     .bind(new.performed_at)
     .bind(new.kind)
     .bind(new.product_id)
     .bind(&notes)
+    .bind(new.condition_before)
+    .bind(new.wet_before)
     .fetch_one(&mut **tx)
     .await?;
     for m in &measurements {
@@ -238,7 +270,8 @@ pub async fn update(db: &mut PgConnection, service: &mut Service) -> sqlx::Resul
         }
     }
     sqlx::query(
-        "UPDATE service_event SET kind = $2, performed_at = $3, product_id = $4, notes = $5
+        "UPDATE service_event SET kind = $2, performed_at = $3, product_id = $4, notes = $5,
+                condition_before = $6, wet_before = $7
          WHERE id = $1",
     )
     .bind(service.id)
@@ -246,6 +279,8 @@ pub async fn update(db: &mut PgConnection, service: &mut Service) -> sqlx::Resul
     .bind(service.performed_at.0)
     .bind(service.product_id)
     .bind(&service.notes)
+    .bind(service.condition_before)
+    .bind(service.wet_before)
     .execute(db)
     .await?;
     Ok(())

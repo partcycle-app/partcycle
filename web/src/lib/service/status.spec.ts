@@ -59,6 +59,18 @@ describe('ruleDetail', () => {
 		expect(ruleDetail(rule('r', 'c', 'wax', 0.9, 300), 'imperial', now)).toBe('186 mi left');
 	});
 
+	it('says that the chain sounds dry, whatever is left', () => {
+		const noted = rule('r', 'c', 'wax', 0.8, 100);
+		noted.status.due = true;
+		noted.status.noted_dry = {
+			id: 'n',
+			noted_at: '2026-12-18T10:00:00Z',
+			distance: 300_000,
+			moving_time: 0
+		};
+		expect(ruleDetail(noted, 'metric', now)).toBe('sounds dry');
+	});
+
 	it('names the interval that comes due first', () => {
 		const byDate = rule('r', 'c', 'sealant_refresh', 1.1, null);
 		byDate.status.due_by = '2026-12-14T12:00:00Z';

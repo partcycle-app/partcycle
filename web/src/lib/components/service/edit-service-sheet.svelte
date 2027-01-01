@@ -1,6 +1,6 @@
 <!--
-	Corrects a service that was logged: when it was done, its note, and the
-	wax or sealant that was used. Its reminder counts from the new date. Opens from the history of a part and from
+	Corrects a service that was logged: when it was done, its note, the wax or
+	sealant that was used, and how the chain was before. Its reminder counts from the new date. Opens from the history of a part and from
 	the log of a bike, which also has the services on the bike itself.
 -->
 <script lang="ts">
@@ -20,6 +20,7 @@
 	import NoteField from '#lib/components/ui/note-field.svelte';
 	import Sheet from '#lib/components/ui/sheet.svelte';
 	import { noteText } from '#lib/service/service.js';
+	import ConditionField from './condition-field.svelte';
 	import ProductField from './product-field.svelte';
 	import WhenField from '#lib/components/day/when-field.svelte';
 
@@ -39,13 +40,19 @@
 	const before = {
 		when: toLocalInput(logged.at),
 		note: logged.note,
-		product: logged.productId ?? undefined
+		product: logged.productId ?? undefined,
+		condition: logged.condition,
+		wet: logged.wet
 	};
+	/** Only an answer that was given is corrected here. */
+	const answered = before.condition !== null || before.wet;
 	/** The service names a product, of this kind. */
 	const kind = logged.kind === 'wax' || logged.kind === 'sealant_refresh' ? logged.kind : null;
 	let when = $state<string | null>(before.when);
 	let note = $state(before.note);
 	let product = $state(before.product);
+	let condition = $state(before.condition);
+	let wet = $state(before.wet);
 	let catalog = $state<components['schemas']['CatalogItem'][] | null>(null);
 	/** Without the catalog the rest can still be corrected. */
 	let noCatalog = $state(false);
@@ -78,7 +85,8 @@
 				update({
 					...(moved === null ? {} : { performed_at: new Date(moved).toISOString() }),
 					...(note === before.note ? {} : { notes: noteText(note) }),
-					...(product === before.product ? {} : { product_id: product ?? null })
+					...(product === before.product ? {} : { product_id: product ?? null }),
+					...(answered ? { condition_before: condition, wet_before: wet } : {})
 				})
 			);
 			if (!answer.ok) {
@@ -87,7 +95,8 @@
 			const undo = {
 				performed_at: logged.at.toISOString(),
 				notes: logged.note === '' ? null : logged.note,
-				...(product === before.product ? {} : { product_id: logged.productId })
+				...(product === before.product ? {} : { product_id: logged.productId }),
+				...(answered ? { condition_before: before.condition, wet_before: before.wet } : {})
 			};
 			showDone({ message: 'Service saved', undo: () => update(undo) });
 			await refreshAll();
@@ -112,6 +121,9 @@
 			</p>
 		{:else if kind !== null}
 			<ProductField {kind} {catalog} usual={before.product} bind:value={product} />
+		{/if}
+		{#if answered}
+			<ConditionField bind:condition bind:wet />
 		{/if}
 		<div class="segments">
 			<WhenField bind:value={when} />
