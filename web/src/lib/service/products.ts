@@ -73,4 +73,29 @@ export interface ProductChoice {
 	kind: ProductKind;
 	catalog: CatalogItem[];
 	last: string | null;
+	/** What a chain runs on until it is waxed now; `null` if it was never waxed, or lubed since. */
+	waxed: Waxing | null;
+}
+
+/** The waxing before the one that is logged. */
+export interface Waxing {
+	at: Date;
+	/** "Silca Secret Chain Blend"; `null` if not known. */
+	name: string | null;
+}
+
+/** `services`: newest first. */
+export function lastWaxing(
+	services: Pick<Service, 'kind' | 'performed_at' | 'product_id'>[],
+	catalog: Pick<CatalogItem, 'id' | 'brand' | 'model' | 'generic'>[]
+): Waxing | null {
+	const latest = services.find((service) => endedBy.wax.includes(service.kind));
+	if (latest?.kind !== 'wax') {
+		return null;
+	}
+	const item = catalog.find(({ id }) => id === latest.product_id);
+	return {
+		at: new Date(latest.performed_at),
+		name: item === undefined ? null : productName(item)
+	};
 }

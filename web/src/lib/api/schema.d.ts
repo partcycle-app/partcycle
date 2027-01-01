@@ -1019,6 +1019,49 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/service-rules/{id}/dry-notes': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Note that the chain sounds dry.
+		 * @description Only for rules of the kind `wax`. The rule is due from now on, whatever
+		 *     its interval says, until the next waxing; `status.noted_dry` says since
+		 *     when and after how much riding. The interval stays as it is. No reminder
+		 *     is sent for it: the user knows.
+		 */
+		post: operations['create_dry_note'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/dry-notes/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Delete a dry note, e.g. one made by mistake.
+		 * @description The rule is due by its interval again.
+		 */
+		delete: operations['delete_dry_note'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/strava-imports': {
 		parameters: {
 			query?: never;
@@ -1671,6 +1714,12 @@ export interface components {
 			/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
 			subtypes: string[];
 		};
+		/**
+		 * @description How a chain was when it was waxed again: what the wax before was like at
+		 *     its end. Said by ear, not measured.
+		 * @enum {string}
+		 */
+		ChainCondition: 'still_smooth' | 'getting_dry' | 'noisy';
 		ChannelSetting: {
 			/** @description Whether notifications go out on this channel at all. */
 			enabled: boolean;
@@ -2031,6 +2080,9 @@ export interface components {
 			 * @description A consumable from the catalog, e.g. the wax used.
 			 */
 			product_id?: string | null;
+			condition_before?: components['schemas']['ChainCondition'] | null;
+			/** @description The chain was ridden in the wet since the waxing before. */
+			wet_before?: boolean;
 			notes?: string | null;
 			/** @description Measurements taken at the same time, e.g. chain elongation. */
 			measurements?: components['schemas']['ServiceMeasurement'][];
@@ -2753,6 +2805,25 @@ export interface components {
 			initial_moving_time?: number;
 			notes?: string | null;
 		};
+		/** @description The user noted that the chain sounds dry, before its next waxing. */
+		NotedDry: {
+			/**
+			 * Format: uuid
+			 * @description Id of the note, to delete it.
+			 */
+			id: string;
+			noted_at: components['schemas']['Timestamp'];
+			/**
+			 * Format: int64
+			 * @description Metres ridden in the cycle by then.
+			 */
+			distance: number;
+			/**
+			 * Format: int64
+			 * @description Seconds ridden in the cycle by then.
+			 */
+			moving_time: number;
+		};
 		/**
 		 * @description What happened, without any channel in mind. Stored as JSON, tagged
 		 *     by kind.
@@ -3285,6 +3356,9 @@ export interface components {
 				 * @description The consumable used, e.g. the wax (a catalog entry).
 				 */
 				product_id: string | null;
+				condition_before: components['schemas']['ChainCondition'] | null;
+				/** @description The chain was ridden in the wet since the waxing before. */
+				wet_before: boolean;
 				notes: string | null;
 				created_at: components['schemas']['Timestamp'];
 				/** @description Measurements taken at this service. */
@@ -3723,7 +3797,9 @@ export interface components {
 			 * @example 0.8
 			 */
 			progress: number;
+			/** @description An interval is used up, or the chain was noted as dry. */
 			due: boolean;
+			noted_dry: components['schemas']['NotedDry'] | null;
 		};
 		/**
 		 * @description A suggested rule for a component type. Its intervals are those a new rule
@@ -3801,6 +3877,9 @@ export interface components {
 			 * @description The consumable used, e.g. the wax (a catalog entry).
 			 */
 			product_id: string | null;
+			condition_before: components['schemas']['ChainCondition'] | null;
+			/** @description The chain was ridden in the wet since the waxing before. */
+			wet_before: boolean;
 			notes: string | null;
 			created_at: components['schemas']['Timestamp'];
 			/** @description Measurements taken at this service. */
@@ -4272,6 +4351,8 @@ export interface components {
 			performed_at?: components['schemas']['Timestamp'] | null;
 			/** Format: uuid */
 			product_id?: string | null;
+			condition_before?: components['schemas']['ChainCondition'] | null;
+			wet_before?: boolean | null;
 			notes?: string | null;
 		};
 		/** @description Changes to the logged-in user (JSON merge patch). */
@@ -7271,7 +7352,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval` */
+			/** @description Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `condition_not_allowed` (not a waxing), `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -7432,7 +7513,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_product` */
+			/** @description Validation failed, e.g. `unknown_product` or `condition_not_allowed` (not a waxing) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -8286,7 +8367,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead */
+			/** @description `measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead; `noted_dry`: the user noted that the chain sounds dry */
 			409: {
 				headers: {
 					[name: string]: unknown;
@@ -8321,6 +8402,122 @@ export interface operations {
 			header?: never;
 			path: {
 				/** @description Deferral id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_dry_note: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Rule id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Noted; the rule's new state */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ServiceRule'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `already_noted`: in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `kind_not_allowed`: not a waxing rule */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_dry_note: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Note id, from `status.noted_dry` */
 				id: string;
 			};
 			cookie?: never;

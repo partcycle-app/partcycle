@@ -16,6 +16,8 @@ describe('buildHistory', () => {
 					id: 's1',
 					component_id: 'c',
 					kind: 'wax',
+					condition_before: null,
+					wet_before: false,
 					performed_at: '2026-12-10T10:00:00Z',
 					created_at: '2026-12-10T10:00:00Z',
 					product_id: 'silca',

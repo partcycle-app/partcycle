@@ -9,6 +9,9 @@
 //! (what the part had ridden before, a deleted ride) makes it not due after
 //! all, the reminder does not count and it is reminded again when it is due.
 //!
+//! A chain that the user noted as dry ([`crate::maintenance::dry_notes`]) is
+//! not news to them: reminders go by the intervals alone.
+//!
 //! A user who snoozes the reminder gets it again later for the rules that
 //! are still due then ([`still_due`]).
 
@@ -100,7 +103,7 @@ pub async fn queue_due(
         let mut corrected = Vec::new();
         let mut by_user: BTreeMap<Uuid, Vec<DueRule>> = BTreeMap::new();
         for row in rows {
-            let status = row.status(now);
+            let status = row.status_by_interval(now);
             if row.reminded && !status.due {
                 corrected.push((row.id, row.counted_from));
             } else if status.due && !row.reminded {
@@ -231,7 +234,7 @@ pub async fn still_due(
         .into_iter()
         .filter(|row| wanted.contains(&row.id))
         .map(|row| DueRule {
-            status: row.status(now),
+            status: row.status_by_interval(now),
             row,
         })
         .filter(|r| r.status.due)

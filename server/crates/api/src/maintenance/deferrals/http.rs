@@ -73,7 +73,7 @@ impl CreateDeferral {
     responses(
         (status = 201, description = "Recorded; with the rule's new state", body = CreatedDeferral),
         (status = 404, description = "`not_found`", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead; `noted_dry`: the user noted that the chain sounds dry", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "`no_extension`, `wrong_unit` (only the rule's `push_back_unit`), `invalid_extension`, `interval_not_on_rule` or `invalid_notes`", body = Problem, content_type = "application/problem+json"),
     ),
 )]

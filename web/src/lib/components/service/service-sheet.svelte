@@ -17,7 +17,7 @@
 		type SheetKind
 	} from '#lib/service/service.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
-	import type { Done } from '#lib/shared/undo.js';
+	import type { Logged } from '#lib/service/chain-condition.js';
 	import LogServiceForm from './log-service-form.svelte';
 	import PushBackForm from './push-back-form.svelte';
 
@@ -47,7 +47,7 @@
 		/** Starts on the "Push back" tab. */
 		pushBack?: boolean;
 		units: UnitSystem;
-		ondone: (done: Done) => void;
+		ondone: (done: Logged) => void;
 	} = $props();
 
 	const now = new Date();

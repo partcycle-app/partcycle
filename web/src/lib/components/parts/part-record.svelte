@@ -57,11 +57,9 @@
 	</time>
 	<span class="min-w-0 flex-1">
 		{entry.text}
-		{#if entry.service !== null && entry.service.product !== null}
-			<span class="block text-small font-normal text-muted-foreground">
-				{entry.service.product}
-			</span>
-		{/if}
+		{#each entry.service?.details ?? [] as detail (detail)}
+			<span class="block text-small font-normal text-muted-foreground">{detail}</span>
+		{/each}
 	</span>
 {/snippet}
 

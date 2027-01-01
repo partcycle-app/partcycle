@@ -8,7 +8,7 @@ import {
 	type UnitSystem
 } from '#lib/shared/format.js';
 import { productName } from './products.js';
-import { statusOf } from './status.js';
+import { byUrgency, statusOf } from './status.js';
 
 type MeasurementKind = components['schemas']['MeasurementKind'];
 type ServiceKind = components['schemas']['ServiceKind'];
@@ -74,9 +74,7 @@ export function defaultKind(
 	if (asked !== undefined) {
 		return asked;
 	}
-	const urgent = rules
-		.filter((r) => statusOf(r) !== 'ok')
-		.sort((a, b) => b.status.progress - a.status.progress)[0];
+	const urgent = rules.filter((r) => statusOf(r) !== 'ok').sort(byUrgency)[0];
 	if (urgent !== undefined) {
 		if (urgent.deferral === 'measure_instead' && kinds.includes('measure')) {
 			return 'measure';
@@ -333,9 +331,14 @@ export function nextDue(
 	}
 }
 
-/** Whether a rule can be pushed back: once it is soon or due, unless measuring decides. */
+/** Whether a rule can be pushed back: once it is soon or due, unless measuring decides or the chain sounds dry. */
 export function canPushBack(rule: ServiceRule | undefined): rule is ServiceRule {
-	return rule !== undefined && rule.deferral !== 'measure_instead' && statusOf(rule) !== 'ok';
+	return (
+		rule !== undefined &&
+		rule.deferral !== 'measure_instead' &&
+		rule.status.noted_dry === null &&
+		statusOf(rule) !== 'ok'
+	);
 }
 
 /**

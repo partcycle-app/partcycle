@@ -50,6 +50,20 @@ pub enum ServiceKind {
     DamperService,
 }
 
+/// How a chain was when it was waxed again: what the wax before was like at
+/// its end. Said by ear, not measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum ChainCondition {
+    /// It could have gone longer.
+    StillSmooth,
+    /// Just in time.
+    GettingDry,
+    /// Too late.
+    Noisy,
+}
+
 impl ServiceKind {
     pub const ALL: [Self; 15] = [
         Self::Wax,

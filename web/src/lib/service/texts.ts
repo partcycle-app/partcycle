@@ -1,6 +1,7 @@
 import type { components } from '#lib/api/schema.js';
 import { formatDays, formatDistance, formatHours, type UnitSystem } from '#lib/shared/format.js';
 import type { ProductNames } from './products.js';
+import { beforeText } from './chain-condition.js';
 import { ruleAction } from './status.js';
 
 type MeasurementKind = components['schemas']['MeasurementKind'];
@@ -102,18 +103,30 @@ export interface LoggedService {
 	product: string | null;
 	/** The catalog entry of that. */
 	productId: string | null;
+	/** How the chain was before this waxing. */
+	condition: components['schemas']['ChainCondition'] | null;
+	wet: boolean;
+	/** What the lists say below `text`: the product, "Before: getting dry, wet". */
+	details: string[];
 	/** Empty without one. */
 	note: string;
 }
 
 export function loggedService(service: Service, products: ProductNames): LoggedService {
+	const product = products.get(service.product_id ?? '') ?? null;
+	const before = beforeText(service.condition_before, service.wet_before);
 	return {
 		id: service.id,
 		kind: service.kind,
 		at: new Date(service.performed_at),
 		text: pastTense[service.kind],
-		product: products.get(service.product_id ?? '') ?? null,
+		product,
 		productId: service.product_id,
+		condition: service.condition_before,
+		wet: service.wet_before,
+		details: [product, before === null ? null : `Before: ${before}`].filter(
+			(line) => line !== null
+		),
 		note: service.notes ?? ''
 	};
 }

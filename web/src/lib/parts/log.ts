@@ -72,7 +72,7 @@ export function searchLog(lines: LogLine[], filter: LogFilter, query: string): L
 		}
 		const text = [
 			line.text,
-			line.service?.product,
+			...(line.service?.details ?? []),
 			line.part.name,
 			line.type,
 			line.elsewhere,

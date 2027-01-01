@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
 import {
+	canPushBack,
 	customAmount,
 	defaultKind,
 	deferralBody,
@@ -235,5 +236,20 @@ describe('waxesOf', () => {
 		expect(ids('Caffé')).toEqual(['effetto']);
 		expect(ids('stans')).toEqual(['stans']);
 		expect(ids('stan’s')).toEqual(['stans']);
+	});
+});
+
+describe('a chain that sounds dry', () => {
+	const noted_dry = { id: 'n', noted_at: '2026-12-18T10:00:00Z', distance: 1, moving_time: 0 };
+
+	it('is not pushed back', () => {
+		expect(canPushBack(rule({}, { progress: 1, due: true }))).toBe(true);
+		expect(canPushBack(rule({}, { progress: 1, due: true, noted_dry }))).toBe(false);
+	});
+
+	it('comes before what is soon due', () => {
+		const clean = rule({ kind: 'clean' }, { progress: 0.9 });
+		const wax = rule({}, { progress: 0.5, due: true, noted_dry });
+		expect(defaultKind(['clean', 'wax'], [clean, wax], null)).toBe('wax');
 	});
 });

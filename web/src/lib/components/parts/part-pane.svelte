@@ -11,10 +11,12 @@
 	import AddPartForm from './add-part-form.svelte';
 	import { delayed, LoadingBar } from '#lib/components/loading/index.js';
 	import ActionForm from './action-form.svelte';
+	import ChainQuestion from '#lib/components/service/chain-question.svelte';
 	import EditServiceSheet from '#lib/components/service/edit-service-sheet.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Kbd from '#lib/components/ui/kbd.svelte';
 	import Select from '#lib/components/ui/select.svelte';
+	import { askText, askTitle, type Logged } from '#lib/service/chain-condition.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import type { AddForm, PaneForm, PartAction } from '#lib/parts/part-action.js';
 	import { actionHeading, loadPartForm, type PartFormData } from '#lib/parts/part-forms.js';
@@ -88,6 +90,8 @@
 	/** The way back of the part shown, which stays while the next one loads. */
 	let wayBack = $state.raw<(() => void) | undefined>();
 	const view = $derived(own ?? other);
+	/** Logged, but there is a question left. */
+	let asking = $state.raw<{ form: PaneForm; done: Logged } | null>(null);
 	let filled = $state.raw<{ form: PaneForm; data: PartFormData } | null>(null);
 	let adding = $state.raw<{ form: AddForm; data: AddPartData } | null>(null);
 	/** Label of the kind to add, where the form does not come with one. */
@@ -150,6 +154,7 @@
 	});
 
 	const ready = $derived(form !== null && filled?.form === form ? filled.data : null);
+	const asked = $derived(asking?.form === form ? asking.done : null);
 	const add = $derived.by(() => {
 		if (form?.action !== 'add' || adding?.form !== form) {
 			return null;
@@ -186,6 +191,15 @@
 	const entryActions = $derived(line !== null && line.kind !== 'parts' && ondelete !== undefined);
 	const slow = delayed(() => loading);
 	const heading = $derived(ready === null ? null : actionHeading(ready, units, new Date()));
+
+	function formDone(done: Logged): void {
+		if (done.question !== undefined && form !== null && form.action !== 'add') {
+			asking = { form, done };
+			pane?.focus();
+		} else {
+			ondone(done);
+		}
+	}
 
 	/** A form for the part that is shown. */
 	function openForm(action: PartAction, kind: string | null, pushBack = false): void {
@@ -280,12 +294,18 @@
 						{/snippet}
 					</AddPartForm>
 				{/key}
+			{:else if asked?.question !== undefined}
+				<header class="pr-12">
+					<h2 id="detail-title" class="text-title leading-tight font-semibold">{askTitle}</h2>
+					<p class="text-small text-muted-foreground">{askText}</p>
+				</header>
+				<ChainQuestion question={asked.question} done={asked} {units} {ondone} />
 			{:else if ready !== null && heading !== null}
 				{@render backHeader(heading.title, heading.subtitle, oncancel)}
 				<ActionForm
 					data={ready}
 					{units}
-					{ondone}
+					ondone={formDone}
 					onswap={() => {
 						onaction({ id: ready.subject.id, action: 'swap', kind: null });
 					}}
@@ -364,6 +384,8 @@
 			{:else if view?.part.retired_at === null}
 				<span class="flex items-center gap-1"><Kbd>M</Kbd> Mount</span>
 			{/if}
+		{:else if asked !== null}
+			<span class="flex items-center gap-1"><Kbd>Esc</Kbd> Close</span>
 		{:else}
 			<span class="flex items-center gap-1"><Kbd>Esc</Kbd> Back</span>
 			<span class="flex items-center gap-1"><Kbd>Ctrl ↵</Kbd> Save</span>

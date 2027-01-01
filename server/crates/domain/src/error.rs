@@ -7,6 +7,8 @@
 pub enum Violation {
     /// The service kind does not fit the part.
     KindNotAllowed,
+    /// What the chain was like was said about a service other than waxing.
+    ConditionNotAllowed,
     /// The measured value is not plausible for its kind.
     InvalidValue,
     /// The wear limit is not plausible for its kind.
@@ -38,6 +40,7 @@ impl Violation {
     pub fn code(self) -> &'static str {
         match self {
             Self::KindNotAllowed => "kind_not_allowed",
+            Self::ConditionNotAllowed => "condition_not_allowed",
             Self::InvalidValue => "invalid_value",
             Self::InvalidLimit => "invalid_limit",
             Self::NoInterval => "no_interval",

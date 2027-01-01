@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { productName, productsInUse } from './products.js';
+import { lastWaxing, productName, productsInUse } from './products.js';
 
 describe('productName', () => {
 	it('names the brand once, and no brand for the stand-in', () => {
@@ -49,5 +49,26 @@ describe('productsInUse', () => {
 			sealant_refresh: { name: "Stan's Race Sealant", since: new Date('2026-12-12T10:00:00Z') }
 		});
 		expect(productsInUse([done('sealant_refresh', 20), refill], names)).toEqual({});
+	});
+});
+
+describe('lastWaxing', () => {
+	const catalog = [{ id: 'silca', brand: 'Silca', model: 'Secret Chain Blend', generic: false }];
+	const done = (kind: 'wax' | 'lube' | 'clean', day: number, product_id: string | null = null) => ({
+		kind,
+		performed_at: `2026-12-${String(day)}T10:00:00Z`,
+		product_id
+	});
+
+	it('is the latest one, with its wax if that is known', () => {
+		const at = new Date('2026-12-20T10:00:00Z');
+		const services = [done('clean', 22), done('wax', 20, 'silca'), done('wax', 10)];
+		expect(lastWaxing(services, catalog)).toEqual({ at, name: 'Silca Secret Chain Blend' });
+		expect(lastWaxing([done('wax', 20)], catalog)).toEqual({ at, name: null });
+	});
+
+	it('is none on a new chain and after a lube', () => {
+		expect(lastWaxing([done('clean', 20)], catalog)).toBeNull();
+		expect(lastWaxing([done('lube', 21), done('wax', 20, 'silca')], catalog)).toBeNull();
 	});
 });

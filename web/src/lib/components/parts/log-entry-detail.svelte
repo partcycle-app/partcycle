@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { CaretRightIcon } from 'phosphor-svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import { beforeText } from '#lib/service/chain-condition.js';
 	import { logWhen, type LogLine } from '#lib/parts/log.js';
 
 	let { line }: { line: LogLine } = $props();
@@ -13,6 +14,10 @@
 			: line.service?.kind === 'sealant_refresh'
 				? 'Sealant'
 				: 'Product'
+	);
+
+	const before = $derived(
+		line.service === null ? null : beforeText(line.service.condition, line.service.wet)
 	);
 
 	const row = 'flex items-center gap-3.5 px-4 py-2.5 desktop:min-h-row-dense';
@@ -55,6 +60,12 @@
 		<div class="px-4 py-2.5 desktop:min-h-row-dense">
 			<p class="text-small text-muted-foreground">{productLabel}</p>
 			<p class="wrap-anywhere">{line.service.product}</p>
+		</div>
+	{/if}
+	{#if before !== null}
+		<div class="px-4 py-2.5 desktop:min-h-row-dense">
+			<p class="text-small text-muted-foreground">Chain before</p>
+			<p class="first-letter:uppercase">{before}</p>
 		</div>
 	{/if}
 	{#if line.note !== null}
