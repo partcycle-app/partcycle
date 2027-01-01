@@ -1,3 +1,4 @@
+import { wide } from '#lib/shared/wide.js';
 import { tick } from 'svelte';
 import type { onNavigate } from '$app/navigation';
 
@@ -31,6 +32,18 @@ export async function withTransition(update: () => Promise<void>): Promise<void>
 		await update();
 		await tick();
 	}).updateCallbackDone;
+}
+
+/** Opens or closes a form in the pane (`ui/sheet.svelte`). Over a pane that is there, nothing moves. */
+export function movePane(change: () => void): void {
+	if (!wide.current || document.querySelector('aside[data-pane]') !== null) {
+		change();
+		return;
+	}
+	void withTransition(() => {
+		change();
+		return Promise.resolve();
+	});
 }
 
 /** For `onNavigate`: the promise lets the new page in once the old one is captured. */

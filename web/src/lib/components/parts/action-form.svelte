@@ -3,7 +3,7 @@
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import type { AddForm } from '#lib/parts/part-action.js';
 	import type { PartFormData } from '#lib/parts/part-forms.js';
-	import type { Done } from '#lib/shared/undo.js';
+	import type { Logged } from '#lib/service/chain-condition.js';
 	import DeleteSheet from './delete-sheet.svelte';
 	import EditSheet from './edit-sheet.svelte';
 	import MountSheet from './mount-sheet.svelte';
@@ -23,7 +23,7 @@
 	}: {
 		data: PartFormData;
 		units: UnitSystem;
-		ondone: (done: Done) => void;
+		ondone: (done: Logged) => void;
 		/** "Swap instead" on the unmount form; without it that opens the swap sheet. */
 		onswap?: () => void;
 		/** "Add a new …" on the swap form; without it that opens the page for it. */
@@ -41,7 +41,7 @@
 		componentType={data.componentType}
 		rules={data.rules}
 		stock={data.stock}
-		waxes={data.waxes}
+		products={data.products}
 		requested={data.kind}
 		pushBack={data.pushBack}
 		{units}
@@ -68,6 +68,7 @@
 		edit={data.edit}
 		rules={data.rules}
 		bikeName={data.bike?.name ?? null}
+		bikeType={data.bike?.type ?? null}
 		{units}
 		{ondone}
 	/>

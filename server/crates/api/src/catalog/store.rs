@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use domain::{
     measurement::MeasurementKind,
-    part::{ComponentType, InterfaceKind},
+    part::{CatalogCategory, ComponentType, InterfaceKind, Subtype},
 };
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -22,12 +22,12 @@ pub struct CatalogType {
     /// consumables such as lubricants.
     pub component_type: Option<ComponentType>,
     /// Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`.
-    pub subtypes: Vec<String>,
+    pub subtypes: Vec<Subtype>,
 }
 
 /// Every catalog type with its subtypes, by key.
 pub async fn types(db: &mut PgConnection) -> sqlx::Result<Vec<CatalogType>> {
-    let rows: Vec<(String, Option<ComponentType>, Option<String>)> = sqlx::query_as(
+    let rows: Vec<(String, Option<ComponentType>, Option<Subtype>)> = sqlx::query_as(
         "SELECT t.key, t.component_type, s.key
          FROM catalog_type t LEFT JOIN catalog_subtype s ON s.catalog_type = t.key
          ORDER BY t.key, s.position",
@@ -97,8 +97,10 @@ pub struct CatalogItem {
     /// Catalog type, see `/v1/catalog/types`.
     #[schema(example = "bearing")]
     pub r#type: String,
-    #[schema(example = "cartridge")]
-    pub subtype: Option<String>,
+    pub subtype: Option<Subtype>,
+    /// The riding it is made for; `null` where that makes no difference, as
+    /// for a chain, and for generic entries.
+    pub category: Option<CatalogCategory>,
     #[schema(example = "Generic")]
     pub brand: String,
     #[schema(example = "6902 cartridge bearing")]
@@ -164,7 +166,8 @@ pub struct WearLimit {
 struct ItemRow {
     id: Uuid,
     r#type: String,
-    subtype: Option<String>,
+    subtype: Option<Subtype>,
+    category: Option<CatalogCategory>,
     brand: String,
     model: String,
     mpn: Option<String>,
@@ -187,8 +190,8 @@ struct WearLimitRow {
     limit: WearLimit,
 }
 
-const ITEM_COLUMNS: &str = "ci.id, ci.type, ci.subtype, ci.brand, ci.model, ci.mpn, ci.generic, \
-                            ci.verified, ci.specs";
+const ITEM_COLUMNS: &str = "ci.id, ci.type, ci.subtype, ci.category, ci.brand, ci.model, ci.mpn, \
+                            ci.generic, ci.verified, ci.specs";
 
 /// Entries a user sees: verified ones and their own suggestions.
 const VISIBLE: &str = "(ci.verified OR ci.suggested_by = $1)";
@@ -264,6 +267,7 @@ async fn complete(db: &mut PgConnection, rows: Vec<ItemRow>) -> Result<Vec<Catal
                 id: r.id,
                 r#type: r.r#type,
                 subtype: r.subtype,
+                category: r.category,
                 brand: r.brand,
                 model: r.model,
                 mpn: r.mpn,
@@ -296,7 +300,8 @@ fn like_pattern(q: &str) -> String {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ItemFilter<'a> {
     pub r#type: Option<&'a str>,
-    pub subtype: Option<&'a str>,
+    pub subtype: Option<Subtype>,
+    pub category: Option<CatalogCategory>,
     /// Part of brand and model, or an exact manufacturer part number.
     pub q: Option<&'a str>,
     /// An own interface: kind and standard.
@@ -326,6 +331,7 @@ pub async fn items(
            AND ($8::boolean IS NULL OR ci.generic = $8)
            AND ($9::uuid IS NULL OR (lower(ci.brand), lower(ci.model), ci.id) >
                 (SELECT lower(brand), lower(model), id FROM catalog_item WHERE id = $9))
+           AND ($11::text IS NULL OR ci.category = $11)
          ORDER BY lower(ci.brand), lower(ci.model), ci.id
          LIMIT $10"
     )))
@@ -339,6 +345,7 @@ pub async fn items(
     .bind(filter.generic)
     .bind(after)
     .bind(limit)
+    .bind(filter.category)
     .fetch_all(&mut *db)
     .await?;
     complete(db, rows).await

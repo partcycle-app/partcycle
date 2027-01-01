@@ -25,7 +25,7 @@ export const empty = {
 		device_name: null
 	},
 	bike: { ...details, bike_type: null },
-	catalogItem: { subtype: null, mpn: null },
+	catalogItem: { subtype: null, category: null, mpn: null },
 	component: { ...details, catalog_item_id: null, subtype: null, mount: null },
 	componentType: { measurement: null },
 	connection: {
@@ -51,7 +51,6 @@ export const empty = {
 		...intervals,
 		maker: null,
 		source_url: null,
-		credit: null,
 		product_subtype: null,
 		based_on: null,
 		scope: null
@@ -62,6 +61,7 @@ export const empty = {
 		last_service_id: null,
 		remaining_distance: null,
 		remaining_moving_time: null,
+		noted_dry: null,
 		due_by: null
 	},
 	stravaBike: {

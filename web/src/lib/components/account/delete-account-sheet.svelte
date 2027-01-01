@@ -24,7 +24,7 @@
 	}
 </script>
 
-<Sheet title="Delete account" subtitle={email} label="Delete account" {onclose}>
+<Sheet submits="Delete" title="Delete account" subtitle={email} label="Delete account" {onclose}>
 	<div class="segments"><ExportRow /></div>
 	<DeleteForm what="account" remove={() => api.DELETE('/v1/users/me')} ondone={leave} {check}>
 		<li>Your bikes, parts, rides and service log are deleted.</li>

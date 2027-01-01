@@ -1085,7 +1085,6 @@
 					"interval_moving_time": null,
 					"interval_days": 365,
 					"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1104,7 +1103,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-798a-9947-a9144f263ab1",
 							"scope": "model"
@@ -1116,7 +1114,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1135,7 +1132,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7a2b-9d92-5352c1722c9a",
 							"scope": "model"
@@ -1147,7 +1143,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1166,7 +1161,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7a40-985b-282d172e5c76",
 							"scope": "model"
@@ -1178,7 +1172,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1197,7 +1190,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7a55-90a6-9079c81ea545",
 							"scope": "model"
@@ -1209,7 +1201,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1228,7 +1219,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7a67-8e6f-a6b9a3c15c3d",
 							"scope": "model"
@@ -1240,7 +1230,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1259,7 +1248,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7a76-a7e5-9387e35fbccb",
 							"scope": "model"
@@ -1271,7 +1259,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1290,7 +1277,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7a83-89e2-00040bd31aef",
 							"scope": "model"
@@ -1302,7 +1288,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1321,7 +1306,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7a92-96a2-680b4159b0b6",
 							"scope": "model"
@@ -1333,7 +1317,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1352,7 +1335,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7a9f-bb95-6d8ee409e3c2",
 							"scope": "model"
@@ -1364,7 +1346,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1383,7 +1364,6 @@
 							"interval_moving_time": null,
 							"interval_days": 730,
 							"source_url": "https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7ae5-bfa4-38c47a8f56a8",
 							"scope": "model"
@@ -1395,7 +1375,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1412,7 +1391,7 @@
 			"interval_distance": 300000,
 			"interval_moving_time": null,
 			"interval_days": null,
-			"source_url": "https://zerofrictioncycling.com.au/wax-instructions/",
+			"source_url": "https://www.cyclowax.com/pages/faq",
 			"based_on": null,
 			"options": [
 				{
@@ -1421,8 +1400,7 @@
 					"interval_distance": 300000,
 					"interval_moving_time": null,
 					"interval_days": null,
-					"source_url": "https://zerofrictioncycling.com.au/wax-instructions/",
-					"credit": "ZFC",
+					"source_url": "https://www.cyclowax.com/pages/faq",
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1448,7 +1426,6 @@
 					"interval_moving_time": 180000,
 					"interval_days": null,
 					"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1467,7 +1444,6 @@
 							"interval_moving_time": 180000,
 							"interval_days": null,
 							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -1479,7 +1455,6 @@
 							"interval_moving_time": 180000,
 							"interval_days": null,
 							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1506,7 +1481,6 @@
 					"interval_moving_time": 450000,
 					"interval_days": null,
 					"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1525,7 +1499,6 @@
 							"interval_moving_time": 450000,
 							"interval_days": null,
 							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -1537,7 +1510,6 @@
 							"interval_moving_time": 450000,
 							"interval_days": null,
 							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1564,7 +1536,6 @@
 					"interval_moving_time": null,
 					"interval_days": null,
 					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1583,7 +1554,6 @@
 							"interval_moving_time": null,
 							"interval_days": 180,
 							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -1595,7 +1565,6 @@
 							"interval_moving_time": null,
 							"interval_days": null,
 							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1622,7 +1591,6 @@
 					"interval_moving_time": null,
 					"interval_days": null,
 					"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1641,7 +1609,6 @@
 							"interval_moving_time": null,
 							"interval_days": null,
 							"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -1653,7 +1620,6 @@
 							"interval_moving_time": null,
 							"interval_days": null,
 							"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1680,7 +1646,6 @@
 					"interval_moving_time": null,
 					"interval_days": null,
 					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1699,7 +1664,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -1711,7 +1675,6 @@
 							"interval_moving_time": null,
 							"interval_days": null,
 							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1738,7 +1701,6 @@
 					"interval_moving_time": null,
 					"interval_days": null,
 					"source_url": "https://support.sram.com/hc/en-us/articles/5927458875931-When-should-my-SRAM-brake-pads-be-replaced-",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1764,7 +1726,6 @@
 					"interval_moving_time": 180000,
 					"interval_days": null,
 					"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1783,7 +1744,6 @@
 							"interval_moving_time": 180000,
 							"interval_days": null,
 							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -1795,7 +1755,6 @@
 							"interval_moving_time": 180000,
 							"interval_days": null,
 							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1822,7 +1781,6 @@
 					"interval_moving_time": 450000,
 					"interval_days": null,
 					"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -1841,7 +1799,6 @@
 							"interval_moving_time": 450000,
 							"interval_days": null,
 							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -1853,7 +1810,6 @@
 							"interval_moving_time": 450000,
 							"interval_days": null,
 							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1872,7 +1828,6 @@
 							"interval_moving_time": 720000,
 							"interval_days": null,
 							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7e71-9257-48b5d60e22cd",
 							"scope": "model"
@@ -1884,7 +1839,6 @@
 							"interval_moving_time": 450000,
 							"interval_days": null,
 							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1903,7 +1857,6 @@
 							"interval_moving_time": 720000,
 							"interval_days": null,
 							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7ebf-bd29-7853eb00b833",
 							"scope": "model"
@@ -1915,7 +1868,6 @@
 							"interval_moving_time": 450000,
 							"interval_days": null,
 							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1934,7 +1886,6 @@
 							"interval_moving_time": 720000,
 							"interval_days": null,
 							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7ed4-b1b4-f7b64f39457e",
 							"scope": "model"
@@ -1946,7 +1897,6 @@
 							"interval_moving_time": 450000,
 							"interval_days": null,
 							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -1965,7 +1915,6 @@
 							"interval_moving_time": 720000,
 							"interval_days": null,
 							"source_url": "https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": "01a2b89b-6db6-7ee5-98a7-aea81a1a7407",
 							"scope": "model"
@@ -1977,7 +1926,6 @@
 							"interval_moving_time": 450000,
 							"interval_days": null,
 							"source_url": "https://ridefox.com/blogs/stories/why-use-fox-service-centers",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -2004,7 +1952,6 @@
 					"interval_moving_time": null,
 					"interval_days": null,
 					"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -2023,7 +1970,6 @@
 							"interval_moving_time": null,
 							"interval_days": null,
 							"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -2035,7 +1981,6 @@
 							"interval_moving_time": null,
 							"interval_days": null,
 							"source_url": "https://halo-usa.helpscoutdocs.com/article/75-how-often-should-i-have-my-wheels-serviced",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -2062,7 +2007,6 @@
 					"interval_moving_time": null,
 					"interval_days": null,
 					"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"
@@ -2081,7 +2025,6 @@
 							"interval_moving_time": null,
 							"interval_days": 365,
 							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "brand"
@@ -2093,7 +2036,6 @@
 							"interval_moving_time": null,
 							"interval_days": null,
 							"source_url": "https://nuxx.net/files/bicycle/dtswiss/Spline_Wheels_Technical_Manual_V2022.03.pdf",
-							"credit": null,
 							"product_subtype": null,
 							"based_on": null,
 							"scope": "general"
@@ -2120,7 +2062,6 @@
 					"interval_moving_time": null,
 					"interval_days": 90,
 					"source_url": "https://stans-etkmsbgxoap.gorgias.help/en-US/how-long-will-the-sealant-last-in-my-tire-440960",
-					"credit": null,
 					"product_subtype": null,
 					"based_on": null,
 					"scope": "general"

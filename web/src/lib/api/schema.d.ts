@@ -1019,6 +1019,49 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/v1/service-rules/{id}/dry-notes': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Note that the chain sounds dry.
+		 * @description Only for rules of the kind `wax`. The rule is due from now on, whatever
+		 *     its interval says, until the next waxing; `status.noted_dry` says since
+		 *     when and after how much riding. The interval stays as it is. No reminder
+		 *     is sent for it: the user knows.
+		 */
+		post: operations['create_dry_note'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/dry-notes/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Delete a dry note, e.g. one made by mistake.
+		 * @description The rule is due by its interval again.
+		 */
+		delete: operations['delete_dry_note'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/v1/strava-imports': {
 		parameters: {
 			query?: never;
@@ -1095,6 +1138,28 @@ export interface paths {
 		 *     default, so later uploads have a home.
 		 */
 		post: operations['apply_import'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/v1/strava-imports/parsed': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Import a Strava bulk export the client has read itself.
+		 * @description For clients that can read the ZIP on the user's device, so that only the
+		 *     rides go over the wire. The import is `ready` right away; go on as with an
+		 *     uploaded export.
+		 */
+		post: operations['create_parsed_import'];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -1542,8 +1607,7 @@ export interface components {
 			 */
 			path: string;
 			type: components['schemas']['ComponentType'];
-			/** @description e.g. `rigid` for the fork of a gravel bike. */
-			subtype: string | null;
+			subtype: components['schemas']['Subtype'] | null;
 			/**
 			 * Format: uuid
 			 * @description The catalog entry the part is, if the build says.
@@ -1601,6 +1665,12 @@ export interface components {
 			/** @description Parents before the parts mounted on them. */
 			parts: components['schemas']['BuildPart'][];
 		};
+		/**
+		 * @description The riding a catalog entry is made for, as its maker sorts it. Coarser
+		 *     than [`BikeType`]: a mountain bike tire fits both kinds of them.
+		 * @enum {string}
+		 */
+		CatalogCategory: 'road' | 'gravel' | 'mtb';
 		/** @description A model or consumable in the catalog. */
 		CatalogItem: {
 			/** Format: uuid */
@@ -1610,8 +1680,8 @@ export interface components {
 			 * @example bearing
 			 */
 			type: string;
-			/** @example cartridge */
-			subtype: string | null;
+			subtype: components['schemas']['Subtype'] | null;
+			category: components['schemas']['CatalogCategory'] | null;
 			/** @example Generic */
 			brand: string;
 			/** @example 6902 cartridge bearing */
@@ -1647,8 +1717,14 @@ export interface components {
 			key: string;
 			component_type: components['schemas']['ComponentType'] | null;
 			/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
-			subtypes: string[];
+			subtypes: components['schemas']['Subtype'][];
 		};
+		/**
+		 * @description How a chain was when it was waxed again: what the wax before was like at
+		 *     its end. Said by ear, not measured.
+		 * @enum {string}
+		 */
+		ChainCondition: 'still_smooth' | 'getting_dry' | 'noisy';
 		ChannelSetting: {
 			/** @description Whether notifications go out on this channel at all. */
 			enabled: boolean;
@@ -1697,12 +1773,7 @@ export interface components {
 			 * @description Model from the parts catalog.
 			 */
 			catalog_item_id: string | null;
-			/**
-			 * @description Finer kind within the type, from the catalog subtypes
-			 *     (`/v1/catalog/types`), e.g. `rigid` for a fork.
-			 * @example air
-			 */
-			subtype: string | null;
+			subtype: components['schemas']['Subtype'] | null;
 			/**
 			 * @description Whether the part gets maintenance: service rules, templates,
 			 *     services other than `replace` and a marker on the bike drawing.
@@ -1919,11 +1990,7 @@ export interface components {
 			 * @description Model from the parts catalog; must be of the same type.
 			 */
 			catalog_item_id?: string | null;
-			/**
-			 * @description A subtype of the component type (`unknown_subtype` otherwise);
-			 *     defaults to the catalog entry's.
-			 */
-			subtype?: string | null;
+			subtype?: components['schemas']['Subtype'] | null;
 			mount?: components['schemas']['InitialMount'] | null;
 			replaces?: components['schemas']['Replaces'] | null;
 			/**
@@ -2009,6 +2076,9 @@ export interface components {
 			 * @description A consumable from the catalog, e.g. the wax used.
 			 */
 			product_id?: string | null;
+			condition_before?: components['schemas']['ChainCondition'] | null;
+			/** @description The chain was ridden in the wet since the waxing before. */
+			wet_before?: boolean;
 			notes?: string | null;
 			/** @description Measurements taken at the same time, e.g. chain elongation. */
 			measurements?: components['schemas']['ServiceMeasurement'][];
@@ -2439,20 +2509,7 @@ export interface components {
 			 *     for the user's own.
 			 */
 			source_url: string | null;
-			/**
-			 * @description Whose tests or advice our recommendation is based on, only with source
-			 *     `partcycle`. Clients name it ("Based on ZFC") once the rule uses the
-			 *     interval, not while it is only on offer.
-			 * @example ZFC
-			 */
-			credit: string | null;
-			/**
-			 * @description The form of the product the interval is for, a subtype of the catalog:
-			 *     a drip wax lasts far shorter than a hot wax. `null` if it does not
-			 *     depend on it, or no product was named at the latest service.
-			 * @example drip_wax
-			 */
-			product_subtype: string | null;
+			product_subtype: components['schemas']['Subtype'] | null;
 			/**
 			 * Format: uuid
 			 * @description The catalog entry the interval belongs to: the product of the
@@ -2738,6 +2795,25 @@ export interface components {
 			initial_moving_time?: number;
 			notes?: string | null;
 		};
+		/** @description The user noted that the chain sounds dry, before its next waxing. */
+		NotedDry: {
+			/**
+			 * Format: uuid
+			 * @description Id of the note, to delete it.
+			 */
+			id: string;
+			noted_at: components['schemas']['Timestamp'];
+			/**
+			 * Format: int64
+			 * @description Metres ridden in the cycle by then.
+			 */
+			distance: number;
+			/**
+			 * Format: int64
+			 * @description Seconds ridden in the cycle by then.
+			 */
+			moving_time: number;
+		};
 		/**
 		 * @description What happened, without any channel in mind. Stored as JSON, tagged
 		 *     by kind.
@@ -2939,8 +3015,8 @@ export interface components {
 				 * @example bearing
 				 */
 				type: string;
-				/** @example cartridge */
-				subtype: string | null;
+				subtype: components['schemas']['Subtype'] | null;
+				category: components['schemas']['CatalogCategory'] | null;
 				/** @example Generic */
 				brand: string;
 				/** @example 6902 cartridge bearing */
@@ -2979,7 +3055,7 @@ export interface components {
 				key: string;
 				component_type: components['schemas']['ComponentType'] | null;
 				/** @description Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`. */
-				subtypes: string[];
+				subtypes: components['schemas']['Subtype'][];
 			}[];
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor: string | null;
@@ -2999,12 +3075,7 @@ export interface components {
 				 * @description Model from the parts catalog.
 				 */
 				catalog_item_id: string | null;
-				/**
-				 * @description Finer kind within the type, from the catalog subtypes
-				 *     (`/v1/catalog/types`), e.g. `rigid` for a fork.
-				 * @example air
-				 */
-				subtype: string | null;
+				subtype: components['schemas']['Subtype'] | null;
 				/**
 				 * @description Whether the part gets maintenance: service rules, templates,
 				 *     services other than `replace` and a marker on the bike drawing.
@@ -3270,6 +3341,9 @@ export interface components {
 				 * @description The consumable used, e.g. the wax (a catalog entry).
 				 */
 				product_id: string | null;
+				condition_before: components['schemas']['ChainCondition'] | null;
+				/** @description The chain was ridden in the wet since the waxing before. */
+				wet_before: boolean;
 				notes: string | null;
 				created_at: components['schemas']['Timestamp'];
 				/** @description Measurements taken at this service. */
@@ -3349,6 +3423,76 @@ export interface components {
 			/** @description Pass as `cursor` to get the next page; `null` on the last page. */
 			next_cursor: string | null;
 		};
+		ParsedBike: {
+			/**
+			 * @description Gear name in the export, which the rides refer to.
+			 * @example 2021 Cannondale Synapse
+			 */
+			key: string;
+			brand?: string | null;
+			model?: string | null;
+			/** @description Strava's gear id, if the export has it. */
+			gear_id?: string | null;
+		};
+		/**
+		 * @description What an export holds: the output of the server's own reader, which the web
+		 *     app runs in the browser.
+		 */
+		ParsedExport: {
+			/** @description The bikes, at most 1,000. */
+			bikes: components['schemas']['ParsedBike'][];
+			/**
+			 * @description The rides, at most 50,000. Those with impossible values are counted
+			 *     as `implausible` and left out.
+			 */
+			rides: components['schemas']['ParsedRide'][];
+			/**
+			 * Format: int32
+			 * @description Activities of other sports, which are not sent.
+			 */
+			not_rides?: number;
+			/**
+			 * Format: int32
+			 * @description Rows that could not be read.
+			 */
+			unreadable?: number;
+		};
+		ParsedRide: {
+			/** @description Strava's activity id. */
+			external_id: string;
+			/** @description `key` of the bike; `null` for a ride without one. */
+			gear?: string | null;
+			type: components['schemas']['ActivityType'];
+			name?: string | null;
+			/** Format: date-time */
+			started_at: string;
+			/**
+			 * Format: double
+			 * @description Metres.
+			 */
+			distance: number;
+			/**
+			 * Format: double
+			 * @description Seconds in motion.
+			 */
+			moving_time: number;
+			/**
+			 * Format: double
+			 * @description Seconds from start to end, pauses included.
+			 */
+			elapsed_time: number;
+			/**
+			 * Format: double
+			 * @description Metres climbed.
+			 */
+			elevation_gain?: number | null;
+			/**
+			 * Format: double
+			 * @description Metres descended.
+			 */
+			elevation_loss?: number | null;
+			start?: components['schemas']['Point'] | null;
+		};
 		/** @description What an activity did to one part. */
 		PartEffect: {
 			/** Format: uuid */
@@ -3374,6 +3518,28 @@ export interface components {
 			 *     the activity, and all rules of parts that did not count it.
 			 */
 			rules: components['schemas']['RuleEffect'][];
+		};
+		/**
+		 * @description Brand and model of one part of the build. They take the place of the
+		 *     build's catalog entry, and name the part. Service rules take the intervals
+		 *     that fit them.
+		 */
+		PartMake: {
+			/**
+			 * @description Path of the part.
+			 * @example rear_wheel/tire
+			 */
+			path: string;
+			/** @example Continental */
+			brand?: string | null;
+			/** @example Terra Speed */
+			model?: string | null;
+			/**
+			 * Format: uuid
+			 * @description The catalog entry it is, of the part's type. The part gets its
+			 *     subtype, if it has one.
+			 */
+			catalog_item_id?: string | null;
 		};
 		/**
 		 * @description Since when one part of the build is on the bike. Parts mounted on it
@@ -3638,7 +3804,9 @@ export interface components {
 			 * @example 0.8
 			 */
 			progress: number;
+			/** @description An interval is used up, or the chain was noted as dry. */
 			due: boolean;
+			noted_dry: components['schemas']['NotedDry'] | null;
 		};
 		/**
 		 * @description A suggested rule for a component type. Its intervals are those a new rule
@@ -3701,6 +3869,8 @@ export interface components {
 			rules?: components['schemas']['BuildRule'][];
 			/** @description Parts that are older or newer than the others. */
 			starts?: components['schemas']['PartStart'][];
+			/** @description What parts are, where it differs from what the build says. */
+			makes?: components['schemas']['PartMake'][];
 		};
 		/** @description Maintenance done on a component. */
 		Service: {
@@ -3716,6 +3886,9 @@ export interface components {
 			 * @description The consumable used, e.g. the wax (a catalog entry).
 			 */
 			product_id: string | null;
+			condition_before: components['schemas']['ChainCondition'] | null;
+			/** @description The chain was ridden in the wet since the waxing before. */
+			wet_before: boolean;
 			notes: string | null;
 			created_at: components['schemas']['Timestamp'];
 			/** @description Measurements taken at this service. */
@@ -4042,10 +4215,38 @@ export interface components {
 			implausible: number;
 			bikes: components['schemas']['StravaBike'][];
 		};
+		/**
+		 * @description The finer kind within a part's or consumable's type. A fixed vocabulary
+		 *     like [`ComponentType`]; table `catalog_subtype` holds the same keys with
+		 *     the types each one belongs to, and a test compares the two.
+		 * @enum {string}
+		 */
+		Subtype:
+			| 'cartridge'
+			| 'angular_contact'
+			| 'cup_and_cone'
+			| 'tubeless'
+			| 'clincher'
+			| 'tubular'
+			| 'organic'
+			| 'sintered'
+			| 'semi_metallic'
+			| 'one_piece'
+			| 'two_piece'
+			| 'pawl'
+			| 'ratchet'
+			| 'threaded'
+			| 'press_fit'
+			| 'hot_wax'
+			| 'drip_wax'
+			| 'dry'
+			| 'wet'
+			| 'air'
+			| 'coil'
+			| 'rigid';
 		/** @description A subtype whose maintenance differs from its type's. */
 		SubtypeOverride: {
-			/** @example rigid */
-			subtype: string;
+			subtype: components['schemas']['Subtype'];
 			serviceable: boolean;
 			service_kinds: components['schemas']['ServiceKind'][];
 		};
@@ -4115,11 +4316,7 @@ export interface components {
 		UpdateComponent: components['schemas']['FieldsPatch'] & {
 			/** Format: uuid */
 			catalog_item_id?: string | null;
-			/**
-			 * @description `null` clears it. A subtype that is not serviceable (rigid fork) is
-			 *     refused while the component has rules (`409 rules_exist`).
-			 */
-			subtype?: string | null;
+			subtype?: components['schemas']['Subtype'] | null;
 		};
 		UpdateKindChannels: {
 			email?: boolean | null;
@@ -4187,6 +4384,8 @@ export interface components {
 			performed_at?: components['schemas']['Timestamp'] | null;
 			/** Format: uuid */
 			product_id?: string | null;
+			condition_before?: components['schemas']['ChainCondition'] | null;
+			wet_before?: boolean | null;
 			notes?: string | null;
 		};
 		/** @description Changes to the logged-in user (JSON merge patch). */
@@ -5749,7 +5948,9 @@ export interface operations {
 				/** @description Only entries of this catalog type, e.g. `bearing`. */
 				type?: string;
 				/** @description Only entries of this subtype, e.g. `cartridge`. */
-				subtype?: string;
+				subtype?: components['schemas']['Subtype'];
+				/** @description Only entries made for this riding, e.g. gravel tires. */
+				category?: components['schemas']['CatalogCategory'];
 				/** @description Search in brand and model, or an exact manufacturer part number. */
 				q?: string;
 				/**
@@ -7186,7 +7387,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval` */
+			/** @description Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `condition_not_allowed` (not a waxing), `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval` */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -7347,7 +7548,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description Validation failed, e.g. `unknown_product` */
+			/** @description Validation failed, e.g. `unknown_product` or `condition_not_allowed` (not a waxing) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -8201,7 +8402,7 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
-			/** @description `measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead */
+			/** @description `measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead; `noted_dry`: the user noted that the chain sounds dry */
 			409: {
 				headers: {
 					[name: string]: unknown;
@@ -8236,6 +8437,122 @@ export interface operations {
 			header?: never;
 			path: {
 				/** @description Deferral id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_dry_note: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Rule id */
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Noted; the rule's new state */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ServiceRule'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `not_found` */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `already_noted`: in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `kind_not_allowed`: not a waxing rule */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_dry_note: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Note id, from `status.noted_dry` */
 				id: string;
 			};
 			cookie?: never;
@@ -8601,6 +8918,93 @@ export interface operations {
 				};
 			};
 			/** @description `missing_bike_mapping`, `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Any other error, as problem details (RFC 9457) */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_parsed_import: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ParsedExport'];
+			};
+		};
+		responses: {
+			/** @description Ready to be applied */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['StravaImport'];
+				};
+			};
+			/** @description `malformed_body` */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Missing or invalid session */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `import_running`: another export of this user is still being read */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `payload_too_large`: more than 32 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `unsupported_media_type`: not JSON */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description `export_too_large` (more than 50,000 rides or 1,000 bikes), `duplicate_bike_key`, `unknown_bike_key` (a ride's `gear` is not in `bikes`) or `invalid_body` */
 			422: {
 				headers: {
 					[name: string]: unknown;

@@ -121,11 +121,15 @@ describe('buildSubtree', () => {
 		];
 		const parts = bike.components.flatMap((c) => flat(c, 'bike'));
 		const rows = buildSubtree('rear', parts, rules, 'metric', now);
-		expect(rows.map((r) => [r.name, r.depth, r.status])).toEqual([
-			['Race King 45', 0, 'soon'],
-			['XT 11-42', 0, 'soon'],
-			['Hub bearing', 0, 'ok']
+		expect(rows.map((r) => [r.name, r.depth, r.status, r.upNext])).toEqual([
+			['Race King 45', 0, 'soon', 'Replace'],
+			['XT 11-42', 0, 'soon', 'Replace'],
+			['Hub bearing', 0, 'ok', 'Left, no reminder']
 		]);
+		// A rigid fork gets no service, so nothing is missing either.
+		expect(buildSubtree('bike', parts, rules, 'metric', now)).toContainEqual(
+			expect.objectContaining({ name: 'Grail fork', upNext: 'Fork' })
+		);
 		expect(buildSubtree('chain', parts, rules, 'metric', now)).toEqual([]);
 	});
 });

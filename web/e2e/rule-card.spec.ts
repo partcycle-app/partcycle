@@ -58,7 +58,7 @@ test('offers to push a due rule back on its card', async ({ page, user, isMobile
 	await expect(page.getByText(/Pushed back/)).toBeVisible();
 });
 
-test('offers the interval of the wax that was used', async ({ page, user }) => {
+test('offers the interval of the wax that was used', async ({ page, user, isMobile }) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	ok(
 		await user.api.POST('/v1/service-rules', {
@@ -67,7 +67,7 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	);
 
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await sheet.getByRole('radio', { name: 'Drip wax' }).click();
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
 	await expect(page.getByText('Logged wax')).toBeVisible();
@@ -104,7 +104,8 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	await expect(results).toHaveCount(0);
 	await expect(product).toHaveValue('CeramicSpeed UFO Wax Ultra Endurance');
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
-	await expect(page.getByText('We recommend every 650 km for hot wax.')).toBeVisible();
+	await sheet.getByRole('button', { name: 'Skip' }).click();
+	await expect(page.getByText('We recommend every 300 km for hot wax.')).toBeVisible();
 
 	await page.goto(`/parts/${chain.id}/service?kind=wax`);
 	await expect(product).toHaveValue('CeramicSpeed UFO Wax Ultra Endurance');
@@ -116,7 +117,8 @@ test('offers the interval of the wax that was used', async ({ page, user }) => {
 	await expect(product).toHaveValue('Optimize Graphene Chain Wax');
 	await expect(product).not.toBeFocused();
 	await sheet.getByRole('button', { name: 'Log wax' }).click();
-	await expect(sheet).toHaveCount(0);
+	await sheet.getByRole('button', { name: 'Skip' }).click();
+	await expect(sheet.getByRole('button', { name: 'Skip' })).toHaveCount(0);
 	await expect(
 		page.getByRole('button', { name: /^Wax Our recommendation Every 160 km/ })
 	).toBeVisible();
@@ -151,7 +153,12 @@ test('says which wax is on the chain until it is lubed', async ({ page, user }) 
 
 	await service('wax', 3, waxes.items[0]?.id);
 	await page.goto(`/parts/${chain.id}`);
-	await expect(main.getByText(`On the chain: ${wax}, since`)).toBeVisible();
+	const onChain = main.getByText(`On the chain: ${wax}, since`);
+	const card = main.getByRole('button', { name: /^Wax Our recommendation/ });
+	await expect(card).toBeVisible();
+	await expect(onChain).toHaveCount(0);
+	await card.click();
+	await expect(onChain).toBeVisible();
 	const history = main.getByRole('region', { name: 'History' });
 	await expect(history.getByText(wax)).toBeVisible();
 
@@ -162,7 +169,44 @@ test('says which wax is on the chain until it is lubed', async ({ page, user }) 
 	await page.goto(`/parts/${chain.id}`);
 	await expect(history.getByText('Lubed')).toBeVisible();
 	await expect(history.getByText(wax)).toBeVisible();
+	await card.click();
 	await expect(main.getByText('On the chain:')).toHaveCount(0);
+});
+
+test('asks which sealant went into a tire, and says so on the open card', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	const { bike, builtAt } = await bikeWithChain(user.api);
+	const mounted = async (type: 'rear_wheel' | 'tire', parent: string) =>
+		ok(
+			await user.api.POST('/v1/components', {
+				body: { name: type, type, mount: { parent_id: parent, slot: type, mounted_at: builtAt } }
+			})
+		);
+	const tire = await mounted('tire', (await mounted('rear_wheel', bike.id)).id);
+	ok(
+		await user.api.POST('/v1/service-rules', {
+			body: { component_id: tire.id, template: 'tire_sealant', starts_at: builtAt }
+		})
+	);
+
+	const sealant = "Stan's Original";
+	await page.goto(`/parts/${tire.id}/service?kind=sealant_refresh`);
+	const sheet = partForm(page, isMobile);
+	await sheet.getByRole('combobox', { name: 'Product' }).click();
+	await sheet.getByRole('combobox', { name: 'Product' }).fill('stans orig');
+	await sheet.getByRole('option', { name: sealant }).click();
+	await sheet.getByRole('button', { name: /^Log/ }).click();
+	await expect(sheet.getByRole('combobox', { name: 'Product' })).toHaveCount(0);
+
+	const main = page.getByRole('main');
+	const inTire = main.getByText(`In the tire: ${sealant}, since`);
+	await expect(main.getByRole('region', { name: 'History' }).getByText(sealant)).toBeVisible();
+	await expect(inTire).toHaveCount(0);
+	await main.getByRole('button', { name: /^Top up sealant/ }).click();
+	await expect(inTire).toBeVisible();
 });
 
 test('removes a reminder, with Undo, and keeps the history', async ({ page, user }) => {

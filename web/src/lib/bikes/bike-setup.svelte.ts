@@ -1,7 +1,10 @@
 import type { components } from '#lib/api/schema.js';
 import type { UnitSystem } from '#lib/shared/format.js';
+import { findItem, makeFields, type Make } from '#lib/parts/make.js';
+import { makeOf } from '#lib/parts/part-name.js';
+import { keepOffered, templatesFor } from '#lib/service/part-templates.js';
 import { reminderKinds, type Reminder } from '#lib/service/reminder.js';
-import { isAdded, setupParts, startProblem, type SetupPart } from './setup.js';
+import { isAdded, isEmpty, otherSide, setupParts, startProblem, type SetupPart } from './setup.js';
 import {
 	buildRequest,
 	excludes,
@@ -10,7 +13,6 @@ import {
 	ruleTitle,
 	setupRule,
 	setupRules,
-	templatesOf,
 	type SetupRule,
 	type SetupService
 } from './setup-rules.js';
@@ -22,6 +24,14 @@ export interface SetupCatalog {
 	builds: Schemas['CatalogBuild'][];
 	templates: Schemas['RuleTemplate'][];
 	types: Schemas['ComponentTypeEntry'][];
+	/** What brand and model of a part can be. */
+	catalog: Schemas['CatalogItem'][];
+}
+
+/** A reminder from before a change, and whether it used the usual interval. */
+interface KnownRule {
+	rule: SetupRule;
+	usual: boolean;
 }
 
 /**
@@ -53,7 +63,7 @@ export class BikeSetup {
 	readonly units: UnitSystem;
 	/** Parts of the kinds looked at before, and every reminder so far. */
 	readonly #left: Record<string, SetupPart[]> = {};
-	readonly #known: Record<string, SetupRule> = {};
+	readonly #known: Record<string, KnownRule> = {};
 
 	constructor(catalog: SetupCatalog, units: UnitSystem, buildId: string | undefined) {
 		this.#catalog = catalog;
@@ -63,12 +73,17 @@ export class BikeSetup {
 		}
 	}
 
-	/** The build of the chosen kind of bike. */
 	/** Every component type, for what fits and the units of its services. */
 	get types(): Schemas['ComponentTypeEntry'][] {
 		return this.#catalog.types;
 	}
 
+	/** What brand and model are suggested from. */
+	get catalog(): Schemas['CatalogItem'][] {
+		return this.#catalog.catalog;
+	}
+
+	/** The build of the chosen kind of bike. */
 	get build(): Schemas['CatalogBuild'] | undefined {
 		return this.#catalog.builds.find((build) => build.id === this.buildId);
 	}
@@ -78,17 +93,61 @@ export class BikeSetup {
 		if (build === undefined || buildId === this.buildId) {
 			return;
 		}
-		this.#left[this.buildId] = this.parts;
-		this.buildId = buildId;
-		this.parts = this.#left[buildId] ?? setupParts(build);
-		const all = this.parts.map((part) => ({ ...part, selected: true }));
-		const { templates, types } = this.#catalog;
-		const fresh = setupRules(all, templates, types, this.units);
-		// Those that this kind does not have wait for the one that does.
+		this.#change(() => {
+			this.#left[this.buildId] = this.parts;
+			this.buildId = buildId;
+			this.parts = this.#left[buildId] ?? setupParts(build, this.catalog);
+		});
+	}
+
+	/**
+	 * Says what a part is. Its reminders follow: those with the usual interval
+	 * take the one that is usual for this brand and model.
+	 */
+	setMake(part: SetupPart, make: Make): void {
+		this.#change(() => {
+			part.make = make;
+			part.subtype = findItem(this.catalog, part.type, make)?.subtype ?? part.built.subtype;
+		});
+	}
+
+	/** Brand and model of a part as they are saved; empty without them. */
+	makeOf({ type, make }: SetupPart): string {
+		return makeOf(makeFields(this.catalog, type, make));
+	}
+
+	/** The same part on the other side, as long as only that one has a brand or model. */
+	sameAs(part: SetupPart): SetupPart | null {
+		const other = isEmpty(part.make) ? otherSide(part, this.parts) : null;
+		return other !== null && !isEmpty(other.make) && this.added.includes(other) ? other : null;
+	}
+
+	/** Changes the parts, and offers the reminders that fit them then. */
+	#change(change: () => void): void {
+		// Those that do not fit wait for parts that they do.
 		for (const rule of this.#rules) {
-			this.#known[rule.key] = rule;
+			const usual = this.#templateOf(rule)?.interval_source === rule.reminder.source;
+			this.#known[rule.key] = { rule, usual };
 		}
-		this.#rules = keepRules(fresh, Object.values(this.#known), this.parts, types);
+		change();
+		const { types } = this.#catalog;
+		const all = this.parts.map((part) => ({ ...part, selected: true }));
+		const fresh = setupRules(all, (part) => this.templatesFor(part), types, this.units);
+		const before = Object.values(this.#known).map(({ rule }) => rule);
+		this.#rules = keepRules(fresh, before, this.parts, types).map((rule) => {
+			const suggested = fresh.find(({ key }) => key === rule.key);
+			return suggested !== undefined && this.#known[rule.key]?.usual === true
+				? { ...rule, reminder: suggested.reminder }
+				: { ...rule, reminder: keepOffered(rule.reminder, this.#templatesAt(rule.part)) };
+		});
+	}
+
+	#templatesAt(path: string | null): Schemas['RuleTemplate'][] {
+		return this.templatesFor(this.parts.find((p) => p.path === path) ?? null);
+	}
+
+	#templateOf({ part, reminder }: SetupRule): Schemas['RuleTemplate'] | undefined {
+		return this.#templatesAt(part).find((template) => template.kind === reminder.kind);
 	}
 
 	/** The reminders on offer for a part, `null` for the bike itself. */
@@ -97,13 +156,20 @@ export class BikeSetup {
 	}
 
 	templatesFor(part: SetupPart | null): Schemas['RuleTemplate'][] {
-		return templatesOf(part?.type ?? 'bike', this.#catalog.templates);
+		const { templates, catalog } = this.#catalog;
+		return part === null
+			? templatesFor(templates, 'bike', null, '')
+			: templatesFor(
+					templates,
+					part.type,
+					findItem(catalog, part.type, part.make),
+					this.makeOf(part)
+				);
 	}
 
 	/** "Wax every 400 km" */
 	titleOf(rule: SetupRule): string {
-		const part = this.parts.find((p) => p.path === rule.part) ?? null;
-		return ruleTitle(rule, this.templatesFor(part), this.units);
+		return ruleTitle(rule, this.#templatesAt(rule.part), this.units);
 	}
 
 	/** The services that a part can still get a reminder for, or `changing` can become. */
@@ -156,9 +222,8 @@ export class BikeSetup {
 		}
 	}
 
-	#isUsual({ part: path, reminder }: SetupRule): boolean {
-		const part = this.parts.find((p) => p.path === path) ?? null;
-		return this.templatesFor(part).some((template) => template.kind === reminder.kind);
+	#isUsual(rule: SetupRule): boolean {
+		return this.#templateOf(rule) !== undefined;
 	}
 
 	/** Another reminder is ticked that this one cannot go with. */
@@ -197,6 +262,7 @@ export class BikeSetup {
 	}
 
 	request(): ReturnType<typeof buildRequest> {
-		return buildRequest(this.buildId, this.parts, this.rules, this.#catalog.templates, this.units);
+		const { templates, catalog } = this.#catalog;
+		return buildRequest(this.buildId, this.parts, this.rules, templates, catalog, this.units);
 	}
 }

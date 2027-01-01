@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { partForm } from './support/part-form.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('the menu counts what is due, follows a service and stays closed', async ({
@@ -22,7 +23,7 @@ test('the menu counts what is due, follows a service and stays closed', async ({
 
 	// The count goes as soon as the service is logged, without a reload.
 	await page.goto(`/parts/${chain.id}/service`);
-	await page.getByRole('dialog').getByRole('button', { name: 'Log lube' }).click();
+	await partForm(page, isMobile).getByRole('button', { name: 'Log lube' }).click();
 	await expect(page.getByText('Logged lube')).toBeVisible();
 	await expect(menu.getByRole('link', { name: bike.name, exact: true })).toBeVisible();
 

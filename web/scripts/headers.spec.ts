@@ -6,7 +6,7 @@ describe('headersFile', () => {
 
 	it('allows the inline scripts of the page and no others', () => {
 		expect(headersFile(html, '')).toContain(
-			"script-src 'self' 'sha256-bhHHL3z2vDgxUt0W3dWQOrprscmda2Y5pLsLg4GF+pI=';"
+			"script-src 'self' 'wasm-unsafe-eval' 'sha256-bhHHL3z2vDgxUt0W3dWQOrprscmda2Y5pLsLg4GF+pI=';"
 		);
 	});
 

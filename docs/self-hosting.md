@@ -39,7 +39,7 @@ pnpm build
 Use one address for both: let the proxy serve `web/build` and pass `/v1` on to
 the API. Paths without a file must get `index.html`. The build also writes
 `build/_headers` with the security headers in Cloudflare's format; on other web
-servers, set them by hand.
+servers, set them by hand, and serve `.wasm` files as `application/wasm`.
 
 The web app can also run at another address than the API. Build it with
 `VITE_API_URL=https://api.example.com pnpm build` and set the server's `WEB_URL`

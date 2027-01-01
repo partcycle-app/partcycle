@@ -8,6 +8,7 @@
 	import RetiredBike from '#lib/components/bikes/retired-bike.svelte';
 	import { setPartSearch } from '#lib/parts/part-search.js';
 	import { formatDistance, formatHours } from '#lib/shared/format.js';
+	import { movePane } from '#lib/shared/transition.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -40,7 +41,7 @@
 
 	let sheet = $state<BikeSheet | null>(null);
 	const open = (chosen: BikeSheet): void => {
-		sheet = chosen;
+		movePane(() => (sheet = chosen));
 	};
 </script>
 
@@ -67,6 +68,6 @@
 	{/if}
 
 	{@render children()}
-</main>
 
-<BikeSheets {bike} {units} bind:open={sheet} />
+	<BikeSheets {bike} {units} bind:open={sheet} />
+</main>

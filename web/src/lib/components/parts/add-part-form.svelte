@@ -11,20 +11,21 @@
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import SourceMark from '#lib/components/service/source-mark.svelte';
-	import ModelField from './model-field.svelte';
+	import MakeFields from './make-fields.svelte';
 	import PlaceFields from './place-fields.svelte';
 	import RadioRow from '#lib/components/ui/radio-row.svelte';
 	import ReminderForm from '#lib/components/service/reminder-form.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, type UnitSystem, parseDistance } from '#lib/shared/format.js';
 	import {
-		findItem,
 		mountAt,
 		mountPlaces,
 		type AddPartData,
 		type MountPlace,
 		type PartKind
 	} from '#lib/parts/mounting.js';
+	import { findItem, makeFields, type Make } from '#lib/parts/make.js';
+	import { makeOf } from '#lib/parts/part-name.js';
 	import { keepOffered, templatesFor } from '#lib/service/part-templates.js';
 	import {
 		reminderKinds,
@@ -45,7 +46,7 @@
 		kind,
 		place: settled,
 		fresh = false,
-		model: suggested = '',
+		make: suggested = { brand: '', model: '' },
 		units,
 		reminding = $bindable(false),
 		subheader,
@@ -58,7 +59,7 @@
 		/** Only a new part, even with spares in stock. */
 		fresh?: boolean;
 		/** Brand and model picked before. */
-		model?: string;
+		make?: Make;
 		units: UnitSystem;
 		/** A reminder is being set up, on a page of its own in place of the form. */
 		reminding?: boolean;
@@ -86,17 +87,19 @@
 	const place = $derived(settled ?? places.find((option) => option.key === goes) ?? null);
 
 	// svelte-ignore state_referenced_locally
-	let model = $state(suggested);
+	let make = $state.raw(suggested);
 	let ownName = $state('');
 	let ridden = $state('');
 	let goesTo = $state<'stock' | 'retired'>('stock');
 	let when = $state<string | null>(null);
 
-	const item = $derived(findItem(data.catalog, kind.type, model));
-	const fallback = $derived(model.trim() === '' ? kind.label : model.trim());
+	const item = $derived(findItem(data.catalog, kind.type, make));
+	const made = $derived(makeFields(data.catalog, kind.type, make));
+	const makeName = $derived(makeOf(made));
+	const fallback = $derived(makeName === '' ? kind.label : makeName);
 	const newName = $derived(ownName.trim() === '' ? fallback : ownName.trim());
 	const subtype = $derived(kind.subtype ?? item?.subtype ?? null);
-	const templates = $derived(templatesFor(data.templates, kind.type, item, model));
+	const templates = $derived(templatesFor(data.templates, kind.type, item, makeName));
 	const kindsNextTo = (others: Reminder[]): ServiceKind[] =>
 		reminderKinds(
 			{ type: kind.type, subtype },
@@ -153,9 +156,7 @@
 					type: kind.type,
 					subtype,
 					name: newName,
-					brand: item === null || item.generic ? null : item.brand,
-					model: item?.model ?? (model.trim() === '' ? null : model.trim()),
-					catalog_item_id: item?.id ?? null,
+					...made,
 					initial_distance: parseDistance(ridden, units) ?? 0,
 					rules: reminders.flatMap((reminder) => reminderRule(reminder, templates, units) ?? []),
 					...(to === null
@@ -275,7 +276,13 @@
 	{#if spare === null}
 		<div>
 			<div class="segments">
-				<ModelField bind:value={model} catalog={data.catalog} type={kind.type} stacked />
+				<MakeFields
+					bind:make
+					catalog={data.catalog}
+					type={kind.type}
+					bikeType={place?.bike.type ?? null}
+					look="stacked"
+				/>
 				<label class={row}>
 					<span class="min-w-0 flex-1">
 						<span class="block text-small text-muted-foreground">Name</span>

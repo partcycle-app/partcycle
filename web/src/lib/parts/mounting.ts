@@ -16,11 +16,12 @@ type CatalogItem = components['schemas']['CatalogItem'];
 type Component = components['schemas']['Component'];
 type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
+type Subtype = components['schemas']['Subtype'];
 
 /** What to add: a type, with the subtype where it changes the maintenance. */
 export interface PartKind {
 	type: ComponentType;
-	subtype: string | null;
+	subtype: Subtype | null;
 	/** "Chain", "Rigid fork" */
 	label: string;
 }
@@ -69,7 +70,7 @@ export function findKind(type: string | null, subtype: string | null): PartKind 
 export interface MountPlace {
 	/** Unique among all bikes, see `placeKey`. */
 	key: string;
-	bike: { id: string; name: string };
+	bike: { id: string; name: string; type: Bike['bike_type'] };
 	/** The bike, or the wheel the slot belongs to. */
 	parent: string;
 	slot: string;
@@ -118,7 +119,7 @@ export function mountPlaces(
 				if (slot.component_type === type) {
 					places.push({
 						key,
-						bike: { id: bike.id, name: bike.name },
+						bike: { id: bike.id, name: bike.name, type: bike.bike_type },
 						parent,
 						slot: slot.key,
 						label: [bike.name, oneWheel ? null : on, slotSuffix(slot.key)]
@@ -140,43 +141,6 @@ export function mountPlaces(
 		walk(bike.id, 'bike', null, 0);
 	}
 	return places;
-}
-
-/** "KMC X12", as it is typed and suggested. */
-export function itemName(item: Pick<CatalogItem, 'brand' | 'model' | 'generic'>): string {
-	return item.generic ? item.model : `${item.brand} ${item.model}`;
-}
-
-/** The catalog entry that was typed or picked, whatever its case. */
-export function findItem(
-	items: CatalogItem[],
-	type: ComponentType,
-	typed: string
-): CatalogItem | null {
-	const wanted = typed.trim().toLowerCase();
-	return (
-		items.find((item) => item.type === type && itemName(item).toLowerCase() === wanted) ?? null
-	);
-}
-
-/** Entries of `type` whose name has every word of `query`, generic ones first. */
-export function suggestItems(
-	items: CatalogItem[],
-	type: ComponentType,
-	query: string
-): CatalogItem[] {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-	return items
-		.filter((item) => {
-			const name = itemName(item).toLowerCase();
-			return item.type === type && words.every((word) => name.includes(word));
-		})
-		.sort(
-			(a, b) =>
-				Number(b.generic) - Number(a.generic) ||
-				// "9-speed" before "10-speed".
-				itemName(a).localeCompare(itemName(b), 'en', { numeric: true })
-		);
 }
 
 /** Entries that contain every word of `query`, only of types that can be added. */

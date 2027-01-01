@@ -1809,7 +1809,16 @@
             "description": "Only entries of this subtype, e.g. `cartridge`.",
             "required": false,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/Subtype"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Only entries made for this riding, e.g. gravel tires.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CatalogCategory"
             }
           },
           {
@@ -3676,7 +3685,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`",
+            "description": "Validation failed, e.g. `unknown_component`, `kind_not_allowed` (see `service_kinds` of the component types), `unknown_product`, `product_not_consumable`, `condition_not_allowed` (not a waxing), `measurement_kind_mismatch`, `invalid_value`; for the swap `unknown_replacement`, `type_mismatch`, `invalid_interval`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3875,7 +3884,7 @@
             }
           },
           "422": {
-            "description": "Validation failed, e.g. `unknown_product`",
+            "description": "Validation failed, e.g. `unknown_product` or `condition_not_allowed` (not a waxing)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4991,7 +5000,7 @@
             }
           },
           "409": {
-            "description": "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead",
+            "description": "`measure_instead`: wear of this part only shows with a tool, record a measurement; `deferral_limit`: a safety-relevant rule cannot move further in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead; `noted_dry`: the user noted that the chain sounds dry",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5036,6 +5045,147 @@
             "name": "id",
             "in": "path",
             "description": "Deferral id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service-rules/{id}/dry-notes": {
+      "post": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Note that the chain sounds dry.",
+        "description": "Only for rules of the kind `wax`. The rule is due from now on, whatever\nits interval says, until the next waxing; `status.noted_dry` says since\nwhen and after how much riding. The interval stays as it is. No reminder\nis sent for it: the user knows.",
+        "operationId": "create_dry_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Rule id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Noted; the rule's new state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_noted`: in this cycle; `rule_not_started`: the rule's `starts_at` lies ahead",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`kind_not_allowed`: not a waxing rule",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dry-notes/{id}": {
+      "delete": {
+        "tags": [
+          "service-rules"
+        ],
+        "summary": "Delete a dry note, e.g. one made by mistake.",
+        "description": "The rule is due by its interval again.",
+        "operationId": "delete_dry_note",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Note id, from `status.noted_dry`",
             "required": true,
             "schema": {
               "type": "string",
@@ -5463,6 +5613,108 @@
           },
           "422": {
             "description": "`missing_bike_mapping`, `unknown_bike_key`, `duplicate_bike_key`, `unknown_bike`, or `invalid_body` (e.g. `assign` without `bike_id`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any other error, as problem details (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/strava-imports/parsed": {
+      "post": {
+        "tags": [
+          "strava-imports"
+        ],
+        "summary": "Import a Strava bulk export the client has read itself.",
+        "description": "For clients that can read the ZIP on the user's device, so that only the\nrides go over the wire. The import is `ready` right away; go on as with an\nuploaded export.",
+        "operationId": "create_parsed_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParsedExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Ready to be applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StravaImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`malformed_body`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`import_running`: another export of this user is still being read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`payload_too_large`: more than 32 MiB",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type`: not JSON",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`export_too_large` (more than 50,000 rides or 1,000 bikes), `duplicate_bike_key`, `unknown_bike_key` (a ride's `gear` is not in `bikes`) or `invalid_body`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7137,11 +7389,15 @@
             "$ref": "#/components/schemas/ComponentType"
           },
           "subtype": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "e.g. `rigid` for the fork of a gravel bike."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Subtype",
+                "description": "e.g. `rigid` for the fork of a gravel bike."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "catalog_item_id": {
             "type": [
@@ -7283,6 +7539,15 @@
           }
         }
       },
+      "CatalogCategory": {
+        "type": "string",
+        "description": "The riding a catalog entry is made for, as its maker sorts it. Coarser\nthan [`BikeType`]: a mountain bike tire fits both kinds of them.",
+        "enum": [
+          "road",
+          "gravel",
+          "mtb"
+        ]
+      },
       "CatalogItem": {
         "type": "object",
         "description": "A model or consumable in the catalog.",
@@ -7290,6 +7555,7 @@
           "id",
           "type",
           "subtype",
+          "category",
           "brand",
           "model",
           "mpn",
@@ -7311,11 +7577,25 @@
             "example": "bearing"
           },
           "subtype": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "cartridge"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Subtype"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CatalogCategory",
+                "description": "The riding it is made for; `null` where that makes no difference, as\nfor a chain, and for generic entries."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "brand": {
             "type": "string",
@@ -7394,11 +7674,20 @@
           "subtypes": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Subtype"
             },
             "description": "Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`."
           }
         }
+      },
+      "ChainCondition": {
+        "type": "string",
+        "description": "How a chain was when it was waxed again: what the wax before was like at\nits end. Said by ear, not measured.",
+        "enum": [
+          "still_smooth",
+          "getting_dry",
+          "noisy"
+        ]
       },
       "ChannelSetting": {
         "type": "object",
@@ -7520,12 +7809,15 @@
             "description": "Model from the parts catalog."
           },
           "subtype": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork.",
-            "example": "air"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Subtype",
+                "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "serviceable": {
             "type": "boolean",
@@ -8022,11 +8314,15 @@
                 "description": "Model from the parts catalog; must be of the same type."
               },
               "subtype": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "A subtype of the component type (`unknown_subtype` otherwise);\ndefaults to the catalog entry's."
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Subtype",
+                    "description": "A subtype of the component type (`unknown_subtype` otherwise);\ndefaults to the catalog entry's."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "mount": {
                 "oneOf": [
@@ -8254,6 +8550,21 @@
             ],
             "format": "uuid",
             "description": "A consumable from the catalog, e.g. the wax used."
+          },
+          "condition_before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChainCondition",
+                "description": "How the chain was before this waxing; only for the kind `wax`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wet_before": {
+            "type": "boolean",
+            "description": "The chain was ridden in the wet since the waxing before."
           },
           "notes": {
             "type": [
@@ -9205,7 +9516,6 @@
           "interval_moving_time",
           "interval_days",
           "source_url",
-          "credit",
           "product_subtype",
           "based_on",
           "scope"
@@ -9252,21 +9562,16 @@
             ],
             "description": "The maker's guidance, or what our recommendation is based on; `null`\nfor the user's own."
           },
-          "credit": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Whose tests or advice our recommendation is based on, only with source\n`partcycle`. Clients name it (\"Based on ZFC\") once the rule uses the\ninterval, not while it is only on offer.",
-            "example": "ZFC"
-          },
           "product_subtype": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The form of the product the interval is for, a subtype of the catalog:\na drip wax lasts far shorter than a hot wax. `null` if it does not\ndepend on it, or no product was named at the latest service.",
-            "example": "drip_wax"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Subtype",
+                "description": "The form of the product the interval is for, a subtype of the catalog:\na drip wax lasts far shorter than a hot wax. `null` if it does not\ndepend on it, or no product was named at the latest service."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "based_on": {
             "type": [
@@ -9999,6 +10304,36 @@
           }
         }
       },
+      "NotedDry": {
+        "type": "object",
+        "description": "The user noted that the chain sounds dry, before its next waxing.",
+        "required": [
+          "id",
+          "noted_at",
+          "distance",
+          "moving_time"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id of the note, to delete it."
+          },
+          "noted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "distance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Metres ridden in the cycle by then."
+          },
+          "moving_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds ridden in the cycle by then."
+          }
+        }
+      },
       "Notification": {
         "oneOf": [
           {
@@ -10592,6 +10927,7 @@
                 "id",
                 "type",
                 "subtype",
+                "category",
                 "brand",
                 "model",
                 "mpn",
@@ -10613,11 +10949,25 @@
                   "example": "bearing"
                 },
                 "subtype": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "example": "cartridge"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Subtype"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "category": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CatalogCategory",
+                      "description": "The riding it is made for; `null` where that makes no difference, as\nfor a chain, and for generic entries."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "brand": {
                   "type": "string",
@@ -10715,7 +11065,7 @@
                 "subtypes": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/Subtype"
                   },
                   "description": "Finer kinds in display order, e.g. `cartridge` and `cup_and_cone`."
                 }
@@ -10796,12 +11146,15 @@
                   "description": "Model from the parts catalog."
                 },
                 "subtype": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork.",
-                  "example": "air"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Subtype",
+                      "description": "Finer kind within the type, from the catalog subtypes\n(`/v1/catalog/types`), e.g. `rigid` for a fork."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "serviceable": {
                   "type": "boolean",
@@ -11482,6 +11835,8 @@
                 "kind",
                 "performed_at",
                 "product_id",
+                "condition_before",
+                "wet_before",
                 "notes",
                 "created_at",
                 "measurements"
@@ -11509,6 +11864,21 @@
                   ],
                   "format": "uuid",
                   "description": "The consumable used, e.g. the wax (a catalog entry)."
+                },
+                "condition_before": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ChainCondition",
+                      "description": "How the chain was before this waxing, so how the one before it had\nlasted. `null` if the user did not say, and for other kinds."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "wet_before": {
+                  "type": "boolean",
+                  "description": "The chain was ridden in the wet since the waxing before."
                 },
                 "notes": {
                   "type": [
@@ -11713,6 +12083,153 @@
           }
         }
       },
+      "ParsedBike": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Gear name in the export, which the rides refer to.",
+            "example": "2021 Cannondale Synapse"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gear_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Strava's gear id, if the export has it."
+          }
+        }
+      },
+      "ParsedExport": {
+        "type": "object",
+        "description": "What an export holds: the output of the server's own reader, which the web\napp runs in the browser.",
+        "required": [
+          "bikes",
+          "rides"
+        ],
+        "properties": {
+          "bikes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParsedBike"
+            },
+            "description": "The bikes, at most 1,000."
+          },
+          "rides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParsedRide"
+            },
+            "description": "The rides, at most 50,000. Those with impossible values are counted\nas `implausible` and left out."
+          },
+          "not_rides": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Activities of other sports, which are not sent.",
+            "minimum": 0
+          },
+          "unreadable": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows that could not be read.",
+            "minimum": 0
+          }
+        }
+      },
+      "ParsedRide": {
+        "type": "object",
+        "required": [
+          "external_id",
+          "type",
+          "started_at",
+          "distance",
+          "moving_time",
+          "elapsed_time"
+        ],
+        "properties": {
+          "external_id": {
+            "type": "string",
+            "description": "Strava's activity id."
+          },
+          "gear": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`key` of the bike; `null` for a ride without one."
+          },
+          "type": {
+            "$ref": "#/components/schemas/ActivityType"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "distance": {
+            "type": "number",
+            "format": "double",
+            "description": "Metres."
+          },
+          "moving_time": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds in motion."
+          },
+          "elapsed_time": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds from start to end, pauses included."
+          },
+          "elevation_gain": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Metres climbed."
+          },
+          "elevation_loss": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Metres descended."
+          },
+          "start": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Point",
+                "description": "First recorded position."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PartEffect": {
         "type": "object",
         "description": "What an activity did to one part.",
@@ -11773,6 +12290,42 @@
               "$ref": "#/components/schemas/RuleEffect"
             },
             "description": "Its service rules that count distance or moving time, closest to due\nfirst. Without rules that count days only, those that started after\nthe activity, and all rules of parts that did not count it."
+          }
+        }
+      },
+      "PartMake": {
+        "type": "object",
+        "description": "Brand and model of one part of the build. They take the place of the\nbuild's catalog entry, and name the part. Service rules take the intervals\nthat fit them.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Path of the part.",
+            "example": "rear_wheel/tire"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Continental"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Terra Speed"
+          },
+          "catalog_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The catalog entry it is, of the part's type. The part gets its\nsubtype, if it has one."
           }
         }
       },
@@ -12240,7 +12793,8 @@
           "due_by",
           "limiting",
           "progress",
-          "due"
+          "due",
+          "noted_dry"
         ],
         "properties": {
           "counted_from": {
@@ -12307,7 +12861,19 @@
             "example": 0.8
           },
           "due": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "An interval is used up, or the chain was noted as dry."
+          },
+          "noted_dry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotedDry",
+                "description": "The user heard that the chain needs wax, whatever the interval says;\n`null` if not in this cycle."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -12436,6 +13002,13 @@
               "$ref": "#/components/schemas/PartStart"
             },
             "description": "Parts that are older or newer than the others."
+          },
+          "makes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartMake"
+            },
+            "description": "What parts are, where it differs from what the build says."
           }
         }
       },
@@ -12448,6 +13021,8 @@
           "kind",
           "performed_at",
           "product_id",
+          "condition_before",
+          "wet_before",
           "notes",
           "created_at",
           "measurements"
@@ -12475,6 +13050,21 @@
             ],
             "format": "uuid",
             "description": "The consumable used, e.g. the wax (a catalog entry)."
+          },
+          "condition_before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChainCondition",
+                "description": "How the chain was before this waxing, so how the one before it had\nlasted. `null` if the user did not say, and for other kinds."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wet_before": {
+            "type": "boolean",
+            "description": "The chain was ridden in the wet since the waxing before."
           },
           "notes": {
             "type": [
@@ -13203,6 +13793,34 @@
           }
         }
       },
+      "Subtype": {
+        "type": "string",
+        "description": "The finer kind within a part's or consumable's type. A fixed vocabulary\nlike [`ComponentType`]; table `catalog_subtype` holds the same keys with\nthe types each one belongs to, and a test compares the two.",
+        "enum": [
+          "cartridge",
+          "angular_contact",
+          "cup_and_cone",
+          "tubeless",
+          "clincher",
+          "tubular",
+          "organic",
+          "sintered",
+          "semi_metallic",
+          "one_piece",
+          "two_piece",
+          "pawl",
+          "ratchet",
+          "threaded",
+          "press_fit",
+          "hot_wax",
+          "drip_wax",
+          "dry",
+          "wet",
+          "air",
+          "coil",
+          "rigid"
+        ]
+      },
       "SubtypeOverride": {
         "type": "object",
         "description": "A subtype whose maintenance differs from its type's.",
@@ -13213,8 +13831,7 @@
         ],
         "properties": {
           "subtype": {
-            "type": "string",
-            "example": "rigid"
+            "$ref": "#/components/schemas/Subtype"
           },
           "serviceable": {
             "type": "boolean"
@@ -13464,11 +14081,15 @@
                 "format": "uuid"
               },
               "subtype": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "`null` clears it. A subtype that is not serviceable (rigid fork) is\nrefused while the component has rules (`409 rules_exist`)."
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Subtype",
+                    "description": "`null` clears it. A subtype that is not serviceable (rigid fork) is\nrefused while the component has rules (`409 rules_exist`)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -13740,6 +14361,23 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "condition_before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChainCondition",
+                "description": "Both are dropped when a waxing becomes another kind."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wet_before": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "notes": {
             "type": [

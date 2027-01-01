@@ -86,6 +86,18 @@ pub struct Cycle {
     pub deferred: Deferred,
 }
 
+/// The user noted that the chain sounds dry, before its next waxing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct NotedDry {
+    /// Id of the note, to delete it.
+    pub id: Uuid,
+    pub noted_at: Timestamp,
+    /// Metres ridden in the cycle by then.
+    pub distance: i64,
+    /// Seconds ridden in the cycle by then.
+    pub moving_time: i64,
+}
+
 /// How far a rule is towards being due.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct RuleStatus {
@@ -116,7 +128,23 @@ pub struct RuleStatus {
     /// more means due.
     #[schema(example = 0.8)]
     pub progress: f64,
+    /// An interval is used up, or the chain was noted as dry.
     pub due: bool,
+    /// The user heard that the chain needs wax, whatever the interval says;
+    /// `null` if not in this cycle.
+    pub noted_dry: Option<NotedDry>,
+}
+
+impl RuleStatus {
+    /// The state after the user noted that the chain sounds dry: due.
+    #[must_use]
+    pub fn noted_dry(self, note: NotedDry) -> Self {
+        Self {
+            due: true,
+            noted_dry: Some(note),
+            ..self
+        }
+    }
 }
 
 /// One of a rule's intervals.
@@ -285,6 +313,7 @@ impl Intervals {
             limiting,
             progress: (progress * 1000.0).round() / 1000.0,
             due,
+            noted_dry: None,
         }
     }
 }
@@ -292,7 +321,7 @@ impl Intervals {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::part::PartKind;
+    use crate::part::{PartKind, Subtype};
     use time::macros::datetime;
 
     const FROM: OffsetDateTime = datetime!(2027-03-01 10:00 UTC);
@@ -517,9 +546,9 @@ mod tests {
 
     #[test]
     fn kinds_fit_their_component_type() {
-        let part = |t: ComponentType, sub: Option<&str>| PartKind {
+        let part = |t: ComponentType, sub: Option<Subtype>| PartKind {
             r#type: t,
-            subtype: sub.map(str::to_owned),
+            subtype: sub,
         };
         assert!(
             ServiceKind::Wax
@@ -547,12 +576,12 @@ mod tests {
                 .is_err()
         );
         // A rigid fork is not serviceable: it can only be replaced.
-        let rigid = part(ComponentType::Fork, Some("rigid"));
+        let rigid = part(ComponentType::Fork, Some(Subtype::Rigid));
         assert!(ServiceKind::LowerLegService.check_allowed(&rigid).is_err());
         assert!(ServiceKind::Check.check_allowed(&rigid).is_err());
         assert!(ServiceKind::Replace.check_allowed(&rigid).is_ok());
         assert!(!rigid.serviceable());
-        assert!(part(ComponentType::Fork, Some("air")).serviceable());
+        assert!(part(ComponentType::Fork, Some(Subtype::Air)).serviceable());
         assert!(part(ComponentType::Fork, None).serviceable());
     }
 

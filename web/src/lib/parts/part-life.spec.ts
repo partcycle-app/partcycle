@@ -33,6 +33,7 @@ const entry = (id: string, at: string): HistoryEntry => ({
 	at: new Date(at),
 	date: '',
 	text: id,
+	icon: 'mounted',
 	kind: 'mount',
 	recordId: id,
 	note: '',

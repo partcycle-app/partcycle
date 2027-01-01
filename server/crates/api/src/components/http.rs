@@ -8,7 +8,7 @@ use axum::{
 };
 use domain::{
     measurement::{LimitSource, MeasurementKind},
-    part::ComponentType,
+    part::{ComponentType, Subtype},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -179,7 +179,7 @@ struct UpdateComponent {
     /// `null` clears it. A subtype that is not serviceable (rigid fork) is
     /// refused while the component has rules (`409 rules_exist`).
     #[serde(default, deserialize_with = "nullable")]
-    #[schema(value_type = Option<String>)]
+    #[schema(value_type = Option<Subtype>)]
     subtype: Option<Option<String>>,
 }
 

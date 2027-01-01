@@ -9,6 +9,7 @@ import {
 	ruleTitle,
 	setupRule,
 	setupRules,
+	templatesOf,
 	type SetupRule
 } from './setup-rules.js';
 
@@ -23,12 +24,13 @@ function partsOf(type: components['schemas']['BikeType']): SetupPart[] {
 	if (build === undefined) {
 		throw new Error(`no ${type} build`);
 	}
-	return setupParts(build);
+	return setupParts(build, []);
 }
 
-const suggested = (parts: SetupPart[]) => setupRules(parts, templates, types, 'metric');
+const suggested = (parts: SetupPart[]) =>
+	setupRules(parts, (part) => templatesOf(part?.type ?? 'bike', templates), types, 'metric');
 const request = (parts: SetupPart[], rules: SetupRule[]) =>
-	buildRequest('b1', parts, rules, templates, 'metric');
+	buildRequest('b1', parts, rules, templates, [], 'metric');
 
 describe('setupRules', () => {
 	it('suggests what fits, nothing ticked: no rules on a rigid fork', () => {

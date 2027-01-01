@@ -72,6 +72,9 @@ async fn finds_generic_bearing_by_size(db: PgPool) {
         .get("/v1/catalog/items?type=bearing&subtype=cup_and_cone")
         .await;
     assert_eq!(cup_and_cone.body["items"].as_array().unwrap().len(), 2);
+    let unknown = client.get("/v1/catalog/items?subtype=square").await;
+    assert_eq!(unknown.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(unknown.code(), "invalid_query");
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
@@ -154,6 +157,64 @@ async fn chains_carry_speeds_and_the_makers_wear_limit(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
+async fn sealants_have_their_makers_interval(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    let page = client
+        .get("/v1/catalog/items?type=sealant&limit=200")
+        .await
+        .body;
+    let items = page["items"].as_array().unwrap();
+    assert_eq!(items.iter().filter(|i| i["generic"] == true).count(), 1);
+
+    let days = |name: &str| {
+        let at = models(&page).iter().position(|m| m == name).unwrap();
+        let intervals = items[at]["service_intervals"].as_array().unwrap();
+        assert!(intervals.iter().all(|i| i["template"] == "tire_sealant"));
+        intervals.first().map(|i| i["interval_days"].clone())
+    };
+    assert_eq!(days("Silca Ultimate Tubeless Sealant"), Some(json!(180)));
+    assert_eq!(days("Orange Seal Regular"), Some(json!(30)));
+    assert_eq!(days("Vittoria Universal Tubeless Tire Sealant"), None);
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn tires_have_a_category(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let page = client
+        .get("/v1/catalog/items?type=tire&category=gravel&q=g-one")
+        .await;
+    assert_eq!(
+        models(&page.body),
+        [
+            "Schwalbe G-One Allround",
+            "Schwalbe G-One Comp",
+            "Schwalbe G-One Comp Plus",
+            "Schwalbe G-One Overland",
+            "Schwalbe G-One Overland 365",
+            "Schwalbe G-One R",
+            "Schwalbe G-One RS",
+            "Schwalbe G-One RX",
+            "Schwalbe G-One Speed",
+        ]
+    );
+    assert_eq!(page.body["items"][0]["category"], "gravel");
+    assert_eq!(page.body["items"][0]["subtype"], "tubeless");
+    assert_eq!(page.body["items"][1]["subtype"], "clincher");
+
+    // Those of a maker all have one and say whether they work without a tube;
+    // other parts and generic tires have no category.
+    let wrong: Vec<String> = sqlx::query_scalar(
+        "SELECT type || ' ' || model FROM catalog_item
+         WHERE (type = 'tire' AND NOT generic) <> (category IS NOT NULL)
+            OR (category IS NOT NULL AND subtype IS NULL)",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
 async fn pages_through_entries_in_order(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let mut seen = Vec::new();
@@ -179,6 +240,7 @@ async fn pages_through_entries_in_order(db: PgPool) {
         "interface=nope:1",
         "cursor=zz",
         "generic=maybe",
+        "category=gravity",
     ] {
         let reply = client.get(&format!("/v1/catalog/items?{query}")).await;
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{query}");

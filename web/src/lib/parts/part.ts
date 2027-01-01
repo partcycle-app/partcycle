@@ -9,6 +9,7 @@ import {
 import { formatLimit, formatMeasurement, measurementLabels } from '#lib/service/texts.js';
 import { formatMonthYear, formatShortDate } from '#lib/shared/format.js';
 import { partLabel } from './labels.js';
+import { makeOf } from './part-name.js';
 
 type Component = components['schemas']['Component'];
 type Mount = components['schemas']['Mount'];
@@ -20,7 +21,7 @@ export function mountedSince(mount: Pick<Mount, 'mounted_at' | 'on_bike_since'>)
 	return new Date(mount.on_bike_since ?? mount.mounted_at);
 }
 
-/** What a part is and where: "Chain, KMC X12, on Grinder since Nov 2", or without the day. */
+/** What a part is and where, without its model where that is its name: "Chain, KMC X12, on Grinder since Nov 2", or without the day. */
 export function partNote(
 	part: Component,
 	bike: { name: string } | null,
@@ -33,7 +34,7 @@ export function partNote(
 		mount === null || !withDay ? '' : ` since ${formatShortDate(mountedSince(mount), now)}`;
 	return [
 		partLabel(part.type, mount?.slot ?? null),
-		[part.brand, part.model].filter(Boolean).join(' '),
+		makeOf(part) === part.name ? '' : makeOf(part),
 		part.purchased_at ? `bought ${formatMonthYear(new Date(part.purchased_at))}` : '',
 		retired !== null
 			? `retired ${formatShortDate(new Date(retired), now)}`

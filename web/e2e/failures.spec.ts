@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, ok, test } from './support/fixtures.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
-import { stravaExport } from './support/strava.ts';
+import { stravaExport, withoutWorkers } from './support/strava.ts';
 
 /**
  * Answers `times` requests as a server in trouble would. Not with a 5xx: the
@@ -82,6 +82,8 @@ test('keeps asking for a Strava import after an error', async ({ page, user }) =
 		['Synapse']
 	);
 	await bikeWithChain(user.api);
+	// Only an export that the server reads is asked for again.
+	await withoutWorkers(page);
 	await page.goto('/rides/import');
 	// An id, not `limits`.
 	await refuse(page, '**/v1/strava-imports/*-*', 'GET', 1);

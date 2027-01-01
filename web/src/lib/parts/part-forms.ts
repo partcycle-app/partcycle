@@ -1,14 +1,19 @@
 import { api, problemOf } from '#lib/api/client.js';
 import { allPages } from '#lib/api/pages.js';
 import type { components } from '#lib/api/schema.js';
-import type { Waxes } from '#lib/service/products.js';
-import { ruleAction, ruleDetail, statusOf } from '#lib/service/status.js';
+import {
+	lastWaxing,
+	loadProducts,
+	type ProductChoice,
+	type ProductKind
+} from '#lib/service/products.js';
+import { byUrgency, ruleAction, ruleDetail, statusOf } from '#lib/service/status.js';
 import {
 	active,
 	loadBikes,
 	loadCatalog,
 	loadComponentTypes,
-	loadLubricants,
+	loadGenericBuilds,
 	loadParts,
 	loadRules
 } from '#lib/shared/data.js';
@@ -17,6 +22,7 @@ import { drawnAs, type PartOnBike } from './drawn.js';
 import { partLabel, typeLabel } from './labels.js';
 import { mountPlaces } from './mounting.js';
 import type { PaneForm, PartAction } from './part-action.js';
+import { genericNames } from './part-name.js';
 import { loadOwnTemplates, openKinds, PartLoadError } from './part-page.js';
 import { buildSubtree, type SubtreeRow } from './rows.js';
 import { stockFor } from './stock.js';
@@ -75,6 +81,8 @@ export interface PartEdit {
 	model: string | null;
 	/** Metres and seconds ridden before the first ride here. */
 	initial: { distance: number; movingTime: number };
+	/** What it is called without a name of its own, see `genericNames`. */
+	generic: string[];
 	/** Models to suggest. */
 	catalog: CatalogItem[];
 	/** Of the parts it hangs on, the one mounted last: an older part was on the bike before it. */
@@ -150,7 +158,7 @@ async function loadPart(fetch: Fetch, id: string): Promise<LoadedPart> {
 /** Which services fit a part, and what is measured on it. */
 function servicesOf(
 	types: ComponentTypeEntry[],
-	part: { type: ComponentType; subtype?: string | null }
+	part: { type: ComponentType; subtype?: Schemas['Subtype'] | null }
 ) {
 	const type = types.find((t) => t.key === part.type);
 	// A subtype may differ from its type (a rigid fork: replace only).
@@ -162,37 +170,42 @@ function servicesOf(
 	};
 }
 
-async function loadWaxes(fetch: Fetch, id: string): Promise<Waxes> {
+async function loadChoice(fetch: Fetch, id: string, kind: ProductKind): Promise<ProductChoice> {
 	const [catalog, services] = await Promise.all([
-		loadLubricants(fetch),
+		loadProducts(fetch, kind),
 		allPages((cursor) =>
 			api.GET('/v1/components/{id}/services', {
 				fetch,
-				params: { path: { id }, query: { kind: 'wax', limit: 200, cursor } }
+				params: { path: { id }, query: { limit: 200, cursor } }
 			})
 		)
 	]);
-	// Newest first; a waxing without a product says nothing about the wax.
-	const last = services.find((s) => typeof s.product_id === 'string');
-	return { catalog, last: last?.product_id ?? null };
+	// Newest first; a service without a product says nothing about it.
+	const last = services.find((s) => s.kind === kind && typeof s.product_id === 'string');
+	return {
+		kind,
+		catalog,
+		last: last?.product_id ?? null,
+		waxed: kind === 'wax' ? lastWaxing(services, catalog) : null
+	};
 }
 
-/** The waxes to choose from, `null` for a part that is not waxed. */
-async function waxesFor(fetch: Fetch, id: string): Promise<Waxes | null> {
+/** The waxes or sealants to choose from, `null` for a part that takes neither. */
+async function choiceFor(fetch: Fetch, id: string): Promise<ProductChoice | null> {
 	// The lists say what kind of part it is, mostly before the part itself is here.
 	const [parts, types] = await Promise.all([loadParts(fetch), loadComponentTypes(fetch)]);
 	const part = parts.find((p) => p.id === id);
-	return part !== undefined && servicesOf(types, part).service_kinds.includes('wax')
-		? loadWaxes(fetch, id)
-		: null;
+	const services = part === undefined ? [] : servicesOf(types, part).service_kinds;
+	const kind = (['wax', 'sealant_refresh'] as const).find((k) => services.includes(k));
+	return kind === undefined ? null : loadChoice(fetch, id, kind);
 }
 
 /** Log service or push back, for a part. */
 async function loadServiceForm(fetch: Fetch, id: string) {
-	const [{ base, part, parts }, types, waxes] = await Promise.all([
+	const [{ base, part, parts }, types, products] = await Promise.all([
 		loadPart(fetch, id),
 		loadComponentTypes(fetch),
-		waxesFor(fetch, id)
+		choiceFor(fetch, id)
 	]);
 	if (!part.serviceable) {
 		// Nothing to service (a rigid fork); swapping and unmounting still work.
@@ -202,7 +215,7 @@ async function loadServiceForm(fetch: Fetch, id: string) {
 		...base,
 		componentType: servicesOf(types, part),
 		stock: stockFor(part, parts),
-		waxes
+		products
 	};
 }
 
@@ -228,7 +241,7 @@ async function loadBikeServiceForm(
 		rules: rules.filter((r) => r.component_id === id),
 		componentType: servicesOf(types, { type: 'bike' }),
 		stock: [],
-		waxes: null
+		products: null
 	};
 }
 
@@ -285,9 +298,10 @@ async function loadRemindForm(fetch: Fetch, id: string) {
 }
 
 async function loadEditForm(fetch: Fetch, id: string): Promise<FormBase & { edit: PartEdit }> {
-	const [{ base, part, holders, parts }, catalog] = await Promise.all([
+	const [{ base, part, holders, parts }, catalog, builds] = await Promise.all([
 		loadPart(fetch, id),
-		loadCatalog(fetch)
+		loadCatalog(fetch),
+		loadGenericBuilds(fetch)
 	]);
 	let parent: PartEdit['parent'] = null;
 	for (const { type, mount } of holders) {
@@ -301,6 +315,7 @@ async function loadEditForm(fetch: Fetch, id: string): Promise<FormBase & { edit
 		edit: {
 			brand: part.brand,
 			model: part.model,
+			generic: genericNames(part, builds),
 			initial: { distance: part.initial_distance, movingTime: part.initial_moving_time },
 			catalog: catalog.filter((item) => item.type === part.type),
 			parent,
@@ -382,9 +397,7 @@ export function actionHeading(
 	units: UnitSystem,
 	now: Date
 ): { title: string; subtitle: string; label: string } {
-	const urgent = rules
-		.filter((rule) => statusOf(rule) !== 'ok')
-		.sort((a, b) => b.status.progress - a.status.progress)[0];
+	const urgent = rules.filter((rule) => statusOf(rule) !== 'ok').sort(byUrgency)[0];
 	const ridden = `${formatDistance(subject.usage.distance, units)} ridden`;
 	const left = urgent === undefined ? null : ruleDetail(urgent, units, now);
 	const place = partLabel(subject.type, subject.mount?.slot ?? null).toLowerCase();

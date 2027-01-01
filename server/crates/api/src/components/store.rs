@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use domain::{
-    part::{ComponentType, PartKind, serviceable},
+    part::{ComponentType, PartKind, Subtype, serviceable},
     timestamp::Timestamp,
 };
 use serde::{Deserialize, Serialize};
@@ -48,8 +48,7 @@ pub struct Component {
     pub catalog_item_id: Option<Uuid>,
     /// Finer kind within the type, from the catalog subtypes
     /// (`/v1/catalog/types`), e.g. `rigid` for a fork.
-    #[schema(example = "air")]
-    pub subtype: Option<String>,
+    pub subtype: Option<Subtype>,
     /// Whether the part gets maintenance: service rules, templates,
     /// services other than `replace` and a marker on the bike drawing.
     /// Derived from type and subtype (a rigid fork is not serviceable).
@@ -91,7 +90,7 @@ pub(crate) struct ComponentRow {
     pub brand: Option<String>,
     pub model: Option<String>,
     pub catalog_item_id: Option<Uuid>,
-    pub subtype: Option<String>,
+    pub subtype: Option<Subtype>,
     pub purchased_at: Option<Date>,
     pub price: Option<String>,
     pub initial_distance: i64,
@@ -123,7 +122,7 @@ impl ComponentRow {
             }),
             _ => None,
         };
-        let serviceable = serviceable(self.r#type, self.subtype.as_deref());
+        let serviceable = serviceable(self.r#type, self.subtype);
         Component {
             id: self.id,
             r#type: self.r#type,
@@ -312,17 +311,20 @@ pub(crate) async fn places(
         .collect())
 }
 
-/// Checks that `subtype` is one of the component type's subtypes.
+/// The subtype called `key`, if it is one of the component type's.
+/// Parsed here, not by serde, so a name that no type has is
+/// `unknown_subtype` like that of another type, not `invalid_body`.
 async fn check_subtype(
     db: &mut PgConnection,
     r#type: ComponentType,
-    subtype: String,
-) -> Result<String, ApiError> {
+    key: &str,
+) -> Result<Subtype, ApiError> {
+    let subtype = Subtype::parse(key).ok_or(ApiError::invalid("unknown_subtype"))?;
     let known: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM catalog_subtype WHERE catalog_type = $1 AND key = $2)",
     )
     .bind(r#type)
-    .bind(&subtype)
+    .bind(subtype)
     .fetch_one(db)
     .await?;
     if known {
@@ -333,10 +335,10 @@ async fn check_subtype(
 }
 
 /// The subtype of a catalog entry, if any.
-async fn catalog_subtype(
+pub(crate) async fn catalog_subtype(
     db: &mut PgConnection,
     item: Option<Uuid>,
-) -> Result<Option<String>, ApiError> {
+) -> Result<Option<Subtype>, ApiError> {
     let Some(item) = item else { return Ok(None) };
     Ok(
         sqlx::query_scalar("SELECT subtype FROM catalog_item WHERE id = $1")
@@ -347,7 +349,7 @@ async fn catalog_subtype(
 }
 
 /// Checks that a catalog entry exists and describes this component type.
-async fn check_catalog_item(
+pub(crate) async fn check_catalog_item(
     db: &mut PgConnection,
     item: Option<Uuid>,
     r#type: ComponentType,
@@ -426,17 +428,21 @@ pub async fn create(
 ) -> Result<Uuid, ApiError> {
     check_catalog_item(&mut *db, catalog_item_id, r#type).await?;
     let subtype = match subtype {
-        Some(subtype) => Some(check_subtype(&mut *db, r#type, subtype).await?),
+        Some(subtype) => Some(check_subtype(&mut *db, r#type, &subtype).await?),
         None => catalog_subtype(&mut *db, catalog_item_id).await?,
     };
     let id = fields
         .insert(&mut *db, user_id, r#type, catalog_item_id)
         .await?;
-    store_subtype(db, id, subtype.as_deref()).await?;
+    store_subtype(db, id, subtype).await?;
     Ok(id)
 }
 
-async fn store_subtype(db: &mut PgConnection, id: Uuid, subtype: Option<&str>) -> sqlx::Result<()> {
+async fn store_subtype(
+    db: &mut PgConnection,
+    id: Uuid,
+    subtype: Option<Subtype>,
+) -> sqlx::Result<()> {
     sqlx::query("UPDATE component SET subtype = $2 WHERE id = $1")
         .bind(id)
         .bind(subtype)
@@ -454,10 +460,10 @@ pub async fn set_subtype(
     subtype: Option<String>,
 ) -> Result<(), ApiError> {
     let subtype = match subtype {
-        Some(s) => Some(check_subtype(&mut *db, r#type, s).await?),
+        Some(s) => Some(check_subtype(&mut *db, r#type, &s).await?),
         None => None,
     };
-    if !serviceable(r#type, subtype.as_deref()) {
+    if !serviceable(r#type, subtype) {
         let has_rules: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM service_rule WHERE component_id = $1)",
         )
@@ -468,7 +474,7 @@ pub async fn set_subtype(
             return Err(ApiError::conflict("rules_exist"));
         }
     }
-    store_subtype(db, id, subtype.as_deref()).await?;
+    store_subtype(db, id, subtype).await?;
     Ok(())
 }
 

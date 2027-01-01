@@ -3,16 +3,18 @@ import { api } from '#lib/api/client.js';
 import type { components } from '#lib/api/schema.js';
 import type { BikeType } from '#lib/bikes/bike-type.js';
 import { formatBytes } from '#lib/shared/format.js';
-import { defaultChoices, mapping, mappings, uploadForm, type Choice } from './import.js';
+import { defaultChoices, mapping, mappings, upload, type Choice } from './import.js';
+import { readExport } from './read-export.js';
 
 type Bike = components['schemas']['Bike'];
 type StravaImport = components['schemas']['StravaImport'];
 type StravaImportResult = components['schemas']['StravaImportResult'];
 
 /**
- * The bulk export from Strava, once for the history: uploaded, read in the
- * background, then its bikes are matched and the rides imported. The server
- * keeps it, so the rider can leave and come back.
+ * The bulk export from Strava, once for the history: read in the browser, then
+ * its bikes are matched and the rides imported. The server keeps what was
+ * read, so the rider can leave and come back. If the browser cannot read it,
+ * the ZIP is uploaded and the server does it in the background.
  */
 export class StravaExport {
 	/** The import on this page, `current` once it is loaded. */
@@ -20,7 +22,9 @@ export class StravaExport {
 	current = $state<StravaImport | null>(null);
 	/** Asking for `current` failed; the next try follows. */
 	stalled = $state(false);
-	/** Share of the upload, 0 to 1; `null` without one. */
+	/** Files read on this device of those to read; `null` when it is not reading. */
+	reading = $state<{ done: number; total: number } | null>(null);
+	/** Share of the ZIP's upload, 0 to 1; `null` without one. */
 	uploaded = $state<number | null>(null);
 	error = $state<string | null>(null);
 	/** Where the rides of each bike go, by its key in the export. */
@@ -33,20 +37,22 @@ export class StravaExport {
 	applied = $state<StravaImportResult | null>(null);
 	#checks = $state(0);
 
-	/** Uploading or being read on the server. */
-	readonly busy = $derived(this.uploaded !== null || this.current?.status === 'processing');
-	/** Nothing uploaded or waiting for a decision, so another one can come. */
-	readonly free = $derived(this.id === null && this.uploaded === null);
+	/** Being read, here or on the server, or uploading. */
+	readonly busy = $derived(
+		this.reading !== null || this.uploaded !== null || this.current?.status === 'processing'
+	);
+	/** Nothing on its way or waiting for a decision, so another one can come. */
+	readonly free = $derived(this.id === null && this.reading === null && this.uploaded === null);
 
 	readonly #bikes: () => Bike[];
 	readonly #maxBytes: number | null;
 	/** "1 GB", `null` if not known. */
-	readonly maxSize: string | null;
+	readonly #maxSize: string | null;
 
 	constructor(bikes: () => Bike[], maxBytes: number | null) {
 		this.#bikes = bikes;
 		this.#maxBytes = maxBytes;
-		this.maxSize = maxBytes === null ? null : formatBytes(maxBytes);
+		this.#maxSize = maxBytes === null ? null : formatBytes(maxBytes);
 	}
 
 	/** Goes on with an import from before. */
@@ -71,11 +77,31 @@ export class StravaExport {
 		};
 	}
 
-	async upload(file: File): Promise<void> {
+	/** Reads the export here, or has the server read it if that does not work. */
+	async add(file: File): Promise<void> {
 		if (!this.free) {
 			this.error = this.#refusal('import_running');
 			return;
 		}
+		this.error = null;
+		this.applied = null;
+		this.reading = { done: 0, total: 0 };
+		const read = await readExport(file, (done, total) => {
+			this.reading = { done, total };
+		});
+		if (read !== null && 'json' in read) {
+			// Small next to reading it, so without a bar of its own.
+			this.#created(await upload('/v1/strava-imports/parsed', read.json, () => undefined));
+		}
+		this.reading = null;
+		if (read === null) {
+			await this.#uploadZip(file);
+		} else if ('message' in read) {
+			this.error = read.message;
+		}
+	}
+
+	async #uploadZip(file: File): Promise<void> {
 		// Known before the upload, which can take long.
 		if (this.#maxBytes !== null && file.size > this.#maxBytes) {
 			this.error = this.#refusal('payload_too_large');
@@ -83,13 +109,16 @@ export class StravaExport {
 		}
 		const form = new FormData();
 		form.append('file', file);
-		this.error = null;
-		this.applied = null;
 		this.uploaded = 0;
-		const result = await uploadForm('/v1/strava-imports', form, (share) => {
+		const result = await upload('/v1/strava-imports', form, (share) => {
 			this.uploaded = share;
 		});
 		this.uploaded = null;
+		this.#created(result);
+	}
+
+	/** Goes on with a new import, or says why there is none. */
+	#created(result: Awaited<ReturnType<typeof upload>>): void {
 		if ('problem' in result) {
 			const { code, detail, title } = result.problem;
 			this.error = this.#refusal(code ?? '') ?? detail ?? title;
@@ -97,7 +126,7 @@ export class StravaExport {
 		}
 		const created = result.data as StravaImport;
 		this.id = created.id;
-		this.current = created;
+		this.#show(created);
 		this.#checks += 1;
 	}
 
@@ -160,18 +189,23 @@ export class StravaExport {
 				return;
 			}
 			this.stalled = false;
-			const was = this.current?.status;
-			this.current = result.data;
-			if (result.data.status === 'ready' && was !== 'ready' && result.data.summary) {
-				const usual = this.#bikes().find((b) => b.is_default && b.retired_at === null);
-				this.choices = defaultChoices(result.data.summary, this.#bikes());
-				this.types = {};
-				this.withoutGear = usual === undefined ? 'unassigned' : `bike:${usual.id}`;
-			}
+			this.#show(result.data);
 		} catch {
 			this.stalled = this.id === id;
 		} finally {
 			this.#checks += 1;
+		}
+	}
+
+	/** Shows the import, with a first guess for its bikes once it is read. */
+	#show(next: StravaImport): void {
+		const was = this.current?.status;
+		this.current = next;
+		if (next.status === 'ready' && was !== 'ready' && next.summary) {
+			const usual = this.#bikes().find((b) => b.is_default && b.retired_at === null);
+			this.choices = defaultChoices(next.summary, this.#bikes());
+			this.types = {};
+			this.withoutGear = usual === undefined ? 'unassigned' : `bike:${usual.id}`;
 		}
 	}
 
@@ -187,7 +221,7 @@ export class StravaExport {
 			case 'import_running':
 				return 'An export is still being uploaded or read. Wait for it to finish.';
 			case 'payload_too_large':
-				return `The ZIP is ${this.maxSize === null ? 'too large' : `over ${this.maxSize}`}. Delete the “media” folder from it and try again: it holds your photos and videos, and we don’t need them.`;
+				return `The ZIP is ${this.#maxSize === null ? 'too large' : `over ${this.#maxSize}`}. Delete the “media” folder from it and try again: it holds your photos and videos, and we don’t need them.`;
 			case 'import_storage_full':
 				return 'There is no room for another export right now. Try again in a few minutes.';
 			default:

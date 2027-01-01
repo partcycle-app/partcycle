@@ -163,7 +163,8 @@ fn tables(user_id: Uuid) -> Vec<(&'static str, String)> {
             "services",
             format!(
                 "SELECT x.id, x.component_id, c.name AS component, x.kind, x.performed_at,
-                        x.product_id, i.brand || ' ' || i.model AS product, x.notes, x.created_at
+                        x.product_id, i.brand || ' ' || i.model AS product, x.condition_before,
+                        x.wet_before, x.notes, x.created_at
                  FROM service_event x
                  {of_own_part}
                  LEFT JOIN catalog_item i ON i.id = x.product_id
@@ -213,6 +214,16 @@ fn tables(user_id: Uuid) -> Vec<(&'static str, String)> {
                  FROM service_rule_deferral x
                  {of_own_part}
                  ORDER BY x.inspected_at, x.id"
+            ),
+        ),
+        (
+            "dry_notes",
+            format!(
+                "SELECT x.id, x.component_id, c.name AS component, x.kind, x.noted_at,
+                        x.used_distance, x.used_moving_time, x.created_at
+                 FROM dry_note x
+                 {of_own_part}
+                 ORDER BY x.noted_at, x.id"
             ),
         ),
         (

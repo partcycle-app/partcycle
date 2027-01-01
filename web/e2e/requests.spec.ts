@@ -22,13 +22,18 @@ test('no page asks for the same thing twice', async ({ page, user }) => {
 	}
 });
 
-test('a part and its forms do not wait for the profile', async ({ page, user }) => {
+test('a part and its forms do not wait for the profile', async ({ page, user, isMobile }) => {
 	const { chain } = await bikeWithChain(user.api);
 	const part = `/v1/components/${chain.id}`;
 	for (const [path, wanted] of [
 		[`/parts/${chain.id}`, [part, `${part}/services`, `${part}/usage-history`]],
-		[`/parts/${chain.id}/service`, [part, '/v1/service-rules', '/v1/component-types']],
-		[`/parts/${chain.id}/edit`, [part, '/v1/catalog/items']]
+		// On wide screens the forms open in the pane of the part, once that is there.
+		...(isMobile
+			? ([
+					[`/parts/${chain.id}/service`, [part, '/v1/service-rules', '/v1/component-types']],
+					[`/parts/${chain.id}/edit`, [part, '/v1/catalog/items']]
+				] as const)
+			: [])
 	] as const) {
 		const asked = wanted.map((pathname) =>
 			page.waitForRequest((request) => new URL(request.url()).pathname === pathname)
