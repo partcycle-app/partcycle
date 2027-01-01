@@ -55,6 +55,14 @@ The crate is a Cargo workspace of its own, with its own lock file and toolchain.
 The path to `import` is all it needs from `server/`. Check it with
 `cargo fmt --check`, `cargo clippy --all-targets` and `cargo test` in `wasm/`.
 
+## Unit tests
+
+Specs are next to what they test. In a `*.svelte.spec.ts`, Svelte is compiled as
+for the browser, so effects run and the spec can use runes itself; in all others
+effects never run. Neither has a DOM: what needs one is tested end to end.
+When something loads or saves, also test what happens without an answer, after a
+refusal, and when two answers come in the wrong order.
+
 ## End-to-end tests
 
 `e2e/` drives the built app in Chromium (phone and desktop size) and WebKit (the
