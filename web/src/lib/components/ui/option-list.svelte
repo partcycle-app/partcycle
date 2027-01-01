@@ -14,18 +14,21 @@
 		selected,
 		active,
 		open,
+		wide = false,
 		onpick
 	}: {
 		/** For `aria-controls` of the field. */
 		id: string;
 		/** Accessible name, e.g. "Products". */
 		label: string;
-		options: { id: string; label: string }[];
+		options: { id: string; label: string; note?: string }[];
 		/** Id of the chosen option. */
 		selected: string | undefined;
 		/** Index of the option Enter picks, -1 for none. */
 		active: number;
 		open: boolean;
+		/** Wider than its field where that is narrow, and brought into view. */
+		wide?: boolean;
 		/** Gets the id of the option. */
 		onpick: (option: string) => void;
 	} = $props();
@@ -34,6 +37,9 @@
 
 	$effect(() => {
 		if (open) {
+			if (wide) {
+				list?.scrollIntoView({ block: 'nearest' });
+			}
 			const at = active === -1 ? options.findIndex((option) => option.id === selected) : active;
 			list?.children[at]?.scrollIntoView({ block: 'nearest' });
 		}
@@ -51,7 +57,10 @@
 		// The field keeps the focus, or the list would close before the tap counts.
 		event.preventDefault();
 	}}
-	class="absolute inset-x-0 top-full z-10 mt-1 max-h-72 scroll-area overflow-y-auto rounded-lg bg-popover p-1.5 text-popover-foreground shadow-lg"
+	class={[
+		'absolute inset-x-0 top-full z-10 mt-1 max-h-72 scroll-area overflow-y-auto rounded-lg bg-popover p-1.5 text-popover-foreground shadow-lg',
+		wide && 'min-w-60 scroll-mb-4'
+	]}
 >
 	{#each options as option, i (option.id)}
 		<button
@@ -66,7 +75,12 @@
 			}}
 			class="flex min-h-touch w-full items-center gap-3 rounded-md px-3 py-2 text-left font-medium hover:bg-selected data-active:bg-selected desktop:min-h-dense desktop:text-small"
 		>
-			<span class="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
+			<span class="min-w-0 flex-1 wrap-anywhere">
+				{option.label}
+				{#if option.note !== undefined}
+					<span class="block font-normal text-muted-foreground">{option.note}</span>
+				{/if}
+			</span>
 			{#if option.id === selected}
 				<CheckIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
 			{/if}

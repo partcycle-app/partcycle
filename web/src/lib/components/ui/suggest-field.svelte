@@ -1,6 +1,6 @@
 <!--
-	A row of a segmented list for any text, with what fits it suggested in a list
-	below while typing.
+	A field for any text, with what fits it suggested in a list below while
+	typing: a row of a segmented list, or a small one in a line of a table.
 -->
 <script lang="ts">
 	import { CaretDownIcon } from 'phosphor-svelte';
@@ -13,18 +13,22 @@
 		suggest,
 		selected,
 		maxlength,
-		stacked = false,
+		look = 'row',
 		onpick
 	}: {
 		label: string;
 		value: string;
 		/** What fits the typed text; all there is for an empty one. */
-		suggest: (query: string) => { id: string; label: string }[];
+		suggest: (query: string) => { id: string; label: string; note?: string }[];
 		/** Id of the suggestion that the text stands for. */
 		selected: string | undefined;
 		maxlength: number;
-		/** The label above the text instead of beside it. */
-		stacked?: boolean;
+		/**
+		 * `row` has the label beside the text, `stacked` above it. `inline` is for
+		 * a line of a table: the label is the placeholder, the list opens with the
+		 * focus.
+		 */
+		look?: 'row' | 'stacked' | 'inline';
 		/** Gets the id of the suggestion and sets the text. */
 		onpick: (option: string) => void;
 	} = $props();
@@ -37,6 +41,8 @@
 	/** Index of the suggestion that Enter picks, -1 to keep what was typed. */
 	let active = $state(-1);
 	let field: HTMLInputElement | undefined = $state();
+
+	const inline = $derived(look === 'inline');
 
 	const known = $derived(suggest('').length > 0);
 	const options = $derived(suggest(typed ? value : ''));
@@ -88,7 +94,7 @@
 	}
 </script>
 
-{#snippet input(look: string)}
+{#snippet input(style: string)}
 	<input
 		bind:this={field}
 		bind:value
@@ -102,7 +108,13 @@
 		autocorrect="off"
 		spellcheck="false"
 		{maxlength}
-		placeholder="Optional"
+		aria-label={inline ? label : undefined}
+		placeholder={inline ? label : 'Optional'}
+		onfocus={() => {
+			if (inline) {
+				show();
+			}
+		}}
 		onclick={show}
 		oninput={() => {
 			wanted = true;
@@ -113,7 +125,7 @@
 		onkeydown={keydown}
 		class={[
 			'bg-transparent outline-none placeholder:font-normal placeholder:text-muted-foreground',
-			look
+			style
 		]}
 	/>
 {/snippet}
@@ -121,11 +133,15 @@
 <div class="relative grid grid-cols-1">
 	<label
 		class={[
-			'flex min-w-0 cursor-text items-center rounded-[inherit] px-4 -outline-offset-2 outline-ring focus-within:outline-2',
-			stacked ? 'gap-3 py-2' : 'gap-4'
+			'flex min-w-0 cursor-text items-center rounded-[inherit] -outline-offset-2 outline-ring focus-within:outline-2',
+			look === 'row' && 'gap-4 px-4',
+			look === 'stacked' && 'gap-3 px-4 py-2',
+			inline && 'h-touch gap-1 bg-raised pr-2.5 pl-3 desktop:h-8'
 		]}
 	>
-		{#if stacked}
+		{#if inline}
+			{@render input('w-full min-w-0 flex-1 self-stretch')}
+		{:else if look === 'stacked'}
 			<span class="min-w-0 flex-1">
 				<span class="block text-small text-muted-foreground">{label}</span>
 				{@render input('block w-full font-medium')}
@@ -139,7 +155,7 @@
 				size={16}
 				weight="bold"
 				aria-hidden="true"
-				class={['flex-none', !stacked && '-ml-2']}
+				class={['flex-none', look === 'row' && '-ml-2', inline && open && 'rotate-180']}
 			/>
 		{/if}
 	</label>
@@ -151,10 +167,13 @@
 			{selected}
 			{active}
 			{open}
+			wide={inline}
 			onpick={(option: string) => {
 				pick(option);
-				// Puts the keyboard of a phone away.
-				field?.blur();
+				if (!inline) {
+					// Puts the keyboard of a phone away.
+					field?.blur();
+				}
 			}}
 		/>
 	{/if}
