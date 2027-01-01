@@ -152,9 +152,10 @@ export default defineConfig(
 	},
 	...areaRules,
 	{
-		// Button and MenuItem render a link from `href`; callers build it with resolve().
+		// Button, ListRow and MenuItem render a link from `href`; callers build it with resolve().
 		files: [
 			'src/lib/components/ui/button/button.svelte',
+			'src/lib/components/ui/list-row.svelte',
 			'src/lib/components/app/menu-item.svelte'
 		],
 		rules: { 'svelte/no-navigation-without-resolve': 'off' }

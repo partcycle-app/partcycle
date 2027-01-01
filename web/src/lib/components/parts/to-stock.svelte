@@ -2,6 +2,7 @@
 <script lang="ts">
 	import type { SubtreeRow } from '#lib/parts/rows.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import ListRow from '#lib/components/ui/list-row.svelte';
 
 	let { parts }: { parts: SubtreeRow[] } = $props();
 
@@ -13,11 +14,9 @@
 		<h3 {id} class="px-4 text-small font-medium text-muted-foreground">These parts go to stock</h3>
 		<ul class="segments">
 			{#each parts as row (row.id)}
-				<li class="flex min-h-row-dense! items-center gap-3.5 px-4 py-2">
-					<PartIcon type={row.type} />
-					<span class="min-w-0 flex-1 font-medium wrap-anywhere">{row.name}</span>
-					<span class="text-small text-muted-foreground">{row.label}</span>
-				</li>
+				<ListRow title={row.name} aside={row.label}>
+					{#snippet icon()}<PartIcon type={row.type} class="size-6 desktop:size-5" />{/snippet}
+				</ListRow>
 			{/each}
 		</ul>
 	</section>

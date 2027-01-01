@@ -32,7 +32,7 @@
 	<a
 		href={resolve('/(app)/more/intervals')}
 		aria-current={page.url.pathname === resolve('/(app)/more/intervals') ? 'page' : undefined}
-		data-sveltekit-noscroll={page.url.pathname.startsWith(resolve('/(app)/more')) ? '' : undefined}
+		data-sveltekit-reset={page.url.pathname.startsWith(resolve('/(app)/more')) ? false : undefined}
 		class="flex items-center gap-3.5 px-4 py-2 -outline-offset-2 hover:bg-raised aria-[current=page]:bg-selected"
 	>
 		<PlugsIcon size={24} aria-hidden="true" class="flex-none" />

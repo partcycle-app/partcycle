@@ -193,6 +193,7 @@ describe('byMonth', () => {
 		text: 'Waxed',
 		icon: 'wax' as const,
 		part: { id: 'chain', name: 'Chain B', type: 'chain' as const, isBike: false },
+		measured: null,
 		elsewhere: null,
 		service: null
 	});

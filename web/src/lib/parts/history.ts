@@ -117,6 +117,8 @@ export interface BikeLogEntry {
 	date: string;
 	/** "Waxed", "Mounted on DT 1800" */
 	text: string;
+	/** What was measured, for a line of its own: "Elongation 0.25 %"; `null` for anything else. */
+	measured: string | null;
 	/** What its icon stands for. */
 	icon: Happening;
 	/** The part it happened to; links to its page unless it is the bike. */
@@ -147,6 +149,7 @@ export function logEntry(
 		at,
 		date: formatShortDate(at, now),
 		elsewhere: where === null ? 'in stock' : where.id === bikeId ? null : `on ${where.name}`,
+		measured: null,
 		service: null
 	};
 	const part = {
@@ -166,7 +169,8 @@ export function logEntry(
 				...base,
 				part,
 				icon: 'measure',
-				text: `Measured ${measurementLabels[kind].toLowerCase()} ${formatMeasurement(kind, value)}`
+				text: `Measured ${measurementLabels[kind].toLowerCase()} ${formatMeasurement(kind, value)}`,
+				measured: `${measurementLabels[kind]} ${formatMeasurement(kind, value)}`
 			};
 		}
 		case 'mounted':
