@@ -355,7 +355,10 @@ lower-legs, air-can, damper (full service), and sealant. From Phosphor: syringe 
   below 400 px the setup leaves out whose interval it is, so that the interval stays on one line.
 - **History and log**: in front of what happened. The log names the part below it, with its
   own icon in 16.
-- Not in lists of parts: the part's icon is there already.
+- **Tables of parts**: muted and in 18, so that the part's icon leads. In front of the word in
+  "Next service"; where the table is too narrow for that column, in front of the bar instead,
+  with the word in the tooltip of the row.
+- Not in the lists of parts on phones: the part's icon is there already.
 
 Sizes: 16 in status and small hints, 20 in buttons and tables, 24 in lists and the
 navigation bar.

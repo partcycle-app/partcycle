@@ -36,6 +36,8 @@ export interface PartRow {
 	bike?: string | null;
 	/** What comes up next, short: "Wax"; `null` for parts without rules. */
 	next: string | null;
+	/** The kind of `next`, for its icon. */
+	nextKind: ServiceRule['kind'] | null;
 	/** Metres until the first distance interval is due, `null` without one. */
 	remaining: number | null;
 	/** Metres ridden on the part. */
@@ -157,6 +159,7 @@ export function rowBuilder(
 					: ruleDetail(top, units, now),
 			left: top === undefined ? null : shareLeft(top),
 			next: top === undefined ? null : ruleAction(top.kind),
+			nextKind: top?.kind ?? null,
 			remaining: remaining.length === 0 ? null : Math.min(...remaining),
 			distance,
 			lastService: services.length === 0 ? null : new Date(Math.max(...services)),

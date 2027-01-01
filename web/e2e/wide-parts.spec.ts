@@ -29,6 +29,7 @@ test('services and swaps in the pane, with keys only', async ({ page, user }) =>
 	const row = (name: string) => page.getByRole('row', { name: new RegExp(name) });
 	await expect(pane.getByRole('heading', { name: 'Chain A' })).toBeVisible();
 	await expect(row('Chain A')).toContainText('over');
+	await expect(row('Chain A').getByTitle('Chain A: Lube')).toBeVisible();
 
 	// Down to the headset and back up.
 	await page.keyboard.press('ArrowDown');
