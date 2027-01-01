@@ -106,7 +106,16 @@
 		filled && 'bg-status-due-bg! pt-3 text-status-due'
 	)}
 >
-	<CardHead {title} {status} {scale} value={row.value} {filled} controls={`${id}-more`} bind:open>
+	<CardHead
+		icon={filled ? 'replace' : 'measure'}
+		{title}
+		{status}
+		{scale}
+		value={row.value}
+		{filled}
+		controls={`${id}-more`}
+		bind:open
+	>
 		<span class={cn('text-small', filled ? 'text-status-due-muted' : 'text-muted-foreground')}>
 			{#if wear.limit_source !== null}<SourceMark source={wear.limit_source} />{/if}
 			{row.note}

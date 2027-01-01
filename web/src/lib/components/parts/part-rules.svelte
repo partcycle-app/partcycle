@@ -1,5 +1,6 @@
 <!-- What comes up on a part: its rules, what is measured, and reminders it could have. -->
 <script lang="ts">
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import RuleCard from '#lib/components/service/rule-card.svelte';
 	import type { PartView } from '#lib/parts/part-page.js';
 	import type { PartInterval } from '#lib/parts/part-interval.svelte.js';
@@ -92,6 +93,7 @@
 		{/each}
 		{#each view.suggested as { kind, action, note } (kind)}
 			<div class="flex min-h-row-dense items-center gap-3 py-1.5 pr-1 pl-4">
+				<ServiceIcon {kind} />
 				<span class="min-w-0 flex-1">
 					<span class="block font-medium">{action}</span>
 					<span class="block text-small text-muted-foreground">{note}</span>

@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { PencilSimpleIcon } from 'phosphor-svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import EditServiceSheet from '#lib/components/service/edit-service-sheet.svelte';
 	import type { BikeLogEntry, LogMonth } from '#lib/parts/history.js';
 
@@ -26,14 +27,19 @@
 </script>
 
 {#snippet line(entry: BikeLogEntry)}
-	<PartIcon type={entry.part.type} />
+	<ServiceIcon kind={entry.icon} />
 	<span class="min-w-0 flex-1">
 		<span class="block font-medium">{entry.text}</span>
 		{#each entry.service?.details ?? [] as detail (detail)}
 			<span class="block text-small text-muted-foreground">{detail}</span>
 		{/each}
-		<span class="block text-small text-muted-foreground">
-			{[entry.part.isBike ? 'Frame' : entry.part.name, entry.elsewhere].filter(Boolean).join(', ')}
+		<span class="flex items-center gap-1.5 text-small text-muted-foreground">
+			<PartIcon type={entry.part.type} class="size-4" />
+			<span class="min-w-0">
+				{[entry.part.isBike ? 'Frame' : entry.part.name, entry.elsewhere]
+					.filter(Boolean)
+					.join(', ')}
+			</span>
 		</span>
 	</span>
 	<time datetime={entry.at.toISOString()} class="flex-none text-small text-muted-foreground">

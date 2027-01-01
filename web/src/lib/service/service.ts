@@ -21,6 +21,9 @@ type CatalogItem = components['schemas']['CatalogItem'];
 /** A chip on the service sheet: a service kind, or a measurement on its own. */
 export type SheetKind = ServiceKind | 'measure';
 
+/** What can happen to a part: a service, a measurement, or coming on and off. */
+export type Happening = SheetKind | 'mounted' | 'unmounted';
+
 /** Chip labels: short, the sheet title already names the part. */
 const kindLabels: Record<SheetKind, string> = {
 	wax: 'Wax',

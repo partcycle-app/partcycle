@@ -5,13 +5,16 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { CaretDownIcon, WarningIcon } from 'phosphor-svelte';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import { StatusChip } from '#lib/components/status/index.js';
+	import type { Happening } from '#lib/service/service.js';
 	import type { Status } from '#lib/service/status.js';
 	import type { Scale } from '#lib/service/rule-card.js';
 	import { cn } from '#lib/utils.js';
 	import RuleScale from './rule-scale.svelte';
 
 	let {
+		icon,
 		title,
 		value,
 		status,
@@ -21,6 +24,7 @@
 		open = $bindable(),
 		children
 	}: {
+		icon: Happening;
 		title: string;
 		/** "180 km left", "0.52 %" */
 		value: string;
@@ -37,7 +41,12 @@
 </script>
 
 {#snippet left()}
-	<span class="flex-none text-small font-semibold whitespace-nowrap">{value}</span>
+	<span class="flex flex-none items-center gap-1.5 text-small font-semibold whitespace-nowrap">
+		{#if filled}
+			<WarningIcon size={16} weight="bold" role="img" aria-label="Due" class="flex-none" />
+		{/if}
+		{value}
+	</span>
 {/snippet}
 
 {#snippet arrow()}
@@ -56,7 +65,7 @@
 		aria-controls={controls}
 		onclick={() => (open = !open)}
 		class={cn(
-			'flex min-h-touch w-full cursor-pointer items-center gap-3 rounded-sm text-left',
+			'flex min-h-touch w-full cursor-pointer items-center gap-3 rounded-sm text-left desktop:gap-2.5',
 			// Lies behind the text and the bar, and takes their clicks.
 			'after:absolute after:-z-10 after:transition-colors',
 			filled || open
@@ -67,9 +76,7 @@
 				: 'hover:after:bg-raised/60'
 		)}
 	>
-		{#if filled}
-			<WarningIcon size={24} weight="bold" role="img" aria-label="Due" class="flex-none" />
-		{/if}
+		<ServiceIcon kind={icon} class="desktop:size-5" />
 		{#if filled}
 			<!-- The value and the arrow would leave the title too little room beside it. -->
 			<span class="min-w-0 flex-1">

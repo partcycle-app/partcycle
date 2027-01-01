@@ -171,6 +171,7 @@
 	)}
 >
 	<CardHead
+		icon={rule.kind}
 		{title}
 		{status}
 		{scale}
