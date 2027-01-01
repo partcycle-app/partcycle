@@ -24,3 +24,6 @@ overrides:
   # Only for puppeteer's WebDriver BiDi mode, which Lighthouse does not use. Its
   # releases no longer have the provenance they had (see trustPolicy above).
   'puppeteer-core>chromium-bidi': '-'
+  # miniflare (via wrangler) pins ws to an exact version with known security
+  # advisories. Remove this once miniflare itself uses 8.23.4 or later.
+  'miniflare>ws': ^8.23.4
