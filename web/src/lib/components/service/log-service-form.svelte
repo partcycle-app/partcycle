@@ -9,6 +9,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import WhenField from '#lib/components/day/when-field.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import Chips from '#lib/components/ui/chips.svelte';
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import NoteField from '#lib/components/ui/note-field.svelte';
@@ -189,7 +190,11 @@
 			label="Service type"
 			options={kinds.map((k) => ({ value: k, label: kindLabel(k) }))}
 			bind:value={kind}
-		/>
+		>
+			{#snippet lead(value)}
+				<ServiceIcon kind={value} class="size-5 desktop:size-4.5" />
+			{/snippet}
+		</Chips>
 	</div>
 
 	{#if kind === products?.kind}

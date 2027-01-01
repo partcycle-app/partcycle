@@ -12,6 +12,7 @@
 	import { intervalProblem } from '#lib/service/rule-card.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
 	import { kindLabel } from '#lib/service/service.js';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import Chips from '#lib/components/ui/chips.svelte';
 	import IntervalChoice from './interval-choice.svelte';
 
@@ -70,7 +71,11 @@
 					saving.failure = null;
 				}
 			}
-		/>
+		>
+			{#snippet lead(value)}
+				<ServiceIcon kind={value} class="size-5 desktop:size-4.5" />
+			{/snippet}
+		</Chips>
 	</div>
 	<IntervalChoice bind:reminder {templates} {units} heading="How often?" />
 	{#if saving.failure !== null}

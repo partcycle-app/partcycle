@@ -11,7 +11,7 @@ Flutter are generated from them; never hard-code a colour or size in a component
 | `base.tokens.json`  | Font, type sizes, radii, spacing, control and row sizes |
 | `dark.tokens.json`  | Colours for dark mode                                   |
 | `light.tokens.json` | Colours for light mode                                  |
-| `../icons/*.svg`    | Our own part icons                                      |
+| `../icons/*.svg`    | Our own icons for parts and services                    |
 
 The app follows the device setting (`prefers-color-scheme`); both modes are
 first-class.
@@ -323,6 +323,20 @@ at 16 px and below, **fill** only for the current nav item. Part icons are our o
 Phosphor has none: chain, cassette, bearing, brake, brake-pads, tire, wheel, rotor, hub,
 fork, shock, headset, cockpit, sealant. The cassette also stands for the drivetrain.
 They use `currentColor` and are decoration next to the part's name.
+
+**What was done to a part** has an icon too, always with its word: a tool, a supply or a
+movement, never the part alone, so the two kinds don't get mixed up in one row. Our own, in
+the same style: wax, lube, clean, truing, grease (hub service), ratchet (freehub service),
+lower-legs, air-can, damper (full service), and sealant. From Phosphor: syringe (bleed), eye
+(check, pad check), arrows left and right (replace, as on "Swap"), toolbox (overhaul), ruler
+(measure), plus and minus in a circle (mounted, unmounted).
+
+- **Rule and wear card**: in front of the title. On an amber card the warning stands beside
+  the value.
+- **Choice of a service**: above the word on the track of a phone or a narrow pane, else before it.
+- **History and log**: in front of what happened. The log names the part below it, with its
+  own icon in 16.
+- Not in lists of parts: the part's icon is there already.
 
 Sizes: 16 in status and small hints, 20 in buttons and tables, 24 in lists and the
 navigation bar.

@@ -1,6 +1,7 @@
 <!-- What a part has been through: the distance, the parts on it and its history. -->
 <script lang="ts">
 	import { PencilSimpleIcon } from 'phosphor-svelte';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import EditServiceSheet from '#lib/components/service/edit-service-sheet.svelte';
 	import type { HistoryEntry } from '#lib/parts/history.js';
 	import type { PartView } from '#lib/parts/part-page.js';
@@ -44,17 +45,21 @@
 	/** The service of the history being corrected. */
 	let correcting = $state.raw<LoggedService | null>(null);
 
+	/** With a year in one of them, all days take its width, so the icons line up. */
+	const withYear = $derived(view.history.some((entry) => entry.date.includes(',')));
+
 	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
-	const historyRow = 'flex min-w-0 flex-1 items-center gap-3.5 px-4 py-2';
+	const historyRow = 'flex min-w-0 flex-1 items-center gap-3 px-4 py-2';
 </script>
 
 {#snippet event(entry: HistoryEntry)}
 	<time
 		datetime={entry.at.toISOString()}
-		class="min-w-14 flex-none text-small text-muted-foreground"
+		class={cn('flex-none text-small text-muted-foreground', withYear ? 'min-w-24' : 'min-w-14')}
 	>
 		{entry.date}
 	</time>
+	<ServiceIcon kind={entry.icon} class="size-5" />
 	<span class="min-w-0 flex-1">
 		{entry.text}
 		{#each entry.service?.details ?? [] as detail (detail)}

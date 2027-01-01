@@ -1,6 +1,7 @@
 <!-- The history of a part on its wide page: what happened, where, and how far it had been ridden. -->
 <script lang="ts">
 	import { PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import EditServiceSheet from '#lib/components/service/edit-service-sheet.svelte';
 	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -76,12 +77,20 @@
 						<tr class="group h-touch hover:bg-card desktop:h-table-row">
 							<td class={cn(cell, 'rounded-l-md text-muted-foreground')}>{row.date}</td>
 							<td class={cn(cell, 'w-1/2 max-w-0 min-w-40', details.length > 0 && 'py-1.5')}>
-								<span class="block truncate font-medium" title={row.text}>{row.text}</span>
-								{#each details as detail (detail)}
-									<span class="block truncate text-caption text-muted-foreground" title={detail}>
-										{detail}
+								<span class="flex items-center gap-2.5">
+									<ServiceIcon kind={row.icon} class="size-5" />
+									<span class="min-w-0">
+										<span class="block truncate font-medium" title={row.text}>{row.text}</span>
+										{#each details as detail (detail)}
+											<span
+												class="block truncate text-caption text-muted-foreground"
+												title={detail}
+											>
+												{detail}
+											</span>
+										{/each}
 									</span>
-								{/each}
+								</span>
 							</td>
 							<td class={cn(cell, 'truncate', noted ? 'max-w-40' : 'w-1/4 max-w-0 min-w-40')}>
 								{row.where}
