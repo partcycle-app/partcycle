@@ -276,7 +276,13 @@
 	{#if spare === null}
 		<div>
 			<div class="segments">
-				<MakeFields bind:make catalog={data.catalog} type={kind.type} stacked />
+				<MakeFields
+					bind:make
+					catalog={data.catalog}
+					type={kind.type}
+					bikeType={place?.bike.type ?? null}
+					stacked
+				/>
 				<label class={row}>
 					<span class="min-w-0 flex-1">
 						<span class="block text-small text-muted-foreground">Name</span>

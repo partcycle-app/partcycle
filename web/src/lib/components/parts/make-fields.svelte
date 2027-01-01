@@ -18,12 +18,15 @@
 		make = $bindable(),
 		catalog,
 		type,
+		bikeType = null,
 		stacked = false
 	}: {
 		make: Make;
 		catalog: components['schemas']['CatalogItem'][];
 		/** Only what there is of this type is suggested. */
 		type: components['schemas']['ComponentType'];
+		/** Of the bike it goes on, whose models come first; `null` if not known. */
+		bikeType?: components['schemas']['BikeType'] | null;
 		/** The labels above the text instead of beside it. */
 		stacked?: boolean;
 	} = $props();
@@ -50,7 +53,7 @@
 <SuggestField
 	label="Model"
 	bind:value={() => make.model, (model) => (make = { ...make, model })}
-	suggest={(query: string) => suggestModels(catalog, type, make.brand, query)}
+	suggest={(query: string) => suggestModels(catalog, type, make.brand, query, bikeType)}
 	selected={findItem(catalog, type, make)?.id}
 	maxlength={139}
 	{stacked}

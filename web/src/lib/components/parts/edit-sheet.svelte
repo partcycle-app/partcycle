@@ -34,6 +34,7 @@
 		edit,
 		rules,
 		bikeName,
+		bikeType,
 		units,
 		ondone
 	}: {
@@ -47,6 +48,7 @@
 		/** The part's reminders. */
 		rules: components['schemas']['ServiceRule'][];
 		bikeName: string | null;
+		bikeType: components['schemas']['BikeType'] | null;
 		units: UnitSystem;
 		ondone: (done: Done) => void;
 	} = $props();
@@ -249,7 +251,7 @@
 					class={input}
 				/>
 			</label>
-			<MakeFields bind:make catalog={edit.catalog} type={subject.type} />
+			<MakeFields bind:make catalog={edit.catalog} type={subject.type} {bikeType} />
 		</div>
 	</div>
 

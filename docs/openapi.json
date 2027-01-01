@@ -1813,6 +1813,15 @@
             }
           },
           {
+            "name": "category",
+            "in": "query",
+            "description": "Only entries made for this riding, e.g. gravel tires.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CatalogCategory"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "description": "Search in brand and model, or an exact manufacturer part number.",
@@ -7385,6 +7394,15 @@
           }
         }
       },
+      "CatalogCategory": {
+        "type": "string",
+        "description": "The riding a catalog entry is made for, as its maker sorts it. Coarser\nthan [`BikeType`]: a mountain bike tire fits both kinds of them.",
+        "enum": [
+          "road",
+          "gravel",
+          "mtb"
+        ]
+      },
       "CatalogItem": {
         "type": "object",
         "description": "A model or consumable in the catalog.",
@@ -7392,6 +7410,7 @@
           "id",
           "type",
           "subtype",
+          "category",
           "brand",
           "model",
           "mpn",
@@ -7418,6 +7437,17 @@
               "null"
             ],
             "example": "cartridge"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CatalogCategory",
+                "description": "The riding it is made for; `null` where that makes no difference, as\nfor a chain, and for generic entries."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "brand": {
             "type": "string",
@@ -10685,6 +10715,7 @@
                 "id",
                 "type",
                 "subtype",
+                "category",
                 "brand",
                 "model",
                 "mpn",
@@ -10711,6 +10742,17 @@
                     "null"
                   ],
                   "example": "cartridge"
+                },
+                "category": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CatalogCategory",
+                      "description": "The riding it is made for; `null` where that makes no difference, as\nfor a chain, and for generic entries."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "brand": {
                   "type": "string",

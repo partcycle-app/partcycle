@@ -2,6 +2,8 @@ import type { components } from '#lib/api/schema.js';
 import { makeOf } from './part-name.js';
 
 type CatalogItem = components['schemas']['CatalogItem'];
+type BikeType = components['schemas']['BikeType'];
+type Category = components['schemas']['CatalogCategory'];
 type ComponentType = components['schemas']['ComponentType'];
 type NewComponent = components['schemas']['CreateComponent'];
 
@@ -15,6 +17,15 @@ export interface Make {
 export function itemName(item: Pick<CatalogItem, 'brand' | 'model' | 'generic'>): string {
 	return item.generic ? item.model : `${item.brand} ${item.model}`;
 }
+
+const categoryLabels: Record<Category, string> = { road: 'Road', gravel: 'Gravel', mtb: 'MTB' };
+
+const categoryOf: Record<BikeType, Category> = {
+	road: 'road',
+	gravel: 'gravel',
+	hardtail: 'mtb',
+	full_suspension: 'mtb'
+};
 
 /** What the fields say once `item` is picked. */
 export function makeOfItem(item: Pick<CatalogItem, 'brand' | 'model' | 'generic'>): Make {
@@ -86,14 +97,17 @@ export function suggestBrands(items: CatalogItem[], type: ComponentType, query: 
 
 /**
  * The models of `brand` with every word of `query`. Without a brand those of
- * all brands, named in full, generic ones first.
+ * all brands, named in full, generic ones first. Then come those for the
+ * riding of `bikeType`. The note says what a model is for; its words count, too.
  */
 export function suggestModels(
 	items: CatalogItem[],
 	type: ComponentType,
 	brand: string,
-	query: string
-): { id: string; label: string }[] {
+	query: string,
+	bikeType: BikeType | null = null
+): { id: string; label: string; note: string | undefined }[] {
+	const wanted = bikeType === null ? null : categoryOf[bikeType];
 	const any = brand.trim() === '';
 	const known = any ? null : knownBrand(items, type, brand);
 	return (
@@ -102,16 +116,13 @@ export function suggestModels(
 			.map((item) => ({
 				id: item.id,
 				label: any ? itemName(item) : item.model,
-				generic: item.generic
+				note: item.category === null ? undefined : categoryLabels[item.category],
+				first: Number(item.generic) * 2 + Number(wanted !== null && item.category === wanted)
 			}))
-			.filter(({ label }) => hasWords(label, query))
+			.filter(({ label, note = '' }) => hasWords(`${label} ${note}`, query))
 			// "9-speed" before "10-speed".
-			.sort(
-				(a, b) =>
-					Number(b.generic) - Number(a.generic) ||
-					a.label.localeCompare(b.label, 'en', { numeric: true })
-			)
-			.map(({ id, label }) => ({ id, label }))
+			.sort((a, b) => b.first - a.first || a.label.localeCompare(b.label, 'en', { numeric: true }))
+			.map(({ id, label, note }) => ({ id, label, note }))
 	);
 }
 

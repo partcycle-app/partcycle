@@ -68,6 +68,7 @@
 		edit={data.edit}
 		rules={data.rules}
 		bikeName={data.bike?.name ?? null}
+		bikeType={data.bike?.type ?? null}
 		{units}
 		{ondone}
 	/>

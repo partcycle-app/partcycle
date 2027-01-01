@@ -10,7 +10,8 @@ const item = (
 	type: string,
 	brand: string,
 	model: string,
-	generic = false
+	generic = false,
+	category: CatalogItem['category'] = null
 ): CatalogItem => ({
 	...empty.catalogItem,
 	id,
@@ -18,6 +19,7 @@ const item = (
 	brand,
 	model,
 	generic,
+	category,
 	verified: true,
 	specs: {},
 	interfaces: [],
@@ -30,7 +32,11 @@ const items = [
 	item('hg', 'chain', 'Shimano', 'CN-HG701'),
 	item('any', 'chain', 'Generic', '12-speed chain', true),
 	item('wax', 'lubricant', 'Silca', 'Wax'),
-	item('arc', 'rear_wheel', 'DT Swiss', 'ARC 1400')
+	item('arc', 'rear_wheel', 'DT Swiss', 'ARC 1400'),
+	item('any-tire', 'tire', 'Generic', '700C tubeless tire', true),
+	item('albert', 'tire', 'Schwalbe', 'Albert', false, 'mtb'),
+	item('one', 'tire', 'Schwalbe', 'One', false, 'road'),
+	item('g-one', 'tire', 'Schwalbe', 'G-One R', false, 'gravel')
 ];
 
 describe('suggestBrands', () => {
@@ -54,6 +60,23 @@ describe('suggestModels', () => {
 	it('has all of them while there is no brand', () => {
 		expect(labels('', '')).toEqual(['12-speed chain', 'KMC X9', 'KMC X12', 'Shimano CN-HG701']);
 		expect(labels('', '12 km')).toEqual(['KMC X12']);
+	});
+
+	it('starts with the tires for the kind of bike, and finds them by it', () => {
+		const tires = (query: string, bikeType: components['schemas']['BikeType'] | null) =>
+			suggestModels(items, 'tire', 'Schwalbe', query, bikeType).map(
+				({ label, note }) => `${label}, ${note ?? ''}`
+			);
+		expect(tires('', null)).toEqual(['Albert, MTB', 'G-One R, Gravel', 'One, Road']);
+		expect(tires('', 'gravel')).toEqual(['G-One R, Gravel', 'Albert, MTB', 'One, Road']);
+		expect(tires('', 'full_suspension')[0]).toBe('Albert, MTB');
+		expect(tires('road', 'gravel')).toEqual(['One, Road']);
+		expect(suggestModels(items, 'tire', '', '', 'road').map(({ id }) => id)).toEqual([
+			'any-tire',
+			'one',
+			'albert',
+			'g-one'
+		]);
 	});
 });
 

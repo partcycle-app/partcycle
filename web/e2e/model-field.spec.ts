@@ -56,3 +56,35 @@ test('suggests brands, then only the models of the one picked', async ({ page, u
 	expect(saved).toMatchObject({ brand: 'KMC', model: 'X12' });
 	expect(saved.catalog_item_id).toBeTruthy();
 });
+
+test('has the gravel tires first on a gravel bike, and finds others by what they are for', async ({
+	page,
+	user
+}) => {
+	const { bike, builtAt } = await bikeWithChain(user.api);
+	const add = async (type: 'rear_wheel' | 'tire', parent: string) =>
+		ok(
+			await user.api.POST('/v1/components', {
+				body: {
+					name: `My ${type}`,
+					type,
+					mount: { parent_id: parent, slot: type, mounted_at: builtAt }
+				}
+			})
+		);
+	const wheel = await add('rear_wheel', bike.id);
+	const tire = await add('tire', wheel.id);
+	await page.goto(`/parts/${tire.id}/edit`);
+	const sheet = page.getByRole('dialog', { name: 'Edit My tire' });
+	const results = sheet.getByRole('option');
+
+	await sheet.getByRole('combobox', { name: 'Brand' }).fill('Schwalbe');
+	await results.click();
+	const model = sheet.getByRole('combobox', { name: 'Model' });
+	await model.click();
+	await expect(results.first()).toHaveText(/^\s*G-One Allround\s*Gravel\s*$/);
+	await model.fill('mtb ralph');
+	await expect(results).toHaveText([/^\s*Racing Ralph\s*MTB\s*$/]);
+	await results.click();
+	await expect(model).toHaveValue('Racing Ralph');
+});

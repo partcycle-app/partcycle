@@ -19,7 +19,7 @@
 		label: string;
 		value: string;
 		/** What fits the typed text; all there is for an empty one. */
-		suggest: (query: string) => { id: string; label: string }[];
+		suggest: (query: string) => { id: string; label: string; note?: string | undefined }[];
 		/** Id of the suggestion that the text stands for. */
 		selected: string | undefined;
 		maxlength: number;

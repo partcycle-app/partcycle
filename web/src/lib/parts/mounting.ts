@@ -69,7 +69,7 @@ export function findKind(type: string | null, subtype: string | null): PartKind 
 export interface MountPlace {
 	/** Unique among all bikes, see `placeKey`. */
 	key: string;
-	bike: { id: string; name: string };
+	bike: { id: string; name: string; type: Bike['bike_type'] };
 	/** The bike, or the wheel the slot belongs to. */
 	parent: string;
 	slot: string;
@@ -118,7 +118,7 @@ export function mountPlaces(
 				if (slot.component_type === type) {
 					places.push({
 						key,
-						bike: { id: bike.id, name: bike.name },
+						bike: { id: bike.id, name: bike.name, type: bike.bike_type },
 						parent,
 						slot: slot.key,
 						label: [bike.name, oneWheel ? null : on, slotSuffix(slot.key)]

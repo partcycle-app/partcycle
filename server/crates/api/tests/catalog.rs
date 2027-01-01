@@ -175,6 +175,36 @@ async fn sealants_have_their_makers_interval(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
+async fn tires_have_a_category(db: PgPool) {
+    let client = Client::logged_in(db.clone(), "rider@example.com").await;
+    let page = client
+        .get("/v1/catalog/items?type=tire&category=gravel&q=schwalbe")
+        .await;
+    assert_eq!(
+        models(&page.body),
+        [
+            "Schwalbe G-One Allround",
+            "Schwalbe G-One Overland",
+            "Schwalbe G-One R",
+            "Schwalbe G-One RS",
+            "Schwalbe G-One RX",
+        ]
+    );
+    assert_eq!(page.body["items"][2]["category"], "gravel");
+    assert_eq!(page.body["items"][2]["subtype"], "tubeless");
+
+    // Those of a maker all have one, other parts and generic tires none.
+    let wrong: Vec<String> = sqlx::query_scalar(
+        "SELECT type || ' ' || model FROM catalog_item
+         WHERE (type = 'tire' AND NOT generic) <> (category IS NOT NULL)",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
 async fn pages_through_entries_in_order(db: PgPool) {
     let client = Client::logged_in(db, "rider@example.com").await;
     let mut seen = Vec::new();
@@ -200,6 +230,7 @@ async fn pages_through_entries_in_order(db: PgPool) {
         "interface=nope:1",
         "cursor=zz",
         "generic=maybe",
+        "category=gravity",
     ] {
         let reply = client.get(&format!("/v1/catalog/items?{query}")).await;
         assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{query}");

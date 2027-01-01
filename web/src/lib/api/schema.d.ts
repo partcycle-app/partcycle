@@ -1623,6 +1623,12 @@ export interface components {
 			/** @description Parents before the parts mounted on them. */
 			parts: components['schemas']['BuildPart'][];
 		};
+		/**
+		 * @description The riding a catalog entry is made for, as its maker sorts it. Coarser
+		 *     than [`BikeType`]: a mountain bike tire fits both kinds of them.
+		 * @enum {string}
+		 */
+		CatalogCategory: 'road' | 'gravel' | 'mtb';
 		/** @description A model or consumable in the catalog. */
 		CatalogItem: {
 			/** Format: uuid */
@@ -1634,6 +1640,7 @@ export interface components {
 			type: string;
 			/** @example cartridge */
 			subtype: string | null;
+			category: components['schemas']['CatalogCategory'] | null;
 			/** @example Generic */
 			brand: string;
 			/** @example 6902 cartridge bearing */
@@ -2956,6 +2963,7 @@ export interface components {
 				type: string;
 				/** @example cartridge */
 				subtype: string | null;
+				category: components['schemas']['CatalogCategory'] | null;
 				/** @example Generic */
 				brand: string;
 				/** @example 6902 cartridge bearing */
@@ -5835,6 +5843,8 @@ export interface operations {
 				type?: string;
 				/** @description Only entries of this subtype, e.g. `cartridge`. */
 				subtype?: string;
+				/** @description Only entries made for this riding, e.g. gravel tires. */
+				category?: components['schemas']['CatalogCategory'];
 				/** @description Search in brand and model, or an exact manufacturer part number. */
 				q?: string;
 				/**

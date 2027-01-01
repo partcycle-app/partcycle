@@ -383,7 +383,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   knows is suggested in the same menu below the field, all of it before anything is
   typed; it closes when nothing fits. With a brand there are only its models. Without one
   there are those of all brands, named in full, and picking one fills in both fields.
-  Picking a brand clears a model that only another one makes. Never the browser's
+  Picking a brand clears a model that only another one makes. Behind a tire stands what
+  it is made for (Road, Gravel, MTB), which can be typed too; those that suit the bike
+  come first. Never the browser's
   own suggestion list.
 - **Swap**: pick the new part (own stock or catalog), say where the old one goes,
   date and distance prefilled.

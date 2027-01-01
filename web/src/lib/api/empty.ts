@@ -25,7 +25,7 @@ export const empty = {
 		device_name: null
 	},
 	bike: { ...details, bike_type: null },
-	catalogItem: { subtype: null, mpn: null },
+	catalogItem: { subtype: null, category: null, mpn: null },
 	component: { ...details, catalog_item_id: null, subtype: null, mount: null },
 	componentType: { measurement: null },
 	connection: {
