@@ -34,7 +34,7 @@ test('switches between the wear limits of a chain', async ({ page, user, isMobil
 		ok(await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } })).wear[0];
 
 	await page.goto(`/parts/${chain.id}`);
-	await page.getByRole('button', { name: /^Elongation Manufacturer Limit 0.80 %/ }).click();
+	await page.getByRole('button', { name: /^Elongation Limit 0.80 %/ }).click();
 	const limits = page.getByRole('radiogroup', { name: 'Limit for elongation' });
 	await expect(limits.getByRole('radio', { name: /Manufacturer/ })).toBeChecked();
 	await expect(page.getByRole('link', { name: 'Source: support.sram.com' })).toBeVisible();
@@ -49,7 +49,7 @@ test('switches between the wear limits of a chain', async ({ page, user, isMobil
 	await expect(page.getByRole('button', { name: /Replace Chain A/ })).toHaveCount(0);
 	expect((await wear())?.limit_source).toBe('manufacturer');
 
-	const card = page.getByRole('button', { name: /^Elongation Manufacturer/ });
+	const card = page.getByRole('button', { name: /^Elongation Limit 0.80 %/ });
 	if ((await card.getAttribute('aria-expanded')) === 'false') {
 		await card.click();
 	}
@@ -59,7 +59,7 @@ test('switches between the wear limits of a chain', async ({ page, user, isMobil
 	await sheet.getByRole('button', { name: 'Use 0.65 %' }).click();
 	await expect(page.getByText('Limit now 0.65 %')).toBeVisible();
 	await expect(sheet.getByLabel('Limit, in %')).toHaveCount(0);
-	await expect(page.getByRole('button', { name: /^Elongation Your own/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Elongation Limit 0.65 %/ })).toBeVisible();
 	expect((await wear())?.limit).toBe(0.65);
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(card).toBeVisible();

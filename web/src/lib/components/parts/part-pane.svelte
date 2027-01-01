@@ -37,6 +37,7 @@
 	import type { LogLine } from '#lib/parts/log.js';
 	import { partFacts } from '#lib/parts/part-life.js';
 	import type { ReminderHeader } from '#lib/service/reminder.js';
+	import type { LoggedService } from '#lib/service/texts.js';
 	import type { Done } from '#lib/shared/undo.js';
 	import LogEntryDetail from './log-entry-detail.svelte';
 	import PartFacts from './part-facts.svelte';
@@ -82,8 +83,8 @@
 		ondelete?: (entry: LogLine) => void;
 	} = $props();
 
-	/** The entry whose service is being corrected. */
-	let correcting = $state.raw<LogLine | null>(null);
+	/** The service being corrected, of the entry or of the part's history. */
+	let correcting = $state.raw<{ service: LoggedService; partName: string } | null>(null);
 
 	let pane: HTMLElement | undefined = $state();
 
@@ -339,6 +340,9 @@
 					onremind={(id: string) => {
 						onaction({ id, action: 'remind', kind: null });
 					}}
+					oncorrect={(service: LoggedService) => {
+						correcting = { service, partName: part.name };
+					}}
 					onaction={openForm}
 				/>
 			{/if}
@@ -353,8 +357,12 @@
 		{/if}
 		{#if !failed && form === null && line !== null && entryActions && ondelete}
 			<div class="mt-auto grid auto-cols-fr grid-flow-col gap-2">
-				{#if line.service !== null}
-					<Button variant="tonal" onclick={() => (correcting = line)}>
+				{const service = $derived(line.service)}
+				{#if service !== null}
+					<Button
+						variant="tonal"
+						onclick={() => (correcting = { service, partName: line.part.name })}
+					>
 						<PencilSimpleIcon aria-hidden="true" />Edit entry
 					</Button>
 				{/if}
@@ -394,10 +402,6 @@
 	</p>
 </SidePane>
 
-{#if correcting?.service}
-	<EditServiceSheet
-		service={correcting.service}
-		partName={correcting.part.name}
-		onclose={() => (correcting = null)}
-	/>
+{#if correcting !== null}
+	<EditServiceSheet {...correcting} onclose={() => (correcting = null)} />
 {/if}

@@ -1,9 +1,7 @@
 <!-- What a part has been through: the distance, the parts on it and its history. -->
 <script lang="ts">
-	import { PencilSimpleIcon } from 'phosphor-svelte';
 	import { ServiceIcon } from '#lib/components/service-icon/index.js';
-	import EditServiceSheet from '#lib/components/service/edit-service-sheet.svelte';
-	import type { HistoryEntry } from '#lib/parts/history.js';
+	import ListRow from '#lib/components/ui/list-row.svelte';
 	import type { PartView } from '#lib/parts/part-page.js';
 	import { mountedSince } from '#lib/parts/part.js';
 	import type { LoggedService } from '#lib/service/texts.js';
@@ -23,7 +21,8 @@
 		dense = false,
 		marked = null,
 		onselect,
-		onremind
+		onremind,
+		oncorrect
 	}: {
 		view: PartView;
 		units: UnitSystem;
@@ -36,37 +35,19 @@
 		onselect?: (id: string) => void;
 		/** Opens the form for a reminder of a mounted part in place. */
 		onremind?: (id: string) => void;
+		/**
+		 * Opens the form to correct a service of the history. The parent has it, as a
+		 * form inside the pane would be hidden together with the pane it covers.
+		 */
+		oncorrect: (service: LoggedService) => void;
 	} = $props();
 
 	const idPrefix = $props.id();
 	const part = $derived(view.part);
 	const mount = $derived(part.mount);
 
-	/** The service of the history being corrected. */
-	let correcting = $state.raw<LoggedService | null>(null);
-
-	/** With a year in one of them, all days take its width, so the icons line up. */
-	const withYear = $derived(view.history.some((entry) => entry.date.includes(',')));
-
 	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
-	const historyRow = 'flex min-w-0 flex-1 items-center gap-3 px-4 py-2';
 </script>
-
-{#snippet event(entry: HistoryEntry)}
-	<time
-		datetime={entry.at.toISOString()}
-		class={cn('flex-none text-small text-muted-foreground', withYear ? 'min-w-24' : 'min-w-14')}
-	>
-		{entry.date}
-	</time>
-	<ServiceIcon kind={entry.icon} class="size-5" />
-	<span class="min-w-0 flex-1">
-		{entry.text}
-		{#each entry.service?.details ?? [] as detail (detail)}
-			<span class="block text-small font-normal text-muted-foreground">{detail}</span>
-		{/each}
-	</span>
-{/snippet}
 
 <section aria-labelledby={`${idPrefix}-ridden`} class="pt-1.5">
 	<svelte:element this={dense ? 'h3' : 'h2'} id={`${idPrefix}-ridden`} class={label}>
@@ -112,36 +93,24 @@
 	{:else}
 		<ol class="segments">
 			{#each view.history as entry (entry.id)}
-				{const current = $derived(entry.id === marked)}
-				<li
-					aria-current={current ? 'true' : undefined}
-					class={cn(
-						'flex min-h-12! overflow-hidden desktop:min-h-table-row!',
-						current && 'bg-selected! font-medium'
-					)}
+				{const service = $derived(entry.service)}
+				<ListRow
+					title={entry.measured === null ? entry.text : 'Measured'}
+					aside={entry.date}
+					at={entry.at}
+					details={entry.measured === null ? service?.details : [entry.measured]}
+					current={entry.id === marked}
+					onedit={service === null
+						? undefined
+						: () => {
+								oncorrect(service);
+							}}
 				>
-					{#if entry.service === null}
-						<div class={historyRow}>{@render event(entry)}</div>
-					{:else}
-						<button
-							type="button"
-							class={[historyRow, 'cursor-pointer text-left -outline-offset-2 hover:bg-raised']}
-							onclick={() => (correcting = entry.service)}
-						>
-							{@render event(entry)}
-							<PencilSimpleIcon
-								size={16}
-								aria-label="Edit"
-								class="flex-none text-muted-foreground"
-							/>
-						</button>
-					{/if}
-				</li>
+					{#snippet icon()}
+						<ServiceIcon kind={entry.icon} class="size-6 desktop:size-5" />
+					{/snippet}
+				</ListRow>
 			{/each}
 		</ol>
 	{/if}
 </section>
-
-{#if correcting !== null}
-	<EditServiceSheet service={correcting} partName={part.name} onclose={() => (correcting = null)} />
-{/if}

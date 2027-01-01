@@ -37,11 +37,11 @@
 				})
 		)}
 		class={cn(
-			'flex min-w-0 flex-1 items-center gap-3.5 self-stretch px-4 py-2.5 -outline-offset-2 hover:bg-raised',
-			row.depth > 0 && 'pl-13.5'
+			'flex min-w-0 flex-1 items-center gap-3.5 self-stretch px-4 py-3 -outline-offset-2 hover:bg-raised desktop:gap-3',
+			row.depth > 0 && 'pl-13.5 desktop:pl-12'
 		)}
 	>
-		<PartIcon type={row.type} />
+		<PartIcon type={row.type} class="size-6 desktop:size-5" />
 		<span class="min-w-0 flex-1">
 			<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">{row.name}</span>
 			<span class="sr-only">{typeLabel(row.type)}</span>

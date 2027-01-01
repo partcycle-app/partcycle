@@ -18,7 +18,7 @@
 <nav
 	aria-label="Bike"
 	class={cn('flex lg:self-start xl:self-center', choiceTrack)}
-	data-sveltekit-noscroll
+	data-sveltekit-reset={false}
 >
 	{#each tabs as tab (tab.href)}
 		{const active = $derived(page.url.pathname === tab.href)}

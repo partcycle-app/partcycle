@@ -164,5 +164,5 @@ test('what was measured at a service is an entry of its own', async ({ page, use
 	await page.goto(`/parts/${chain.id}`);
 	const history = main.getByRole('region', { name: 'History' });
 	await expect(history.getByText('Lubed', { exact: true })).toBeVisible();
-	await expect(history.getByText('Measured elongation 0.25 %')).toBeVisible();
+	await expect(history.getByText('Elongation 0.25 %')).toBeVisible();
 });

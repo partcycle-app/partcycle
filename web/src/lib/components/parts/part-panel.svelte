@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PartView } from '#lib/parts/part-page.js';
 	import { partNote } from '#lib/parts/part.js';
+	import type { LoggedService } from '#lib/service/texts.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import type { OnAction } from './action-link.js';
 	import PartManage from './part-manage.svelte';
@@ -20,6 +21,7 @@
 		back,
 		onselect,
 		onremind,
+		oncorrect,
 		onaction
 	}: {
 		view: PartView;
@@ -37,6 +39,8 @@
 		onselect?: (id: string) => void;
 		/** Opens the form for a reminder of a mounted part in place. */
 		onremind: (id: string) => void;
+		/** Opens the form to correct a service of the history. */
+		oncorrect: (service: LoggedService) => void;
 		onaction: OnAction;
 	} = $props();
 
@@ -67,7 +71,7 @@
 			<h3 class="-mb-2 px-4 text-small font-medium text-muted-foreground">{part.name} now</h3>
 		{/if}
 	{/snippet}
-	<PartRecord {view} {units} {now} {marked} {onselect} {onremind} dense />
+	<PartRecord {view} {units} {now} {marked} {onselect} {onremind} {oncorrect} dense />
 	{#if editable}
 		<PartManage id={part.id} class="grid-cols-2" {onaction} />
 	{/if}

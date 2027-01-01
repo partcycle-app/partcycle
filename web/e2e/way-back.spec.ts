@@ -64,6 +64,8 @@ test('goes back in browsers without the Navigation API', async ({ page, user }) 
 	expect(await page.evaluate(() => 'navigation' in window)).toBe(false);
 	const main = page.getByRole('main');
 	await main.getByRole('link', { name: /Chain A/ }).click();
+	// The page of the bike has a way back, too; it stays until the part is shown.
+	await expect(main.getByRole('heading', { name: 'Chain A', level: 1 })).toBeVisible();
 	await main.getByRole('link', { name: 'Back', exact: true }).click();
 	await expect(page).toHaveURL(`/bikes/${bike.id}/log`);
 });

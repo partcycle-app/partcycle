@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
+	import { RulerIcon } from 'phosphor-svelte';
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
@@ -27,7 +28,6 @@
 	import { showDone } from '#lib/components/service/done.js';
 	import SourceChoices from '#lib/components/service/source-choices.svelte';
 	import SourceLink from '#lib/components/service/source-link.svelte';
-	import SourceMark from '#lib/components/service/source-mark.svelte';
 
 	type Schemas = components['schemas'];
 
@@ -117,10 +117,21 @@
 		bind:open
 	>
 		<span class={cn('text-small', filled ? 'text-status-due-muted' : 'text-muted-foreground')}>
-			{#if wear.limit_source !== null}<SourceMark source={wear.limit_source} />{/if}
 			{row.note}
 		</span>
 	</CardHead>
+
+	{#if open && row.measured !== null}
+		<p
+			class={cn(
+				'mt-2.5 flex items-center gap-1.5 text-small',
+				filled ? 'text-status-due-muted' : 'text-muted-foreground'
+			)}
+		>
+			<RulerIcon size={16} weight="bold" aria-hidden="true" class="flex-none" />
+			Last measured {row.measured}
+		</p>
+	{/if}
 
 	<div id={`${id}-more`} hidden={!open} class="-mx-2 mt-3.5">
 		<SourceChoices

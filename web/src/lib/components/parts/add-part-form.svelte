@@ -10,6 +10,7 @@
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/ui/form-error.svelte';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import SourceMark from '#lib/components/service/source-mark.svelte';
 	import MakeFields from './make-fields.svelte';
 	import PlaceFields from './place-fields.svelte';
@@ -353,13 +354,16 @@
 					<div class="flex items-center overflow-hidden pr-1">
 						<button
 							type="button"
-							class="min-w-0 flex-1 cursor-pointer px-4 py-2.5 text-left -outline-offset-2 hover:bg-raised"
+							class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 py-2.5 text-left -outline-offset-2 hover:bg-raised"
 							onclick={() => void remind(reminder)}
 						>
-							<span class="block font-medium">{action}</span>
-							<span class="block text-small text-muted-foreground">
-								<SourceMark source={reminder.source} />
-								{reminderText(reminder, templates, units)}
+							<ServiceIcon kind={reminder.kind} />
+							<span class="min-w-0">
+								<span class="block font-medium">{action}</span>
+								<span class="block text-small text-muted-foreground">
+									<SourceMark source={reminder.source} />
+									{reminderText(reminder, templates, units)}
+								</span>
 							</span>
 						</button>
 						<Button

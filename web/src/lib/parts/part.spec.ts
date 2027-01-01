@@ -22,7 +22,8 @@ describe('wearRow', () => {
 		expect(wearRow(chain, now)).toEqual({
 			label: 'Elongation',
 			value: '0.25 %',
-			note: 'Limit 0.50 %, Dec 10',
+			note: 'Limit 0.50 %',
+			measured: 'Dec 10',
 			status: 'ok'
 		});
 	});
@@ -45,12 +46,14 @@ describe('wearRow', () => {
 
 	it('says what is missing', () => {
 		expect(wearRow({ ...chain, kind: 'tread_depth', limit: null }, now)).toMatchObject({
-			note: 'No limit, Dec 10',
+			note: 'No limit',
+			measured: 'Dec 10',
 			status: 'ok'
 		});
 		expect(wearRow({ ...chain, first: null, latest: null }, now)).toMatchObject({
 			value: 'Not measured',
-			note: 'Limit 0.50 %'
+			note: 'Limit 0.50 %',
+			measured: null
 		});
 	});
 });

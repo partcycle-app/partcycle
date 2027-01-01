@@ -81,6 +81,8 @@ describe('buildHistory', () => {
 			['Oct 1', 'Unmounted from Gravel', 'unmounted'],
 			['Nov 2, 2025', 'Mounted on Gravel', 'mounted']
 		]);
+		expect(history[0]?.measured).toBe('Elongation 0.30 %');
+		expect(history[1]?.measured).toBeNull();
 		// Only a service can be corrected from here.
 		expect(history.map((e) => e.service?.id)).toEqual([
 			undefined,
@@ -191,6 +193,7 @@ describe('byMonth', () => {
 		text: 'Waxed',
 		icon: 'wax' as const,
 		part: { id: 'chain', name: 'Chain B', type: 'chain' as const, isBike: false },
+		measured: null,
 		elsewhere: null,
 		service: null
 	});

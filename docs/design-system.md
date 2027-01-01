@@ -91,24 +91,25 @@ The words are `small` (14) on phones too, one step below the title of their row.
   is only listed where the part's own brand has a value. Ours says how far it reaches:
   "For this model", "For this brand" or "General value". "Push back" shows
   once the rule is soon or due, before that there is nothing to push back.
-  On waxing there is "Sounds dry" between the two, at any time: one tap makes it due at
-  once, with Undo. Then "Push back" is only its icon, with a tooltip. The card says "Sounds dry"
-  instead of what is left and "Noted at 380 km, Dec 29" below the bar, and only "Log wax" is
-  left to do.
-  Closed, the active source is only its icon before the interval, with the name for
-  screen readers and the mouse; the list has the names: "Manufacturer", "Our
-  recommendation" (never "PartCycle"), "Your own". On the due card "186 km over" stands
-  beside the interval, so the title has the whole width. Opened, waxing and sealant also say
-  what is on the part now, right below the bar: "On the chain: Silca Secret Chain Blend,
-  since Nov 20", "In the tire: …". The name wraps, it is not cut off. The line is gone if
-  the product is not known or the chain was lubed since.
+  It is always only its icon, with a tooltip. On waxing there is "Sounds dry" between
+  the two, at any time: one tap makes it due at once, with Undo. The card says "Sounds
+  dry" instead of what is left and "Noted at 380 km, Dec 29" below the bar, and only
+  "Log wax" is left to do. Closed, it has only the service's icon, the title, the
+  interval and the status. Whose interval it is and "Email reminder on" come once it is
+  opened; the list has the names: "Manufacturer", "Our recommendation" (never
+  "PartCycle"), "Your own". On the due card "186 km over" stands beside the interval, so
+  the title has the whole width. Opened, waxing and sealant also say what is on the part
+  now, right below the bar: "On the chain: Silca Secret Chain Blend, since Nov 20", "In
+  the tire: …". The name wraps, it is not cut off. The line is gone if the product is
+  not known or the chain was lubed since.
 - **Wear card**: what is measured on a part (elongation, thickness, tread depth), built
-  like the rule card. The bar fills with the wear since the part was new, or since the
-  first measurement where new parts differ. The limits to choose from say when they are
-  reached if it goes on like this ("in 1,300 km") or that they are "reached". That
-  we have no value is said, not hidden ("No value, go by eye"). Once the active limit is
-  reached, the card is the due card ("Replace Chain B") and moves to the top, before
-  any service, also when that comes from switching.
+  like the rule card; the day it was last measured comes once it is opened. The bar
+  fills with the wear since the part was new, or since the first measurement where new
+  parts differ. The limits to choose from say when they are reached if it goes on like
+  this ("in 1,300 km") or that they are "reached". That we have no value is said, not
+  hidden ("No value, go by eye"). Once the active limit is reached, the card is the due
+  card ("Replace Chain B") and moves to the top, before any service, also when that
+  comes from switching.
 - **Product of a service**: its name is a second, muted line below what was done
   ("Waxed"), in a part's history and in the log. Below it, what the chain was like:
   "Before: getting dry, wet".
@@ -291,25 +292,26 @@ tonal.
 
 ## Components
 
-| Component           | Rules                                                                                                                                                                                                                                         |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Segmented list**  | The base of every screen. Rows in `surface`, 2 px apart (`space.segment`), inner corners `xs`, outer corners `xl`. A row has a leading icon (24), name, secondary line, value with bar. Nested rows use `panel` and are indented to the name. |
-| **Section label**   | `small`, medium, `muted`, above a list. No divider lines.                                                                                                                                                                                     |
-| **Button**          | _Main_: `primary` fill, one per screen. _Tonal_: `raised`. _On a due card_: `status.due.fg` fill with `status.due.action` text. _Icon only_: no fill, with `aria-label`.                                                                      |
-| **Choice row**      | One round `raised` track, the selected choice is a `foreground` pill in it, 4 px from the edge (desktop 3). For choices (Stock / Retired, Metric / Imperial, Parts / Log / Rides). Too many for one line: single pills that wrap.             |
-| **Action row**      | Tonal buttons side by side, 8 px apart, each a pill of its own (Service / Swap / Unmount). Never on a track: that means a choice.                                                                                                             |
-| **Status value**    | Due pill, soon text or plain value, see [Status](#status).                                                                                                                                                                                    |
-| **Bar**             | 6 px high, 84 px wide in rows, 64 px in tables.                                                                                                                                                                                               |
-| **Navigation bar**  | 80 px on `panel`. The current item has a 56 × 32 pill in `selected` and a filled icon.                                                                                                                                                        |
-| **Sheet**           | `panel` with a handle, icon, title, one line about the part, close button; main action at the bottom. Phones and tablets only; wide screens have the same form in the pane.                                                                   |
-| **Table**           | 38 px rows without lines. Hover `surface`, selected `selected`, corners `md`. Numbers right-aligned.                                                                                                                                          |
-| **Text field**      | 56 px, radius `lg`, outline `border-strong`, label above. Focus: 2 px `foreground`.                                                                                                                                                           |
-| **Number field**    | A text field with the number centred in `figure`, the unit inside at the right edge in `muted`. With minus and plus the field sits exactly between the two buttons. In the web app: `ui/number-field.svelte`.                                 |
-| **Switch**          | On: `foreground` track. Off: `track` with a `border-strong` thumb. The whole row is the target.                                                                                                                                               |
-| **Radio, checkbox** | Selected in `foreground`, never amber.                                                                                                                                                                                                        |
-| **Toast**           | Inverse (`foreground` ground), radius `lg`, with Undo. Replaces confirmation dialogs.                                                                                                                                                         |
-| **Empty state**     | The grey bike, one sentence, the main action, and other ways in as a list below.                                                                                                                                                              |
-| **Focus**           | 2 px `foreground` ring, 2 px away, on every control.                                                                                                                                                                                          |
+| Component                    | Rules                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Segmented list**           | The base of every screen. Rows in `surface`, 2 px apart (`space.segment`), inner corners `xs`, outer corners `xl`. A row has a leading icon (24), name, secondary line, value with bar. Nested rows use `panel` and are indented to the name.                                                                                                                                                 |
+| **List row** (`ui/list-row`) | A row of a list of things that happened or are there: history of a part, log, rides, stock. Icon (24, 20 on desktop) and title, the day or number on the right of the title, details below over the whole width. Where a click opens the form to edit it, a pencil before the day: on phones always, on desktop under the mouse or with the keyboard. Use it for every new list of this kind. |
+| **Section label**            | `small`, medium, `muted`, above a list. No divider lines.                                                                                                                                                                                                                                                                                                                                     |
+| **Button**                   | _Main_: `primary` fill, one per screen. _Tonal_: `raised`. _On a due card_: `status.due.fg` fill with `status.due.action` text. _Icon only_: no fill, with `aria-label`.                                                                                                                                                                                                                      |
+| **Choice row**               | One round `raised` track, the selected choice is a `foreground` pill in it, 4 px from the edge (desktop 3). For choices (Stock / Retired, Metric / Imperial, Parts / Log / Rides). Too many for one line: single pills that wrap.                                                                                                                                                             |
+| **Action row**               | Tonal buttons side by side, 8 px apart, each a pill of its own (Service / Swap / Unmount). Never on a track: that means a choice.                                                                                                                                                                                                                                                             |
+| **Status value**             | Due pill, soon text or plain value, see [Status](#status).                                                                                                                                                                                                                                                                                                                                    |
+| **Bar**                      | 6 px high, 84 px wide in rows, 64 px in tables.                                                                                                                                                                                                                                                                                                                                               |
+| **Navigation bar**           | 80 px on `panel`. The current item has a 56 × 32 pill in `selected` and a filled icon.                                                                                                                                                                                                                                                                                                        |
+| **Sheet**                    | `panel` with a handle, icon, title, one line about the part, close button; main action at the bottom. Phones and tablets only; wide screens have the same form in the pane.                                                                                                                                                                                                                   |
+| **Table**                    | 38 px rows without lines. Hover `surface`, selected `selected`, corners `md`. Numbers right-aligned.                                                                                                                                                                                                                                                                                          |
+| **Text field**               | 56 px, radius `lg`, outline `border-strong`, label above. Focus: 2 px `foreground`.                                                                                                                                                                                                                                                                                                           |
+| **Number field**             | A text field with the number centred in `figure`, the unit inside at the right edge in `muted`. With minus and plus the field sits exactly between the two buttons. In the web app: `ui/number-field.svelte`.                                                                                                                                                                                 |
+| **Switch**                   | On: `foreground` track. Off: `track` with a `border-strong` thumb. The whole row is the target.                                                                                                                                                                                                                                                                                               |
+| **Radio, checkbox**          | Selected in `foreground`, never amber.                                                                                                                                                                                                                                                                                                                                                        |
+| **Toast**                    | Inverse (`foreground` ground), radius `lg`, with Undo. Replaces confirmation dialogs.                                                                                                                                                                                                                                                                                                         |
+| **Empty state**              | The grey bike, one sentence, the main action, and other ways in as a list below.                                                                                                                                                                                                                                                                                                              |
+| **Focus**                    | 2 px `foreground` ring, 2 px away, on every control.                                                                                                                                                                                                                                                                                                                                          |
 
 The web app uses [shadcn-svelte](https://shadcn-svelte.com) (Bits UI + Tailwind).
 Its variables are filled from the tokens in `web/src/routes/layout.css`:
@@ -350,9 +352,14 @@ lower-legs, air-can, damper (full service), and sealant. From Phosphor: syringe 
 - **Rule and wear card**: in front of the title. On an amber card the warning stands beside
   the value.
 - **Choice of a service**: above the word on the track of a phone or a narrow pane, else before it.
-- **History and log**: in front of what happened. The log names the part below it, with its
-  own icon in 16.
-- Not in lists of parts: the part's icon is there already.
+- **Reminders to tick or add** (bike setup, "Add part"): in front of the title, too. On phones
+  below 400 px the setup leaves out whose interval it is, so that the interval stays on one line.
+- **History and log**: in front of what happened. The log names the part below it, with its own
+  icon in 16.
+- **Tables of parts**: muted and in 18, so that the part's icon leads. In front of the word in
+  "Next service"; where the table is too narrow for that column, in front of the bar instead,
+  with the word in the tooltip of the row.
+- Not in the lists of parts on phones: the part's icon is there already.
 
 Sizes: 16 in status and small hints, 20 in buttons and tables, 24 in lists and the
 navigation bar.

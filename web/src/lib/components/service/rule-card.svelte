@@ -41,7 +41,6 @@
 	import { cn, type InPlace } from '#lib/utils.js';
 	import CardHead from './card-head.svelte';
 	import SourceChoices from './source-choices.svelte';
-	import SourceMark from './source-mark.svelte';
 
 	let {
 		rule,
@@ -85,7 +84,6 @@
 	const choices = $derived(ruleChoices(rule, units));
 	const newer = $derived(newerGuidance(rule));
 	const noted = $derived(rule.status.noted_dry);
-	/** With a third button beside it, "Push back" is only its icon. */
 	const canNote = $derived(rule.kind === 'wax' && noted === null);
 
 	async function save(source: IntervalSource, body: Body): Promise<void> {
@@ -150,17 +148,7 @@
 
 {#snippet every()}
 	<span class={cn('text-small', muted)}>
-		<SourceMark source={rule.interval_source} />
 		{ruleEvery(rule, units)}
-		{#if rule.notify}
-			<BellIcon
-				size={14}
-				weight="bold"
-				role="img"
-				aria-label="Email reminder on"
-				class="ml-0.5 inline align-[-2px]"
-			/>
-		{/if}
 	</span>
 {/snippet}
 
@@ -189,6 +177,12 @@
 				new Date(noted.noted_at),
 				now
 			)}
+		</p>
+	{/if}
+	{#if open && rule.notify}
+		<p class={cn('mt-2.5 flex items-center gap-1.5 text-small', muted)}>
+			<BellIcon size={16} weight="bold" aria-hidden="true" class="flex-none" />
+			Email reminder on
 		</p>
 	{/if}
 	{#if open && product !== null}
@@ -261,23 +255,19 @@
 				</Button>
 			{/if}
 			{#if canPushBack(rule)}
-				{#if canNote}
-					<IconHint text="Push back">
-						{#snippet child(props)}
-							<Button
-								{...mergeProps(props, { ...pushBack })}
-								variant="tonal"
-								size="icon"
-								aria-label="Push back"
-								class={cn('desktop:rounded-full', second)}
-							>
-								<ClockClockwiseIcon aria-hidden="true" />
-							</Button>
-						{/snippet}
-					</IconHint>
-				{:else}
-					<Button {...pushBack} variant="tonal" class={second}>Push back</Button>
-				{/if}
+				<IconHint text="Push back">
+					{#snippet child(props)}
+						<Button
+							{...mergeProps(props, { ...pushBack })}
+							variant="tonal"
+							size="icon"
+							aria-label="Push back"
+							class={cn('desktop:rounded-full', second)}
+						>
+							<ClockClockwiseIcon aria-hidden="true" />
+						</Button>
+					{/snippet}
+				</IconHint>
 			{/if}
 		</div>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->

@@ -73,7 +73,14 @@ export function buildStock(
 			...own,
 			...(retiredAt === null
 				? {}
-				: { status: 'ok' as const, left: null, next: null, remaining: null, task: null }),
+				: {
+						status: 'ok' as const,
+						left: null,
+						next: null,
+						nextKind: null,
+						remaining: null,
+						task: null
+					}),
 			bike: bike?.name ?? null,
 			mounted: mount !== null,
 			mountable: mount === null && retiredAt === null,
