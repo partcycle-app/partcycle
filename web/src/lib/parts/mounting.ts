@@ -152,6 +152,28 @@ export function searchItems(items: CatalogItem[], query: string): CatalogItem[] 
 	});
 }
 
+/** The spot to suggest: a free one before one where a part would come off. */
+export function firstPlace(places: MountPlace[]): MountPlace | null {
+	return places.find((place) => place.current === null) ?? places[0] ?? null;
+}
+
+/**
+ * The kinds that bike `id` has a spot for, grouped as in `kindGroups`: no
+ * freehub without a rear wheel. Empty when the bike is not among the active ones.
+ */
+export function kindGroupsFor(
+	id: string,
+	{ bikes, parts, types }: Pick<AddPartData, 'bikes' | 'parts' | 'types'>
+): typeof kindGroups {
+	const bike = bikes.filter((candidate) => candidate.id === id);
+	return kindGroups
+		.map(({ label, kinds }) => ({
+			label,
+			kinds: kinds.filter((kind) => mountPlaces(kind.type, bike, parts, types).length > 0)
+		}))
+		.filter((group) => group.kinds.length > 0);
+}
+
 export type AddPartData = Awaited<ReturnType<typeof loadAddPart>>;
 
 /** What the form for a new part needs, whatever its kind. */

@@ -485,6 +485,9 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
 - **Bike page**: Parts, Log and Rides. Groups with something due or soon come first
   and start open. On wide screens all three have the same build: drawing and four
   figures, a table, the pane. From tab to tab the top stays where it is.
+- **Add part** on a bike (wide screens) only offers what that bike has a spot for and
+  starts with a kind it is missing. It asks for the spot only if there are several, and
+  never for the bike or the stock; spares from stock come first.
 - **Log** on wide screens: a line per entry with its part, by month, to filter and
   search. The pane has the entry with its note, then its part as it is now, with the
   entry marked in the part's history. Services and measurements can be deleted there,

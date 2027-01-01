@@ -10,7 +10,7 @@
 	import { byLeft } from '#lib/parts/rows.js';
 	import type { BikeOverview } from '#lib/bikes/bike.js';
 	import { formatDistance, formatShortDate, type UnitSystem } from '#lib/shared/format.js';
-	import { formOf, type PaneForm } from '#lib/parts/part-action.js';
+	import { formOf, type AddForm, type PaneForm } from '#lib/parts/part-action.js';
 	import { getPartSearch } from '#lib/parts/part-search.js';
 	import BikeTop from './bike-top.svelte';
 	import NoParts from './no-parts.svelte';
@@ -46,8 +46,21 @@
 			: ((parts.find((row) => row.id === requested) ?? urgent ?? parts[0])?.id ?? null)
 	);
 	let table:
-		{ select: (id: string) => Promise<void>; open: (form: PaneForm) => Promise<void> } | undefined =
-		$state();
+		| {
+				select: (id: string) => Promise<void>;
+				open: (form: PaneForm) => Promise<void>;
+				fill: (form: AddForm) => void;
+		  }
+		| undefined = $state();
+
+	// "Add part" in the header opens the form beside the table.
+	$effect(() => {
+		const { id } = bike;
+		search.add = () => table?.fill({ action: 'add', type: null, place: null, bike: id });
+		return () => {
+			search.add = null;
+		};
+	});
 
 	// A form for the bike itself by its address opens in the pane.
 	afterNavigate(({ to }) => {

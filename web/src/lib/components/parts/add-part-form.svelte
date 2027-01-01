@@ -1,7 +1,8 @@
 <!--
 	A new part of a known kind: what it is, where it goes, its reminders. Started
 	from a spot on a bike (`place`), the spot is settled: no bike is asked for,
-	and spares from stock are offered first.
+	and spares from stock are offered first. Started from a bike (`bike`), only
+	its spots are left to choose from.
 -->
 <script lang="ts">
 	import { PlusIcon, TrashIcon } from 'phosphor-svelte';
@@ -19,6 +20,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDistance, type UnitSystem, parseDistance } from '#lib/shared/format.js';
 	import {
+		firstPlace,
 		mountAt,
 		mountPlaces,
 		type AddPartData,
@@ -46,6 +48,7 @@
 		data,
 		kind,
 		place: settled,
+		bike,
 		fresh = false,
 		make: suggested = { brand: '', model: '' },
 		units,
@@ -57,6 +60,8 @@
 		kind: PartKind;
 		/** Where it goes when it was started from there. */
 		place: MountPlace | null;
+		/** The bike it goes to, while its spot there is open. */
+		bike?: string;
 		/** Only a new part, even with spares in stock. */
 		fresh?: boolean;
 		/** Brand and model picked before. */
@@ -74,7 +79,9 @@
 	const unit = $derived(units === 'imperial' ? 'mi' : 'km');
 
 	const spares = $derived(
-		settled === null || fresh ? [] : stockFor({ id: '', type: kind.type }, data.parts)
+		(settled === null && bike === undefined) || fresh
+			? []
+			: stockFor({ id: '', type: kind.type }, data.parts)
 	);
 	/** The spare to mount, `new` for a new part. */
 	// svelte-ignore state_referenced_locally
@@ -82,9 +89,19 @@
 	const spare = $derived(spares.find((part) => part.id === source) ?? null);
 
 	const places = $derived(
-		settled === null ? mountPlaces(kind.type, data.bikes, data.parts, data.types) : []
+		settled === null
+			? mountPlaces(
+					kind.type,
+					bike === undefined ? data.bikes : data.bikes.filter(({ id }) => id === bike),
+					data.parts,
+					data.types
+				)
+			: []
 	);
-	let goes = $state<string | null>('stock');
+	// svelte-ignore state_referenced_locally
+	let goes = $state<string | null>(
+		bike === undefined ? 'stock' : (firstPlace(places)?.key ?? null)
+	);
 	const place = $derived(settled ?? places.find((option) => option.key === goes) ?? null);
 
 	// svelte-ignore state_referenced_locally
@@ -322,7 +339,15 @@
 		<fieldset>
 			<legend class={heading}>Where does it go?</legend>
 			<div class="segments">
-				<RadioRow name="goes" value="stock" bind:group={goes} title="Stock" note="Mount it later" />
+				{#if bike === undefined}
+					<RadioRow
+						name="goes"
+						value="stock"
+						bind:group={goes}
+						title="Stock"
+						note="Mount it later"
+					/>
+				{/if}
 				{#each places as option (option.key)}
 					<RadioRow
 						name="goes"

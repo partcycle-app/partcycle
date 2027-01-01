@@ -145,6 +145,53 @@ test('fills a free spot and swaps in a new part without asking for the bike', as
 	expect(parts.find((part) => part.name === 'Chain A')?.mount ?? null).toBeNull();
 });
 
+test('adds parts from the header of a bike, only to that bike', async ({
+	page,
+	user,
+	isMobile
+}) => {
+	test.skip(isMobile, 'phones add parts from the free spots');
+	const { bike } = await bikeWithChain(user.api);
+	ok(await user.api.POST('/v1/bikes', { body: { name: 'Other bike', bike_type: 'road' } }));
+	ok(await user.api.POST('/v1/components', { body: { name: 'Spare pads', type: 'pads' } }));
+	await page.goto(`/bikes/${bike.id}`);
+	const main = page.getByRole('main');
+	const form = page.getByRole('complementary');
+	const kind = form.getByLabel('Kind of part');
+
+	// Starts with a part the bike is missing; a cassette needs a rear wheel first.
+	await main.getByRole('button', { name: 'Add part', exact: true }).click();
+	await expect(form.getByRole('heading', { name: 'Add part' })).toBeVisible();
+	await expect(kind).not.toHaveValue('Chain');
+	await expect(kind.getByRole('option', { name: 'Chain', exact: true })).toHaveCount(1);
+	await expect(kind.getByRole('option', { name: 'Cassette' })).toHaveCount(0);
+
+	// Two spots to choose from, none on the other bike; a spare from stock comes first.
+	await kind.selectOption('Brake pads');
+	await expect(form.getByRole('radio', { name: /Spare pads/ })).toBeChecked();
+	await expect(form.getByRole('radio', { name: /^Grinder, front/ })).toBeChecked();
+	await expect(form.getByRole('radio', { name: /Other bike|Mount it later/ })).toHaveCount(0);
+	await form.getByRole('radio', { name: /^Grinder, rear/ }).click();
+	await form.getByRole('button', { name: 'Mount on Grinder' }).click();
+	await expect(page.getByText('Spare pads mounted on Grinder')).toBeVisible();
+
+	// One spot only: nothing to choose, and the old chain comes off.
+	await main.getByRole('button', { name: 'Add part', exact: true }).click();
+	await kind.selectOption('Chain');
+	await expect(form.getByText('Where does it go?')).toHaveCount(0);
+	await expect(form.getByText('Chain A goes to')).toBeVisible();
+	await form.getByLabel('Name', { exact: true }).fill('Chain B');
+	await form.getByRole('button', { name: 'Add to Grinder' }).click();
+	await expect(page.getByText('Chain B mounted on Grinder')).toBeVisible();
+	await expect(main.getByRole('link', { name: 'Chain B' })).toBeVisible();
+
+	const now = ok(await user.api.GET('/v1/bikes/{id}', { params: { path: { id: bike.id } } }));
+	expect(now.components.map((part) => [part.name, part.mount?.slot]).sort()).toEqual([
+		['Chain B', 'chain'],
+		['Spare pads', 'pads_rear']
+	]);
+});
+
 test('the address of "Add part" opens the form beside the table', async ({
 	page,
 	user,
