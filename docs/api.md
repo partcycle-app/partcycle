@@ -903,6 +903,14 @@ from files or other services. A second export later only adds what is new.
    enough of it, the upload gets `503 import_storage_full`: try again later.
    `GET /v1/strava-imports` lists the user's imports that wait to be read or
    applied, newest first, so a client can pick one up again.
+
+   Better, a client reads the export on the user's device and sends only what
+   it holds: `POST /v1/strava-imports/parsed` with `bikes`, `rides`,
+   `not_rides` and `unreadable` as JSON (up to 32 MiB). The answer is `201`
+   with `status: ready`, so step 2 falls away, and there is no notification.
+   The web app does this with the server's own reader
+   (`server/crates/import`), compiled to WebAssembly, and uploads the ZIP only
+   if that fails. A native app can use the same crate.
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,

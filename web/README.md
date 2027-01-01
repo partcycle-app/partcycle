@@ -7,7 +7,8 @@ The web app: SvelteKit (Svelte 5) as a single-page app, Tailwind CSS 4 and
 ## Development
 
 Requirements: Node (version in `.node-version`) and pnpm (version in
-`package.json` under `packageManager`; `corepack enable` picks it up).
+`package.json` under `packageManager`; `corepack enable` picks it up), and
+[rustup](https://rustup.rs) for the part written in Rust (`pnpm wasm` below).
 
 ```sh
 pnpm install
@@ -29,6 +30,7 @@ session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 | `pnpm build`     | Static build in `build/`; unknown paths fall back to `index.html` |
 | `pnpm api:types` | Regenerate `src/lib/api/schema.d.ts` from `docs/openapi.json`     |
 | `pnpm tokens`    | Regenerate `src/lib/styles/tokens.css` from `design/tokens/`      |
+| `pnpm wasm`      | Build the reader of Strava exports from Rust (below)              |
 
 Building the app for a server of your own, also with the API at another address,
 is described in [docs/self-hosting.md](../docs/self-hosting.md#setup).
@@ -39,6 +41,15 @@ tag, if the commit has one, and the short commit hash.
 CI runs the checks, tests and build, and fails when a generated file is out of
 date: run `pnpm api:types` after the server's OpenAPI spec changed and
 `pnpm tokens` after editing the design tokens.
+
+## Rust in the browser
+
+The import page reads a Strava export on the user's device, with the server's own
+code: `pnpm wasm` compiles `../server/crates/import-wasm` to WebAssembly, into
+`src/lib/imports/wasm/` (not in Git). `pnpm dev` and `pnpm build` do so
+themselves; before the first `pnpm check` or `pnpm lint`, run it once. The first
+run takes some minutes, as it also builds `wasm-bindgen`, in the version that
+`server/Cargo.lock` names.
 
 ## End-to-end tests
 

@@ -12,8 +12,9 @@ use uuid::Uuid;
 
 use super::{
     apply::{self, ApplyStravaImport, StravaImportResult},
+    parsed::ParsedExport,
     preview::{self, StravaImport},
-    read::ReadExport,
+    read::{self, ReadExport},
     storage,
     store::{self, StravaImportEntry},
 };
@@ -31,13 +32,21 @@ pub fn router() -> OpenApiRouter<AppState> {
     let upload = OpenApiRouter::new()
         .routes(routes!(create_import))
         .layer(DefaultBodyLimit::disable());
+    let parsed = OpenApiRouter::new()
+        .routes(routes!(create_parsed_import))
+        .layer(DefaultBodyLimit::max(MAX_PARSED_BYTES));
     OpenApiRouter::new()
         .routes(routes!(list_imports))
         .routes(routes!(get_limits))
         .routes(routes!(get_import, delete_import))
         .routes(routes!(apply_import))
         .merge(upload)
+        .merge(parsed)
 }
+
+/// Largest export already read by the client: the most rides we take, with
+/// room for long names.
+const MAX_PARSED_BYTES: usize = 32 * 1024 * 1024;
 
 /// Multipart form of an export upload.
 #[derive(ToSchema)]
@@ -122,6 +131,41 @@ async fn create_import(
     let row = store::load(&mut db, auth.user_id, id).await?;
     let import = preview::describe(&mut db, auth.user_id, row).await?;
     Ok((StatusCode::ACCEPTED, Json(import)))
+}
+
+/// Import a Strava bulk export the client has read itself.
+///
+/// For clients that can read the ZIP on the user's device, so that only the
+/// rides go over the wire. The import is `ready` right away; go on as with an
+/// uploaded export.
+#[utoipa::path(
+    post,
+    path = "/strava-imports/parsed",
+    tag = "strava-imports",
+    request_body = ParsedExport,
+    responses(
+        (status = 201, description = "Ready to be applied", body = StravaImport),
+        (status = 400, description = "`malformed_body`", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "`import_running`: another export of this user is still being read", body = Problem, content_type = "application/problem+json"),
+        (status = 413, description = "`payload_too_large`: more than 32 MiB", body = Problem, content_type = "application/problem+json"),
+        (status = 415, description = "`unsupported_media_type`: not JSON", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "`export_too_large` (more than 50,000 rides or 1,000 bikes), `duplicate_bike_key`, `unknown_bike_key` (a ride's `gear` is not in `bikes`) or `invalid_body`", body = Problem, content_type = "application/problem+json"),
+    ),
+)]
+async fn create_parsed_import(
+    State(state): State<AppState>,
+    auth: CurrentUser,
+    JsonBody(parsed): JsonBody<ParsedExport>,
+) -> Result<(StatusCode, Json<StravaImport>), ApiError> {
+    let (export, implausible) = read::plausible(parsed.checked()?);
+    let id = Uuid::now_v7();
+    let mut tx = state.db.begin().await?;
+    store::create(&mut tx, auth.user_id, id).await?;
+    store::finish(&mut tx, id, &export, implausible).await?;
+    let row = store::load(&mut tx, auth.user_id, id).await?;
+    let import = preview::describe(&mut tx, auth.user_id, row).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(import)))
 }
 
 /// Adds the import together with the job that reads it.

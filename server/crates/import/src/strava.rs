@@ -72,7 +72,7 @@ pub struct ExportRide {
     pub start: Option<Point>,
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Export {
     pub bikes: Vec<ExportBike>,
     pub rides: Vec<ExportRide>,
@@ -140,39 +140,42 @@ impl Progress {
     }
 }
 
-/// A file that can be read up to a limit, until the limit is lifted.
-struct Limited {
-    file: File,
+/// A source that can be read up to a limit, until the limit is lifted.
+struct Limited<R> {
+    source: R,
     left: Arc<AtomicU64>,
 }
 
-impl Read for Limited {
+impl<R: Read> Read for Limited<R> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let left = self.left.load(Ordering::Relaxed);
         if left == 0 {
             return Err(std::io::ErrorKind::QuotaExceeded.into());
         }
-        let n = self.file.read(buf)?;
+        let n = self.source.read(buf)?;
         self.left
             .store(left.saturating_sub(n as u64), Ordering::Relaxed);
         Ok(n)
     }
 }
 
-impl Seek for Limited {
+impl<R: Seek> Seek for Limited<R> {
     fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
-        self.file.seek(pos)
+        self.source.seek(pos)
     }
 }
 
-type Archive = ZipArchive<BufReader<Limited>>;
+type Archive<R> = ZipArchive<BufReader<Limited<R>>>;
 
 /// Opens an archive whose list of contents takes up to `max_listing` bytes.
-fn open(path: &Path, max_listing: u64) -> Result<Archive, ExportError> {
-    let file = File::open(path).map_err(|_| ExportError::NotAZip)?;
+fn open<R: Read + Seek>(
+    source: std::io::Result<R>,
+    max_listing: u64,
+) -> Result<Archive<R>, ExportError> {
+    let source = source.map_err(|_| ExportError::NotAZip)?;
     let left = Arc::new(AtomicU64::new(max_listing));
     let reader = BufReader::new(Limited {
-        file,
+        source,
         left: left.clone(),
     });
     let zip = ZipArchive::new(reader);
@@ -183,10 +186,20 @@ fn open(path: &Path, max_listing: u64) -> Result<Archive, ExportError> {
     zip.map_err(|_| ExportError::NotAZip)
 }
 
-/// Reads an export archive from a file. The original files of the rides are
-/// parsed on all cores, each thread with its own handle on the archive.
+/// Reads an export archive from a file, see [`read_archive`].
 pub fn read_zip(path: &Path, progress: &Progress) -> Result<Export, ExportError> {
-    let mut zip = open(path, MAX_LISTING_BYTES)?;
+    read_archive(|| File::open(path), progress)
+}
+
+/// Reads an export archive from wherever it is: `source` gives a new handle
+/// on its bytes, at the start, each time it is called. Only the parts that
+/// are needed are read. The original files of the rides are parsed on all
+/// cores (in WebAssembly there is one), each thread with its own handle.
+pub fn read_archive<R: Read + Seek>(
+    source: impl Fn() -> std::io::Result<R> + Sync + Send,
+    progress: &Progress,
+) -> Result<Export, ExportError> {
+    let mut zip = open(source(), MAX_LISTING_BYTES)?;
     // Unpacked and re-zipped exports may sit in a folder: take the
     // shallowest activities.csv and resolve everything relative to it.
     let csv_path = zip
@@ -207,7 +220,7 @@ pub fn read_zip(path: &Path, progress: &Progress) -> Result<Export, ExportError>
     read(
         &activities,
         bikes.as_deref(),
-        || open(path, MAX_LISTING_BYTES).ok(),
+        || open(source(), MAX_LISTING_BYTES).ok(),
         |zip, file| entry(zip.as_mut()?, &format!("{base}{file}"), progress),
         progress,
     )
@@ -402,10 +415,11 @@ fn kind(raw: &str) -> Kind {
     }
 }
 
-/// A field as trimmed text, `None` if empty or not UTF-8.
+/// A field as trimmed text, `None` if empty, not UTF-8 or with a NUL, which
+/// PostgreSQL cannot store.
 fn field(record: &ByteRecord, i: Option<usize>) -> Option<&str> {
     let t = std::str::from_utf8(record.get(i?)?).ok()?.trim();
-    (!t.is_empty()).then_some(t)
+    (!t.is_empty() && !t.contains('\0')).then_some(t)
 }
 
 /// What a row of `activities.csv` says, before its original file is read.
@@ -834,8 +848,8 @@ by storms\",23198,93.13,182.0,111,false,,2021 Cannondale Synapse,,,8.6,23198.0,1
                 .unwrap();
         }
         let file = zip.finish().unwrap();
-        assert_eq!(open(file.path(), 200_000).unwrap().len(), 1000);
-        let error = open(file.path(), 20_000).err();
+        assert_eq!(open(File::open(file.path()), 200_000).unwrap().len(), 1000);
+        let error = open(File::open(file.path()), 20_000).err();
         assert_eq!(error, Some(ExportError::TooLarge));
     }
 

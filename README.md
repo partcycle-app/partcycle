@@ -125,6 +125,7 @@ PartCycle needs one server process and PostgreSQL; the web app is static files.
 | `server/crates/api` | HTTP API (axum), config, login, usage calculation, background jobs. A folder per area: endpoints in `http.rs`, SQL in `store.rs` |
 | `server/crates/domain` | Maintenance rules: part, service and measurement kinds, when a service is due, when a part is worn. No queries, no HTTP |
 | `server/crates/import` | Reading activity files (FIT, GPX, TCX) and Strava exports, without HTTP or database |
+| `server/crates/import-wasm` | The same for the browser: the web app reads Strava exports on the user's device |
 | `server/migrations` | SQL migrations (sqlx), embedded into the binary |
 | `web/` | Web app (SvelteKit single-page app), see [web/README.md](web/README.md) |
 | `docs/` | [Self-hosting](docs/self-hosting.md), [API conventions](docs/api.md) and OpenAPI description, [design system](docs/design-system.md), [deployment](docs/deployment.md) of the hosted version |

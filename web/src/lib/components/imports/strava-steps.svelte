@@ -1,13 +1,6 @@
 <!-- How to get the export from Strava. -->
 <script lang="ts">
-	import ExportSize from './export-size.svelte';
-
-	let {
-		maxSize
-	}: {
-		/** "1 GB", `null` if not known. */
-		maxSize: string | null;
-	} = $props();
+	import ExportReading from './export-reading.svelte';
 
 	const steps = [
 		'In Strava’s settings on the web, open “My Account” and then “Download or Delete Your Account”.',
@@ -29,5 +22,5 @@
 			</li>
 		{/each}
 	</ol>
-	<div class="pt-3"><ExportSize {maxSize} /></div>
+	<div class="pt-3"><ExportReading /></div>
 </section>
