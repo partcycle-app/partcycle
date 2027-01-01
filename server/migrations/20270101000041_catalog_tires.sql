@@ -60,6 +60,7 @@ FROM (VALUES
     ('road',   'Vittoria',    'Rubino',                 'tubeless'),
     ('road',   'Vittoria',    'RideArmor',              'tubeless'),
     ('road',   'Vittoria',    'Zaffiro',                'clincher'),
+    ('road',   'Vittoria',    'Zaffiro EVO',            'clincher'),
     -- https://www.pirelli.com/tires/en-us/bike/tires
     ('road',   'Pirelli',     'P ZERO Race TLR',        'tubeless'),
     ('road',   'Pirelli',     'P ZERO Race',            'clincher'),
@@ -191,6 +192,7 @@ FROM (VALUES
     ('mtb',    'Continental', 'Cross King',             'tubeless'),
     ('mtb',    'Continental', 'Race King',              'tubeless'),
     ('mtb',    'Continental', 'Mountain King',          'tubeless'),
+    ('mtb',    'Continental', 'DoubleFighter III',      'clincher'),
     -- https://vittoria.com/collections/cross-country-tires, .../trail-enduro-bike-tires
     ('mtb',    'Vittoria',    'Mezcal',                 'tubeless'),
     ('mtb',    'Vittoria',    'Barzo',                  'tubeless'),
