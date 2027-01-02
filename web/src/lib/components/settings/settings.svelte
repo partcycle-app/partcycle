@@ -11,9 +11,11 @@
 		DevicesIcon,
 		DeviceMobileIcon,
 		EnvelopeSimpleIcon,
+		FileTextIcon,
 		PathIcon,
 		MonitorIcon,
 		MoonIcon,
+		ShieldCheckIcon,
 		SignOutIcon,
 		SunIcon,
 		TrashIcon,
@@ -33,6 +35,7 @@
 	import Segmented from '#lib/components/ui/segmented.svelte';
 	import Switch from '#lib/components/ui/switch.svelte';
 	import type { UnitSystem } from '#lib/shared/format.js';
+	import { privacyUrl, termsUrl } from '#lib/shared/legal.js';
 	import { settleToasts } from '#lib/shared/toast.svelte.js';
 	import { readThemeChoice, setThemeChoice, type ThemeChoice } from '#lib/shared/theme.js';
 	import { movePane } from '#lib/shared/transition.js';
@@ -288,19 +291,18 @@
 				<h2 id="about" class={heading}>About</h2>
 				<div class="segments">
 					<ComingSoonRow icon={ChatTextIcon} title="Send feedback" />
-					<a
-						href="https://github.com/partcycle-app/partcycle"
-						rel="external noopener noreferrer"
-						target="_blank"
-						class={[row, '-outline-offset-2 hover:bg-raised']}
-					>
-						<CodeIcon size={24} aria-hidden="true" class="flex-none" />
-						<span class="flex-1">
-							<span class="block font-medium">Open source</span>
-							<span class="block text-small text-muted-foreground">The code on GitHub</span>
-						</span>
-						<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
-					</a>
+					{@render external(
+						'https://github.com/partcycle-app/partcycle',
+						'Open source',
+						CodeIcon,
+						'The code on GitHub'
+					)}
+					{#if termsUrl !== ''}
+						{@render external(termsUrl, 'Terms of service', FileTextIcon)}
+					{/if}
+					{#if privacyUrl !== ''}
+						{@render external(privacyUrl, 'Privacy policy', ShieldCheckIcon)}
+					{/if}
 				</div>
 				<p class="px-4 pt-2 text-small text-muted-foreground">Version {version}</p>
 			</section>
@@ -316,6 +318,24 @@
 		}}
 	/>
 {/if}
+
+{#snippet external(href: string, label: string, Icon: typeof CodeIcon, note?: string)}
+	<a
+		{href}
+		rel="external noopener noreferrer"
+		target="_blank"
+		class={[row, '-outline-offset-2 hover:bg-raised']}
+	>
+		<Icon size={24} aria-hidden="true" class="flex-none" />
+		<span class="flex-1">
+			<span class="block font-medium">{label}</span>
+			{#if note !== undefined}
+				<span class="block text-small text-muted-foreground">{note}</span>
+			{/if}
+		</span>
+		<CaretRightIcon size={18} weight="bold" aria-hidden="true" class="flex-none" />
+	</a>
+{/snippet}
 
 {#snippet leave(path: Sessions, label: string, LeaveIcon: typeof SignOutIcon)}
 	<button

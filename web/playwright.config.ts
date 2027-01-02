@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { apiUrl, intervalsUrl, webUrl } from './e2e/support/env.ts';
+import { apiUrl, intervalsUrl, legalUrls, webUrl } from './e2e/support/env.ts';
 
 // End-to-end tests: the built web app against the real API.
 //
@@ -77,7 +77,12 @@ export default defineConfig({
 			reuseExistingServer: !ci,
 			// The first build compiles the Rust part and its tool.
 			timeout: 10 * 60_000,
-			env: { VITE_API_URL: apiUrl, WRANGLER_SEND_METRICS: 'false' }
+			env: {
+				VITE_API_URL: apiUrl,
+				VITE_TERMS_URL: legalUrls.terms,
+				VITE_PRIVACY_URL: legalUrls.privacy,
+				WRANGLER_SEND_METRICS: 'false'
+			}
 		}
 	]
 });

@@ -10,6 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { privacyUrl, termsUrl } from '#lib/shared/legal.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
 
 	// "Change email" comes back here with the last address filled in.
@@ -87,8 +88,24 @@
 		<FormError id="email-error" message={sending.failure} />
 	{/if}
 	<Button type="submit" size="lg" loading={sending.busy}>Send code</Button>
+	{#if termsUrl !== '' || privacyUrl !== ''}
+		<p class="text-small text-muted-foreground">
+			{#if termsUrl !== ''}
+				By signing in you accept the {@render legal(termsUrl, 'terms of service')}.
+			{/if}
+			{#if privacyUrl !== ''}
+				How we handle your data is in the {@render legal(privacyUrl, 'privacy policy')}.
+			{/if}
+		</p>
+	{/if}
 </form>
 
 <p class="mt-auto text-center text-small text-muted-foreground lg:mt-6 lg:text-left">
 	Open source. Host it yourself if you like.
 </p>
+
+{#snippet legal(href: string, text: string)}
+	<a {href} rel="external noopener noreferrer" target="_blank" class="underline underline-offset-2">
+		{text}
+	</a>
+{/snippet}

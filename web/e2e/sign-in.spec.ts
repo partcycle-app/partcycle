@@ -1,4 +1,5 @@
 import { expect, freshEmail, test } from './support/fixtures.ts';
+import { legalUrls } from './support/env.ts';
 import { loginCode } from './support/mailpit.ts';
 
 test('signs in with an emailed code', async ({ page }) => {
@@ -7,6 +8,14 @@ test('signs in with an emailed code', async ({ page }) => {
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/sign-in$/);
 
+	await expect(page.getByRole('link', { name: 'terms of service' })).toHaveAttribute(
+		'href',
+		legalUrls.terms
+	);
+	await expect(page.getByRole('link', { name: 'privacy policy' })).toHaveAttribute(
+		'href',
+		legalUrls.privacy
+	);
 	await page.getByLabel('Email').fill(email);
 	await page.getByRole('button', { name: 'Send code' }).click();
 	await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
