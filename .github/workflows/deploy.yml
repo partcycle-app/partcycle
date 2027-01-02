@@ -95,6 +95,9 @@ jobs:
       - run: pnpm build
         env:
           VITE_API_URL: https://api.partcycle.app
+          # Written in partcycle-app/website.
+          VITE_TERMS_URL: https://partcycle.app/terms
+          VITE_PRIVACY_URL: https://partcycle.app/privacy
       - run: pnpm exec wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

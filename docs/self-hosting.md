@@ -46,6 +46,11 @@ The web app can also run at another address than the API. Build it with
 to the web app's address and `API_URL` to its own. Both must share a domain, or
 the session cookie does not work between them.
 
+The terms of service and the privacy policy on partcycle.app hold for the hosted
+app only, so your build does not link to them. If others use your PartCycle, write
+your own and build with their addresses in `VITE_TERMS_URL` and `VITE_PRIVACY_URL`;
+the sign-in and the settings then link to them.
+
 The first sign-in with an email address creates its account. `ALLOWED_EMAILS`
 limits who can do that.
 

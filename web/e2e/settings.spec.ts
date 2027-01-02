@@ -1,4 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
+import { legalUrls } from './support/env.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('turns emails off and changes the units', async ({ page, user }) => {
@@ -6,6 +7,14 @@ test('turns emails off and changes the units', async ({ page, user }) => {
 	await importRides(user.api, [{ name: 'Morning loop', start: hoursAgo(6), minutes: 60, kmh: 24 }]);
 	await page.goto('/more');
 	await expect(page.getByText(/^Version (v\S+ \()?[0-9a-f]{7}\)?$/)).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Terms of service' })).toHaveAttribute(
+		'href',
+		legalUrls.terms
+	);
+	await expect(page.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
+		'href',
+		legalUrls.privacy
+	);
 
 	const settings = async () => ok(await user.api.GET('/v1/users/me/notification-settings'));
 	const email = page.getByRole('group', { name: 'Email' });
