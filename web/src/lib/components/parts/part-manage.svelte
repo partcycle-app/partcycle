@@ -1,4 +1,4 @@
-<!-- Edit and delete a part. -->
+<!-- Edit and delete a part, in the pane. Its own page has them at the top. -->
 <script lang="ts">
 	import { PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
 	import { Button } from '#lib/components/ui/button/index.js';

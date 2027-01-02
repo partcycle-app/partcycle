@@ -76,6 +76,7 @@ export function buildStock(
 				: {
 						status: 'ok' as const,
 						left: null,
+						used: null,
 						next: null,
 						nextKind: null,
 						remaining: null,

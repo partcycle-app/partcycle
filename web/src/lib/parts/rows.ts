@@ -32,6 +32,8 @@ export interface PartRow {
 	value: string;
 	/** Share left of the most urgent interval, `null` for parts without rules. */
 	left: number | null;
+	/** Share of that interval used, above 1 once it is over; `null` for parts without rules. */
+	used: number | null;
 	/** The bike's name in a list over several bikes; `null` in stock. */
 	bike?: string | null;
 	/** What comes up next, short: "Wax"; `null` for parts without rules. */
@@ -92,7 +94,7 @@ export interface PartGroup {
 export function byLeft<Row extends PartRow>(rows: Row[]): Row[] {
 	return rows
 		.filter((r) => r.left !== null)
-		.toSorted((a, b) => rank[b.status] - rank[a.status] || (a.left ?? 0) - (b.left ?? 0));
+		.toSorted((a, b) => rank[b.status] - rank[a.status] || (b.used ?? 0) - (a.used ?? 0));
 }
 
 type RowOf = (
@@ -158,6 +160,7 @@ export function rowBuilder(
 					? `${formatDistance(distance, units)} ridden`
 					: ruleDetail(top, units, now),
 			left: top === undefined ? null : shareLeft(top),
+			used: top?.status.progress ?? null,
 			next: top === undefined ? null : ruleAction(top.kind),
 			nextKind: top?.kind ?? null,
 			remaining: remaining.length === 0 ? null : Math.min(...remaining),

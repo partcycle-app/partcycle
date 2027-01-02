@@ -17,3 +17,13 @@ export async function expectSaved(page: Page, message: string, path: string): Pr
 	await expect(page.getByText(message)).toBeVisible();
 	await expect(page).toHaveURL(path);
 }
+
+/** Opens the form to edit a part from its own page: in the menu on phones, a button on wide screens. */
+export async function openEdit(page: Page, isMobile: boolean): Promise<void> {
+	if (isMobile) {
+		await page.getByRole('button', { name: /^More: / }).click();
+		await page.getByRole('menuitem', { name: 'Edit part' }).click();
+	} else {
+		await page.getByRole('link', { name: 'Edit part' }).click();
+	}
+}

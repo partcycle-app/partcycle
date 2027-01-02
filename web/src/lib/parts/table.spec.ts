@@ -12,6 +12,7 @@ function row(name: string, values: Partial<PartRow> = {}): PartRow {
 		note: '',
 		value: '',
 		left: 0.5,
+		used: 0.5,
 		next: 'Wax',
 		nextKind: 'wax',
 		remaining: null,
@@ -45,6 +46,17 @@ describe('nextSort', () => {
 });
 
 describe('sortRows', () => {
+	it('puts the most overdue first', () => {
+		const rows = [
+			row('a little', { left: 0, used: 1.1, status: 'due' }),
+			row('a lot', { left: 0, used: 3, status: 'due' })
+		];
+		expect(names(sortRows(rows, { key: 'left', descending: false }))).toEqual([
+			'a lot',
+			'a little'
+		]);
+	});
+
 	it('puts due before soon before the rest, parts without rules last', () => {
 		const rows = [
 			row('no rules', { left: null }),

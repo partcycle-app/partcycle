@@ -83,12 +83,8 @@ test('retires a spare part, takes it back and deletes it', async ({ page, user, 
 	await expect(page.getByText('Chain B is in stock')).toBeVisible();
 	await expect(main.getByRole('link', { name: 'Mount on a bike' })).toBeVisible();
 
-	if (isMobile) {
-		await main.getByRole('link', { name: 'Delete part' }).click();
-	} else {
-		await main.getByRole('button', { name: 'More: Chain B' }).click();
-		await page.getByRole('menuitem', { name: 'Delete part' }).click();
-	}
+	await main.getByRole('button', { name: 'More: Chain B' }).click();
+	await page.getByRole('menuitem', { name: 'Delete part' }).click();
 	const sheet = partForm(page, isMobile, 'Delete Chain B');
 	await expect(sheet.getByRole('button', { name: 'Delete part' })).toBeVisible();
 	// Never used, so nothing speaks against it.

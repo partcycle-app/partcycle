@@ -95,13 +95,15 @@
 								</div>
 							</div>
 						</td>
-						<td class={cn(cell, 'w-1/2 max-w-0 min-w-32 rounded-r-md @4xl:rounded-none')}>
+						<td class={cn(cell, 'w-1/2 max-w-0 min-w-32 rounded-r-md @3xl:rounded-none')}>
 							<span class="flex items-center gap-3">
 								<PartIcon type={line.part.type} class="size-5 flex-none" />
 								<span class="truncate">{line.part.name}</span>
 							</span>
 						</td>
-						<td class={cn(cell, type, 'text-muted-foreground')}>{line.type}</td>
+						<td class={cn(cell, type, 'rounded-r-md text-muted-foreground @4xl:rounded-none')}>
+							{line.type}
+						</td>
 						<td class={cn(cell, elsewhere, 'rounded-r-md text-muted-foreground')}>
 							<span class="inline-block first-letter:uppercase">{line.elsewhere ?? ''}</span>
 						</td>
