@@ -44,6 +44,31 @@ test('resolves an overlap by tapping the ride to keep', async ({ page, user, isM
 	await expect(page.getByRole('link', { name: /Morning loop/ })).toHaveCount(0);
 });
 
+test('the pane goes on with the ride that was kept', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'The pane is for wide screens.');
+	await conflict(user.api);
+	await page.goto('/rides');
+	const pane = page.getByRole('complementary');
+	await page
+		.getByRole('main')
+		.getByRole('link', { name: /Morning loop/ })
+		.click();
+	await expect(page).toHaveURL(/\?ride=/);
+	const before = page.url();
+	await expect(pane.getByRole('heading', { name: 'Morning loop' })).toBeVisible();
+
+	await page
+		.getByRole('region', { name: 'Same ride twice' })
+		.getByRole('button', { name: /Long version/ })
+		.click();
+	const kept = pane.getByRole('heading', { name: 'Long version' });
+	await expect(kept).toBeVisible({ timeout: 10_000 });
+	await expect(page).not.toHaveURL(before);
+	await expect(page.getByRole('main').getByRole('link', { name: /Morning loop/ })).toHaveCount(0);
+	await page.reload();
+	await expect(kept).toBeVisible();
+});
+
 test('folds a long list of overlaps', async ({ page, user, isMobile }) => {
 	await bikeWithChain(user.api);
 	const days = [1, 2, 3, 4, 5];
