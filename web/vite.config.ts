@@ -9,6 +9,10 @@ import { appVersion } from './scripts/version.ts';
 // origin as the app, so the session cookie works without CORS.
 const apiUrl = process.env.API_URL ?? 'http://localhost:8080';
 
+// Specs that need runes as the browser runs them: in the other ones Svelte
+// compiles for a server, where effects never run.
+const runesSpecs = 'src/**/*.svelte.spec.ts';
+
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
@@ -33,11 +37,29 @@ export default defineConfig({
 	},
 	test: {
 		expect: { requireAssertions: true },
-		include: [
-			'src/**/*.{test,spec}.{js,ts}',
-			'worker/**/*.{test,spec}.ts',
-			'scripts/**/*.{test,spec}.ts'
-		],
-		environment: 'node'
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: 'logic',
+					include: [
+						'src/**/*.{test,spec}.{js,ts}',
+						'worker/**/*.{test,spec}.ts',
+						'scripts/**/*.{test,spec}.ts'
+					],
+					exclude: [runesSpecs],
+					environment: 'node'
+				}
+			},
+			{
+				extends: true,
+				resolve: { conditions: ['browser'] },
+				test: {
+					name: 'runes',
+					include: [runesSpecs],
+					environment: './scripts/runes-env.ts'
+				}
+			}
+		]
 	}
 });
