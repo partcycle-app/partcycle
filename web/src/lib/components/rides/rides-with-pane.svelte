@@ -8,6 +8,7 @@
 	import { page } from '$app/state';
 	import type { components } from '#lib/api/schema.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
+	import { replacedRides } from '#lib/shared/hidden.svelte.js';
 	import { hasModifier, isTaken } from '#lib/shared/keys.js';
 	import { byPeriod } from '#lib/rides/rides.js';
 	import { withTransition } from '#lib/shared/transition.js';
@@ -42,7 +43,18 @@
 	// Shallow routing keeps `page.url` as it was; the choice lives in `page.state`.
 	const requested = $derived(page.state.ride ?? page.url.searchParams.get('ride'));
 	/** The latest ride until one is chosen; empty once the pane is closed. */
-	const selected = $derived(requested === '' ? null : (requested ?? rides[0]?.id ?? null));
+	const selected = $derived.by(() => {
+		const id = requested === '' ? null : (requested ?? rides[0]?.id ?? null);
+		return id === null ? null : (replacedRides.by[id] ?? id);
+	});
+
+	// The address, too: a reload would ask for the ride that is gone.
+	$effect(() => {
+		const ride = replacedRides.by[requested ?? ''];
+		if (ride !== undefined) {
+			void show(ride);
+		}
+	});
 
 	/** Shows ride `id` in the pane; `null` closes it. */
 	async function select(id: string | null): Promise<void> {
