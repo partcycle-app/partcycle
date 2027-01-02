@@ -166,6 +166,12 @@ describe('buildStock', () => {
 
 	it('asks nothing of a retired part', () => {
 		const row = stock.retired[0]?.rows[0];
-		expect(row).toMatchObject({ status: 'ok', next: null, left: null, serviceable: false });
+		expect(row).toMatchObject({
+			status: 'ok',
+			next: null,
+			nextKind: null,
+			left: null,
+			serviceable: false
+		});
 	});
 });

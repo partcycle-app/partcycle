@@ -12,7 +12,7 @@ import {
 	taskTitle
 } from '#lib/service/status.js';
 import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
-import { type GroupKey, partLabel } from './labels.js';
+import { type GroupKey, partLabel, slotSuffix } from './labels.js';
 
 type Component = components['schemas']['Component'];
 type ComponentType = components['schemas']['ComponentType'];
@@ -36,6 +36,8 @@ export interface PartRow {
 	bike?: string | null;
 	/** What comes up next, short: "Wax"; `null` for parts without rules. */
 	next: string | null;
+	/** The kind of `next`, for its icon. */
+	nextKind: ServiceRule['kind'] | null;
 	/** Metres until the first distance interval is due, `null` without one. */
 	remaining: number | null;
 	/** Metres ridden on the part. */
@@ -157,6 +159,7 @@ export function rowBuilder(
 					: ruleDetail(top, units, now),
 			left: top === undefined ? null : shareLeft(top),
 			next: top === undefined ? null : ruleAction(top.kind),
+			nextKind: top?.kind ?? null,
 			remaining: remaining.length === 0 ? null : Math.min(...remaining),
 			distance,
 			lastService: services.length === 0 ? null : new Date(Math.max(...services)),
@@ -179,6 +182,20 @@ export function rowBuilder(
 export interface SubtreeRow extends PartRow {
 	/** 0 for parts mounted directly on the part shown. */
 	depth: number;
+	/** The next service: "Top up sealant", "Left, replace" or "No reminder". */
+	upNext: string;
+}
+
+/** Names the side where a part type sits twice, and what never gets service by its type. */
+function upNext(row: PartRow, slot: string | null): string {
+	if (!row.serviceable && row.next === null) {
+		return row.label;
+	}
+	const next = row.next ?? 'No reminder';
+	const side = slot === null ? null : slotSuffix(slot);
+	return side === null
+		? next
+		: `${side.charAt(0).toUpperCase()}${side.slice(1)}, ${next.toLowerCase()}`;
 }
 
 /**
@@ -221,7 +238,7 @@ export function buildSubtree(
 		}));
 		rows.sort((a, b) => rank[b.row.status] - rank[a.row.status]);
 		for (const { part, row: r } of rows) {
-			out.push({ ...r, depth });
+			out.push({ ...r, depth, upNext: upNext(r, part.mount?.slot ?? null) });
 			walk(part.id, depth + 1);
 		}
 	}

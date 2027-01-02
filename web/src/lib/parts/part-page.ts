@@ -16,9 +16,9 @@ import { partLife, type PartLife } from './part-life.js';
 import { buildHistory, type HistoryEntry } from './history.js';
 import {
 	loadProductNames,
-	waxOnChain,
+	productsInUse,
 	type ProductNames,
-	type WaxOnChain
+	type ProductsInUse
 } from '#lib/service/products.js';
 import { reminderKinds } from '#lib/service/reminder.js';
 import { suggestedRules, type SuggestedRule } from '#lib/service/suggested-rules.js';
@@ -64,8 +64,8 @@ export interface PartView {
 	/** Every component type, for the units of its service kinds. */
 	types: ComponentTypeEntry[];
 	history: HistoryEntry[];
-	/** The wax a chain runs on, if known. */
-	wax: WaxOnChain | null;
+	/** The wax a chain runs on, the sealant in a tire, if known. */
+	inUse: ProductsInUse;
 }
 
 /** The user's rules, bikes and parts, all pages. */
@@ -80,7 +80,7 @@ export async function loadPartLists(fetch: Fetch): Promise<PartLists> {
 		loadRuleTemplates(fetch),
 		// Which services fit which part.
 		loadComponentTypes(fetch),
-		// To name the wax of a service.
+		// To name the wax or sealant of a service.
 		loadProductNames(fetch)
 	]);
 	return { rules, bikes, parts, templates, types, products };
@@ -225,7 +225,7 @@ export async function loadPartView(
 		services,
 		measurements,
 		history: buildHistory(services, measurements, mounts, nameOf, products, now),
-		wax: waxOnChain(services, products)
+		inUse: productsInUse(services, products)
 	};
 }
 

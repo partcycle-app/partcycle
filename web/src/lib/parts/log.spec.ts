@@ -26,6 +26,8 @@ function waxed(
 			id,
 			component_id: chain.id,
 			kind: 'wax',
+			condition_before: null,
+			wet_before: false,
 			performed_at: at,
 			created_at: at,
 			notes,

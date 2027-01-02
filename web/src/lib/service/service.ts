@@ -8,7 +8,7 @@ import {
 	type UnitSystem
 } from '#lib/shared/format.js';
 import { productName } from './products.js';
-import { statusOf } from './status.js';
+import { byUrgency, statusOf } from './status.js';
 
 type MeasurementKind = components['schemas']['MeasurementKind'];
 type ServiceKind = components['schemas']['ServiceKind'];
@@ -16,10 +16,14 @@ type ServiceRule = components['schemas']['ServiceRule'];
 type Wear = components['schemas']['Wear'];
 type RuleTemplate = components['schemas']['RuleTemplate'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
+type Subtype = components['schemas']['Subtype'];
 type CatalogItem = components['schemas']['CatalogItem'];
 
 /** A chip on the service sheet: a service kind, or a measurement on its own. */
 export type SheetKind = ServiceKind | 'measure';
+
+/** What can happen to a part: a service, a measurement, or coming on and off. */
+export type Happening = SheetKind | 'mounted' | 'unmounted';
 
 /** Chip labels: short, the sheet title already names the part. */
 const kindLabels: Record<SheetKind, string> = {
@@ -74,9 +78,7 @@ export function defaultKind(
 	if (asked !== undefined) {
 		return asked;
 	}
-	const urgent = rules
-		.filter((r) => statusOf(r) !== 'ok')
-		.sort((a, b) => b.status.progress - a.status.progress)[0];
+	const urgent = rules.filter((r) => statusOf(r) !== 'ok').sort(byUrgency)[0];
 	if (urgent !== undefined) {
 		if (urgent.deferral === 'measure_instead' && kinds.includes('measure')) {
 			return 'measure';
@@ -140,7 +142,7 @@ export function latestMeasurement(
 }
 
 /** A hot wax lasts far longer than a drip wax; subtypes of lubricants in the catalog. */
-export type WaxForm = 'hot_wax' | 'drip_wax';
+export type WaxForm = Extract<Subtype, 'hot_wax' | 'drip_wax'>;
 
 export function waxFormOf(item: Pick<CatalogItem, 'subtype'> | undefined): WaxForm | null {
 	const form = item?.subtype;
@@ -157,9 +159,19 @@ export interface Product {
 
 /** The waxes of one form: the catalog's stand-in for any other first, then by name. */
 export function waxesOf(catalog: CatalogItem[], form: WaxForm): Product[] {
-	const other = form === 'hot_wax' ? 'Other hot wax' : 'Other drip wax';
-	return catalog
-		.filter((item) => item.subtype === form)
+	return choices(
+		catalog.filter((item) => item.subtype === form),
+		form === 'hot_wax' ? 'Other hot wax' : 'Other drip wax'
+	);
+}
+
+/** The sealants, in the same order. */
+export function sealantsOf(catalog: CatalogItem[]): Product[] {
+	return choices(catalog, 'Other sealant');
+}
+
+function choices(items: CatalogItem[], other: string): Product[] {
+	return items
 		.map((item) => ({
 			id: item.id,
 			other: item.generic,
@@ -168,14 +180,22 @@ export function waxesOf(catalog: CatalogItem[], form: WaxForm): Product[] {
 		.sort((a, b) => Number(b.other) - Number(a.other) || a.label.localeCompare(b.label));
 }
 
+/** As people type it: "Caffélatex" without the accent, "Stan's" without the apostrophe. */
+function plain(text: string): string {
+	return text
+		.normalize('NFD')
+		.replace(/[\p{Mn}'’]/gu, '')
+		.toLowerCase();
+}
+
 /** Products with every word of `query`, then the one for all that are not listed. */
 export function findProducts(products: Product[], query: string): Product[] {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const words = plain(query).split(/\s+/).filter(Boolean);
 	if (words.length === 0) {
 		return products;
 	}
 	const matches = products.filter(
-		({ label, other }) => !other && words.every((word) => label.toLowerCase().includes(word))
+		({ label, other }) => !other && words.every((word) => plain(label).includes(word))
 	);
 	return [...matches, ...products.filter((p) => p.other)];
 }
@@ -315,9 +335,14 @@ export function nextDue(
 	}
 }
 
-/** Whether a rule can be pushed back: once it is soon or due, unless measuring decides. */
+/** Whether a rule can be pushed back: once it is soon or due, unless measuring decides or the chain sounds dry. */
 export function canPushBack(rule: ServiceRule | undefined): rule is ServiceRule {
-	return rule !== undefined && rule.deferral !== 'measure_instead' && statusOf(rule) !== 'ok';
+	return (
+		rule !== undefined &&
+		rule.deferral !== 'measure_instead' &&
+		rule.status.noted_dry === null &&
+		statusOf(rule) !== 'ok'
+	);
 }
 
 /**
@@ -339,7 +364,7 @@ export function ruleToPushBack(
 /** Whether a part of this type and subtype takes this kind of service. */
 export function fits(
 	entry: ComponentTypeEntry | undefined,
-	subtype: string | null,
+	subtype: Subtype | null,
 	kind: RuleTemplate['kind']
 ): boolean {
 	if (entry === undefined) {
@@ -357,7 +382,7 @@ export interface ServiceDraft {
 	measured: string;
 	/** Now if `null`. */
 	when: string | null;
-	/** The catalog entry of the wax. */
+	/** The catalog entry of the wax or sealant. */
 	product: string | undefined;
 	/** Swap to the spare chain with it. */
 	swap: boolean;

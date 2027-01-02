@@ -21,11 +21,13 @@ const byCode: Record<string, string> = {
 	type_mismatch: 'The new part is of another type than the old one.',
 
 	// Services, measurements and reminders.
+	already_noted: 'You noted this already. Reload the page.',
 	deferral_limit: 'This cannot wait any longer. Log the service instead.',
 	intervals_not_own: 'Only your own interval can be changed.',
 	invalid_limit: 'That limit cannot be right. Check the number.',
 	invalid_value: 'That value cannot be right. Check the number.',
 	kind_not_allowed: 'This service does not fit the part.',
+	noted_dry: 'You noted that the chain sounds dry. Log the wax instead.',
 	measure_instead: 'This depends on the wear. Measure the part instead.',
 	rule_exists: 'The part has this reminder already.',
 	rule_not_started: 'This reminder has not started yet.',

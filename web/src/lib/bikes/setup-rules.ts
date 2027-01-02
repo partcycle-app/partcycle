@@ -1,6 +1,7 @@
 import type { components } from '#lib/api/schema.js';
 import { dayProblem, startOfDay } from '#lib/shared/day.js';
 import { type UnitSystem, parseDistance } from '#lib/shared/format.js';
+import { makeFields } from '#lib/parts/make.js';
 import { ruleAction } from '#lib/service/status.js';
 import {
 	either,
@@ -12,6 +13,7 @@ import {
 } from '#lib/service/reminder.js';
 import { isAdded, type SetupPart } from './setup.js';
 
+type CatalogItem = components['schemas']['CatalogItem'];
 type ComponentType = components['schemas']['ComponentType'];
 type ComponentTypeEntry = components['schemas']['ComponentTypeEntry'];
 type CreateBike = components['schemas']['CreateBike'];
@@ -64,12 +66,13 @@ export function setupRule(part: SetupPart | null, reminder: Reminder): SetupRule
  */
 export function setupRules(
 	parts: SetupPart[],
-	templates: RuleTemplate[],
+	/** The usual intervals for a part, `null` for the bike itself. */
+	usualOf: (part: SetupPart | null) => RuleTemplate[],
 	types: ComponentTypeEntry[],
 	units: UnitSystem
 ): SetupRule[] {
 	const suggest = (target: Target, part: SetupPart | null): SetupRule[] => {
-		const usual = templatesOf(target.type, templates);
+		const usual = usualOf(part);
 		const kinds = reminderKinds(target, types, []);
 		return usual
 			.filter(({ kind }) => kinds.includes(kind))
@@ -135,6 +138,7 @@ export function buildRequest(
 	parts: SetupPart[],
 	rules: SetupRule[],
 	templates: RuleTemplate[],
+	items: CatalogItem[],
 	units: UnitSystem
 ): NonNullable<CreateBike['build']> {
 	const typeOf = (path: string | null): ComponentType =>
@@ -156,6 +160,13 @@ export function buildRequest(
 				path: p.path,
 				mounted_at: p.mountedOn === '' ? null : startOfDay(p.mountedOn).toISOString(),
 				initial_distance: p.riddenBefore.trim() === '' ? null : parseDistance(p.riddenBefore, units)
-			}))
+			})),
+		makes: parts
+			.filter(
+				(p) =>
+					isAdded(p, parts) &&
+					(p.make.brand.trim() !== p.built.make.brand || p.make.model.trim() !== p.built.make.model)
+			)
+			.map((p) => ({ path: p.path, ...makeFields(items, p.type, p.make) }))
 	};
 }

@@ -1,5 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
-import { expectSaved } from './support/part-form.ts';
+import { expectSaved, partForm } from './support/part-form.ts';
 import { bikeWithChain } from './support/seed.ts';
 
 test('renames a bike and sets its type', async ({ page, user }) => {
@@ -47,7 +47,11 @@ test('keeps the type while a rear shock is mounted', async ({ page, user }) => {
 	await expect(sheet).toContainText('Unmount it first');
 });
 
-test('keeps a name that was changed on another device meanwhile', async ({ page, user }) => {
+test('keeps a name that was changed on another device meanwhile', async ({
+	page,
+	user,
+	isMobile
+}) => {
 	const { bike, chain } = await bikeWithChain(user.api);
 	await page.goto(`/bikes/${bike.id}`);
 	await page.getByRole('button', { name: `More: ${bike.name}` }).click();
@@ -63,11 +67,63 @@ test('keeps a name that was changed on another device meanwhile', async ({ page,
 	});
 
 	await page.goto(`/parts/${chain.id}/edit`);
-	const sheet = page.getByRole('dialog', { name: /^Edit/ });
+	const sheet = partForm(page, isMobile, /^Edit/);
 	await expect(sheet).toBeVisible();
 	const part = { path: { id: chain.id } };
 	ok(await user.api.PATCH('/v1/components/{id}', { params: part, body: { name: 'Chain Z' } }));
 	await sheet.getByLabel('Ridden before').fill('100');
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByText('Chain Z saved')).toBeVisible();
+});
+
+test('has its forms in the pane of a wide screen', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'Phones have sheets.');
+	const { bike, chain } = await bikeWithChain(user.api);
+	await page.goto(`/bikes/${bike.id}`);
+	const pane = page.getByRole('complementary');
+	const row = page.getByRole('row', { name: new RegExp(chain.name) });
+	const edit = async () => {
+		await page.getByRole('button', { name: `More: ${bike.name}` }).click();
+		await page.getByRole('menuitem', { name: 'Edit bike' }).click();
+	};
+	const form = page.getByRole('dialog', { name: `Edit ${bike.name}` });
+
+	// In the place of the part, which is out of reach until the way back.
+	await expect(pane).toBeVisible();
+	const place = await pane.boundingBox();
+	await edit();
+	await expect(form).toBeFocused();
+	expect(await form.boundingBox()).toEqual(place);
+	await expect(pane).toHaveCount(0);
+	await form.getByRole('button', { name: 'Back' }).click();
+	await expect(form).toHaveCount(0);
+	await expect(pane).toBeVisible();
+
+	// Escape closes the form only, and without a part the page makes room for it.
+	await edit();
+	await expect(form).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(form).toHaveCount(0);
+	await expect(pane).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(pane).toHaveCount(0);
+	await edit();
+	await expect
+		.poll(async () => {
+			const table = await page.getByRole('table').boundingBox();
+			const at = await form.boundingBox();
+			return table !== null && at !== null && table.x + table.width <= at.x;
+		})
+		.toBe(true);
+
+	// The table stays in use: a part picked there takes the pane.
+	await row.click();
+	await expect(form).toHaveCount(0);
+	await expect(pane.getByRole('heading', { name: chain.name })).toBeVisible();
+
+	await edit();
+	await form.getByLabel('Name').fill('Spark');
+	await page.keyboard.press('Control+Enter');
+	await expect(page.getByText('Spark saved')).toBeVisible();
+	await expect(form).toHaveCount(0);
 });

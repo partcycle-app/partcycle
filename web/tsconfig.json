@@ -19,5 +19,6 @@
 		"vite.config.ts",
 		"prettier.config.js",
 		"eslint.config.js"
-	]
+	],
+	"exclude": ["node_modules", "src/lib/imports/wasm"]
 }

@@ -17,6 +17,7 @@
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import RideList from '#lib/components/rides/ride-list.svelte';
 	import SameRide from '#lib/components/rides/same-ride.svelte';
+	import ListRow from '#lib/components/ui/list-row.svelte';
 	import Segmented from '#lib/components/ui/segmented.svelte';
 	import { StatusChip } from '#lib/components/status/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -74,7 +75,6 @@
 	}
 
 	const label = 'px-4 pb-2 text-small font-medium text-muted-foreground';
-	const line = 'flex min-h-row-dense items-center gap-3.5 px-4 py-2';
 </script>
 
 <main
@@ -204,16 +204,13 @@
 				<h2 id="stock" class={label}>In stock for what is next</h2>
 				<ul class="segments">
 					{#each needed as row (row.id)}
-						<li class={[line, 'min-h-row-dense!']}>
-							<PartIcon type={row.type} />
-							<span class="min-w-0 flex-1">
-								<span class="block truncate font-medium">{row.name}</span>
-								<span class="block truncate text-muted-foreground">{row.value}</span>
-							</span>
-							<span class="flex-none font-semibold">
-								{row.spares === 0 ? 'None' : `${String(row.spares)} spare`}
-							</span>
-						</li>
+						<ListRow
+							title={row.name}
+							aside={row.spares === 0 ? 'None' : `${String(row.spares)} spare`}
+							details={[row.value]}
+						>
+							{#snippet icon()}<PartIcon type={row.type} class="size-6 desktop:size-5" />{/snippet}
+						</ListRow>
 					{/each}
 				</ul>
 			</section>

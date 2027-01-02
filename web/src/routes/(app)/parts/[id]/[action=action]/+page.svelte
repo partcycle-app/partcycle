@@ -3,9 +3,11 @@
 	import BikeDrawing from '#lib/components/parts/drawing/bike-drawing.svelte';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import ActionForm from '#lib/components/parts/action-form.svelte';
+	import ChainQuestion from '#lib/components/service/chain-question.svelte';
 	import { showDone } from '#lib/components/service/done.js';
 	import Sheet from '#lib/components/ui/sheet.svelte';
 	import { actionHeading } from '#lib/parts/part-forms.js';
+	import { askText, askTitle, type Logged } from '#lib/service/chain-condition.js';
 	import { goBack } from '#lib/shared/way-back.js';
 	import type { Done } from '#lib/shared/undo.js';
 	import type { PageProps } from './$types';
@@ -23,6 +25,17 @@
 	// where it was. Opened directly: the part.
 	const close = (): Promise<void> =>
 		goBack(subject.isBike ? resolve('/(app)/bikes/[id]', { id: subject.id }) : partPage);
+
+	/** Logged, but there is a question left. */
+	let asked = $state.raw<Logged | null>(null);
+
+	function formDone(result: Logged): void {
+		if (result.question === undefined) {
+			void done(result);
+		} else {
+			asked = result;
+		}
+	}
 
 	async function done(result: Done): Promise<void> {
 		showDone(result);
@@ -54,7 +67,21 @@
 	{/if}
 </div>
 
-<Sheet title={heading.title} subtitle={heading.subtitle} label={heading.label} onclose={close}>
+<Sheet
+	title={asked === null ? heading.title : askTitle}
+	subtitle={asked === null ? heading.subtitle : askText}
+	label={heading.label}
+	onclose={close}
+>
 	{#snippet icon()}<PartIcon type={subject.type} class="size-7" />{/snippet}
-	<ActionForm data={form} {units} ondone={(result: Done) => void done(result)} />
+	{#if asked?.question !== undefined}
+		<ChainQuestion
+			question={asked.question}
+			done={asked}
+			{units}
+			ondone={(result: Done) => void done(result)}
+		/>
+	{:else}
+		<ActionForm data={form} {units} ondone={formDone} />
+	{/if}
 </Sheet>

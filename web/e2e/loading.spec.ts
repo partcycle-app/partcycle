@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures.ts';
+import { partForm } from './support/part-form.ts';
 import { bikeWithChain } from './support/seed.ts';
 
 /** Holds back the API calls that match until the returned function is called. */
@@ -55,7 +56,7 @@ test('a slow page change keeps the old page and shows a bar', async ({ page, use
 	await expect(bar).toHaveCount(0);
 });
 
-test('a button that saves cannot be pressed twice', async ({ page, user }) => {
+test('a button that saves cannot be pressed twice', async ({ page, user, isMobile }) => {
 	const { chain } = await bikeWithChain(user.api);
 	await page.goto(`/parts/${chain.id}/service`);
 	let saved = 0;
@@ -65,7 +66,7 @@ test('a button that saves cannot be pressed twice', async ({ page, user }) => {
 		}
 	});
 	const release = await hold(page, '**/v1/services', 'POST');
-	const save = page.getByRole('dialog').getByRole('button', { name: /^Log / });
+	const save = partForm(page, isMobile).getByRole('button', { name: /^Log / });
 	await save.click();
 	await expect(save).toHaveAttribute('aria-busy', 'true');
 	await expect(save.locator('[data-ring]')).toBeVisible();

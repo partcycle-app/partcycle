@@ -5,7 +5,7 @@ use utoipa::ToSchema;
 
 use crate::{
     error::Violation,
-    part::{ComponentType, PartKind, serviceable},
+    part::{ComponentType, PartKind, Subtype, serviceable},
     rule::Interval,
 };
 
@@ -48,6 +48,20 @@ pub enum ServiceKind {
     /// Full service of a fork or shock: damper and spring rebuilt, damper
     /// oil changed.
     DamperService,
+}
+
+/// How a chain was when it was waxed again: what the wax before was like at
+/// its end. Said by ear, not measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum ChainCondition {
+    /// It could have gone longer.
+    StillSmooth,
+    /// Just in time.
+    GettingDry,
+    /// Too late.
+    Noisy,
 }
 
 impl ServiceKind {
@@ -127,7 +141,7 @@ impl ServiceKind {
     /// that is not [serviceable] can only be replaced.
     pub fn allowed_on_part(
         component_type: ComponentType,
-        subtype: Option<&str>,
+        subtype: Option<Subtype>,
     ) -> &'static [Self] {
         if serviceable(component_type, subtype) {
             Self::allowed_on(component_type)
@@ -138,7 +152,7 @@ impl ServiceKind {
 
     /// Refuses a kind that does not fit the part.
     pub fn check_allowed(self, part: &PartKind) -> Result<(), Violation> {
-        if Self::allowed_on_part(part.r#type, part.subtype.as_deref()).contains(&self) {
+        if Self::allowed_on_part(part.r#type, part.subtype).contains(&self) {
             Ok(())
         } else {
             Err(Violation::KindNotAllowed)

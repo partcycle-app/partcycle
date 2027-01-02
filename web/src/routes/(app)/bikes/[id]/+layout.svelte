@@ -6,8 +6,9 @@
 	import BikeSheets from '#lib/components/bikes/bike-sheets.svelte';
 	import { wideBikeHeader } from '#lib/components/bikes/lazy.js';
 	import RetiredBike from '#lib/components/bikes/retired-bike.svelte';
-	import { setPartSearch } from '#lib/parts/part-search.js';
+	import { type getPartSearch, setPartSearch } from '#lib/parts/part-search.js';
 	import { formatDistance, formatHours } from '#lib/shared/format.js';
+	import { movePane } from '#lib/shared/transition.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -29,7 +30,7 @@
 			.join(', ')
 	);
 
-	const search = $state({ query: '' });
+	const search = $state<ReturnType<typeof getPartSearch>>({ query: '', add: null });
 	// Each tab starts without a search.
 	afterNavigate(({ from, to }) => {
 		if (from?.url.pathname !== to?.url.pathname) {
@@ -40,7 +41,7 @@
 
 	let sheet = $state<BikeSheet | null>(null);
 	const open = (chosen: BikeSheet): void => {
-		sheet = chosen;
+		movePane(() => (sheet = chosen));
 	};
 </script>
 
@@ -57,7 +58,14 @@
 	]}
 >
 	{#if WideBikeHeader !== null}
-		<WideBikeHeader {bike} {note} {units} bind:query={search.query} onopen={open} />
+		<WideBikeHeader
+			{bike}
+			{note}
+			{units}
+			bind:query={search.query}
+			onadd={() => search.add?.()}
+			onopen={open}
+		/>
 	{:else}
 		<BikeHeader {bike} {note} drawn={data.overview.drawn} onopen={open} />
 	{/if}
@@ -67,6 +75,6 @@
 	{/if}
 
 	{@render children()}
-</main>
 
-<BikeSheets {bike} {units} bind:open={sheet} />
+	<BikeSheets {bike} {units} bind:open={sheet} />
+</main>

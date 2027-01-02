@@ -4,7 +4,9 @@ use domain::{
     error::Violation,
     measurement::MeasurementKind,
     part::{ComponentType, PartKind},
-    rule::{Cycle, DeferralPolicy, Deferred, Interval, IntervalSource, Intervals, RuleStatus},
+    rule::{
+        Cycle, DeferralPolicy, Deferred, Interval, IntervalSource, Intervals, NotedDry, RuleStatus,
+    },
     service::ServiceKind,
     timestamp::Timestamp,
 };
@@ -97,6 +99,11 @@ pub(crate) struct RuleRow {
     pub deferred_distance: i64,
     pub deferred_moving_time: i64,
     pub deferred_days: i64,
+    /// The user noted in this cycle that the chain sounds dry.
+    pub dry_note_id: Option<Uuid>,
+    pub dry_noted_at: Option<OffsetDateTime>,
+    pub dry_used_distance: Option<i64>,
+    pub dry_used_moving_time: Option<i64>,
 }
 
 impl RuleRow {
@@ -123,8 +130,26 @@ impl RuleRow {
         }
     }
 
-    pub fn status(&self, now: OffsetDateTime) -> RuleStatus {
+    /// The state by the intervals alone, whatever the user noted.
+    pub fn status_by_interval(&self, now: OffsetDateTime) -> RuleStatus {
         self.intervals().status(&self.cycle(), now)
+    }
+
+    pub fn status(&self, now: OffsetDateTime) -> RuleStatus {
+        let status = self.status_by_interval(now);
+        match self.noted_dry() {
+            Some(note) => status.noted_dry(note),
+            None => status,
+        }
+    }
+
+    fn noted_dry(&self) -> Option<NotedDry> {
+        Some(NotedDry {
+            id: self.dry_note_id?,
+            noted_at: self.dry_noted_at?.into(),
+            distance: self.dry_used_distance?,
+            moving_time: self.dry_used_moving_time?,
+        })
     }
 
     pub fn policy(&self) -> (DeferralPolicy, Option<MeasurementKind>) {
@@ -234,7 +259,9 @@ WITH base AS (
            cycle.counted_from, cycle.whole_life,
            r.reminded_from IS NOT DISTINCT FROM cycle.counted_from AS reminded,
            ls.id AS last_service_id,
-           df.deferred_count, df.deferred_distance, df.deferred_moving_time, df.deferred_days
+           df.deferred_count, df.deferred_distance, df.deferred_moving_time, df.deferred_days,
+           dn.id AS dry_note_id, dn.noted_at AS dry_noted_at,
+           dn.used_distance AS dry_used_distance, dn.used_moving_time AS dry_used_moving_time
     FROM service_rule r
     JOIN component c ON c.id = r.component_id
     LEFT JOIN LATERAL (
@@ -253,6 +280,14 @@ WITH base AS (
         WHERE d.component_id = r.component_id AND d.kind = r.kind
           AND d.inspected_at >= cycle.counted_from
     ) df
+    LEFT JOIN LATERAL (
+        SELECT n.id, n.noted_at, n.used_distance, n.used_moving_time
+        FROM dry_note n
+        WHERE n.component_id = r.component_id AND n.kind = r.kind
+          AND n.noted_at >= cycle.counted_from
+        ORDER BY n.noted_at
+        LIMIT 1
+    ) dn ON true
     WHERE {filter}
 )
 SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_source,
@@ -264,7 +299,8 @@ SELECT b.id, b.user_id, b.component_id, b.component_type, b.kind, b.interval_sou
            + COALESCE(u.distance, 0)::bigint AS distance,
        CASE WHEN b.whole_life THEN b.initial_moving_time ELSE 0 END
            + COALESCE(u.moving_time, 0)::bigint AS moving_time,
-       b.deferred_count, b.deferred_distance, b.deferred_moving_time, b.deferred_days
+       b.deferred_count, b.deferred_distance, b.deferred_moving_time, b.deferred_days,
+       b.dry_note_id, b.dry_noted_at, b.dry_used_distance, b.dry_used_moving_time
 FROM base b
 LEFT JOIN (
     SELECT r.id, SUM(a.distance) AS distance, SUM(a.moving_time) AS moving_time
@@ -335,6 +371,29 @@ pub(crate) async fn users_with_reminders(
     .bind(limit)
     .fetch_all(db)
     .await
+}
+
+/// A rule of the user, locked so that what depends on its state is written
+/// one after the other; `404` if there is none.
+pub(crate) async fn load_locked(
+    db: &mut PgConnection,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<RuleRow, ApiError> {
+    sqlx::query(
+        "SELECT r.id FROM service_rule r JOIN component c ON c.id = r.component_id
+         WHERE r.id = $1 AND c.user_id = $2
+         FOR UPDATE OF r",
+    )
+    .bind(id)
+    .bind(user_id)
+    .fetch_optional(&mut *db)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
+    load(db, Filter::Rule { user_id, id })
+        .await?
+        .pop()
+        .ok_or_else(ApiError::not_found)
 }
 
 pub(crate) async fn load_one(

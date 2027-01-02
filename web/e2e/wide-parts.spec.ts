@@ -29,6 +29,7 @@ test('services and swaps in the pane, with keys only', async ({ page, user }) =>
 	const row = (name: string) => page.getByRole('row', { name: new RegExp(name) });
 	await expect(pane.getByRole('heading', { name: 'Chain A' })).toBeVisible();
 	await expect(row('Chain A')).toContainText('over');
+	await expect(row('Chain A').getByTitle('Chain A: Lube')).toBeVisible();
 
 	// Down to the headset and back up.
 	await page.keyboard.press('ArrowDown');
@@ -132,4 +133,42 @@ test('changes to the table when the window becomes wide', async ({ page, user })
 	await page.setViewportSize({ width: 800, height: 900 });
 	await expect(page.getByRole('table')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: /Drivetrain/ })).toBeVisible();
+});
+
+test('leads back from a part to the one it was opened from', async ({ page, user }) => {
+	const { bike, builtAt } = await bikeWithChain(user.api);
+	const mounted = async (name: string, type: 'rear_wheel' | 'tire', parent: string) =>
+		ok(
+			await user.api.POST('/v1/components', {
+				body: { name, type, mount: { parent_id: parent, slot: type, mounted_at: builtAt } }
+			})
+		);
+	const wheel = await mounted('DT 1600', 'rear_wheel', bike.id);
+	await mounted('G-One', 'tire', wheel.id);
+
+	await page.goto(`/bikes/${bike.id}?part=${wheel.id}`);
+	const pane = page.getByRole('complementary');
+	const back = pane.getByRole('button', { name: 'Back' });
+	const title = (name: string) => pane.getByRole('heading', { name, exact: true });
+	await expect(title('DT 1600')).toBeVisible();
+	await expect(back).toHaveCount(0);
+	// What comes up next, and a reminder where there is none.
+	await expect(pane.getByRole('link', { name: 'G-One Tire No reminder' })).toBeVisible();
+	await expect(pane.getByRole('button', { name: 'Set up reminder for G-One' })).toBeVisible();
+
+	await pane.getByRole('link', { name: /^G-One/ }).click();
+	await expect(title('G-One')).toBeVisible();
+	await back.click();
+	await expect(title('DT 1600')).toBeVisible();
+	await expect(back).toHaveCount(0);
+
+	// Also after a form, but not once another part was picked in the table.
+	await pane.getByRole('link', { name: /^G-One/ }).click();
+	await expect(title('G-One')).toBeVisible();
+	await page.keyboard.press('s');
+	await page.keyboard.press('Escape');
+	await expect(back).toBeVisible();
+	await page.getByRole('row', { name: /Chain A/ }).click();
+	await expect(title('Chain A')).toBeVisible();
+	await expect(back).toHaveCount(0);
 });

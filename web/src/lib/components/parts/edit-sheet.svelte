@@ -1,5 +1,5 @@
 <!--
-	Corrects a part: its name and model, the day it was mounted where it hangs
+	Corrects a part: its name, brand and model, the day it was mounted where it hangs
 	now, what it had ridden before, and when it was last
 	serviced, which its reminders count from. If it replaced another part, that one
 	comes off on the new day too, and the parts that came with it move along.
@@ -21,18 +21,20 @@
 		type UnitSystem
 	} from '#lib/shared/format.js';
 	import { ruleAction } from '#lib/service/status.js';
-	import { findItem } from '#lib/parts/mounting.js';
+	import { makeFields, type Make } from '#lib/parts/make.js';
 	import type { PartEdit } from '#lib/parts/part-forms.js';
+	import { givenName, makeOf, usualName } from '#lib/parts/part-name.js';
 	import { mountedSince } from '#lib/parts/part.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
 	import type { Done } from '#lib/shared/undo.js';
-	import ModelField from './model-field.svelte';
+	import MakeFields from './make-fields.svelte';
 
 	let {
 		subject,
 		edit,
 		rules,
 		bikeName,
+		bikeType,
 		units,
 		ondone
 	}: {
@@ -46,6 +48,7 @@
 		/** The part's reminders. */
 		rules: components['schemas']['ServiceRule'][];
 		bikeName: string | null;
+		bikeType: components['schemas']['BikeType'] | null;
 		units: UnitSystem;
 		ondone: (done: Done) => void;
 	} = $props();
@@ -56,8 +59,8 @@
 
 	// What the form shows at first; only what differs from it is saved.
 	const before = untrack(() => ({
-		name: subject.name,
-		model: [edit.brand, edit.model].filter(Boolean).join(' '),
+		name: givenName({ name: subject.name, brand: edit.brand, model: edit.model }, edit.generic),
+		make: { brand: edit.brand ?? '', model: edit.model ?? '' },
 		day: subject.mount === null ? '' : toDayInput(mountedSince(subject.mount)),
 		wasOnBike: (subject.mount?.on_bike_since ?? null) !== null,
 		ridden:
@@ -66,7 +69,10 @@
 				: String(Math.round(edit.initial.distance / metresPer[units]))
 	}));
 	let name = $state(before.name);
-	let model = $state(before.model);
+	let make = $state.raw<Make>(before.make);
+	const made = $derived(makeFields(edit.catalog, subject.type, make));
+	/** The name of the part as long as the field for it is empty. */
+	const usual = $derived(usualName(makeOf(made), subject.name, edit.generic));
 	let day = $state(before.day);
 	let ridden = $state(before.ridden);
 	/** The wheel it is on, if that was mounted after the day. */
@@ -114,14 +120,11 @@
 	);
 	const last = $state(lastDays.map((entry) => entry.before));
 
-	type Field = 'name' | 'day' | 'ridden' | 'last';
+	type Field = 'day' | 'ridden' | 'last';
 	let wrong = $state<{ field: Field; message: string; index?: number } | null>(null);
 	const saving = new Saving();
 
 	function check(): typeof wrong {
-		if (name.trim() === '') {
-			return { field: 'name', message: 'Give the part a name.' };
-		}
 		const dayError = day === before.day ? null : dayProblem(day, now);
 		if (dayError !== null) {
 			return { field: 'day', message: dayError };
@@ -171,14 +174,12 @@
 
 	function changes(): components['schemas']['UpdateComponent'] {
 		const body: components['schemas']['UpdateComponent'] = {};
-		if (name.trim() !== before.name) {
-			body.name = name.trim();
+		const called = name.trim() === '' ? usual : name.trim();
+		if (called !== subject.name) {
+			body.name = called;
 		}
-		if (model.trim() !== before.model) {
-			const item = findItem(edit.catalog, subject.type, model);
-			body.brand = item === null || item.generic ? null : item.brand;
-			body.model = item?.model ?? (model.trim() === '' ? null : model.trim());
-			body.catalog_item_id = item?.id ?? null;
+		if (make.brand.trim() !== before.make.brand || make.model.trim() !== before.make.model) {
+			Object.assign(body, made);
 		}
 		if (ridden !== before.ridden) {
 			const distance = parseDistance(ridden, units) ?? 0;
@@ -246,14 +247,12 @@
 					autocomplete="off"
 					maxlength={200}
 					bind:value={name}
-					aria-invalid={wrong?.field === 'name' ? true : undefined}
-					aria-describedby={`${uid}-name`}
+					placeholder={usual}
 					class={input}
 				/>
 			</label>
-			<ModelField bind:value={model} catalog={edit.catalog} type={subject.type} />
+			<MakeFields bind:make catalog={edit.catalog} type={subject.type} {bikeType} />
 		</div>
-		{@render problem('name')}
 	</div>
 
 	<div class="flex flex-col gap-2">

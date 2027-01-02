@@ -84,6 +84,26 @@ test('a service on the bike itself is corrected from the log', async ({ page, us
 	expect(momentInput(new Date(saved.performed_at))).toBe(right);
 });
 
+test('a service is corrected from the history in the pane', async ({ page, user, isMobile }) => {
+	test.skip(isMobile, 'The pane is on wide screens');
+	const { bike, chain } = await bikeWithChain(user.api);
+	ok(
+		await user.api.POST('/v1/services', {
+			body: { component_id: chain.id, kind: 'lube', performed_at: hoursAgo(20).toISOString() }
+		})
+	);
+
+	await page.goto(`/bikes/${bike.id}?part=${chain.id}`);
+	const pane = page.getByRole('complementary');
+	await pane.getByRole('button', { name: /^Lubed/ }).click();
+	const sheet = page.getByRole('dialog', { name: 'Edit service of Chain A' });
+	await expect(sheet).toBeVisible();
+	await sheet.getByLabel('Note').fill('Muddy');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(pane.getByRole('button', { name: /^Lubed/ })).toBeVisible();
+});
+
 test('the wax of an old service is corrected, and back with Undo', async ({
 	page,
 	user,

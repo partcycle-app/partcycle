@@ -1,5 +1,6 @@
 <!-- The log of a bike on a wide screen: one line per entry, by month. A row selects its entry. -->
 <script lang="ts">
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import type { LogLine } from '#lib/parts/log.js';
 	import { byMonth } from '#lib/parts/history.js';
@@ -52,7 +53,7 @@
 				</tr>
 				{#each month.entries as line (line.id)}
 					{const current = $derived(line.id === selected)}
-					{const product = $derived(line.service?.product ?? null)}
+					{const details = $derived(line.service?.details ?? [])}
 					<tr
 						data-row={line.id}
 						class={cn(
@@ -68,26 +69,31 @@
 						}}
 					>
 						<td class={cn(cell, 'rounded-l-md text-muted-foreground')}>{line.date}</td>
-						<td class={cn(cell, 'w-1/2 max-w-0 min-w-40', product !== null && 'py-1.5')}>
-							<!-- The link covers the row, so all of it can be clicked. -->
-							<!-- eslint-disable svelte/no-navigation-without-resolve -- the page resolve()s it -->
-							<a
-								href={`${href}?entry=${line.id}`}
-								aria-current={current ? 'true' : undefined}
-								title={line.text}
-								{...inPlace(() => {
-									onselect(line.id);
-								})}
-								class="block truncate font-medium outline-none after:absolute after:inset-0 after:rounded-md after:-outline-offset-2 after:outline-ring focus-visible:after:outline-2"
-							>
-								{line.text}
-							</a>
-							{#if product !== null}
-								<span class="block truncate text-caption text-muted-foreground" title={product}>
-									{product}
-								</span>
-							{/if}
-							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+						<td class={cn(cell, 'w-1/2 max-w-0 min-w-40', details.length > 0 && 'py-1.5')}>
+							<div class="flex items-center gap-2.5">
+								<ServiceIcon kind={line.icon} class="size-5" />
+								<div class="min-w-0">
+									<!-- The link covers the row, so all of it can be clicked. -->
+									<!-- eslint-disable svelte/no-navigation-without-resolve -- the page resolve()s it -->
+									<a
+										href={`${href}?entry=${line.id}`}
+										aria-current={current ? 'true' : undefined}
+										title={line.text}
+										{...inPlace(() => {
+											onselect(line.id);
+										})}
+										class="block truncate font-medium outline-none after:absolute after:inset-0 after:rounded-md after:-outline-offset-2 after:outline-ring focus-visible:after:outline-2"
+									>
+										{line.text}
+									</a>
+									{#each details as detail (detail)}
+										<span class="block truncate text-caption text-muted-foreground" title={detail}>
+											{detail}
+										</span>
+									{/each}
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								</div>
+							</div>
 						</td>
 						<td class={cn(cell, 'w-1/2 max-w-0 min-w-32 rounded-r-md @4xl:rounded-none')}>
 							<span class="flex items-center gap-3">

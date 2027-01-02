@@ -79,6 +79,104 @@ impl ComponentType {
     }
 }
 
+/// The finer kind within a part's or consumable's type. A fixed vocabulary
+/// like [`ComponentType`]; table `catalog_subtype` holds the same keys with
+/// the types each one belongs to, and a test compares the two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum Subtype {
+    // Bearings
+    Cartridge,
+    AngularContact,
+    CupAndCone,
+    // Tires
+    Tubeless,
+    Clincher,
+    Tubular,
+    // Brake pads
+    Organic,
+    Sintered,
+    SemiMetallic,
+    // Rotors
+    OnePiece,
+    TwoPiece,
+    // Freehubs
+    Pawl,
+    Ratchet,
+    // Bottom brackets
+    Threaded,
+    PressFit,
+    // Lubricants
+    HotWax,
+    DripWax,
+    Dry,
+    Wet,
+    // Forks and rear shocks
+    Air,
+    Coil,
+    /// A fork without suspension.
+    Rigid,
+}
+
+impl Subtype {
+    pub const ALL: [Self; 22] = [
+        Self::Cartridge,
+        Self::AngularContact,
+        Self::CupAndCone,
+        Self::Tubeless,
+        Self::Clincher,
+        Self::Tubular,
+        Self::Organic,
+        Self::Sintered,
+        Self::SemiMetallic,
+        Self::OnePiece,
+        Self::TwoPiece,
+        Self::Pawl,
+        Self::Ratchet,
+        Self::Threaded,
+        Self::PressFit,
+        Self::HotWax,
+        Self::DripWax,
+        Self::Dry,
+        Self::Wet,
+        Self::Air,
+        Self::Coil,
+        Self::Rigid,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cartridge => "cartridge",
+            Self::AngularContact => "angular_contact",
+            Self::CupAndCone => "cup_and_cone",
+            Self::Tubeless => "tubeless",
+            Self::Clincher => "clincher",
+            Self::Tubular => "tubular",
+            Self::Organic => "organic",
+            Self::Sintered => "sintered",
+            Self::SemiMetallic => "semi_metallic",
+            Self::OnePiece => "one_piece",
+            Self::TwoPiece => "two_piece",
+            Self::Pawl => "pawl",
+            Self::Ratchet => "ratchet",
+            Self::Threaded => "threaded",
+            Self::PressFit => "press_fit",
+            Self::HotWax => "hot_wax",
+            Self::DripWax => "drip_wax",
+            Self::Dry => "dry",
+            Self::Wet => "wet",
+            Self::Air => "air",
+            Self::Coil => "coil",
+            Self::Rigid => "rigid",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.as_str() == s)
+    }
+}
+
 /// What kind of bike it is; clients draw the matching outline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -110,18 +208,29 @@ impl BikeType {
     }
 }
 
+/// The riding a catalog entry is made for, as its maker sorts it. Coarser
+/// than [`BikeType`]: a mountain bike tire fits both kinds of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum CatalogCategory {
+    Road,
+    Gravel,
+    Mtb,
+}
+
 /// A component's type and subtype, which decide the service kinds and
 /// rules that fit it.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
 pub struct PartKind {
     pub r#type: ComponentType,
-    pub subtype: Option<String>,
+    pub subtype: Option<Subtype>,
 }
 
 impl PartKind {
     /// See [`serviceable`].
     pub fn serviceable(&self) -> bool {
-        serviceable(self.r#type, self.subtype.as_deref())
+        serviceable(self.r#type, self.subtype)
     }
 }
 
@@ -130,10 +239,10 @@ impl PartKind {
 /// drawing. Derived from type and subtype, never stored, so it cannot
 /// disagree with them. A rigid fork is tracked (distance, swaps, history)
 /// but has nothing to service.
-pub fn serviceable(component_type: ComponentType, subtype: Option<&str>) -> bool {
+pub fn serviceable(component_type: ComponentType, subtype: Option<Subtype>) -> bool {
     !matches!(
         (component_type, subtype),
-        (ComponentType::Fork, Some("rigid"))
+        (ComponentType::Fork, Some(Subtype::Rigid))
     )
 }
 
@@ -214,6 +323,18 @@ mod tests {
             );
         }
         assert_eq!(ComponentType::parse("rocket"), None);
+    }
+
+    #[test]
+    fn subtypes_round_trip() {
+        for s in Subtype::ALL {
+            assert_eq!(Subtype::parse(s.as_str()), Some(s));
+            assert_eq!(
+                serde_json::to_value(s).expect("serializes"),
+                serde_json::Value::from(s.as_str())
+            );
+        }
+        assert_eq!(Subtype::parse("hardtail"), None);
     }
 
     #[test]

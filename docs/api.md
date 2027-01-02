@@ -284,7 +284,7 @@ activities and mount intervals.
 - `GET /v1/component-types` lists the kinds of components and the slots
   each one offers to the components mounted on it. The type keys are a
   fixed vocabulary (enum `ComponentType` in OpenAPI), since code decides
-  by them; subtypes and standards stay data.
+  by them, and so are the subtypes (`Subtype`); standards stay data.
 - `/v1/bikes` are the components of type `bike`. `GET /v1/bikes/{id}` returns
   the bike with the tree of components currently mounted on it, each with its
   usage, ordered by slot, so a bike screen needs one call. At most one bike is the default
@@ -406,12 +406,13 @@ Under the `/v1/catalog` namespace: a shared, read-only catalog of models and con
 services point to (`catalog_item_id`, `product_id`).
 
 - `GET /v1/catalog/items` lists or searches entries, sorted by brand and
-  model, cursor paginated. Filters: `type`, `subtype`, `q` (part of brand
+  model, cursor paginated. Filters: `type`, `subtype`, `category`, `q` (part of brand
   and model, or an exact manufacturer part number), `interface`
   (`kind:standard`, e.g. `bearing_size:6902`) and `generic`. A user sees
   verified entries and their own suggestions. `GET /v1/catalog/items/{id}`.
 - Each entry has `subtype` (e.g. `cartridge` vs `cup_and_cone` bearing,
-  `drip_wax` lubricant), `mpn` (manufacturer part number), `specs` (other
+  `drip_wax` lubricant), `category` (the riding it is made for: `road`,
+  `gravel` or `mtb`; so far only tires have one), `mpn` (manufacturer part number), `specs` (other
   data such as bearing dimensions), `interfaces`, `service_intervals` and
   `wear_limits`.
 - **Generic entries** (`generic: true`, brand `Generic`) stand for any part
@@ -437,7 +438,7 @@ services point to (`catalog_item_id`, `product_id`).
   `catalog_item_id`, a `name` and `optional` (offered, but only added on
   request, e.g. wheel bearings). Generic builds, one per bike type, back the
   setup guide; builds of real bikes can follow. `POST /v1/bikes` with
-  `build: {id, omit, include, rules, starts, mounted_at}` creates the bike with
+  `build: {id, omit, include, rules, starts, makes, mounted_at}` creates the bike with
   those parts mounted and the service rules in `rules`, a list of
   `{part, template, last_service_at}` with `part` a path or `null` for the
   bike, all or nothing. Each rule also takes the `interval_source`, `kind` and
@@ -453,7 +454,11 @@ services point to (`catalog_item_id`, `product_id`).
   the rides from its own `mounted_at` on, plus what it had ridden before,
   also if the part it hangs on is newer (`on_bike_since`, see Mounts).
   Parts mounted on it start with it unless they are listed themselves.
-- `POST /v1/bikes/{id}/build {id, omit, include, rules, starts, since}` does the same
+  `makes`, a list of `{path, brand, model, catalog_item_id}`, says what parts
+  are. It takes the place of the build's `catalog_item_id`, and brand and model
+  become the part's name. Rules take the intervals that fit them. Errors are
+  those of `POST /v1/components`, and `unknown_part`.
+- `POST /v1/bikes/{id}/build {id, omit, include, rules, starts, makes, since}` does the same
   for a bike that has no parts, e.g. one from an import, and sets its
   `bike_type`. `since` says what the parts have been through: `first_ride`
   (everything the bike has ridden, or since the last part before them came
@@ -468,6 +473,14 @@ A service is maintenance done on a bike or component at a point in time:
 `kind`, `performed_at`, an optional `product_id` (a
 consumable from the catalog such as the wax used; `unknown_product`,
 `product_not_consumable`) and `notes`.
+
+A waxing can also say how the chain was before it: `condition_before`
+(`still_smooth`, `getting_dry`, `noisy`, or `null`) and `wet_before` (ridden in
+the wet since the last waxing). That is about the waxing before this one: with
+the product of that one and the distance since, it tells how long a wax
+really lasts. Clients ask once the service is saved and add the answer with
+`PATCH`. Other kinds refuse both (`422 condition_not_allowed`), and both are
+dropped when a waxing is corrected to another kind.
 
 Service kinds are a fixed list (unknown ones are `422 invalid_body`):
 
@@ -552,7 +565,8 @@ computed `status`: `counted_from`, `last_service_id`, `distance` and
 `moving_time` since then, `remaining_distance` and `remaining_moving_time`
 (negative when overdue), `due_by` for the days interval, `limiting` (the
 interval closest to due), `progress` (the
-largest share of an interval used up, `1.0` = due) and `due`.
+largest share of an interval used up, `1.0` = due), `due` and `noted_dry`
+(see below).
 
 - `GET /v1/service-rules` lists them most urgent first (highest
   `progress`), always on one page. Filters: `component_id`, `due`.
@@ -571,9 +585,7 @@ in `options`, each with its `source`:
   Halo interval has no place on a DT Swiss wheel. For waxing and sealant the
   brand of the product used last counts, not that of the chain or tire.
 - `partcycle`: our recommendation, `source_url` says what it is based on.
-  There is always one for the kinds that have a template. `credit` names whose
-  work it is, to be shown ("Based on ZFC") once the rule uses the interval,
-  not while it is only on offer.
+  There is always one for the kinds that have a template.
 - `own`: set by the user.
 
 `scope` says what a value of the first two holds for. The most specific wins:
@@ -615,25 +627,26 @@ for a part still to be added. The template's own `interval_*` and
 only ours counts in the kind's main unit (hubs wear by riding, but makers give
 months).
 
-| Template                                               | Manufacturer                                                          | PartCycle, general                                         |
-| ------------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, based on ZFC; 160 km after a drip wax, after Silca |
-| `tire_sealant`                                         | 90 days (Stan's)                                                      | 90 days, after Stan's                                      |
-| `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid               |
-| `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                   |
-| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                       | 3,200 km, after Halo                                       |
-| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                   | 10,000 km                                                  |
-| `freehub_service`                                      | 180 days (DT Swiss)                                                   | 5,000 km, half the hub's like the maker's time             |
-| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                              | 50 ride hours, after RockShox                              |
-| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX), 200 (RockShox Deluxe and Super Deluxe)          | 125 ride hours, after FOX                                  |
+| Template                                               | Manufacturer                                                          | PartCycle, general                                           |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `chain_wax`                                            | by product; Silca 480 km for its hot waxes, 160 km for its drip waxes | 300 km, after Cyclowax; 160 km after a drip wax, after Silca |
+| `tire_sealant`                                         | by product, 30 to 180 days; Stan's 90 days                            | 90 days, after Stan's                                        |
+| `brake_bleed`                                          | 730 days (SRAM's brakes with mineral oil: DB, Motive, Maven)          | 365 days, after SRAM's brakes with DOT fluid                 |
+| `pads_check`                                           |                                                                       | 500 km: pads wear with braking, not time                     |
+| `*_wheel_true` (check spoke tension and true)          | 3,200 km (Halo)                                                       | 3,200 km, after Halo                                         |
+| `*_wheel_hub_service`                                  | 365 days (DT Swiss)                                                   | 10,000 km                                                    |
+| `freehub_service`                                      | 180 days (DT Swiss)                                                   | 5,000 km, half the hub's like the maker's time               |
+| `fork_lower_leg_service`, `rear_shock_air_can_service` | 50 ride hours (RockShox)                                              | 50 ride hours, after RockShox                                |
+| `fork_damper_service`, `rear_shock_damper_service`     | 125 ride hours (FOX), 200 (RockShox Deluxe and Super Deluxe)          | 125 ride hours, after FOX                                    |
 
-The waxing intervals of ours rest on the published advice and tests of
-[Zero Friction Cycling](https://zerofrictioncycling.com.au) (ZFC) for dry
-roads. Some waxes have their own value: 650 km for the long-lasting ones
-(CeramicSpeed Ultra Endurance, Rex Black Diamond, Cyclowax Race Wax), 300 km
-for the others. ZFC gives no distance for drip waxes in general, so among
-them only CeramicSpeed UFO Drip has one from ZFC. While the wax is not known, the
-value for hot waxes holds.
+Our waxing intervals are a rough start: the shortest that a maker in the
+catalog gives for a hot wax and for a drip wax. How long a wax really lasts
+depends on the rider, the road and the dust, so no wax has one of ours for the
+product alone. While the wax is not known, the value for hot waxes holds.
+
+Sealants have their maker's value where it gives one, of a range the lower
+end: 30 days for Orange Seal Regular, 180 for Silca. The others (e.g.
+Vittoria, Hutchinson) only have ours.
 
 Bottom brackets have no template: how long they last and whether they can be
 opened differs too much between models. As for any part, the user can set a
@@ -688,6 +701,16 @@ Brake pads can be judged by eye: such rules are `allowed` and still name
 
 A rule whose `starts_at` lies ahead cannot move (`409 rule_not_started`).
 
+**Sounds dry (dry notes).** The user can hear that a chain needs wax before
+the interval says so. `POST /v1/service-rules/{id}/dry-notes` (no body, only
+for `wax`, else `422 kind_not_allowed`) makes the rule due from then on, until
+the next waxing. The interval and `progress` stay as they are. `201` returns
+the rule; `status.noted_dry` has the note's `id`, `noted_at` and the
+`distance` and `moving_time` ridden in the cycle by then. One per cycle
+(`409 already_noted`), and the rule cannot be pushed back meanwhile
+(`409 noted_dry`). `DELETE /v1/dry-notes/{id}` undoes it. Like a deferral, a
+note belongs to the component and kind and survives deleting the rule.
+
 **Reminders.** A background job checks every hour. Each user gets at most
 one email per run, listing every rule with `notify` on a component that is
 not retired, which is due and was not reminded in its current cycle. A
@@ -698,7 +721,8 @@ it is due. Changing a rule's intervals or
 `starts_at` starts a new cycle, and so does a deferral for reminders: the
 rule is reminded again once it reaches its new due point. The email is sent by a job of its own,
 retried with backoff (up to 10 tries) if the mail server fails, and goes out
-once even if the server crashes mid-run. Reminders are notifications of
+once even if the server crashes mid-run. Reminders go by the intervals alone:
+a dry note sends none, the user knows already. Reminders are notifications of
 kind `service_due` and follow the user's
 [notification settings](#notification-settings).
 
@@ -903,6 +927,15 @@ from files or other services. A second export later only adds what is new.
    enough of it, the upload gets `503 import_storage_full`: try again later.
    `GET /v1/strava-imports` lists the user's imports that wait to be read or
    applied, newest first, so a client can pick one up again.
+
+   Better, a client reads the export on the user's device and sends only what
+   it holds: `POST /v1/strava-imports/parsed` with `bikes`, `rides`,
+   `not_rides` and `unreadable` as JSON (up to 32 MiB). The answer is `201`
+   with `status: ready`, so step 2 falls away, and there is no notification.
+   The web app does this with the server's own reader
+   (`server/crates/import`), compiled to WebAssembly, and uploads the ZIP only
+   if that fails. A native app can use the same crate.
+
 2. `GET /v1/strava-imports/{id}` until `status` is `ready`, showing
    `progress` (`files_done` of `files_total` original files) meanwhile, or
    `failed` with `error`: `not_a_zip`, `no_activities_csv`,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { empty } from '#lib/api/empty.js';
 import type { components } from '#lib/api/schema.js';
-import { findItem, findKind, mountPlaces, searchItems, suggestItems } from './mounting.js';
+import { findKind, firstPlace, kindGroupsFor, mountPlaces, searchItems } from './mounting.js';
 
 type Schemas = components['schemas'];
 type ComponentType = Schemas['ComponentType'];
@@ -123,6 +123,36 @@ describe('mountPlaces', () => {
 	});
 });
 
+describe('kindGroupsFor', () => {
+	const labels = (id: string) =>
+		kindGroupsFor(id, { bikes, parts, types }).flatMap((group) => group.kinds.map((k) => k.label));
+
+	it('lists only what the bike has a spot for', () => {
+		expect(labels('Grinder')).toContain('Cassette');
+		expect(labels('Grinder')).not.toContain('Rear shock');
+		expect(labels('Enduro')).toContain('Rear shock');
+		// No wheels on it yet.
+		expect(labels('Enduro')).not.toContain('Cassette');
+		expect(labels('Enduro')).not.toContain('Tire');
+	});
+
+	it('is empty for a bike that is gone', () => {
+		expect(labels('Gone')).toEqual([]);
+	});
+});
+
+describe('firstPlace', () => {
+	it('prefers a free spot', () => {
+		expect(firstPlace(mountPlaces('tire', bikes, parts, types))?.label).toBe(
+			'Grinder, front wheel'
+		);
+		expect(firstPlace(mountPlaces('chain', bikes.slice(0, 1), parts, types))?.current?.name).toBe(
+			'Chain B'
+		);
+		expect(firstPlace([])).toBeNull();
+	});
+});
+
 describe('findKind', () => {
 	it('tells a rigid fork from other forks', () => {
 		expect(findKind('fork', 'rigid')?.label).toBe('Rigid fork');
@@ -159,16 +189,5 @@ describe('catalog', () => {
 	it('finds parts by every word, but no wax', () => {
 		expect(searchItems(items, 'kmc').map((i) => i.id)).toEqual(['x12', 'x11']);
 		expect(searchItems(items, '12 km').map((i) => i.id)).toEqual(['x12']);
-	});
-
-	it('suggests only models of the type', () => {
-		expect(suggestItems(items, 'chain', '').map((i) => i.id)).toEqual(['x11', 'x12']);
-		expect(suggestItems(items, 'chain', '12 km').map((i) => i.id)).toEqual(['x12']);
-		expect(suggestItems(items, 'chain', 'Homemade')).toEqual([]);
-	});
-
-	it('knows a typed model whatever its case', () => {
-		expect(findItem(items, 'chain', ' kmc x12 ')?.id).toBe('x12');
-		expect(findItem(items, 'cassette', 'KMC X12')).toBeNull();
 	});
 });

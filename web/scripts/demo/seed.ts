@@ -434,8 +434,14 @@ class Garage {
 			...work('pad_check', km(310), km(480)),
 			wear: padWear(1.6, 0.9)
 		});
-		await this.service('gravel/rear_wheel/tire', work('sealant_refresh', days(35), days(95)));
-		await this.service('gravel/front_wheel/tire', work('sealant_refresh', days(35), days(95)));
+		await this.service('gravel/rear_wheel/tire', {
+			...work('sealant_refresh', days(35), days(95)),
+			product: 'Silca Ultimate Tubeless Sealant'
+		});
+		await this.service('gravel/front_wheel/tire', {
+			...work('sealant_refresh', days(35), days(95)),
+			product: 'Silca Ultimate Tubeless Sealant'
+		});
 		await this.service('gravel/rear_wheel', work('truing', km(900), km(3000)));
 		await this.service('gravel/front_wheel', work('truing', km(900), km(3000)));
 		for (const brake of ['gravel/brake_front', 'gravel/brake_rear']) {
@@ -460,7 +466,10 @@ class Garage {
 			});
 		}
 		for (const tire of ['road/rear_wheel/tire', 'road/front_wheel/tire']) {
-			await this.service(tire, work('sealant_refresh', days(78), days(90)));
+			await this.service(tire, {
+				...work('sealant_refresh', days(78), days(90)),
+				product: 'Continental RevoSealant'
+			});
 		}
 		await this.service('road/rear_wheel', work('truing', km(700), km(3100)));
 		await this.service('road/front_wheel', work('truing', km(700), km(3100)));
@@ -481,7 +490,10 @@ class Garage {
 			});
 		}
 		for (const tire of ['hardtail/rear_wheel/tire', 'hardtail/front_wheel/tire']) {
-			await this.service(tire, work('sealant_refresh', days(98), days(100)));
+			await this.service(tire, {
+				...work('sealant_refresh', days(98), days(100)),
+				product: 'Schwalbe Doc Blue'
+			});
 		}
 		await this.service('hardtail/fork', work('lower_leg_service', hours(18), hours(50)));
 		for (const brake of ['hardtail/brake_front', 'hardtail/brake_rear']) {
@@ -500,7 +512,10 @@ class Garage {
 			await this.service(pads, { ...work('pad_check', km(150), km(400)), wear });
 		}
 		for (const tire of ['fully/rear_wheel/tire', 'fully/front_wheel/tire']) {
-			await this.service(tire, work('sealant_refresh', days(40), days(85)));
+			await this.service(tire, {
+				...work('sealant_refresh', days(40), days(85)),
+				product: "Stan's Original"
+			});
 		}
 		await this.service('fully/fork', work('lower_leg_service', hours(43), hours(50)));
 		await this.service('fully/rear_shock', work('air_can_service', hours(20), hours(50)));

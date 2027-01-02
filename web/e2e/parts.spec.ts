@@ -25,11 +25,11 @@ test('swaps the chain for a spare from stock', async ({ page, user, isMobile }) 
 	expect(old.retired_at).toBeNull();
 });
 
-test('says why a part cannot come off before it was mounted', async ({ page, user }) => {
+test('says why a part cannot come off before it was mounted', async ({ page, user, isMobile }) => {
 	const { chain } = await bikeWithChain(user.api);
 
 	await page.goto(`/parts/${chain.id}/unmount`);
-	const sheet = page.getByRole('dialog', { name: /^Unmount/ });
+	const sheet = partForm(page, isMobile, /^Unmount/);
 	await setMoment(page, sheet.getByRole('button', { name: /^Date:/ }), '2020-01-01T10:00');
 	await sheet.getByRole('button', { name: 'Unmount', exact: true }).click();
 	await expect(sheet.getByRole('alert')).toHaveText(
@@ -74,7 +74,7 @@ test('unmounts a wheel together with its tire', async ({ page, user, isMobile })
 	expect(still.mount?.parent_id).toBe(wheel.id);
 });
 
-test('pushes a due rule back after checking the part', async ({ page, user }) => {
+test('pushes a due rule back after checking the part', async ({ page, user, isMobile }) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	const rule = ok(
 		await user.api.POST('/v1/service-rules', {
@@ -84,7 +84,7 @@ test('pushes a due rule back after checking the part', async ({ page, user }) =>
 	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
 
 	await page.goto(`/parts/${chain.id}/service`);
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await sheet.getByRole('radio', { name: 'Push back' }).check();
 	await sheet.getByRole('radiogroup', { name: 'Push back by' }).getByRole('radio').first().check();
 	await sheet.getByRole('button', { name: 'Push back' }).click();
@@ -97,7 +97,7 @@ test('pushes a due rule back after checking the part', async ({ page, user }) =>
 	expect(state.status.due).toBe(false);
 });
 
-test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
+test("switches waxing between the maker's interval and ours", async ({ page, user }) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	ok(
 		await user.api.POST('/v1/service-rules', {
@@ -122,16 +122,12 @@ test('switches waxing to the interval based on ZFC', async ({ page, user }) => {
 
 	await page.goto(`/parts/${chain.id}`);
 	const main = page.getByRole('main');
-	await main.getByRole('button', { name: /Our recommendation Every 300 km/ }).click();
-	await expect(main.getByText('We recommend every 650 km for hot wax.')).toBeVisible();
+	await main.getByRole('button', { name: /Every 300 km/ }).click();
 	await main.getByRole('radio', { name: /^Manufacturer/ }).check();
-	await expect(main.getByText('For this product')).toBeVisible();
-	// Whose work it is based on shows once it is chosen.
-	await expect(main.getByText(/ZFC/)).toHaveCount(0);
+	await expect(main.getByRole('button', { name: /Every 500 km/ })).toBeVisible();
+	await expect(main.getByText('General value for hot wax')).toBeVisible();
 	await main.getByRole('radio', { name: /^Our recommendation/ }).check();
-	await expect(main.getByRole('button', { name: /Our recommendation Every 650 km/ })).toBeVisible();
-	await expect(main.getByText('For this product, based on ZFC')).toBeVisible();
-	await expect(main.getByRole('link', { name: /zerofrictioncycling/ })).toBeVisible();
+	await expect(main.getByRole('button', { name: /Every 300 km/ })).toBeVisible();
 });
 
 /** What opens the form for a reminder: a link to its sheet on phones, a button where it opens in the pane. */
@@ -189,7 +185,7 @@ test('sets up a reminder for a part without a suggestion', async ({ page, user, 
 	await form.getByLabel('Distance, in km').fill('8000');
 	await form.getByRole('button', { name: 'Set up reminder' }).click();
 	await expect(page.getByText('Reminder set up: replace every 8,000 km')).toBeVisible();
-	await expect(main.getByRole('button', { name: /Your own Every 8,000 km/ })).toBeVisible();
+	await expect(main.getByRole('button', { name: /Every 8,000 km/ })).toBeVisible();
 	expect(await rules()).toMatchObject([
 		{ component_id: part.id, kind: 'replace', interval_source: 'own' }
 	]);

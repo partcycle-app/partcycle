@@ -9,7 +9,7 @@
 	import { resolve } from '$app/paths';
 	import type { FreeSlot, PartGroup } from '#lib/parts/rows.js';
 	import type { UnitSystem } from '#lib/shared/format.js';
-	import { hasModifier, isTaken } from '#lib/shared/keys.js';
+	import { hasModifier, isCovered, isTaken } from '#lib/shared/keys.js';
 	import { placeKey } from '#lib/parts/mounting.js';
 	import type { AddForm, PaneForm, PartAction } from '#lib/parts/part-action.js';
 	import { sharedPartLists } from '#lib/parts/part-page.js';
@@ -76,11 +76,35 @@
 
 	const lists = sharedPartLists();
 
+	/**
+	 * The parts that the one in the pane was opened from, the wheel of a tire,
+	 * the last one at the end. Only what is opened in the pane adds to it.
+	 */
+	let trail = $state.raw<string[]>([]);
+
 	/** Shows part `id` in the pane; `null` closes it. */
 	export async function select(id: string | null): Promise<void> {
+		// The same part again is no new start.
+		await turnTo(id, id === selected ? trail : []);
+	}
+
+	async function turnTo(id: string | null, from: string[]): Promise<void> {
+		trail = from;
 		// Opening and closing moves; from part to part it is quick, also with the keys.
 		const isOpen = selected !== null || form !== null;
 		await (isOpen === (id !== null) ? show(id) : withTransition(() => show(id)));
+	}
+
+	/** Opens a part mounted on the one in the pane. */
+	async function goInto(id: string): Promise<void> {
+		await turnTo(id, selected === null ? [] : [...trail, selected]);
+	}
+
+	function back(): void {
+		const last = trail.at(-1);
+		if (last !== undefined) {
+			void turnTo(last, trail.slice(0, -1));
+		}
 	}
 
 	/** Ends once the clicks so far have shown their part. */
@@ -109,11 +133,12 @@
 		form = null;
 	}
 
-	async function open(next: PaneForm): Promise<void> {
+	/** `within`: from the pane, which may be about a part mounted on the one shown. */
+	export async function open(next: PaneForm, within = false): Promise<void> {
 		// The part stays selected behind its form; a bike itself is no part.
-		const isBike = rows.some((row) => row.id === next.id && row.isBike);
+		const isBike = next.isBike === true || rows.some((row) => row.id === next.id && row.isBike);
 		if (next.id !== selected && !isBike && rows.some((row) => row.id === next.id)) {
-			await select(next.id);
+			await (within ? goInto(next.id) : select(next.id));
 		}
 		form = { ...next, isBike };
 	}
@@ -129,6 +154,7 @@
 
 	/** Opens the form for a new part with what is known of it. */
 	export function fill(next: AddForm): void {
+		trail = [];
 		form = next;
 	}
 
@@ -141,7 +167,8 @@
 		await refreshAll();
 		form = null;
 		if (result.part !== undefined) {
-			await select(result.part);
+			// A part that was swapped in hangs where the old one did.
+			await turnTo(result.part, trail);
 		}
 	}
 
@@ -180,7 +207,7 @@
 
 	function onkeydown(event: KeyboardEvent): void {
 		if (form !== null) {
-			if (event.key === 'Escape' && !event.defaultPrevented) {
+			if (event.key === 'Escape' && !event.defaultPrevented && !isCovered()) {
 				form = null;
 			}
 			return;
@@ -246,8 +273,9 @@
 		{form}
 		lists={() => lists(source)}
 		{units}
-		onselect={(id: string) => void select(id)}
-		onaction={(next: PaneForm) => void open(next)}
+		onback={trail.length > 0 ? back : undefined}
+		onselect={(id: string) => void goInto(id)}
+		onaction={(next: PaneForm) => void open(next, true)}
 		onadd={(next: AddForm) => {
 			form = next;
 		}}

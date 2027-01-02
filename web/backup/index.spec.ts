@@ -30,13 +30,13 @@ describe('the nightly run', () => {
 	const send = vi.fn<(message: unknown) => Promise<void>>();
 	const backUp = vi.fn<() => Promise<string>>();
 	const jurisdiction = vi.fn(() => ({ getByName: () => ({ backUp }) }));
-	const step = fake({
+	const step = {
 		do: (_name: string, ...rest: unknown[]) => (rest.at(-1) as () => Promise<unknown>)()
-	});
+	};
 	const run = (env: object) =>
 		new Backup(fake({}), fake({ DATABASE: { jurisdiction }, EMAIL: { send }, ...env })).run(
 			fake({}),
-			step
+			fake(step)
 		);
 	afterEach(() => {
 		vi.clearAllMocks();

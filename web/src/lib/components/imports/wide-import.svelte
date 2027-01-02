@@ -49,7 +49,7 @@
 	{#if result !== null}
 		{@render result()}
 	{:else if strava.free}
-		<StravaSteps maxSize={strava.maxSize} />
+		<StravaSteps />
 	{/if}
 
 	<section aria-labelledby="earlier-imports">

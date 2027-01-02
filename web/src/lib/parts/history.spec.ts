@@ -16,6 +16,8 @@ describe('buildHistory', () => {
 					id: 's1',
 					component_id: 'c',
 					kind: 'wax',
+					condition_before: null,
+					wet_before: false,
 					performed_at: '2026-12-10T10:00:00Z',
 					created_at: '2026-12-10T10:00:00Z',
 					product_id: 'silca',
@@ -72,13 +74,15 @@ describe('buildHistory', () => {
 			products,
 			now
 		);
-		expect(history.map((e) => [e.date, e.text])).toEqual([
-			['Dec 15', 'Measured elongation 0.30 %'],
-			['Dec 10', 'Waxed'],
-			['Dec 10', 'Measured elongation 0.25 %'],
-			['Oct 1', 'Unmounted from Gravel'],
-			['Nov 2, 2025', 'Mounted on Gravel']
+		expect(history.map((e) => [e.date, e.text, e.icon])).toEqual([
+			['Dec 15', 'Measured elongation 0.30 %', 'measure'],
+			['Dec 10', 'Waxed', 'wax'],
+			['Dec 10', 'Measured elongation 0.25 %', 'measure'],
+			['Oct 1', 'Unmounted from Gravel', 'unmounted'],
+			['Nov 2, 2025', 'Mounted on Gravel', 'mounted']
 		]);
+		expect(history[0]?.measured).toBe('Elongation 0.30 %');
+		expect(history[1]?.measured).toBeNull();
 		// Only a service can be corrected from here.
 		expect(history.map((e) => e.service?.id)).toEqual([
 			undefined,
@@ -153,6 +157,7 @@ describe('logEntry', () => {
 		expect(entry).toMatchObject({
 			date: 'Dec 1',
 			text: 'Replaced Chain B on Gravel',
+			icon: 'replace',
 			part: { id: 'new', name: 'Chain C', type: 'chain' as const, isBike: false },
 			elsewhere: null
 		});
@@ -186,7 +191,9 @@ describe('byMonth', () => {
 		at: new Date(at),
 		date: '',
 		text: 'Waxed',
+		icon: 'wax' as const,
 		part: { id: 'chain', name: 'Chain B', type: 'chain' as const, isBike: false },
+		measured: null,
 		elsewhere: null,
 		service: null
 	});

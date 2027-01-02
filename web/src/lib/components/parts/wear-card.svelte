@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
+	import { RulerIcon } from 'phosphor-svelte';
 	import { ask } from '#lib/api/ask.js';
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
@@ -25,10 +26,8 @@
 	import { cn, type InPlace } from '#lib/utils.js';
 	import CardHead from '#lib/components/service/card-head.svelte';
 	import { showDone } from '#lib/components/service/done.js';
-	import RuleScale from '#lib/components/service/rule-scale.svelte';
 	import SourceChoices from '#lib/components/service/source-choices.svelte';
 	import SourceLink from '#lib/components/service/source-link.svelte';
-	import SourceMark from '#lib/components/service/source-mark.svelte';
 
 	type Schemas = components['schemas'];
 
@@ -102,19 +101,36 @@
 </script>
 
 <div
-	class={cn('flex flex-col px-4 pt-2 pb-3.5', filled && 'bg-status-due-bg! pt-3 text-status-due')}
+	class={cn(
+		'flex flex-col overflow-hidden px-4 pt-2 pb-3.5',
+		filled && 'bg-status-due-bg! pt-3 text-status-due'
+	)}
 >
-	<CardHead {title} {status} value={row.value} {filled} controls={`${id}-more`} bind:open>
+	<CardHead
+		icon={filled ? 'replace' : 'measure'}
+		{title}
+		{status}
+		{scale}
+		value={row.value}
+		{filled}
+		controls={`${id}-more`}
+		bind:open
+	>
 		<span class={cn('text-small', filled ? 'text-status-due-muted' : 'text-muted-foreground')}>
-			{#if wear.limit_source !== null}<SourceMark source={wear.limit_source} />{/if}
 			{row.note}
 		</span>
 	</CardHead>
 
-	{#if scale !== null}
-		<div class={open ? 'mt-3' : 'mt-1.5'}>
-			<RuleScale {scale} {status} {filled} icons={open} />
-		</div>
+	{#if open && row.measured !== null}
+		<p
+			class={cn(
+				'mt-2.5 flex items-center gap-1.5 text-small',
+				filled ? 'text-status-due-muted' : 'text-muted-foreground'
+			)}
+		>
+			<RulerIcon size={16} weight="bold" aria-hidden="true" class="flex-none" />
+			Last measured {row.measured}
+		</p>
 	{/if}
 
 	<div id={`${id}-more`} hidden={!open} class="-mx-2 mt-3.5">

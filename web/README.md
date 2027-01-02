@@ -7,7 +7,8 @@ The web app: SvelteKit (Svelte 5) as a single-page app, Tailwind CSS 4 and
 ## Development
 
 Requirements: Node (version in `.node-version`) and pnpm (version in
-`package.json` under `packageManager`; `corepack enable` picks it up).
+`package.json` under `packageManager`; `corepack enable` picks it up), and
+[rustup](https://rustup.rs) for the part written in Rust (`pnpm wasm` below).
 
 ```sh
 pnpm install
@@ -29,6 +30,7 @@ session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 | `pnpm build`     | Static build in `build/`; unknown paths fall back to `index.html` |
 | `pnpm api:types` | Regenerate `src/lib/api/schema.d.ts` from `docs/openapi.json`     |
 | `pnpm tokens`    | Regenerate `src/lib/styles/tokens.css` from `design/tokens/`      |
+| `pnpm wasm`      | Build the reader of Strava exports from Rust (below)              |
 
 Building the app for a server of your own, also with the API at another address,
 is described in [docs/self-hosting.md](../docs/self-hosting.md#setup).
@@ -39,6 +41,27 @@ tag, if the commit has one, and the short commit hash.
 CI runs the checks, tests and build, and fails when a generated file is out of
 date: run `pnpm api:types` after the server's OpenAPI spec changed and
 `pnpm tokens` after editing the design tokens.
+
+## Rust in the browser
+
+The import page reads a Strava export on the user's device. `wasm/` is a small
+Rust crate that connects the server's own reader (`../server/crates/import`) to
+JavaScript; `pnpm wasm` compiles it to WebAssembly, into `src/lib/imports/wasm/`
+(not in Git). `pnpm dev` and `pnpm build` do so themselves; before the first
+`pnpm check` or `pnpm lint`, run it once. The first run takes some minutes, as
+it also builds `wasm-bindgen`, in the version that `wasm/Cargo.lock` names.
+
+The crate is a Cargo workspace of its own, with its own lock file and toolchain.
+The path to `import` is all it needs from `server/`. Check it with
+`cargo fmt --check`, `cargo clippy --all-targets` and `cargo test` in `wasm/`.
+
+## Unit tests
+
+Specs are next to what they test. In a `*.svelte.spec.ts`, Svelte is compiled as
+for the browser, so effects run and the spec can use runes itself; in all others
+effects never run. Neither has a DOM: what needs one is tested end to end.
+When something loads or saves, also test what happens without an answer, after a
+refusal, and when two answers come in the wrong order.
 
 ## Workers
 
@@ -108,6 +131,18 @@ other with `#lib/`.
 Views that only wide screens show are loaded when needed, so that phones do not
 download them: each area lists its own in `lazy.ts` (`LazyView`). The `load` of
 the page waits for `ready()`, the page calls `follow()` and shows `current`.
+
+### Opening the app
+
+`scripts/preload.ts` runs after the build and changes `index.html`, so that the
+browser loads the scripts of the opened page and sends its first API requests
+right away, not one after the other. `src/lib/api/early.ts` hands the answers to
+the app. The requests per page are listed in the script. When the
+`load` of such a page asks for something else, change the list, too;
+`e2e/preload.spec.ts` compares both.
+
+Icons come in three weights: `regular`, `bold` and `fill`. The build leaves the
+others out (`scripts/icon-weights.ts`), add one there before using it.
 
 ## Conventions
 

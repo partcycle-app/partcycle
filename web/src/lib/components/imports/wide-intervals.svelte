@@ -40,7 +40,7 @@
 			size="icon"
 			aria-label="Close"
 			class="-mr-2 flex-none"
-			data-sveltekit-noscroll
+			data-sveltekit-reset={false}
 		>
 			<XIcon class="size-5" aria-hidden="true" />
 		</Button>

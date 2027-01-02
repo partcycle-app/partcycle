@@ -1,6 +1,11 @@
+/** Whether a form lies over the pane (`ui/sheet.svelte`); the keys are its own then. */
+export function isCovered(): boolean {
+	return document.querySelector('dialog[open]') !== null;
+}
+
 /** Whether a key press belongs to what has the focus: a field, a menu, a dialog. */
 export function isTaken(event: KeyboardEvent): boolean {
-	if (event.defaultPrevented || event.isComposing) {
+	if (event.defaultPrevented || event.isComposing || isCovered()) {
 		return true;
 	}
 	const target = event.target;

@@ -14,7 +14,8 @@ export function headersFile(html: string, apiUrl: string): string {
 	const api = apiUrl === '' ? [] : [new URL(apiUrl).origin];
 	const policy = {
 		'default-src': ["'self'"],
-		'script-src': ["'self'", ...scripts],
+		// WebAssembly for reading a Strava export, no eval of JavaScript.
+		'script-src': ["'self'", "'wasm-unsafe-eval'", ...scripts],
 		// The start screen in app.html and styles set by components.
 		'style-src': ["'self'", "'unsafe-inline'"],
 		'img-src': ["'self'", 'data:', 'blob:'],

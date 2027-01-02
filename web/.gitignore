@@ -4,6 +4,9 @@ node_modules
 /.svelte-kit
 .wrangler
 /build
+/.wasm-bindgen
+/wasm/target
+/src/lib/imports/wasm
 /test-results
 /playwright-report
 

@@ -13,6 +13,7 @@ function row(name: string, values: Partial<PartRow> = {}): PartRow {
 		value: '',
 		left: 0.5,
 		next: 'Wax',
+		nextKind: 'wax',
 		remaining: null,
 		distance: 0,
 		lastService: null,

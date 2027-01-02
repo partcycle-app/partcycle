@@ -23,7 +23,13 @@
 	const ridden = $derived(bike.usage.distance > 0);
 </script>
 
-<Sheet title="Delete bike" subtitle={bike.name} label={`Delete ${bike.name}`} {onclose}>
+<Sheet
+	submits="Delete"
+	title="Delete bike"
+	subtitle={bike.name}
+	label={`Delete ${bike.name}`}
+	{onclose}
+>
 	<DeleteForm
 		what="bike"
 		remove={() => api.DELETE('/v1/bikes/{id}', { params: { path: { id: bike.id } } })}

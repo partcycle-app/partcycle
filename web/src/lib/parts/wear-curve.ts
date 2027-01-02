@@ -1,5 +1,5 @@
 import type { components } from '#lib/api/schema.js';
-import { formatDistance, type UnitSystem } from '#lib/shared/format.js';
+import { formatDistance, formatShortDate, type UnitSystem } from '#lib/shared/format.js';
 import { sourceLabels } from '#lib/service/rule-card.js';
 import { ruleAction, statusOf, type Status } from '#lib/service/status.js';
 import { riddenAt, type PartLife } from './part-life.js';
@@ -26,6 +26,8 @@ export interface OtherLimit {
 	value: number;
 	/** "Our recommendation, reached at about 2,500 km" */
 	label: string;
+	/** "Recommended", where there is less room. */
+	name: string;
 }
 
 /** One row below the curve: a kind of service. */
@@ -42,8 +44,10 @@ export interface WearCurve {
 	kind: MeasurementKind;
 	/** "Elongation" */
 	label: string;
-	/** "Worn at about 2,200 km, 960 km from now"; empty when nothing can be said. */
+	/** "Worn at about 2,200 km"; empty when nothing can be said. */
 	note: string;
+	/** "960 km from now" after the note, or how to find out; can be empty. */
+	away: string;
 	/** The value a new part starts with, where that is fixed. */
 	start: CurvePoint | null;
 	/** By distance. */
@@ -81,21 +85,23 @@ function noteOf(
 	curve: Pick<WearCurve, 'measured' | 'limit' | 'now' | 'forecast'>,
 	worn: boolean,
 	units: UnitSystem
-): string {
+): Pick<WearCurve, 'note' | 'away'> {
 	if (worn) {
-		return 'Worn out';
+		return { note: 'Worn out', away: '' };
 	}
 	if (curve.forecast === null) {
 		// A single value of a part whose new value is unknown.
-		return curve.measured.length === 1 && curve.limit !== null
-			? 'Measure again later to see when it is worn'
-			: '';
+		const again = curve.measured.length === 1 && curve.limit !== null;
+		return { note: '', away: again ? 'Measure again later to see when it is worn' : '' };
 	}
 	const guess = guessedLimit(curve.forecast, units);
 	const left = guessedLeft(curve.forecast, curve.now, units);
 	return left <= 0
-		? 'Probably worn by now'
-		: `Worn at about ${formatDistance(guess, units)}, ${formatDistance(left, units)} from now`;
+		? { note: 'Probably worn by now', away: '' }
+		: {
+				note: `Worn at about ${formatDistance(guess, units)}`,
+				away: `${formatDistance(left, units)} from now`
+			};
 }
 
 /** Where the line first meets a limit, on what was measured or straight on from it. */
@@ -127,6 +133,7 @@ function otherLimits(
 		const at = retired ? null : meets(line, threshold);
 		others.push({
 			value: threshold,
+			name: source === 'partcycle' ? 'Recommended' : sourceLabels[source],
 			label:
 				at === null
 					? sourceLabels[source]
@@ -174,7 +181,7 @@ export function wearCurve(view: PartView, life: PartLife, units: UnitSystem): We
 	return {
 		kind,
 		label: measurementLabels[kind],
-		note: retired ? '' : noteOf({ measured, limit, now, forecast }, worn, units),
+		...(retired ? { note: '', away: '' } : noteOf({ measured, limit, now, forecast }, worn, units)),
 		start,
 		measured,
 		limit,
@@ -249,6 +256,7 @@ export function exampleCurve(kind: MeasurementKind): WearCurve {
 		kind,
 		label: measurementLabels[kind],
 		note: '',
+		away: '',
 		start,
 		measured,
 		limit,
@@ -281,7 +289,7 @@ export function ticks(from: number, to: number, count: number): number[] {
 
 /** What the axes cover: metres to the right, values upwards. */
 export function curveRange(curve: WearCurve): { distance: number; low: number; high: number } {
-	const line = [...(curve.start === null ? [] : [curve.start]), ...curve.measured];
+	const line = measuredLine(curve);
 	const reached = Math.max(curve.now, ...line.map((p) => p.distance), 1000);
 	// A limit far away would squeeze what was measured into a corner.
 	const distance = 1.08 * Math.max(reached * 1.05, Math.min(curve.forecast ?? 0, reached * 3));
@@ -294,6 +302,80 @@ export function curveRange(curve: WearCurve): { distance: number; low: number; h
 	const high = Math.max(...values);
 	const room = (high - low || Math.abs(high) || 1) * 0.12;
 	return { distance, low: low === 0 ? 0 : Math.max(low - room, 0), high: high + room };
+}
+
+/** The solid line: from a new part, where that is known, over what was measured. */
+export function measuredLine({ start, measured }: WearCurve): CurvePoint[] {
+	return [...(start === null ? [] : [start]), ...measured];
+}
+
+/** The dashed part: straight on to the limit, or to the edge if that is further away. */
+export function lineAhead(
+	{ measured, limit, forecast }: WearCurve,
+	edge: number
+): { reached: boolean; to: CurvePoint } | null {
+	const last = measured.at(-1);
+	if (last === undefined || forecast === null || limit === null) {
+		return null;
+	}
+	const reached = forecast <= edge;
+	const share = reached ? 1 : (edge - last.distance) / (forecast - last.distance);
+	return {
+		reached,
+		to: {
+			distance: Math.min(forecast, edge),
+			value: last.value + (limit - last.value) * share
+		}
+	};
+}
+
+/** Where the line is at a distance, only to draw there; its ends go on level. */
+export function heightAt(line: CurvePoint[], distance: number): number | null {
+	const next = line.findIndex((p) => p.distance >= distance);
+	const to = line[next] ?? line.at(-1);
+	const from = line[next - 1];
+	if (to === undefined || from === undefined || to.distance === from.distance) {
+		return to?.value ?? null;
+	}
+	const share = (distance - from.distance) / (to.distance - from.distance);
+	return from.value + (to.value - from.value) * share;
+}
+
+/** Values close together would print over each other; the latest always has its label. */
+export function labelledPoints(
+	measured: MeasuredPoint[],
+	x: (metres: number) => number
+): MeasuredPoint[] {
+	const shown: MeasuredPoint[] = [];
+	for (const point of measured.toReversed()) {
+		const next = shown.at(-1);
+		if (next === undefined || x(next.distance) - x(point.distance) >= 44) {
+			shown.push(point);
+		}
+	}
+	return shown;
+}
+
+/** What a text or a mark takes up: left, right, top and bottom. */
+export type Box = [left: number, right: number, top: number, bottom: number];
+
+export function isFree([l, r, t, b]: Box, taken: Box[]): boolean {
+	return taken.every(([l2, r2, t2, b2]) => r < l2 || r2 < l || b < t2 || b2 < t);
+}
+
+/** The curve in words, for those who do not see it. */
+export function curveSummary(curve: WearCurve, units: UnitSystem): string {
+	const { kind, label, measured, limit, otherLimits: others } = curve;
+	return [
+		`${label} over the distance ridden`,
+		...measured.map(
+			(p) => `${formatMeasurement(kind, p.value)} at ${formatDistance(p.distance, units)}`
+		),
+		limit === null ? '' : `limit ${formatLimit(kind, limit)}`,
+		...others.map((other) => `${formatLimit(kind, other.value)} ${other.label}`)
+	]
+		.filter(Boolean)
+		.join(', ');
 }
 
 /** A place on the curve where something can be read. */
@@ -396,4 +478,39 @@ function bikeOf(curve: WearCurve, distance: number): string {
 export function nearestStop(stops: CurveStop[], distance: number): number {
 	const away = (i: number): number => Math.abs((stops[i]?.distance ?? Infinity) - distance);
 	return stops.reduce((best, _, i) => (best < 0 || away(i) < away(best) ? i : best), -1);
+}
+
+/** Two lines of text above the curve on phones. */
+export interface Readout {
+	title: string;
+	detail: string;
+}
+
+/** "0.35 % at 1,800 km" and "Waxed, Oct 3, on Grinder". */
+export function readStop(kind: MeasurementKind, stop: CurveStop): Readout {
+	// The values come first; the latest of them counts.
+	const main = Math.max(stop.values.length - 1, 0);
+	const value = stop.values.at(-1);
+	const line = stop.lines[main];
+	const what = value === undefined ? (line?.text ?? '') : formatMeasurement(kind, value);
+	const happened = line !== undefined && line.at !== null;
+	const others = stop.lines.filter((_, i) => i !== main).map(({ text }) => text);
+	return {
+		title: happened ? `${what} at ${stop.title}` : what,
+		detail: [
+			...(happened ? [] : [stop.title]),
+			...others,
+			...(happened && line.at !== null ? [formatShortDate(line.at)] : []),
+			...(stop.bike === '' ? [] : [`on ${stop.bike}`])
+		].join(', ')
+	};
+}
+
+/** What stands there while nothing is read: when it is worn, else the latest value. */
+export function restingReadout(curve: WearCurve, stops: CurveStop[]): Readout {
+	const last = stops.findLast((stop) => stop.values.length > 0);
+	const latest = last === undefined ? { title: '', detail: '' } : readStop(curve.kind, last);
+	return curve.note === ''
+		? { title: latest.title, detail: curve.away || latest.detail }
+		: { title: curve.note, detail: curve.away || latest.title };
 }

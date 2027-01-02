@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/schema.js';
 import type { ProductNames } from '#lib/service/products.js';
+import type { Happening } from '#lib/service/service.js';
 import {
 	formatMeasurement,
 	type LoggedService,
@@ -20,6 +21,10 @@ export interface HistoryEntry {
 	/** "Dec 10" */
 	date: string;
 	text: string;
+	/** What was measured, for a line of its own: "Elongation 0.25 %"; `null` for anything else. */
+	measured: string | null;
+	/** What its icon stands for. */
+	icon: Happening;
 	kind: 'service' | 'measurement' | 'mount';
 	/** The service, measurement or mount it stands for. */
 	recordId: string;
@@ -50,6 +55,8 @@ export function buildHistory(
 			id: `service-${service.id}`,
 			at: service.at,
 			text: service.text,
+			measured: null,
+			icon: service.kind,
 			kind: 'service',
 			recordId: service.id,
 			note: service.note.trim(),
@@ -57,10 +64,13 @@ export function buildHistory(
 		});
 	}
 	for (const m of measurements) {
+		const value = formatMeasurement(m.kind, m.value);
 		entries.push({
 			id: `measurement-${m.id}`,
 			at: new Date(m.measured_at),
-			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${formatMeasurement(m.kind, m.value)}`,
+			text: `Measured ${measurementLabels[m.kind].toLowerCase()} ${value}`,
+			measured: `${measurementLabels[m.kind]} ${value}`,
+			icon: 'measure',
 			kind: 'measurement',
 			recordId: m.id,
 			note: m.notes?.trim() ?? '',
@@ -75,6 +85,8 @@ export function buildHistory(
 				id: `mount-${mount.id}`,
 				at: new Date(mount.mounted_at),
 				text: `Mounted on ${parent}`,
+				measured: null,
+				icon: 'mounted',
 				kind: 'mount',
 				recordId: mount.id,
 				note: '',
@@ -86,6 +98,8 @@ export function buildHistory(
 				id: `unmount-${mount.id}`,
 				at: new Date(mount.unmounted_at),
 				text: `Unmounted from ${parent}`,
+				measured: null,
+				icon: 'unmounted',
 				kind: 'mount',
 				recordId: mount.id,
 				note: '',
@@ -103,6 +117,10 @@ export interface BikeLogEntry {
 	date: string;
 	/** "Waxed", "Mounted on DT 1800" */
 	text: string;
+	/** What was measured, for a line of its own: "Elongation 0.25 %"; `null` for anything else. */
+	measured: string | null;
+	/** What its icon stands for. */
+	icon: Happening;
 	/** The part it happened to; links to its page unless it is the bike. */
 	part: { id: string; name: string; type: ComponentType; isBike: boolean };
 	/**
@@ -131,6 +149,7 @@ export function logEntry(
 		at,
 		date: formatShortDate(at, now),
 		elsewhere: where === null ? 'in stock' : where.id === bikeId ? null : `on ${where.name}`,
+		measured: null,
 		service: null
 	};
 	const part = {
@@ -142,22 +161,29 @@ export function logEntry(
 	switch (entry.kind) {
 		case 'service': {
 			const service = loggedService(entry.service, products);
-			return { ...base, part, text: service.text, service };
+			return { ...base, part, text: service.text, icon: service.kind, service };
 		}
 		case 'measurement': {
 			const { kind, value } = entry.measurement;
 			return {
 				...base,
 				part,
-				text: `Measured ${measurementLabels[kind].toLowerCase()} ${formatMeasurement(kind, value)}`
+				icon: 'measure',
+				text: `Measured ${measurementLabels[kind].toLowerCase()} ${formatMeasurement(kind, value)}`,
+				measured: `${measurementLabels[kind]} ${formatMeasurement(kind, value)}`
 			};
 		}
 		case 'mounted':
-			return { ...base, part, text: `Mounted on ${entry.parent.name}` };
+			return { ...base, part, text: `Mounted on ${entry.parent.name}`, icon: 'mounted' };
 		case 'unmounted':
-			return { ...base, part, text: `Unmounted from ${entry.parent.name}` };
+			return { ...base, part, text: `Unmounted from ${entry.parent.name}`, icon: 'unmounted' };
 		case 'replaced':
-			return { ...base, part, text: `Replaced ${entry.replaced.name} on ${entry.parent.name}` };
+			return {
+				...base,
+				part,
+				text: `Replaced ${entry.replaced.name} on ${entry.parent.name}`,
+				icon: 'replace'
+			};
 	}
 }
 

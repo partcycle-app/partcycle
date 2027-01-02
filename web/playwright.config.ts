@@ -75,7 +75,8 @@ export default defineConfig({
 			command: 'pnpm build && pnpm exec wrangler dev --port 4173',
 			url: webUrl,
 			reuseExistingServer: !ci,
-			timeout: 3 * 60_000,
+			// The first build compiles the Rust part and its tool.
+			timeout: 10 * 60_000,
 			env: { VITE_API_URL: apiUrl, WRANGLER_SEND_METRICS: 'false' }
 		}
 	]

@@ -16,11 +16,9 @@ test('corrects the model, the day and what a part had ridden before', async ({
 	await page.getByRole('link', { name: 'Edit part' }).click();
 
 	const sheet = partForm(page, isMobile, 'Edit Chain A');
-	await sheet.getByLabel('Name').fill(' ');
-	await sheet.getByRole('button', { name: 'Save' }).click();
-	await expect(sheet).toContainText('Give the part a name.');
 	await sheet.getByLabel('Name').fill('Chain B');
-	await sheet.getByLabel('Brand and model').fill('Homemade 12');
+	await sheet.getByLabel('Brand', { exact: true }).fill('Homemade');
+	await sheet.getByLabel('Model', { exact: true }).fill('12');
 	await setDay(
 		page,
 		sheet.getByRole('button', { name: /^Mounted on:/ }),
@@ -35,8 +33,46 @@ test('corrects the model, the day and what a part had ridden before', async ({
 	const saved = ok(
 		await user.api.GET('/v1/components/{id}', { params: { path: { id: chain.id } } })
 	);
-	expect(saved).toMatchObject({ name: 'Chain B', model: 'Homemade 12', brand: null });
+	expect(saved).toMatchObject({ name: 'Chain B', brand: 'Homemade', model: '12' });
 	expect(Math.round(saved.usage.distance / 1000)).toBe(320);
+});
+
+test('goes by brand and model without a name of its own', async ({ page, user, isMobile }) => {
+	const { chain } = await bikeWithChain(user.api);
+	const path = { id: chain.id };
+	ok(await user.api.PATCH('/v1/components/{id}', { params: { path }, body: { name: 'Chain' } }));
+	const sheet = partForm(page, isMobile, /^Edit/);
+	const name = sheet.getByLabel('Name');
+	const brand = sheet.getByLabel('Brand', { exact: true });
+	const model = sheet.getByLabel('Model', { exact: true });
+	const save = async (called: string) => {
+		await sheet.getByRole('button', { name: 'Save' }).click();
+		await expectSaved(page, `${called} saved`, `/parts/${chain.id}`);
+		await expect(page.getByRole('heading', { name: called, exact: true })).toBeVisible();
+	};
+
+	await page.goto(`/parts/${chain.id}/edit`);
+	await expect(name).toHaveValue('');
+	await expect(name).toHaveAttribute('placeholder', 'Chain');
+	await brand.fill('Homemade');
+	await expect(name).toHaveAttribute('placeholder', 'Homemade');
+	await model.fill('12');
+	await expect(name).toHaveAttribute('placeholder', 'Homemade 12');
+	await save('Homemade 12');
+
+	// A name of its own stays, whatever the model.
+	await page.goto(`/parts/${chain.id}/edit`);
+	await expect(name).toHaveValue('');
+	await name.fill('Race day');
+	await model.fill('11');
+	await save('Race day');
+
+	await page.goto(`/parts/${chain.id}/edit`);
+	await brand.fill('');
+	await model.fill('');
+	// Leaving the field closes its list, which covers the button.
+	await name.fill('');
+	await save('Chain');
 });
 
 test('moves a swap, but not before the old part went on', async ({ page, user, isMobile }) => {
@@ -83,7 +119,7 @@ test('moves a swap, but not before the old part went on', async ({ page, user, i
 	expect(mounts[0]?.unmounted_at).toBe(now.mount?.mounted_at);
 });
 
-test('sets when a part was last serviced, for its reminders', async ({ page, user }) => {
+test('sets when a part was last serviced, for its reminders', async ({ page, user, isMobile }) => {
 	const { chain } = await bikeWithChain(user.api);
 	const rule = ok(
 		await user.api.POST('/v1/service-rules', {
@@ -97,7 +133,7 @@ test('sets when a part was last serviced, for its reminders', async ({ page, use
 	for (const days of [10, 20]) {
 		const day = dayInput(hoursAgo(24 * days));
 		await page.goto(`/parts/${chain.id}/edit`);
-		const sheet = page.getByRole('dialog', { name: 'Edit Chain A' });
+		const sheet = partForm(page, isMobile, 'Edit Chain A');
 		await setDay(page, sheet.getByRole('button', { name: /^Wax:/ }), day);
 		await sheet.getByRole('button', { name: 'Save' }).click();
 		await expectSaved(page, 'Chain A saved', `/parts/${chain.id}`);
@@ -109,7 +145,7 @@ test('sets when a part was last serviced, for its reminders', async ({ page, use
 	expect(services).toHaveLength(1);
 });
 
-test('moves the parts that came with a wheel along', async ({ page, user }) => {
+test('moves the parts that came with a wheel along', async ({ page, user, isMobile }) => {
 	const bike = ok(await user.api.POST('/v1/bikes', { body: { name: 'Grinder' } }));
 	const add = async (type: 'rear_wheel' | 'tire' | 'cassette', parent: string, days: number) =>
 		ok(
@@ -137,7 +173,7 @@ test('moves the parts that came with a wheel along', async ({ page, user }) => {
 	await expect(page.getByText('Parts that came with it')).toHaveCount(0);
 
 	await page.goto(`/parts/${wheel.id}/edit`);
-	const sheet = page.getByRole('dialog', { name: /^Edit/ });
+	const sheet = partForm(page, isMobile, /^Edit/);
 	await expect(sheet).toContainText('Parts that came with it get the same day.');
 	const day = dayInput(hoursAgo(24 * 40));
 	await setDay(page, sheet.getByRole('button', { name: /^Mounted on:/ }), day);

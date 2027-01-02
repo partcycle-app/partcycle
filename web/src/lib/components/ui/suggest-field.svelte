@@ -1,30 +1,40 @@
 <!--
-	Brand and model of a part, a row of a segmented list. Any text counts; what
-	the catalog knows is suggested in a list below while typing.
+	A field for any text, with what fits it suggested in a list below while
+	typing: a row of a segmented list, or a small one in a line of a table.
 -->
 <script lang="ts">
 	import { CaretDownIcon } from 'phosphor-svelte';
 	import OptionList from '#lib/components/ui/option-list.svelte';
 	import { optionId } from '#lib/components/ui/option-list.js';
-	import type { components } from '#lib/api/schema.js';
-	import { findItem, itemName, suggestItems } from '#lib/parts/mounting.js';
 
 	let {
+		label,
 		value = $bindable(),
-		catalog,
-		type,
-		stacked = false
+		suggest,
+		selected,
+		maxlength,
+		look = 'row',
+		onpick
 	}: {
+		label: string;
 		value: string;
-		catalog: components['schemas']['CatalogItem'][];
-		/** Only models of this type are suggested. */
-		type: components['schemas']['ComponentType'];
-		/** The label above the text instead of beside it. */
-		stacked?: boolean;
+		/** What fits the typed text; all there is for an empty one. */
+		suggest: (query: string) => { id: string; label: string; note?: string | undefined }[];
+		/** Id of the suggestion that the text stands for. */
+		selected: string | undefined;
+		maxlength: number;
+		/**
+		 * `row` has the label beside the text, `stacked` above it. `inline` is for
+		 * a line of a table: the label is the placeholder, the list opens with the
+		 * focus.
+		 */
+		look?: 'row' | 'stacked' | 'inline';
+		/** Gets the id of the suggestion and sets the text. */
+		onpick: (option: string) => void;
 	} = $props();
 
 	const id = $props.id();
-	const listId = `${id}-models`;
+	const listId = `${id}-options`;
 	let wanted = $state(false);
 	/** Whether something was typed since the list opened; until then it shows all. */
 	let typed = $state(false);
@@ -32,14 +42,10 @@
 	let active = $state(-1);
 	let field: HTMLInputElement | undefined = $state();
 
-	const known = $derived(catalog.some((item) => item.type === type));
-	const options = $derived(
-		suggestItems(catalog, type, typed ? value : '').map((item) => ({
-			id: item.id,
-			label: itemName(item)
-		}))
-	);
-	const selected = $derived(findItem(catalog, type, value)?.id);
+	const inline = $derived(look === 'inline');
+
+	const known = $derived(suggest('').length > 0);
+	const options = $derived(suggest(typed ? value : ''));
 	const open = $derived(wanted && options.length > 0);
 
 	function show(): void {
@@ -55,7 +61,7 @@
 	}
 
 	function pick(option: string): void {
-		value = options.find((entry) => entry.id === option)?.label ?? value;
+		onpick(option);
 		close();
 	}
 
@@ -88,7 +94,7 @@
 	}
 </script>
 
-{#snippet input(look: string)}
+{#snippet input(style: string)}
 	<input
 		bind:this={field}
 		bind:value
@@ -101,8 +107,14 @@
 		autocomplete="off"
 		autocorrect="off"
 		spellcheck="false"
-		maxlength={200}
-		placeholder="Optional"
+		{maxlength}
+		aria-label={inline ? label : undefined}
+		placeholder={inline ? label : 'Optional'}
+		onfocus={() => {
+			if (inline) {
+				show();
+			}
+		}}
 		onclick={show}
 		oninput={() => {
 			wanted = true;
@@ -113,7 +125,7 @@
 		onkeydown={keydown}
 		class={[
 			'bg-transparent outline-none placeholder:font-normal placeholder:text-muted-foreground',
-			look
+			style
 		]}
 	/>
 {/snippet}
@@ -121,17 +133,21 @@
 <div class="relative grid grid-cols-1">
 	<label
 		class={[
-			'flex min-w-0 cursor-text items-center rounded-[inherit] px-4 -outline-offset-2 outline-ring focus-within:outline-2',
-			stacked ? 'gap-3 py-2' : 'gap-4'
+			'flex min-w-0 cursor-text items-center rounded-[inherit] -outline-offset-2 outline-ring focus-within:outline-2',
+			look === 'row' && 'gap-4 px-4',
+			look === 'stacked' && 'gap-3 px-4 py-2',
+			inline && 'h-touch gap-1 bg-raised pr-2.5 pl-3 desktop:h-8'
 		]}
 	>
-		{#if stacked}
+		{#if inline}
+			{@render input('w-full min-w-0 flex-1 self-stretch')}
+		{:else if look === 'stacked'}
 			<span class="min-w-0 flex-1">
-				<span class="block text-small text-muted-foreground">Brand and model</span>
+				<span class="block text-small text-muted-foreground">{label}</span>
 				{@render input('block w-full font-medium')}
 			</span>
 		{:else}
-			<span class="font-medium">Brand and model</span>
+			<span class="font-medium">{label}</span>
 			{@render input('min-w-0 flex-1 self-stretch text-right font-semibold')}
 		{/if}
 		{#if known}
@@ -139,22 +155,25 @@
 				size={16}
 				weight="bold"
 				aria-hidden="true"
-				class={['flex-none', !stacked && '-ml-2']}
+				class={['flex-none', look === 'row' && '-ml-2', inline && open && 'rotate-180']}
 			/>
 		{/if}
 	</label>
 	{#if known}
 		<OptionList
 			id={listId}
-			label="Models"
+			label={`${label} suggestions`}
 			{options}
 			{selected}
 			{active}
 			{open}
+			wide={inline}
 			onpick={(option: string) => {
 				pick(option);
-				// Puts the keyboard of a phone away.
-				field?.blur();
+				if (!inline) {
+					// Puts the keyboard of a phone away.
+					field?.blur();
+				}
 			}}
 		/>
 	{/if}

@@ -18,6 +18,7 @@
 		WrenchIcon
 	} from 'phosphor-svelte';
 	import type { FreeSlot, PartGroup, PartRow } from '#lib/parts/rows.js';
+	import { ServiceIcon } from '#lib/components/service-icon/index.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
 	import { RemainingValue } from '#lib/components/status/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -127,7 +128,7 @@
 			<a
 				href={row.isBike ? sheet(row, 'service') : resolve('/(app)/parts/[id]', { id: row.id })}
 				aria-current={current ? 'true' : undefined}
-				title={row.name}
+				title={row.next === null ? row.name : `${row.name}: ${row.next}`}
 				{...inPlace(() => {
 					if (row.isBike) {
 						// The bike itself has no details, only services.
@@ -155,12 +156,21 @@
 			>
 				{#if key === 'left'}
 					{#if row.left !== null}
-						<RemainingValue
-							status={row.status}
-							value={row.value}
-							left={row.left}
-							class="flex-row-reverse items-center justify-end gap-3 *:font-medium"
-						/>
+						<span class="flex items-center gap-3">
+							{#if row.nextKind !== null}
+								<!-- Stands in for the column "Next service" where that has no room. -->
+								<span class="text-muted-foreground @2xl:hidden">
+									<ServiceIcon kind={row.nextKind} class="size-4.5" />
+									<span class="sr-only">{row.next}</span>
+								</span>
+							{/if}
+							<RemainingValue
+								status={row.status}
+								value={row.value}
+								left={row.left}
+								class="flex-row-reverse items-center justify-end gap-3 *:font-medium"
+							/>
+						</span>
 					{:else if row.suggested}
 						<!-- Above the link that covers the row. -->
 						<SetUpLink
@@ -179,8 +189,11 @@
 				{:else if key === 'next'}
 					{#if row.suggested}
 						<span class="text-muted-foreground">No reminder</span>
-					{:else}
-						{row.next}
+					{:else if row.nextKind !== null}
+						<span class="flex items-center gap-2">
+							<ServiceIcon kind={row.nextKind} class="size-4.5 text-muted-foreground" />
+							{row.next}
+						</span>
 					{/if}
 				{:else if key === 'ridden'}
 					{formatDistance(row.distance, units)}

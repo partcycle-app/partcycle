@@ -9,7 +9,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::Client;
-use domain::part::ComponentType;
+use domain::part::{ComponentType, Subtype};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -966,6 +966,27 @@ async fn component_types_in_code_match_the_database(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
+async fn subtypes_in_code_match_the_database(db: PgPool) {
+    let mut in_code: Vec<&str> = Subtype::ALL.iter().map(|s| s.as_str()).collect();
+    in_code.sort_unstable();
+    let mut in_db: Vec<String> = sqlx::query_scalar("SELECT DISTINCT key FROM catalog_subtype")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    in_db.sort_unstable();
+    assert_eq!(in_db, in_code);
+
+    // Guidance names the product's form without a foreign key.
+    let of_guidance: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT product_subtype FROM service_rule_template_interval WHERE product_subtype IS NOT NULL",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert!(of_guidance.iter().all(|s| Subtype::parse(s).is_some()));
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
 async fn correcting_a_swap_moves_the_replaced_part_along(db: PgPool) {
     let client = Client::logged_in(db.clone(), "rider@example.com").await;
     let bike = id(&client.create("/v1/bikes", json!({ "name": "Bike" })).await);
@@ -1397,4 +1418,54 @@ async fn a_new_part_comes_with_its_rules_and_place_or_not_at_all(db: PgPool) {
     assert_eq!(rules["items"].as_array().unwrap().len(), 1);
     assert_eq!(rules["items"][0]["component_id"], created["id"]);
     assert_eq!(rules["items"][0]["kind"], "wax");
+}
+
+/// Brand and model typed as one become two, where the catalog has the brand.
+#[sqlx::test(migrations = false)]
+async fn migrates_brands_out_of_the_model(db: PgPool) {
+    const SPLIT: i64 = 20_270_101_000_040;
+    for m in api::MIGRATOR.iter().filter(|m| m.version < SPLIT) {
+        sqlx::raw_sql(m.sql.clone()).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO app_user (email) VALUES ('a@example.com');
+         INSERT INTO component (user_id, type, name, brand, model)
+         SELECT u.id, v.type, v.name, v.brand, v.model FROM app_user u, (VALUES
+             ('rear_wheel', 'dt-swiss ARC 1400', NULL, 'dt-swiss ARC 1400'),
+             ('rear_wheel', 'Race wheel', NULL, 'DTSwiss, ARC 1100'),
+             ('fork', 'FOX', NULL, 'Fox'),
+             ('fork', 'Foxy 34', NULL, 'Foxy 34'),
+             ('chain', 'Homemade 12', NULL, 'Homemade 12'),
+             ('chain', 'KMC Z1', 'KMC', 'Z1'),
+             ('chain', 'Chain', NULL, NULL),
+             ('bike', 'Gravel', NULL, 'SRAM bike')) v (type, name, brand, model);",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let migration = api::MIGRATOR.iter().find(|m| m.version == SPLIT).unwrap();
+    sqlx::raw_sql(migration.sql.clone())
+        .execute(&db)
+        .await
+        .unwrap();
+    let parts: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' | ', name, coalesce(brand, '-'), coalesce(model, '-'))
+         FROM component ORDER BY name COLLATE \"C\"",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        parts,
+        [
+            "Chain | - | -",
+            "DT Swiss ARC 1400 | DT Swiss | ARC 1400",
+            "FOX | FOX | -",
+            "Foxy 34 | - | Foxy 34",
+            "Gravel | - | SRAM bike",
+            "Homemade 12 | - | Homemade 12",
+            "KMC Z1 | KMC | Z1",
+            "Race wheel | DT Swiss | ARC 1100",
+        ]
+    );
 }

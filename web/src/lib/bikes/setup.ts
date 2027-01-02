@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/schema.js';
+import { makeOfItem, type Make } from '#lib/parts/make.js';
 import { groupBySlot, type GroupKey, groupLabels, groupOrder } from '#lib/parts/labels.js';
 import { dayProblem, startOfDay } from '#lib/shared/day.js';
 import {
@@ -8,9 +9,12 @@ import {
 	parseDistance,
 	type UnitSystem
 } from '#lib/shared/format.js';
+import { subtypeLabel } from '#lib/shared/subtypes.js';
 
 type CatalogBuild = components['schemas']['CatalogBuild'];
+type CatalogItem = components['schemas']['CatalogItem'];
 type ComponentType = components['schemas']['ComponentType'];
+type Subtype = components['schemas']['Subtype'];
 
 /** One part of the build in the setup guide, ticked or not. */
 export interface SetupPart {
@@ -19,7 +23,7 @@ export interface SetupPart {
 	/** Path of the part it is mounted on, `null` for the bike. */
 	parent: string | null;
 	type: ComponentType;
-	subtype: string | null;
+	subtype: Subtype | null;
 	/** e.g. "Front tire" */
 	name: string;
 	group: GroupKey;
@@ -30,6 +34,10 @@ export interface SetupPart {
 	mountedOn: string;
 	/** What it had ridden before, as typed; empty: the usual. */
 	riddenBefore: string;
+	/** Brand and model, as typed or picked. */
+	make: Make;
+	/** What the build says it is. */
+	built: { make: Make; subtype: Subtype | null };
 }
 
 /** The group of the innermost slot on the path that has one, as in the part tree. */
@@ -39,8 +47,10 @@ function groupOf(path: string): GroupKey {
 }
 
 /** The build's parts as the guide shows them: optional ones unticked. */
-export function setupParts(build: CatalogBuild): SetupPart[] {
+export function setupParts(build: CatalogBuild, items: CatalogItem[]): SetupPart[] {
 	return build.parts.map((part) => {
+		const item = items.find(({ id }) => id === part.catalog_item_id);
+		const make = item === undefined ? { brand: '', model: '' } : makeOfItem(item);
 		const cut = part.path.lastIndexOf('/');
 		return {
 			path: part.path,
@@ -52,7 +62,9 @@ export function setupParts(build: CatalogBuild): SetupPart[] {
 			optional: part.optional,
 			selected: !part.optional,
 			mountedOn: '',
-			riddenBefore: ''
+			riddenBefore: '',
+			make,
+			built: { make, subtype: part.subtype }
 		};
 	});
 }
@@ -72,6 +84,21 @@ function withParents(part: SetupPart, parts: SetupPart[]): SetupPart[] {
 /** Whether a part is added: ticked, and so is everything it hangs on. */
 export function isAdded(part: SetupPart, parts: SetupPart[]): boolean {
 	return withParents(part, parts).every((p) => p.selected);
+}
+
+export const isEmpty = ({ brand, model }: Make): boolean =>
+	brand.trim() === '' && model.trim() === '';
+
+/** The same part on the other wheel or brake, `null` if there is none. */
+export function otherSide(part: SetupPart, parts: SetupPart[]): SetupPart | null {
+	const path = part.path.replace(/front|rear/, (side) => (side === 'front' ? 'rear' : 'front'));
+	return path === part.path ? null : (parts.find((p) => p.path === path) ?? null);
+}
+
+/** What forks and shocks are next to their name; the others say it in their model. */
+export function suspensionLabel({ type, subtype }: SetupPart): string | null {
+	const suspension = type === 'fork' || type === 'rear_shock';
+	return suspension && subtype !== null ? subtypeLabel(subtype) : null;
 }
 
 /** The day a part was mounted, its own or that of the part it came with; empty: the usual. */

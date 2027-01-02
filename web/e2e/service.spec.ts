@@ -1,5 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
-import { expectSaved } from './support/part-form.ts';
+import { expectSaved, partForm } from './support/part-form.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
 
 test('a due service shows up in the garage and is logged from the sheet', async ({
@@ -94,7 +94,11 @@ test('logs a service on the bike itself', async ({ page, user, isMobile }) => {
 		.toBe(1);
 });
 
-test('keeps "Push back" on offer when another service is chosen', async ({ page, user }) => {
+test('keeps "Push back" on offer when another service is chosen', async ({
+	page,
+	user,
+	isMobile
+}) => {
 	const { chain, builtAt } = await bikeWithChain(user.api);
 	const rule = ok(
 		await user.api.POST('/v1/service-rules', {
@@ -109,7 +113,7 @@ test('keeps "Push back" on offer when another service is chosen', async ({ page,
 	await importRides(user.api, [{ name: 'Long one', start: hoursAgo(4), minutes: 60, kmh: 25 }]);
 
 	await page.goto(`/parts/${chain.id}/service`);
-	const sheet = page.getByRole('dialog');
+	const sheet = partForm(page, isMobile);
 	await expect(sheet.getByRole('radio', { name: 'Lube' })).toBeChecked();
 	await sheet.getByRole('radio', { name: 'Clean' }).click();
 	await sheet.getByLabel('Elongation').fill('0.2');
@@ -137,7 +141,7 @@ test('what was measured at a service is an entry of its own', async ({ page, use
 	const log = async (): Promise<void> => {
 		await page.goto(`/parts/${chain.id}/service`);
 		await page.getByRole('radio', { name: 'Lube' }).click();
-		await page.getByLabel(/elongation/i).fill('0.25');
+		await page.getByRole('textbox', { name: /elongation/i }).fill('0.25');
 		await page.getByRole('button', { name: 'Log lube' }).click();
 		await expectSaved(page, 'Logged lube', `/parts/${chain.id}`);
 	};
@@ -158,6 +162,7 @@ test('what was measured at a service is an entry of its own', async ({ page, use
 
 	await log();
 	await page.goto(`/parts/${chain.id}`);
-	await expect(main.getByText('Lubed', { exact: true })).toBeVisible();
-	await expect(main.getByText('Measured elongation 0.25 %')).toBeVisible();
+	const history = main.getByRole('region', { name: 'History' });
+	await expect(history.getByText('Lubed', { exact: true })).toBeVisible();
+	await expect(history.getByText('Elongation 0.25 %')).toBeVisible();
 });

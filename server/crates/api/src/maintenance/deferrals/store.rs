@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::{
     error::ApiError,
     fields::{self, MAX_NOTES_LEN},
-    maintenance::rules::store::{self as rules, Filter, ServiceRule},
+    maintenance::rules::store::{self as rules, ServiceRule},
 };
 
 /// An inspection after which the user pushed a rule's due point back.
@@ -108,21 +108,7 @@ pub async fn create(
     requested: Requested,
     notes: Option<&str>,
 ) -> Result<CreatedDeferral, ApiError> {
-    // Deferrals of one rule one after the other, so the limit holds.
-    sqlx::query(
-        "SELECT r.id FROM service_rule r JOIN component c ON c.id = r.component_id
-         WHERE r.id = $1 AND c.user_id = $2
-         FOR UPDATE OF r",
-    )
-    .bind(id)
-    .bind(user_id)
-    .fetch_optional(&mut *db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
-    let row = rules::load(&mut *db, Filter::Rule { user_id, id })
-        .await?
-        .pop()
-        .ok_or_else(ApiError::not_found)?;
+    let row = rules::load_locked(&mut *db, user_id, id).await?;
 
     // Push back only in the rule's unit (see `ServiceRule::push_back_unit`);
     // the other intervals move along by the same share.
@@ -139,6 +125,9 @@ pub async fn create(
     let now = OffsetDateTime::now_utc();
     if row.counted_from > now {
         return Err(ApiError::conflict("rule_not_started"));
+    }
+    if row.dry_note_id.is_some() {
+        return Err(ApiError::conflict("noted_dry"));
     }
     let intervals = row.intervals();
     let status = row.status(now);

@@ -11,6 +11,7 @@
 	import { ComingSoonRow } from '#lib/components/coming-soon/index.js';
 	import FormError from '#lib/components/ui/form-error.svelte';
 	import { typeLabel } from '#lib/parts/labels.js';
+	import { makeOf } from '#lib/parts/part-name.js';
 	import { formatDistance, formatMonthYear, type UnitSystem } from '#lib/shared/format.js';
 	import { Saving } from '#lib/shared/saving.svelte.js';
 	import type { Done } from '#lib/shared/undo.js';
@@ -73,7 +74,7 @@
 	const saving = new Saving();
 
 	function about(part: Component): string {
-		const maker = [part.brand, part.model].filter(Boolean).join(' ');
+		const maker = makeOf(part) === part.name ? '' : makeOf(part);
 		const bought = part.purchased_at
 			? `bought ${formatMonthYear(new Date(part.purchased_at))}`
 			: '';

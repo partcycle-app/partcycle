@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, ok, test } from './support/fixtures.ts';
 import { bikeWithChain, hoursAgo, importRides } from './support/seed.ts';
-import { stravaExport } from './support/strava.ts';
+import { stravaExport, withoutWorkers } from './support/strava.ts';
 
 /**
  * Answers `times` requests as a server in trouble would. Not with a 5xx: the
@@ -71,6 +71,8 @@ test('a page that could not be loaded can be tried again', async ({ page, user }
 	await refuse(page, '**/v1/activities?*', 'GET', 1);
 	await page.getByRole('link', { name: 'Rides', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'This page could not be loaded' })).toBeVisible();
+	// The connection is fine.
+	await expect(page.getByText('Something went wrong on our side.')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Try again' }).click();
 	await expect(page.getByRole('link', { name: /Morning loop/ })).toBeVisible();
@@ -82,6 +84,8 @@ test('keeps asking for a Strava import after an error', async ({ page, user }) =
 		['Synapse']
 	);
 	await bikeWithChain(user.api);
+	// Only an export that the server reads is asked for again.
+	await withoutWorkers(page);
 	await page.goto('/rides/import');
 	// An id, not `limits`.
 	await refuse(page, '**/v1/strava-imports/*-*', 'GET', 1);

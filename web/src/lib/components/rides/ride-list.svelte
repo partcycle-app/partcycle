@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { components } from '#lib/api/schema.js';
+	import ListRow from '#lib/components/ui/list-row.svelte';
 	import {
 		formatRideDistance,
 		formatShortDate,
@@ -19,7 +20,7 @@
 	}: {
 		rides: Activity[];
 		units: UnitSystem;
-		/** The line below the name, e.g. the bike. */
+		/** After the distance, e.g. the bike. */
 		note: (ride: Activity) => string;
 		/** "Mon" instead of the date, for the rides of this week. */
 		weekdays?: boolean;
@@ -33,22 +34,19 @@
 
 <ul class="segments">
 	{#each rides as ride (ride.id)}
-		<li class="flex overflow-hidden desktop:min-h-row-dense">
-			<a
-				href={resolve('/(app)/rides/[id]', { id: ride.id })}
-				class="flex min-w-0 flex-1 items-center gap-3.5 px-4 py-2.5 -outline-offset-2 hover:bg-raised desktop:py-2 desktop:text-small"
-			>
-				<span class="min-w-0 flex-1">
-					<span class="line-clamp-2 leading-snug font-medium wrap-anywhere">
-						{ride.name ?? 'Ride'}
-					</span>
-					<span class="block truncate text-small text-muted-foreground">{note(ride)}</span>
+		<ListRow
+			title={ride.name ?? 'Ride'}
+			aside={day(ride)}
+			at={new Date(ride.started_at)}
+			href={resolve('/(app)/rides/[id]', { id: ride.id })}
+		>
+			{#snippet below()}
+				<span class="mt-0.5 block text-small wrap-anywhere text-muted-foreground">
+					<span class="text-foreground">{formatRideDistance(ride.distance, units)}</span>, {note(
+						ride
+					)}
 				</span>
-				<span class="flex-none text-right">
-					<span class="block font-semibold">{formatRideDistance(ride.distance, units)}</span>
-					<span class="block text-small text-muted-foreground">{day(ride)}</span>
-				</span>
-			</a>
-		</li>
+			{/snippet}
+		</ListRow>
 	{/each}
 </ul>

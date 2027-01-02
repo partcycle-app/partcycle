@@ -58,6 +58,9 @@ jobs:
               - '!server/.env.example'
             web:
               - 'web/**'
+              # Compiled into the web app, with what it takes from the workspace.
+              - 'server/crates/import/**'
+              - 'server/Cargo.toml'
               - 'design/tokens/**'
               - 'docs/openapi.json'
               - '.github/workflows/ci.yml'
@@ -141,6 +144,24 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # The Strava reader in wasm/.
+      - run: rustup toolchain install
+        working-directory: web/wasm
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: web/wasm
+          cache-directories: web/.wasm-bindgen
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          manifest-path: web/wasm/Cargo.toml
+          command: check bans licenses sources
+      - name: Check the Rust code
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+        working-directory: web/wasm
+      - run: pnpm wasm
       - run: pnpm lint
       - run: pnpm check
       - run: pnpm test
@@ -226,7 +247,10 @@ jobs:
         working-directory: server
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: server
+          workspaces: |
+            server
+            web/wasm
+          cache-directories: web/.wasm-bindgen
       - run: cargo build --locked -p api
         working-directory: server
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6

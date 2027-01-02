@@ -4,13 +4,8 @@
 	import { CaretRightIcon, MagnifyingGlassIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
 	import { PartIcon } from '#lib/components/part-icon/index.js';
-	import {
-		findKind,
-		itemName,
-		kindGroups,
-		searchItems,
-		type PartKind
-	} from '#lib/parts/mounting.js';
+	import { itemName, makeOfItem, type Make } from '#lib/parts/make.js';
+	import { findKind, kindGroups, searchItems, type PartKind } from '#lib/parts/mounting.js';
 
 	let { catalog }: { catalog: components['schemas']['CatalogItem'][] } = $props();
 
@@ -19,21 +14,21 @@
 	/** More than fit on a screen do not help; another word narrows them down. */
 	const found = $derived(searching ? searchItems(catalog, query).slice(0, 30) : []);
 
-	function href(kind: PartKind, model?: string): string {
+	function href(kind: PartKind, make?: Make): string {
 		const search = new URLSearchParams({
 			type: kind.type,
 			...(kind.subtype === null ? {} : { subtype: kind.subtype }),
-			...(model === undefined ? {} : { model })
+			...make
 		});
 		return `${resolve('/(app)/parts/new')}?${search.toString()}`;
 	}
 </script>
 
-{#snippet line(kind: PartKind, title: string, note?: string, model?: string)}
+{#snippet line(kind: PartKind, title: string, note?: string, make?: Make)}
 	<li class="grid overflow-hidden">
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- href() resolve()s the path -->
 		<a
-			href={href(kind, model)}
+			href={href(kind, make)}
 			class="flex min-h-14 items-center gap-3.5 px-4 py-2 -outline-offset-2 hover:bg-raised"
 		>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -74,7 +69,7 @@
 			{#each found as item (item.id)}
 				{const kind = $derived(findKind(item.type, item.subtype))}
 				{#if kind !== null}
-					{@render line(kind, itemName(item), kind.label, itemName(item))}
+					{@render line(kind, itemName(item), kind.label, makeOfItem(item))}
 				{/if}
 			{/each}
 		</ul>

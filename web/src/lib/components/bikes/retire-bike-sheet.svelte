@@ -50,7 +50,13 @@
 	}
 </script>
 
-<Sheet title="Retire bike" subtitle={bike.name} label={`Retire ${bike.name}`} {onclose}>
+<Sheet
+	submits="Retire"
+	title="Retire bike"
+	subtitle={bike.name}
+	label={`Retire ${bike.name}`}
+	{onclose}
+>
 	<form onsubmit={save} class="flex flex-col gap-5" novalidate>
 		{#if bike.components.length > 0}
 			<div class="flex flex-col gap-2">

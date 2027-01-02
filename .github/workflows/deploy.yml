@@ -91,6 +91,7 @@ jobs:
         with:
           node-version-file: web/.node-version
       - run: pnpm install --frozen-lockfile
+      # Compiles the reader of Strava exports as well, with the runner's rustup.
       - run: pnpm build
         env:
           VITE_API_URL: https://api.partcycle.app
