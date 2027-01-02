@@ -137,11 +137,7 @@ test('shows the rides of the chosen bike, or none', async ({ page, user }) => {
 	await expect(page.getByRole('radio').and(page.locator(':focus'))).toHaveCount(0);
 });
 
-test('shows the ride that was kept in the list of the chosen bike', async ({
-	page,
-	user,
-	isMobile
-}) => {
+test('shows the ride that was kept in the list of the chosen bike', async ({ page, user }) => {
 	const { bike } = await bikeWithChain(user.api);
 	await importRides(user.api, [morning]);
 	await importRides(user.api, [{ ...morning, name: 'Long version', start: hoursAgo(8.5) }]);
@@ -149,10 +145,6 @@ test('shows the ride that was kept in the list of the chosen bike', async ({
 	const main = page.getByRole('main');
 	await page.getByRole('radio', { name: bike.name }).click();
 	await expect(main.getByRole('link', { name: /Morning loop/ })).toBeVisible();
-	if (!isMobile) {
-		// The pane would still ask for the ride that goes.
-		await page.getByRole('complementary').getByRole('button', { name: 'Close' }).click();
-	}
 	await page
 		.getByRole('region', { name: 'Same ride twice' })
 		.getByRole('button', { name: /Long version/ })
