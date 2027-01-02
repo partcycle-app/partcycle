@@ -71,6 +71,8 @@ test('a page that could not be loaded can be tried again', async ({ page, user }
 	await refuse(page, '**/v1/activities?*', 'GET', 1);
 	await page.getByRole('link', { name: 'Rides', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'This page could not be loaded' })).toBeVisible();
+	// The connection is fine.
+	await expect(page.getByText('Something went wrong on our side.')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Try again' }).click();
 	await expect(page.getByRole('link', { name: /Morning loop/ })).toBeVisible();

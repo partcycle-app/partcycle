@@ -27,3 +27,20 @@ test('signs in with an emailed code', async ({ page }) => {
 	await page.reload();
 	await expect(page.getByRole('heading', { name: 'Garage' })).toBeVisible();
 });
+
+test('says in a sentence when another code could not be sent', async ({ page }) => {
+	await page.goto('/sign-in');
+	await page.getByLabel('Email').fill(freshEmail());
+	await page.getByRole('button', { name: 'Send code' }).click();
+	const again = page.getByRole('button', { name: /^Send again/ });
+	await expect(again).toBeDisabled();
+	await page.clock.install();
+	await page.reload();
+	await page.clock.fastForward(31_000);
+	await page.route('**/v1/login-codes', (route) => route.abort('aborted'), { times: 1 });
+	await again.click();
+	await expect(page.getByRole('alert')).toHaveText('Check your connection and try again.');
+	await again.click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(again).toBeDisabled();
+});
