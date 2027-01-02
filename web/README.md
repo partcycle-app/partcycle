@@ -24,7 +24,7 @@ session cookie works over plain HTTP. `API_URL` points the dev proxy elsewhere.
 | ---------------- | ----------------------------------------------------------------- |
 | `pnpm lint`      | Prettier check and ESLint (no warnings allowed)                   |
 | `pnpm format`    | Prettier and ESLint autofixes                                     |
-| `pnpm check`     | Type check with svelte-check                                      |
+| `pnpm check`     | Type check with svelte-check, and `backup/` with tsc              |
 | `pnpm test`      | Unit tests with Vitest                                            |
 | `pnpm test:e2e`  | End-to-end tests with Playwright against the real API (below)     |
 | `pnpm build`     | Static build in `build/`; unknown paths fall back to `index.html` |
@@ -62,6 +62,12 @@ for the browser, so effects run and the spec can use runes itself; in all others
 effects never run. Neither has a DOM: what needs one is tested end to end.
 When something loads or saves, also test what happens without an answer, after a
 refusal, and when two answers come in the wrong order.
+
+## Workers
+
+Two Cloudflare Workers of the hosted version live here, next to the tools that check
+and deploy them: `worker/` serves the web app, `backup/` backs up the database every
+night. See [docs/deployment.md](../docs/deployment.md). Self-hosting needs neither.
 
 ## End-to-end tests
 
