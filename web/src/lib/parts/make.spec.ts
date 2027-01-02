@@ -38,7 +38,12 @@ const items = [
 	item('any-tire', 'tire', 'Generic', '700C tubeless tire', true),
 	item('albert', 'tire', 'Schwalbe', 'Albert', false, 'mtb', 'tubeless'),
 	item('one', 'tire', 'Schwalbe', 'One', false, 'road', 'clincher'),
-	item('g-one', 'tire', 'Schwalbe', 'G-One R', false, 'gravel')
+	item('g-one', 'tire', 'Schwalbe', 'G-One R', false, 'gravel'),
+	item('any-pads', 'pads', 'Generic', 'Sintered disc brake pads', true, null, 'sintered'),
+	item('l04c', 'pads', 'Shimano', 'L04C-MF', false, null, 'sintered'),
+	item('l05a', 'pads', 'Shimano', 'L05A-RF', false, null, 'organic'),
+	item('x2', 'pads', 'Hope', 'X2'),
+	item('maven', 'pads', 'SRAM', 'Maven, organic', false, null, 'organic')
 ];
 
 describe('suggestBrands', () => {
@@ -80,6 +85,18 @@ describe('suggestModels', () => {
 			'albert',
 			'g-one'
 		]);
+	});
+
+	it('says what brake pads are made of, and finds them by it', () => {
+		const pads = (brand: string, query: string) =>
+			suggestModels(items, 'pads', brand, query).map(({ label, note }) => [label, note]);
+		expect(pads('Shimano', '')).toEqual([
+			['L04C-MF', 'Sintered'],
+			['L05A-RF', 'Organic']
+		]);
+		expect(pads('Shimano', 'organic')).toEqual([['L05A-RF', 'Organic']]);
+		expect(pads('Hope', '')).toEqual([['X2', undefined]]);
+		expect(pads('SRAM', '')).toEqual([['Maven, organic', undefined]]);
 	});
 });
 

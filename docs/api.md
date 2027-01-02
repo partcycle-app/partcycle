@@ -412,7 +412,7 @@ services point to (`catalog_item_id`, `product_id`).
   verified entries and their own suggestions. `GET /v1/catalog/items/{id}`.
 - Each entry has `subtype` (e.g. `cartridge` vs `cup_and_cone` bearing,
   `drip_wax` lubricant), `category` (the riding it is made for: `road`,
-  `gravel` or `mtb`; so far only tires have one), `mpn` (manufacturer part number), `specs` (other
+  `gravel` or `mtb`; only tires and brakes have one), `mpn` (manufacturer part number), `specs` (other
   data such as bearing dimensions), `interfaces`, `service_intervals` and
   `wear_limits`.
 - **Generic entries** (`generic: true`, brand `Generic`) stand for any part
@@ -431,7 +431,7 @@ services point to (`catalog_item_id`, `product_id`).
   a service rule template (see [Templates](#service-rules)).
 - **Wear limits** (`kind`, `threshold`, `source_url`, `approved_tool`) are the maker's own,
   where they differ from the general ones, e.g. 0.8 % for SRAM Eagle and
-  Flattop chains (see [Measurements](#measurements)).
+  Flattop chains or 1.7 mm for its HS2 rotors (see [Measurements](#measurements)).
 - **Builds** (`GET /v1/catalog/builds`, filter `bike_type`) are bikes as
   they come: a `bike_type` and its `parts`, each with a `path` of slot keys
   from the bike (`front_wheel/tire`), `type`, `subtype`, an optional
@@ -753,7 +753,7 @@ clients can ask for as two values and subtract.
 one of three sources, listed in the `limits` of a component's `wear`:
 
 - `manufacturer`: the maker's for the catalog entry (`wear_limits`, SRAM Eagle
-  and Flattop chains 0.8 %), else the one its brand gives for all its parts of
+  and Flattop chains 0.8 %, its HS2 rotors 1.7 mm), else the one its brand gives for all its parts of
   the kind, as for service intervals (Shimano: `pad_thickness` 0.5 mm, `rotor_thickness` 1.5 mm). With
   `approved_tool` it only holds when measured with a tool the maker approves,
   listed at `source_url`.

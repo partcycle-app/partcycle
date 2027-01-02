@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/schema.js';
+import { subtypeLabel } from '#lib/shared/subtypes.js';
 import { makeOf } from './part-name.js';
 
 type CatalogItem = components['schemas']['CatalogItem'];
@@ -90,7 +91,12 @@ export function makeFields(
 	};
 }
 
-function noteOf({ category, subtype }: CatalogItem): string | undefined {
+function noteOf({ type, model, category, subtype }: CatalogItem): string | undefined {
+	if (type === 'pads' && subtype !== null) {
+		const compound = subtypeLabel(subtype);
+		// Some makers have it in the name.
+		return hasWords(model, compound) ? undefined : compound;
+	}
 	if (category === null) {
 		return undefined;
 	}
@@ -106,8 +112,8 @@ export function suggestBrands(items: CatalogItem[], type: ComponentType, query: 
 /**
  * The models of `brand` with every word of `query`. Without a brand those of
  * all brands, named in full, generic ones first. Then come those for the
- * riding of `bikeType`. The note says what a model is for, and whether a tire can be ridden
- * without a tube; its words count, too.
+ * riding of `bikeType`. The note says what a model is for, whether a tire can be ridden
+ * without a tube and what brake pads are made of; its words count, too.
  */
 export function suggestModels(
 	items: CatalogItem[],
