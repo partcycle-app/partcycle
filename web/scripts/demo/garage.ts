@@ -33,23 +33,23 @@ export interface DemoBike {
 	parts: Part[];
 }
 
-const rotor = (size: 140 | 160 | 180, mount: '6-bolt' | 'Center Lock', model: string): Part => ({
+const rotor = (size: 140 | 160 | 180, brand: string, model: string): Part => ({
 	slot: 'rotor',
 	type: 'rotor',
 	name: `Rotor ${String(size)} mm`,
-	brand: mount === '6-bolt' ? 'SRAM' : 'Shimano',
-	model: `${model}, ${String(size)} mm`,
-	catalog: `Generic ${String(size)} mm ${mount} rotor`
+	brand,
+	model,
+	catalog: `${brand} ${model}`
 });
 
-const freehub = (body: 'HG' | 'Micro Spline' | 'XD'): Part => ({
+const freehub: Part = {
 	slot: 'freehub',
 	type: 'freehub',
 	name: 'Freehub',
 	brand: 'DT Swiss',
-	model: `Ratchet, ${body}`,
-	catalog: `Generic ${body} freehub body`
-});
+	model: 'Ratchet LN',
+	catalog: 'DT Swiss Ratchet LN'
+};
 
 const tire = (name: string, brand: string, model: string): Part => ({
 	slot: 'tire',
@@ -67,7 +67,8 @@ const brakes = (brand: string, model: string): Part[] =>
 		type: 'brake',
 		name: end === 'front' ? 'Front brake' : 'Rear brake',
 		brand,
-		model
+		model,
+		catalog: `${brand} ${model}`
 	}));
 
 const pads = (brand: string, model: string): Part[] =>
@@ -77,7 +78,7 @@ const pads = (brand: string, model: string): Part[] =>
 		name: end === 'front' ? 'Front brake pads' : 'Rear brake pads',
 		brand,
 		model,
-		catalog: 'Generic Organic disc brake pads'
+		catalog: `${brand} ${model}`
 	}));
 
 const headset: Part = { slot: 'headset', type: 'headset', name: 'Headset' };
@@ -134,8 +135,8 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				parts: [
 					tire('Rear tire', 'Schwalbe', 'G-One R'),
 					microSplineCassette('Shimano', 'CS-M8100-12'),
-					freehub('Micro Spline'),
-					rotor(160, 'Center Lock', 'RT-MT800')
+					freehub,
+					rotor(160, 'Shimano', 'RT-MT800')
 				]
 			},
 			{
@@ -152,7 +153,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Front wheel',
 				brand: 'DT Swiss',
 				model: 'GR 1600 SPLINE 25',
-				parts: [tire('Front tire', 'Schwalbe', 'G-One R'), rotor(160, 'Center Lock', 'RT-MT800')]
+				parts: [tire('Front tire', 'Schwalbe', 'G-One R'), rotor(160, 'Shimano', 'RT-MT800')]
 			},
 			{
 				slot: 'bottom_bracket',
@@ -192,8 +193,8 @@ export const bikes: Record<BikeKey, DemoBike> = {
 						model: 'CS-R8101-12',
 						catalog: 'Generic 12-speed HG cassette'
 					},
-					freehub('HG'),
-					rotor(140, 'Center Lock', 'RT-CL800')
+					freehub,
+					rotor(140, 'Shimano', 'RT-CL800')
 				]
 			},
 			{
@@ -212,7 +213,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				model: 'E 1800 SPLINE 30',
 				parts: [
 					tire('Front tire', 'Continental', 'Grand Prix 5000 S TR'),
-					rotor(160, 'Center Lock', 'RT-CL800')
+					rotor(160, 'Shimano', 'RT-CL800')
 				]
 			},
 			threadedBottomBracket('Shimano', 'SM-BBR60'),
@@ -239,8 +240,8 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				parts: [
 					tire('Rear tire', 'Schwalbe', 'Nobby Nic'),
 					microSplineCassette('Shimano', 'CS-M6100-12'),
-					freehub('Micro Spline'),
-					rotor(180, 'Center Lock', 'SM-RT64')
+					freehub,
+					rotor(180, 'Shimano', 'SM-RT64')
 				]
 			},
 			{
@@ -257,11 +258,11 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Front wheel',
 				brand: 'DT Swiss',
 				model: 'M 1900 SPLINE 30',
-				parts: [tire('Front tire', 'Schwalbe', 'Nobby Nic'), rotor(180, 'Center Lock', 'SM-RT64')]
+				parts: [tire('Front tire', 'Schwalbe', 'Nobby Nic'), rotor(180, 'Shimano', 'SM-RT64')]
 			},
 			threadedBottomBracket('Shimano', 'BB-MT501'),
 			...brakes('Shimano', 'Deore BR-M6100'),
-			...pads('Shimano', 'G03S'),
+			...pads('Shimano', 'G05S-RX'),
 			headset
 		]
 	},
@@ -272,7 +273,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 		type: 'full_suspension',
 		price: '5299.00',
 		earlier: { km: 900, hours: 78 },
-		// SRAM GX Eagle 1×12, Code brakes, 150 mm fork.
+		// SRAM GX Eagle 1×12, DB8 brakes, 150 mm fork.
 		parts: [
 			{
 				slot: 'rear_wheel',
@@ -290,8 +291,8 @@ export const bikes: Record<BikeKey, DemoBike> = {
 						model: 'XG-1275 Eagle',
 						catalog: 'Generic 12-speed XD cassette'
 					},
-					freehub('XD'),
-					rotor(180, '6-bolt', 'CenterLine')
+					freehub,
+					rotor(180, 'SRAM', 'CenterLine')
 				]
 			},
 			{
@@ -308,7 +309,7 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				name: 'Front wheel',
 				brand: 'DT Swiss',
 				model: 'EX 1700 SPLINE 30',
-				parts: [tire('Front tire', 'Maxxis', 'Minion DHF'), rotor(180, '6-bolt', 'CenterLine')]
+				parts: [tire('Front tire', 'Maxxis', 'Minion DHF'), rotor(180, 'SRAM', 'CenterLine')]
 			},
 			{
 				slot: 'rear_shock',
@@ -319,8 +320,8 @@ export const bikes: Record<BikeKey, DemoBike> = {
 				subtype: 'air'
 			},
 			threadedBottomBracket('SRAM', 'DUB BSA 73 mm'),
-			...brakes('SRAM', 'Code R'),
-			...pads('SRAM', 'Code, organic'),
+			...brakes('SRAM', 'DB8'),
+			...pads('SRAM', 'DB / Motive / Code, organic'),
 			headset
 		]
 	}
@@ -337,8 +338,8 @@ export const fastWheels: { rear: Part; front: Part } = {
 		parts: [
 			tire('Fast rear tire', 'Continental', 'Terra Speed'),
 			microSplineCassette('Shimano', 'CS-M7100-12'),
-			freehub('Micro Spline'),
-			rotor(160, 'Center Lock', 'RT-MT800')
+			freehub,
+			rotor(160, 'Shimano', 'RT-MT800')
 		]
 	},
 	front: {
@@ -349,7 +350,7 @@ export const fastWheels: { rear: Part; front: Part } = {
 		model: 'GR 1600 SPLINE 25',
 		parts: [
 			tire('Fast front tire', 'Continental', 'Terra Speed'),
-			rotor(160, 'Center Lock', 'RT-MT800')
+			rotor(160, 'Shimano', 'RT-MT800')
 		]
 	}
 };

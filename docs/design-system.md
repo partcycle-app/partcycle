@@ -434,7 +434,8 @@ styled in `web/src/routes/layout.css`. Browsers without them change at once.
   there are those of all brands, named in full, and picking one fills in both fields.
   Picking a brand clears a model that only another one makes. Behind a tire stands what
   it is made for (Road, Gravel, MTB) and "tubeless" where it can be ridden without a
-  tube; both can be typed too, and those that suit the bike come first. Never the browser's
+  tube, behind a brake what it is made for, behind brake pads their compound unless the name says it; all of it
+  can be typed too, and those that suit the bike come first. Never the browser's
   own suggestion list.
 - **Swap**: pick the new part (own stock or catalog), say where the old one goes,
   date and distance prefilled.

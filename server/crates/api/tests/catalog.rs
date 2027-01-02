@@ -201,17 +201,74 @@ async fn tires_have_a_category(db: PgPool) {
     assert_eq!(page.body["items"][0]["subtype"], "tubeless");
     assert_eq!(page.body["items"][1]["subtype"], "clincher");
 
-    // Those of a maker all have one and say whether they work without a tube;
-    // other parts and generic tires have no category.
+    // Those of a maker all have one and say whether they work without a tube.
+    // So do brakes; other parts and generic entries have no category.
     let wrong: Vec<String> = sqlx::query_scalar(
         "SELECT type || ' ' || model FROM catalog_item
-         WHERE (type = 'tire' AND NOT generic) <> (category IS NOT NULL)
-            OR (category IS NOT NULL AND subtype IS NULL)",
+         WHERE (type IN ('tire', 'brake') AND NOT generic) <> (category IS NOT NULL)
+            OR (type = 'tire' AND category IS NOT NULL AND subtype IS NULL)",
     )
     .fetch_all(&db)
     .await
     .unwrap();
     assert_eq!(wrong, Vec::<String>::new());
+}
+
+#[sqlx::test(migrator = "api::MIGRATOR")]
+async fn brakes_rotors_and_freehubs_have_their_makers_values(db: PgPool) {
+    let client = Client::logged_in(db, "rider@example.com").await;
+    for (query, field, value, expected) in [
+        (
+            "type=brake&category=road&q=SRAM%20Force",
+            "service_intervals",
+            "interval_days",
+            Some(json!(365)),
+        ),
+        (
+            "type=brake&q=Magura%20MT7",
+            "service_intervals",
+            "interval_days",
+            None,
+        ),
+        (
+            "type=rotor&interface=rotor_mount:center_lock&q=HS2",
+            "wear_limits",
+            "threshold",
+            Some(json!(1.7)),
+        ),
+        (
+            "type=brake&category=mtb&q=Level%20Bronze",
+            "service_intervals",
+            "interval_days",
+            Some(json!(365)),
+        ),
+        (
+            "type=rotor&subtype=two_piece&interface=rotor_mount:center_lock&q=Shark%20Road",
+            "wear_limits",
+            "threshold",
+            Some(json!(1.3)),
+        ),
+        ("type=rotor&q=RT-CL900", "wear_limits", "threshold", None),
+        (
+            "type=freehub&subtype=ratchet&interface=freehub_body:xdr&q=EXP",
+            "service_intervals",
+            "interval_days",
+            Some(json!(365)),
+        ),
+        // Found by the part number, too.
+        (
+            "type=pads&subtype=organic&q=BP-L05A-RF",
+            "wear_limits",
+            "threshold",
+            None,
+        ),
+    ] {
+        let page = client.get(&format!("/v1/catalog/items?{query}")).await.body;
+        let items = page["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "{query}");
+        let found = items[0][field].as_array().unwrap();
+        assert_eq!(found.first().map(|v| v[value].clone()), expected, "{query}");
+    }
 }
 
 #[sqlx::test(migrator = "api::MIGRATOR")]
