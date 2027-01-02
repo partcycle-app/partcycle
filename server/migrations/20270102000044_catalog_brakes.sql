@@ -4,7 +4,8 @@
 
 INSERT INTO catalog_brand (name) VALUES
     ('Campagnolo'), ('Chris King'), ('Galfer'), ('Hayes'), ('Hope'),
-    ('Industry Nine'), ('Magura'), ('Mavic'), ('Tektro'), ('TRP'), ('Zipp')
+    ('Industry Nine'), ('Magura'), ('Mavic'), ('SwissStop'), ('Tektro'), ('TRP'),
+    ('Zipp')
 ON CONFLICT DO NOTHING;
 
 -- Brakes -------------------------------------------------------------------
@@ -52,6 +53,10 @@ FROM (VALUES
     ('road',   'SRAM',       'Force AXS'),
     ('road',   'SRAM',       'Rival AXS'),
     ('road',   'SRAM',       'Apex AXS'),
+    -- https://www.sram.com/en/sram/mountain/series/level: the last ones for
+    -- mountain bikes with DOT fluid. The page of the Code is empty by now.
+    ('mtb',    'SRAM',       'Level Bronze Stealth'),
+    ('mtb',    'SRAM',       'Level Ultimate Stealth'),
     -- Sold as such: https://www.bikeradar.com/news/campagnolo-record-13-2026
     ('road',   'Campagnolo', 'Super Record 13'),
     ('road',   'Campagnolo', 'Record 13'),
@@ -106,12 +111,13 @@ FROM (VALUES
     ('mtb',    'Hayes',      'Dominion A4')
 ) AS brake (category, brand, model);
 
--- SRAM's road brakes run on DOT fluid: bleed them at least once a year. The
--- other makers give no interval; Magura says its oil does not age.
+-- SRAM's road brakes and the Level run on DOT fluid: bleed them at least once a
+-- year. The other makers give no interval; Magura says its oil does not age.
 INSERT INTO catalog_item_interval (catalog_item_id, template, interval_days, source_url)
 SELECT id, 'brake_bleed', 365,
        'https://www.sram.com/en/learn/brake-welcome-guide/brake-service-guide'
-FROM catalog_item WHERE type = 'brake' AND brand = 'SRAM' AND category = 'road';
+FROM catalog_item
+WHERE type = 'brake' AND brand = 'SRAM' AND (category = 'road' OR model LIKE 'Level %');
 
 -- Pads ---------------------------------------------------------------------
 
@@ -189,7 +195,13 @@ FROM (VALUES
     (NULL,            'Galfer',     'Advanced G1851',    NULL),
     (NULL,            'Galfer',     'Pro G1554T',        NULL),
     (NULL,            'Galfer',     'Road G1455',        NULL),
-    (NULL,            'Galfer',     'E-Bikes G1652',     NULL)
+    (NULL,            'Galfer',     'E-Bikes G1652',     NULL),
+    -- https://www.swissstop.com/brakepads/discbrakes/: compounds as well, each
+    -- in the shapes of most brakes.
+    ('organic',       'SwissStop',  'Disc RS',           NULL),
+    ('organic',       'SwissStop',  'Disc E',            NULL),
+    (NULL,            'SwissStop',  'Disc C',            NULL),
+    (NULL,            'SwissStop',  'EXOTherm2',         NULL)
 ) AS pads (subtype, brand, model, mpn);
 
 -- Rotors -------------------------------------------------------------------
@@ -271,7 +283,20 @@ INSERT INTO rotor_seed (brand, model, subtype, mounts, worn, source_url) VALUES
     ('TRP', 'TR-33', 'two_piece', '{six_bolt}',    1.5,
      'https://cdn.shopify.com/s/files/1/0840/7783/8623/files/Tektro-TRP-Rotors-Owners-Manual.pdf'),
     ('Campagnolo', '03 AFS', 'two_piece', '{center_lock}', 1.65,
-     'https://support.campagnolo.com/media/files/035_2362_Technical%20Manual%20-%20Disc_Brake%20-%20Campagnolo_Rev04_05_2022_ENG.pdf');
+     'https://support.campagnolo.com/media/files/035_2362_Technical%20Manual%20-%20Disc_Brake%20-%20Campagnolo_Rev04_05_2022_ENG.pdf'),
+    -- https://galfer.com/bike/products/brake-discs/, thickness and pieces:
+    -- https://worldwidecyclery.com/collections/galfer
+    -- 1.8 mm rotors down to 1.3 mm, 2 mm ones down to 1.5 mm. The Disc Wave
+    -- comes in both, so it keeps the general limit.
+    ('Galfer', 'Disc Wave',          'one_piece', '{six_bolt,center_lock}', NULL, NULL),
+    ('Galfer', 'Floating Disc Wave', 'two_piece', '{six_bolt}',             1.5,
+     'https://galfer.com/bike/tips-bicycle-brake-disc-maintenance/'),
+    ('Galfer', 'Disc Shark',         'one_piece', '{six_bolt,center_lock}', 1.5,
+     'https://galfer.com/bike/tips-bicycle-brake-disc-maintenance/'),
+    ('Galfer', 'Disc Shark EVO',     'two_piece', '{six_bolt,center_lock}', 1.5,
+     'https://galfer.com/bike/tips-bicycle-brake-disc-maintenance/'),
+    ('Galfer', 'Disc Shark Road',    'two_piece', '{center_lock}',          1.3,
+     'https://galfer.com/bike/tips-bicycle-brake-disc-maintenance/');
 
 INSERT INTO catalog_item (type, subtype, brand, model, verified)
 SELECT 'rotor', subtype, brand, model, true FROM rotor_seed;

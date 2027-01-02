@@ -236,6 +236,18 @@ async fn brakes_rotors_and_freehubs_have_their_makers_values(db: PgPool) {
             "threshold",
             Some(json!(1.7)),
         ),
+        (
+            "type=brake&category=mtb&q=Level%20Bronze",
+            "service_intervals",
+            "interval_days",
+            Some(json!(365)),
+        ),
+        (
+            "type=rotor&subtype=two_piece&interface=rotor_mount:center_lock&q=Shark%20Road",
+            "wear_limits",
+            "threshold",
+            Some(json!(1.3)),
+        ),
         ("type=rotor&q=RT-CL900", "wear_limits", "threshold", None),
         (
             "type=freehub&subtype=ratchet&interface=freehub_body:xdr&q=EXP",
