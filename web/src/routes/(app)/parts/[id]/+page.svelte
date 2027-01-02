@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { BellIcon } from 'phosphor-svelte';
 	import PageHeader from '#lib/components/ui/page-header.svelte';
 	import PartDetail from '#lib/components/parts/part-detail.svelte';
 	import { widePart } from '#lib/components/parts/lazy.js';
-	import { ComingSoonMenu } from '#lib/components/coming-soon/index.js';
+	import PartMenu from '#lib/components/parts/part-menu.svelte';
 	import { partNote } from '#lib/parts/part.js';
 	import type { PageProps } from './$types';
 
@@ -36,7 +35,7 @@
 	<main class="mx-auto flex max-w-3xl flex-col gap-3 px-4 pt-7 pb-6 lg:pt-5">
 		<PageHeader title={part.name} {back} note={partNote(part, data.bike, now)}>
 			{#snippet actions()}
-				<ComingSoonMenu label={part.name} items={[{ icon: BellIcon, label: 'Edit reminders' }]} />
+				<PartMenu {part} />
 			{/snippet}
 		</PageHeader>
 		<PartDetail view={data} {units} {now} />

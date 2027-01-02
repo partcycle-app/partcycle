@@ -136,6 +136,11 @@ describe('buildOverview', () => {
 		expect(drivetrain?.rows.map((r) => r.name)).toEqual(['Chain B', 'XT 11-42', 'GXP']);
 	});
 
+	it('has the most overdue service as the next one, whatever its group', () => {
+		const late = [rule('r1', 'chain', 'wax', 1.1), rule('r2', 'pads', 'replace', 2.5)];
+		expect(buildOverview(bike, late, 'metric', now).next?.name).toBe('Pads');
+	});
+
 	it('sums up a group by the part that comes up first', () => {
 		const [drivetrain, rear, front, brakes] = overview.groups;
 		expect(drivetrain).toMatchObject({ summary: 'Chain B, 3 parts', value: 'Due', left: 0 });

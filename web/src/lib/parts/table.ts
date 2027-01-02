@@ -29,8 +29,13 @@ const valueOf: Record<SortKey, (row: PartRow) => string | number | null> = {
 	bike: (row) => row.bike ?? null,
 	type: (row) => row.label,
 	next: (row) => row.next,
-	// Due before soon before the rest, whatever their share.
-	left: (row) => (row.left === null ? null : rank[row.status] * 2 + row.left),
+	// Due before soon before the rest, whatever their share; the most overdue first.
+	left: (row) =>
+		row.left === null
+			? null
+			: row.status === 'due'
+				? -(row.used ?? 1)
+				: rank[row.status] * 2 + row.left,
 	ridden: (row) => row.distance,
 	last: (row) => row.lastService?.getTime() ?? null
 };

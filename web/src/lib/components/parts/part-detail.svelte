@@ -10,7 +10,6 @@
 	import { wearCurve } from '#lib/parts/wear-curve.js';
 	import { actionLinks } from './action-link.js';
 	import PartActions from './part-actions.svelte';
-	import PartManage from './part-manage.svelte';
 	import PartRecord from './part-record.svelte';
 	import PartIntervalForm from './part-interval-form.svelte';
 	import PartRules from './part-rules.svelte';
@@ -40,7 +39,6 @@
 		correcting = service;
 	}}
 />
-<PartManage id={view.part.id} class="mt-2 grid-flow-col justify-start" />
 
 {#if heading !== null}
 	<Sheet

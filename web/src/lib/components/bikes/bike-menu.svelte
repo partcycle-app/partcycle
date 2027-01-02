@@ -2,8 +2,8 @@
 <script lang="ts">
 	import { ArchiveIcon, PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
 	import type { components } from '#lib/api/schema.js';
-	import { ComingSoonMenu } from '#lib/components/coming-soon/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import MoreMenu from '#lib/components/ui/more-menu.svelte';
 	import type { BikeSheet } from './bike-sheet.js';
 
 	let {
@@ -12,7 +12,7 @@
 	}: { bike: components['schemas']['Bike']; onopen: (sheet: BikeSheet) => void } = $props();
 </script>
 
-<ComingSoonMenu label={bike.name}>
+<MoreMenu label={bike.name}>
 	<DropdownMenu.Item
 		onSelect={() => {
 			onopen('edit');
@@ -36,4 +36,4 @@
 	>
 		<TrashIcon aria-hidden="true" />Delete bike
 	</DropdownMenu.Item>
-</ComingSoonMenu>
+</MoreMenu>

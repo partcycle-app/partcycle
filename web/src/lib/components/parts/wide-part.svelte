@@ -6,11 +6,11 @@
 <script lang="ts">
 	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { BellIcon, CaretLeftIcon, PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
-	import { ComingSoonMenu } from '#lib/components/coming-soon/index.js';
+	import { CaretLeftIcon, PencilSimpleIcon, TrashIcon } from 'phosphor-svelte';
 	import { showDone } from '#lib/components/service/done.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import MoreMenu from '#lib/components/ui/more-menu.svelte';
 	import type { UnitSystem } from '#lib/shared/format.js';
 	import { backOnClick, goBack } from '#lib/shared/way-back.js';
 	import { hasModifier, isCovered, isTaken } from '#lib/shared/keys.js';
@@ -143,7 +143,7 @@
 		>
 			<PencilSimpleIcon aria-hidden="true" />Edit part
 		</Button>
-		<ComingSoonMenu label={part.name} items={[{ icon: BellIcon, label: 'Edit reminders' }]}>
+		<MoreMenu label={part.name}>
 			<DropdownMenu.Item
 				onSelect={() => {
 					open('delete');
@@ -151,7 +151,7 @@
 			>
 				<TrashIcon aria-hidden="true" />Delete part
 			</DropdownMenu.Item>
-		</ComingSoonMenu>
+		</MoreMenu>
 	</header>
 
 	<div class="flex items-center gap-6 2xl:gap-8">

@@ -1,5 +1,5 @@
 import { expect, ok, test } from './support/fixtures.ts';
-import { expectSaved, partForm } from './support/part-form.ts';
+import { expectSaved, openEdit, partForm } from './support/part-form.ts';
 import { setDay } from './support/pick-day.ts';
 import { bikeWithChain, dayInput, hoursAgo, importRides } from './support/seed.ts';
 
@@ -13,7 +13,7 @@ test('corrects the model, the day and what a part had ridden before', async ({
 		{ name: 'Last week', start: hoursAgo(24 * 7), minutes: 60, kmh: 20 }
 	]);
 	await page.goto(`/parts/${chain.id}`);
-	await page.getByRole('link', { name: 'Edit part' }).click();
+	await openEdit(page, isMobile);
 
 	const sheet = partForm(page, isMobile, 'Edit Chain A');
 	await sheet.getByLabel('Name').fill('Chain B');
@@ -95,7 +95,7 @@ test('moves a swap, but not before the old part went on', async ({ page, user, i
 	);
 
 	await page.goto(`/parts/${fresh.id}`);
-	await page.getByRole('link', { name: 'Edit part' }).click();
+	await openEdit(page, isMobile);
 	const sheet = partForm(page, isMobile, 'Edit Chain B');
 	await setDay(
 		page,
@@ -227,10 +227,10 @@ test('moves the parts that came with a wheel along', async ({ page, user, isMobi
 	expect(await mounted(cassette.id)).toBe(cassette.mount?.mounted_at);
 });
 
-test('Escape closes the calendar and leaves the form open', async ({ page, user }) => {
+test('Escape closes the calendar and leaves the form open', async ({ page, user, isMobile }) => {
 	const { chain } = await bikeWithChain(user.api);
 	await page.goto(`/parts/${chain.id}`);
-	await page.getByRole('link', { name: 'Edit part' }).click();
+	await openEdit(page, isMobile);
 	await page.getByRole('button', { name: /^Mounted on:/ }).click();
 	const calendar = page.getByRole('group', { name: 'Mounted on' });
 	await expect(calendar).toBeVisible();
